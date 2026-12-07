@@ -888,6 +888,314 @@ START_TEST(test_jwe_decrypt_refuses_truncated_gcm_tag) {
 END_TEST
 
 /*
+ * ECDH-ES key agreement, direct and followed by AES Key Wrap (RFC 7518 section 4.6), is supported with cjose
+ * >= 0.8.0 only, see oidc_jose_ecdh_es_supported(). Whether it must be there is established here, from the
+ * version of cjose in use, and not by asking the module: support that went missing with a cjose that does
+ * qualify then fails these tests instead of silently skipping them, which is what happened to the tests
+ * that were guarded by OIDC_JOSE_EC_SUPPORT, see test_jose_alg2kty
+ */
+static apr_byte_t _jose_test_ecdh_es_expected(void) {
+	int major = 0;
+	int minor = 0;
+	ck_assert_int_eq(sscanf(cjose_version(), "%d.%d", &major, &minor), 2);
+	return ((major > 0) || (minor >= 8)) ? TRUE : FALSE;
+}
+
+static const char *const _jose_test_ecdh_es_algs[] = {"ECDH-ES", "ECDH-ES+A128KW", "ECDH-ES+A192KW", "ECDH-ES+A256KW"};
+
+START_TEST(test_jose_ecdh_es_supported) {
+	apr_pool_t *pool = oidc_test_pool_get();
+	const apr_byte_t expected = _jose_test_ecdh_es_expected();
+
+	for (size_t i = 0; i < sizeof(_jose_test_ecdh_es_algs) / sizeof(_jose_test_ecdh_es_algs[0]); i++) {
+		const char *alg = _jose_test_ecdh_es_algs[i];
+		ck_assert_msg(oidc_jose_jwe_algorithm_is_supported(pool, alg) == expected, "%s with cjose %s", alg,
+			      cjose_version());
+		ck_assert_msg(oidc_alg2kty(alg) == (expected ? OIDC_JOSE_JWK_KTY_EC : -1), "%s with cjose %s", alg,
+			      cjose_version());
+	}
+
+	/* an AES Key Wrap key size that does not exist does not make an ECDH-ES algorithm */
+	ck_assert_int_eq(oidc_jose_jwe_algorithm_is_supported(pool, "ECDH-ES+A512KW"), FALSE);
+	ck_assert_int_eq(oidc_alg2kty("ECDH-ES+A512KW"), -1);
+}
+END_TEST
+
+#define _JOSE_TEST_ECDH_ES_KID_P256 "ecdh-p-256"
+#define _JOSE_TEST_ECDH_ES_KID_P384 "ecdh-p-384"
+#define _JOSE_TEST_ECDH_ES_KID_P521 "ecdh-p-521"
+#define _JOSE_TEST_ECDH_ES_PLAINTEXT "this is a secret"
+
+/*
+ * private EC keys and JWEs of _JOSE_TEST_ECDH_ES_PLAINTEXT that are encrypted to them, generated with
+ * jwcrypto 1.5.6: an implementation that is independent of cjose
+ */
+static const char *const _jose_test_ecdh_es_keys[] = {
+    "{\"crv\":\"P-256\",\"d\":\"wZ5-9Uqm2dz6gevTqBRqNWOWT-LtSd6CCIJI5bemoEk\",\"kid\":\"ecdh-p-256\","
+    "\"kty\":\"EC\",\"x\":\"U6prmPZVcrAJR78zoL9XoFvKjqy5Fgjbsbhc4EmzJxI\",\"y\":\"DM37OCYOHhsXL15AmaZ"
+    "yzcmCdnPtS3VJ6Cs5WSOFSgE\"}",
+    "{\"crv\":\"P-384\",\"d\":\"-V2hKj9X6PqdG8H0Q9yoqhDnxDEgFtyUCw-UHtg2cXQdiWYctvCe9RexXrcKSj0q\",\""
+    "kid\":\"ecdh-p-384\",\"kty\":\"EC\",\"x\":\"eb0asbnZkbGv5lYRaViWeguBVt3jKdd2BIpLWD317Ud3aG5o2hci"
+    "wR0Vl3yGSJ7z\",\"y\":\"Q728seYXsCH5zdy9Bbt-oxAhM6Uj3ErexJVfWrDCpYcWsKIq44fTLWEVOYuNKXn6\"}",
+    "{\"crv\":\"P-521\",\"d\":\"AElev_iMjQ1a04JyOysBX0qe7YQPIoEd0pU5nY3kwJPIS-NA1aWt-TCxaFISj2KYh2mpa"
+    "U5v6pXwT5dpYOg8RU6m\",\"kid\":\"ecdh-p-521\",\"kty\":\"EC\",\"x\":\"AJiwvXU8-bkrzzIdKolWUqVzFpQX"
+    "FkxgAv8dikqr4Gj7WwqSNGiBe5j4Mz0wSw1b3Lvg4s5C-xFf12KxdeYlKU50\",\"y\":\"AaQMzv-gKTTdnKsFmGAiBzhH-"
+    "a3TTmj98F2P2buyoyw5KeeqIATfjLUkK5zVSFb1-HMExYXeulf8Uhdu-znDYMep\"}"};
+
+/* a P-256 key that none of the JWEs is encrypted to, under the key identifier of the one that some are */
+static const char *const _jose_test_ecdh_es_other_p256 =
+    "{\"crv\":\"P-256\",\"d\":\"VN03pJemTlMeaZCl7pcyRry2AJT_QV_N4QA-u00z25M\",\"kid\":\"ecdh-p-256\","
+    "\"kty\":\"EC\",\"x\":\"ruDeE1gAMNMKQy7n9V0u8-WlRVUQseTuDStD9kjNEyQ\",\"y\":\"dFJNB31RNV7X1ZYogkc"
+    "7QyTSmJ2dyn6qE3lwZ17E4is\"}";
+
+typedef struct {
+	const char *alg;
+	const char *enc;
+	const char *kid;
+	const char *jwe;
+} _jose_test_ecdh_es_vector_t;
+
+/* the first two are what Singpass uses for the ID token and for the response of the userinfo endpoint */
+static const _jose_test_ecdh_es_vector_t _jose_test_ecdh_es_vectors[] = {
+    {"ECDH-ES+A256KW", "A256CBC-HS512", _JOSE_TEST_ECDH_ES_KID_P256,
+     "eyJhbGciOiJFQ0RILUVTK0EyNTZLVyIsImVuYyI6IkEyNTZDQkMtSFM1MTIiLCJlcGsiOnsiY3J2IjoiUC0yNTYiLCJrdHki"
+     "OiJFQyIsIngiOiJ1RVhDTFAtWkpUYVpUV1RVWDFIOWZlbVlkSDlleS1XZFNiOFd0V0REWFYwIiwieSI6IlJjUGFSNlhzUC1r"
+     "b2F5NzV3VDNjc0c2MHhDS0NCZF9OdUhBX2U2Y045UVEifSwia2lkIjoiZWNkaC1wLTI1NiJ9.XoVUTI7sy6_mHQNnBGXevGG"
+     "Tpb0cMYBWr4pIzv0IgZT0Z88CAM05BeRaHPcXMyBftQf83VQMTRtf9bICwzrkdV6fbTq8V9lG.WbRu7iug5Xt8-E1NRseTTg"
+     "._T_M9BTl5hKJzZiOST1jqgpqLdSipfBrO73cQfpSW_E.4TpUbGbfR30ouXbFNtJgi8sLsTjquo2KmwUXJBDx2Nw"},
+    {"ECDH-ES+A256KW", "A256GCM", _JOSE_TEST_ECDH_ES_KID_P384,
+     "eyJhbGciOiJFQ0RILUVTK0EyNTZLVyIsImVuYyI6IkEyNTZHQ00iLCJlcGsiOnsiY3J2IjoiUC0zODQiLCJrdHkiOiJFQyIs"
+     "IngiOiJpcDhtdVZaaGFrM3ZHdmhHZ2JMcnd3QmREQzlEbkNwLXlYYnpZNHU1eGFnRjhFY0VRdkhGZ1EtWVNnSUpvckNkIiwi"
+     "eSI6Ik1MRUM0TVRYZUEzV3hMYjB3Q3VDZ1Ywb3RKTm8yRWJHOEloNGlPTUVYVkpnSHc5Nnoyb3JyZWhVcEZaZUFHYTkifSwi"
+     "a2lkIjoiZWNkaC1wLTM4NCJ9.xocc7uI7twW8puzUnP1cThWa6b23PGXo5UakBt7xTkwj_rxx02h0lg.h3DrcwtdqIt-D-EX"
+     ".i5QBFdmE1DRDQogqOcL4iQ.NJ_ywGX-2LVHaQN-cPKoYA"},
+    {"ECDH-ES+A128KW", "A128CBC-HS256", _JOSE_TEST_ECDH_ES_KID_P256,
+     "eyJhbGciOiJFQ0RILUVTK0ExMjhLVyIsImVuYyI6IkExMjhDQkMtSFMyNTYiLCJlcGsiOnsiY3J2IjoiUC0yNTYiLCJrdHki"
+     "OiJFQyIsIngiOiJsVF8xQUJNM2gzZjNCbEZick5yanRLNVpDSlVkX0lLSG9FNlk2V0NLaGxJIiwieSI6Inhrb0ZTU3dGREdP"
+     "Z3E2eFhCQnA5QlNReDA4b0VvN1RHWEh1Z1VRbHoxVjAifSwia2lkIjoiZWNkaC1wLTI1NiJ9.CydFeX0y06ukImMlD783kkL"
+     "J9qC0Yrn0pkuNnBxawzMyLtnKnwhCow.n6vQM87xdQvB4X17JVoXwA.WMy9L_FmBPlEf-0Q7YYoOuzo4VwbPWZUz_hN0d_cC"
+     "r0.GdvXKNE04BDYhjFpaDUE_g"},
+    {"ECDH-ES+A192KW", "A192CBC-HS384", _JOSE_TEST_ECDH_ES_KID_P521,
+     "eyJhbGciOiJFQ0RILUVTK0ExOTJLVyIsImVuYyI6IkExOTJDQkMtSFMzODQiLCJlcGsiOnsiY3J2IjoiUC01MjEiLCJrdHki"
+     "OiJFQyIsIngiOiJBTVA3VlV2TGpDNE9OOTQ1ZEE5WjNQUzd5THBzZ3lla25Yd3hURlFFSVBiY3ZXMHpMQ3QxQkRtUWI2a0tt"
+     "ZHhvT2s2dUhvNFFKVjRjVXplcTBQODZaS0diIiwieSI6IkFWUjNxcFRzUVJBbjZzaFQwQ3l3VmVaVmZWc3k5Sm1FY21tcGdM"
+     "d256SkZ2cThRbUhKajZaQmxzTldCcHFqMWVIVGpTeDFiamhpZWF3T0JrZWVQYXNUUGwifSwia2lkIjoiZWNkaC1wLTUyMSJ9"
+     ".RTSTdpjnbGImRKDc6ObHGAmIguOCPCfMnCPlOCY95OeejErck_oFkKs7QNse3aT_5ECJuYAg4Is.ff3vbGgZpbMQ-tA5k_9"
+     "PAQ.Wb0md3h5i1sn1znnOC_yqNCYDsmMz13LLf62-jifDwQ.Cmf8nKimUwVaMtkuNnj326Y2vw3NJK_Y"},
+    {"ECDH-ES", "A256GCM", _JOSE_TEST_ECDH_ES_KID_P256,
+     "eyJhbGciOiJFQ0RILUVTIiwiZW5jIjoiQTI1NkdDTSIsImVwayI6eyJjcnYiOiJQLTI1NiIsImt0eSI6IkVDIiwieCI6Ik1h"
+     "TGN1OGxOZ3dSXzE2NF9WY0pNbm9CNkdZSkN2RnhOaEpUaTg2dVFtYTQiLCJ5IjoiV1NHRzV0Tko3aW96S3R0Ty1TMm5LY3Z1"
+     "VDROaWU0cFdNSWhrUjlJNzRqTSJ9LCJraWQiOiJlY2RoLXAtMjU2In0..eNmgqqXItHrHHKLl.s8pXKpvpRF369-IuLYnjMQ"
+     ".XrLzRMJTyrAgqt4zKjRu-Q"},
+    {"ECDH-ES", "A128CBC-HS256", _JOSE_TEST_ECDH_ES_KID_P384,
+     "eyJhbGciOiJFQ0RILUVTIiwiZW5jIjoiQTEyOENCQy1IUzI1NiIsImVwayI6eyJjcnYiOiJQLTM4NCIsImt0eSI6IkVDIiwi"
+     "eCI6IkRiRDFUTnItc3g3NE1Ia3Y1V3c5VnR2STFKM0VwRkl3Y0NJdjFDMmhXOVU5ekVYaWJoRkdVNFlmaDVFVl80dFgiLCJ5"
+     "IjoiRVF3NGFsaC1rd19uUUJzbENINzdkM3ltTkoxdDBEQmZUUmMtM28xbXJMVGlid3Fib0tFQnd5QWlLb2JFVF80biJ9LCJr"
+     "aWQiOiJlY2RoLXAtMzg0In0..8iAnaBRhLPn_Qoqdes1ZkQ.aqp-aP3YG_6QT83b1cfD9HvKnr7BC58P2jOa5dFAEHM.DDcC"
+     "sErgiU2GhQdQGQEvFg"}};
+
+static apr_hash_t *_jose_test_ecdh_es_keys_get(apr_pool_t *pool) {
+	oidc_jose_error_t err;
+	apr_hash_t *keys = apr_hash_make(pool);
+	for (size_t i = 0; i < sizeof(_jose_test_ecdh_es_keys) / sizeof(_jose_test_ecdh_es_keys[0]); i++) {
+		oidc_jwk_t *jwk = NULL;
+		_jose_test_jwk_parse(pool, _jose_test_ecdh_es_keys[i], &jwk, &err);
+		apr_hash_set(keys, jwk->kid, APR_HASH_KEY_STRING, jwk);
+	}
+	return keys;
+}
+
+START_TEST(test_jwe_decrypt_ecdh_es) {
+	apr_pool_t *pool = oidc_test_pool_get();
+	oidc_jose_error_t err;
+	const apr_byte_t expected = _jose_test_ecdh_es_expected();
+	apr_hash_t *keys = _jose_test_ecdh_es_keys_get(pool);
+
+	for (size_t i = 0; i < sizeof(_jose_test_ecdh_es_vectors) / sizeof(_jose_test_ecdh_es_vectors[0]); i++) {
+		const _jose_test_ecdh_es_vector_t *v = &_jose_test_ecdh_es_vectors[i];
+		char *plaintext = NULL;
+		int plaintext_len = 0;
+		_oidc_memset(&err, 0, sizeof(err));
+		const apr_byte_t rv = oidc_jwe_decrypt(pool, v->jwe, keys, &plaintext, &plaintext_len, &err, TRUE);
+		ck_assert_msg(rv == expected, "%s/%s with cjose %s: %s", v->alg, v->enc, cjose_version(), err.text);
+
+		if (expected) {
+			ck_assert_int_eq(plaintext_len, (int)_oidc_strlen(_JOSE_TEST_ECDH_ES_PLAINTEXT));
+			ck_assert_str_eq(plaintext, _JOSE_TEST_ECDH_ES_PLAINTEXT);
+			continue;
+		}
+
+		/* refused: a Key Wrap variant because cjose does not import it, and direct ECDH-ES, which cjose has
+		 * implemented since 0.6.0, because no type of key is associated with it; either is reported as
+		 * what it is and not as a signed JWT that could not be imported */
+		ck_assert_ptr_null(plaintext);
+		const char *reason = (_oidc_strcmp(v->alg, "ECDH-ES") == 0) ? "does not match the JWE \"alg\" header"
+									    : "unsupported JWE \"alg\" value";
+		ck_assert_msg(_oidc_strstr(err.text, reason) != NULL, "%s/%s: %s", v->alg, v->enc, err.text);
+		oidc_jwt_t *jwt = NULL;
+		_oidc_memset(&err, 0, sizeof(err));
+		ck_assert_int_eq(oidc_jwt_parse(pool, v->jwe, &jwt, keys, FALSE, &err), FALSE);
+		ck_assert_msg(_oidc_strstr(err.text, reason) != NULL, "%s/%s: %s", v->alg, v->enc, err.text);
+	}
+
+	oidc_jwk_list_destroy_hash(keys);
+}
+END_TEST
+
+/* return a copy of a compact serialization in which the first character of the n-th part is replaced */
+static char *_jose_test_modify_part(apr_pool_t *pool, const char *compact, int n) {
+	char *copy = apr_pstrdup(pool, compact);
+	char *p = copy;
+	for (int i = 0; i < n; i++) {
+		p = strchr(p, '.');
+		ck_assert_ptr_nonnull(p);
+		p++;
+	}
+	*p = (*p == 'A') ? 'B' : 'A';
+	return copy;
+}
+
+/*
+ * what must not decrypt with a build that supports ECDH-ES; without that support nothing does, so that the
+ * assertions hold regardless
+ */
+START_TEST(test_jwe_decrypt_ecdh_es_negatives) {
+	apr_pool_t *pool = oidc_test_pool_get();
+	oidc_jose_error_t err;
+	/* ECDH-ES+A256KW to the P-256 key and direct ECDH-ES to that same key */
+	const _jose_test_ecdh_es_vector_t *kw = &_jose_test_ecdh_es_vectors[0];
+	const _jose_test_ecdh_es_vector_t *direct = &_jose_test_ecdh_es_vectors[4];
+	const _jose_test_ecdh_es_vector_t *both[] = {kw, direct};
+	char *plaintext = NULL;
+	int plaintext_len = 0;
+	oidc_jwk_t *jwk = NULL;
+
+	ck_assert_str_eq(kw->alg, "ECDH-ES+A256KW");
+	ck_assert_str_eq(direct->alg, "ECDH-ES");
+	ck_assert_str_eq(kw->kid, direct->kid);
+
+	for (size_t i = 0; i < sizeof(both) / sizeof(both[0]); i++) {
+		const _jose_test_ecdh_es_vector_t *v = both[i];
+
+		/* a key of the right type and on the right curve that the JWE is not encrypted to */
+		apr_hash_t *keys = apr_hash_make(pool);
+		_jose_test_jwk_parse(pool, _jose_test_ecdh_es_other_p256, &jwk, &err);
+		apr_hash_set(keys, v->kid, APR_HASH_KEY_STRING, jwk);
+		ck_assert_int_eq(oidc_jwe_decrypt(pool, v->jwe, keys, &plaintext, &plaintext_len, &err, TRUE), FALSE);
+		oidc_jwk_list_destroy_hash(keys);
+
+		/* a key on another curve */
+		keys = apr_hash_make(pool);
+		_jose_test_jwk_parse(pool, _jose_test_ecdh_es_keys[1], &jwk, &err);
+		apr_hash_set(keys, v->kid, APR_HASH_KEY_STRING, jwk);
+		ck_assert_int_eq(oidc_jwe_decrypt(pool, v->jwe, keys, &plaintext, &plaintext_len, &err, TRUE), FALSE);
+		oidc_jwk_list_destroy_hash(keys);
+
+		/* a key of another type */
+		oidc_jwk_t *rsa_pub = NULL;
+		oidc_jwk_t *rsa = NULL;
+		_jose_test_build_jwe(pool, &rsa_pub, &rsa);
+		keys = apr_hash_make(pool);
+		apr_hash_set(keys, v->kid, APR_HASH_KEY_STRING, rsa);
+		_oidc_memset(&err, 0, sizeof(err));
+		ck_assert_int_eq(oidc_jwe_decrypt(pool, v->jwe, keys, &plaintext, &plaintext_len, &err, TRUE), FALSE);
+		if (_jose_test_ecdh_es_expected())
+			ck_assert_msg(_oidc_strstr(err.text, "does not match the JWE \"alg\" header") != NULL, "%s",
+				      err.text);
+		oidc_jwk_list_destroy_hash(keys);
+
+		/* the right key, when that is for signatures only */
+		keys = apr_hash_make(pool);
+		_jose_test_jwk_parse(pool, _jose_test_ecdh_es_keys[0], &jwk, &err);
+		jwk->use = apr_pstrdup(pool, OIDC_JOSE_JWK_SIG_STR);
+		apr_hash_set(keys, v->kid, APR_HASH_KEY_STRING, jwk);
+		_oidc_memset(&err, 0, sizeof(err));
+		ck_assert_int_eq(oidc_jwe_decrypt(pool, v->jwe, keys, &plaintext, &plaintext_len, &err, TRUE), FALSE);
+		if (_jose_test_ecdh_es_expected())
+			ck_assert_msg(_oidc_strstr(err.text, "non-encryption") != NULL, "%s", err.text);
+
+		/* the right key and a wrapped key, an Initialization Vector, a ciphertext or an Authentication Tag
+		 * that was modified; direct ECDH-ES has no wrapped key to modify */
+		jwk->use = NULL;
+		for (int part = (v == direct) ? 2 : 1; part <= 4; part++) {
+			const char *modified = _jose_test_modify_part(pool, v->jwe, part);
+			ck_assert_msg(oidc_jwe_decrypt(pool, modified, keys, &plaintext, &plaintext_len, &err, TRUE) ==
+					  FALSE,
+				      "%s: modified part %d decrypts", v->alg, part);
+		}
+		oidc_jwk_list_destroy_hash(keys);
+	}
+}
+END_TEST
+
+/*
+ * the other direction, which is what encrypting a request object to an EC key of the provider takes, and an
+ * encrypted ID token: a signed JWT inside a JWE, parsed in a single call
+ */
+START_TEST(test_jwe_encrypt_decrypt_ecdh_es) {
+	apr_pool_t *pool = oidc_test_pool_get();
+	oidc_jose_error_t err;
+	apr_hash_t *keys = _jose_test_ecdh_es_keys_get(pool);
+	const oidc_jwk_t *ec = apr_hash_get(keys, _JOSE_TEST_ECDH_ES_KID_P256, APR_HASH_KEY_STRING);
+	unsigned char secret[32];
+	char *plaintext = NULL;
+	int plaintext_len = 0;
+
+	/* nothing to encrypt with: test_jose_ecdh_es_supported asserts that the algorithms are not offered */
+	if (_jose_test_ecdh_es_expected() == FALSE) {
+		oidc_jwk_list_destroy_hash(keys);
+		return;
+	}
+
+	for (size_t i = 0; i < sizeof(_jose_test_ecdh_es_algs) / sizeof(_jose_test_ecdh_es_algs[0]); i++) {
+		char *serialized = NULL;
+		oidc_jwt_t *jwe = oidc_jwt_new(pool, 1, 0);
+		jwe->header.alg = apr_pstrdup(pool, _jose_test_ecdh_es_algs[i]);
+		jwe->header.enc = apr_pstrdup(pool, CJOSE_HDR_ENC_A256GCM);
+		jwe->header.kid = apr_pstrdup(pool, ec->kid);
+		ck_assert_msg(oidc_jwt_encrypt(pool, jwe, ec, _JOSE_TEST_ECDH_ES_PLAINTEXT,
+					       (int)_oidc_strlen(_JOSE_TEST_ECDH_ES_PLAINTEXT), &serialized,
+					       &err) == TRUE,
+			      "%s: %s", _jose_test_ecdh_es_algs[i], err.text);
+		oidc_jwt_destroy(jwe);
+		plaintext = NULL;
+		ck_assert_msg(oidc_jwe_decrypt(pool, serialized, keys, &plaintext, &plaintext_len, &err, TRUE) == TRUE,
+			      "%s: %s", _jose_test_ecdh_es_algs[i], err.text);
+		ck_assert_str_eq(plaintext, _JOSE_TEST_ECDH_ES_PLAINTEXT);
+	}
+
+	for (int i = 0; i < 32; i++)
+		secret[i] = (unsigned char)(i + 1);
+	oidc_jwk_t *sym = oidc_jwk_create_symmetric_key(pool, "hskid", secret, sizeof(secret), TRUE, &err);
+	ck_assert_ptr_nonnull(sym);
+	oidc_jwt_t *jwt = oidc_jwt_new(pool, 1, 1);
+	oidc_json_object_set_new(jwt->payload.value.json, "iss", oidc_json_string("https://idp.example.com"));
+	jwt->header.alg = apr_pstrdup(pool, CJOSE_HDR_ALG_HS256);
+	ck_assert_int_eq(oidc_jwt_sign(pool, jwt, sym, FALSE, &err), TRUE);
+	const char *s_jwt = oidc_jose_jwt_serialize(pool, jwt, &err);
+	ck_assert_ptr_nonnull(s_jwt);
+	oidc_jwt_destroy(jwt);
+	oidc_jwk_destroy(sym);
+
+	char *s_jwe = NULL;
+	oidc_jwt_t *jwe = oidc_jwt_new(pool, 1, 0);
+	jwe->header.alg = apr_pstrdup(pool, "ECDH-ES+A256KW");
+	jwe->header.enc = apr_pstrdup(pool, CJOSE_HDR_ENC_A256CBC_HS512);
+	jwe->header.kid = apr_pstrdup(pool, ec->kid);
+	ck_assert_int_eq(oidc_jwt_encrypt(pool, jwe, ec, s_jwt, (int)_oidc_strlen(s_jwt), &s_jwe, &err), TRUE);
+	oidc_jwt_destroy(jwe);
+
+	oidc_jwt_t *parsed = NULL;
+	ck_assert_msg(oidc_jwt_parse(pool, s_jwe, &parsed, keys, FALSE, &err) == TRUE, "%s", err.text);
+	ck_assert_str_eq(oidc_json_string_value(oidc_json_object_get(parsed->payload.value.json, "iss")),
+			 "https://idp.example.com");
+	oidc_jwt_destroy(parsed);
+
+	oidc_jwk_list_destroy_hash(keys);
+}
+END_TEST
+
+/*
  * a JWE that cjose cannot import is reported as such, with the "alg" or the "enc" that is not supported, and
  * not passed on for an attempt to import it as a signed JWT, which reported no more than an invalid argument
  */
@@ -1927,6 +2235,7 @@ int main(void) {
 	tcase_add_test(sup, test_jose_jws_supported_algorithms);
 	tcase_add_test(sup, test_jose_jws_algorithm_is_supported);
 	tcase_add_test(sup, test_jose_alg2kty);
+	tcase_add_test(sup, test_jose_ecdh_es_supported);
 	tcase_add_test(sup, test_jose_jwe_supported_algorithms);
 	tcase_add_test(sup, test_jose_jwe_algorithm_is_supported);
 	tcase_add_test(sup, test_jose_jwe_supported_encryptions);
@@ -1963,6 +2272,9 @@ int main(void) {
 	tcase_add_test(core, test_jwe_decrypt_use_mismatch);
 	tcase_add_test(core, test_jwe_decrypt_no_keys_configured);
 	tcase_add_test(core, test_jwe_decrypt_refuses_truncated_gcm_tag);
+	tcase_add_test(core, test_jwe_decrypt_ecdh_es);
+	tcase_add_test(core, test_jwe_decrypt_ecdh_es_negatives);
+	tcase_add_test(core, test_jwe_encrypt_decrypt_ecdh_es);
 	tcase_add_test(core, test_jwe_import_error);
 	tcase_add_test(core, test_jose_hash_bytes);
 	tcase_add_test(core, test_jwk_json_parse_and_jwks);

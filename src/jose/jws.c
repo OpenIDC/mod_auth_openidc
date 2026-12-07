@@ -161,6 +161,11 @@ int oidc_alg2kty(const char *alg) {
 	if (_oidc_strncmp(alg, "ES", 2) == 0)
 		return CJOSE_JWK_KTY_EC;
 #endif
+	if ((_oidc_strcmp(alg, OIDC_JOSE_HDR_ALG_ECDH_ES) == 0) ||
+	    (_oidc_strcmp(alg, OIDC_JOSE_HDR_ALG_ECDH_ES_A128KW) == 0) ||
+	    (_oidc_strcmp(alg, OIDC_JOSE_HDR_ALG_ECDH_ES_A192KW) == 0) ||
+	    (_oidc_strcmp(alg, OIDC_JOSE_HDR_ALG_ECDH_ES_A256KW) == 0))
+		return oidc_jose_ecdh_es_supported() ? CJOSE_JWK_KTY_EC : -1;
 	if ((_oidc_strcmp(alg, CJOSE_HDR_ALG_A128KW) == 0) || (_oidc_strcmp(alg, CJOSE_HDR_ALG_A192KW) == 0) ||
 	    (_oidc_strcmp(alg, CJOSE_HDR_ALG_A256KW) == 0))
 		return CJOSE_JWK_KTY_OCT;

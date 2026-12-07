@@ -512,6 +512,32 @@ static apr_byte_t oidc_cfg_parse_key_alg_is_known(const char *alg) {
 }
 
 /*
+ * split a "+"-separated list of algorithms; that separator is part of the names of the ECDH-ES algorithms
+ * with AES Key Wrap as well ("ECDH-ES+A256KW", RFC 7518 section 4.6), so an AES Key Wrap algorithm that
+ * follows "ECDH-ES" is the rest of that name: on its own it takes a symmetric key, which a key file does
+ * not hold, so the two cannot have been meant as separate algorithms
+ */
+static apr_array_header_t *oidc_cfg_parse_key_alg_list(apr_pool_t *pool, char *alg) {
+	apr_array_header_t *algs = apr_array_make(pool, 2, sizeof(char *));
+	const char *prev = NULL;
+	char *last = NULL;
+	for (char *tok = alg ? apr_strtok(alg, OIDC_KEY_ALG_LIST_SEPARATOR, &last) : NULL; tok != NULL;
+	     tok = apr_strtok(NULL, OIDC_KEY_ALG_LIST_SEPARATOR, &last)) {
+		if ((_oidc_strcmp(prev, OIDC_JOSE_HDR_ALG_ECDH_ES) == 0) &&
+		    ((_oidc_strcmp(tok, "A128KW") == 0) || (_oidc_strcmp(tok, "A192KW") == 0) ||
+		     (_oidc_strcmp(tok, "A256KW") == 0))) {
+			APR_ARRAY_IDX(algs, algs->nelts - 1, char *) =
+			    apr_pstrcat(pool, prev, OIDC_KEY_ALG_LIST_SEPARATOR, tok, NULL);
+			prev = NULL;
+		} else {
+			APR_ARRAY_PUSH(algs, char *) = tok;
+			prev = tok;
+		}
+	}
+	return algs;
+}
+
+/*
  * Treat text before @ as an algorithm list only when every token is known and no kid/path
  * separator occurs; otherwise @ remains part of the key ID or filename.
  */
@@ -654,6 +680,20 @@ static const char *oidc_cfg_parse_pem_key(apr_pool_t *pool, apr_byte_t is_privat
 }
 
 /*
+ * check that the key in file "fname" can be used with algorithm "alg", which the key is published with
+ */
+static const char *oidc_cfg_parse_key_alg_check(apr_pool_t *pool, const char *alg, const oidc_jwk_t *jwk,
+						const char *fname) {
+	int kty = oidc_alg2kty(alg);
+	/* e.g. the ECDH-ES algorithms, which are among the names that the prefix may carry, without cjose >= 0.8.0 */
+	if (kty < 0)
+		return apr_psprintf(pool, "algorithm \"%s\" is not supported (cjose %s)", alg, oidc_jose_version());
+	if (kty != jwk->kty)
+		return apr_psprintf(pool, "algorithm \"%s\" is not compatible with the key type of \"%s\"", alg, fname);
+	return NULL;
+}
+
+/*
  * Parse [<use>:][<alg>[+<alg>...]@][<kid>#]<filename>. Multiple algorithms publish the key once
  * per algorithm with distinct derived key IDs; no algorithm produces one key.
  */
@@ -666,7 +706,6 @@ static const char *oidc_cfg_parse_key_files(apr_pool_t *pool, const char *arg, a
 	char *name = NULL;
 	char *fname = NULL;
 	int fname_len;
-	char *last = NULL;
 
 	const char *rv =
 	    oidc_cfg_parse_key_record(pool, arg, &kid, &name, &fname_len, &use, &alg, OIDC_KEY_RECORD_PAIR);
@@ -678,10 +717,7 @@ static const char *oidc_cfg_parse_key_files(apr_pool_t *pool, const char *arg, a
 		return rv;
 
 	/* split the optional "+"-separated algorithm list; an empty list yields a single pass with alg == NULL */
-	apr_array_header_t *algs = apr_array_make(pool, 2, sizeof(char *));
-	for (char *tok = alg ? apr_strtok(alg, OIDC_KEY_ALG_LIST_SEPARATOR, &last) : NULL; tok != NULL;
-	     tok = apr_strtok(NULL, OIDC_KEY_ALG_LIST_SEPARATOR, &last))
-		APR_ARRAY_PUSH(algs, char *) = tok;
+	apr_array_header_t *algs = oidc_cfg_parse_key_alg_list(pool, alg);
 	if (algs->nelts == 0)
 		APR_ARRAY_PUSH(algs, char *) = NULL;
 
@@ -715,11 +751,10 @@ static const char *oidc_cfg_parse_key_files(apr_pool_t *pool, const char *arg, a
 		if (use)
 			jwk->use = apr_pstrdup(pool, use);
 		if (a != NULL) {
-			if (oidc_alg2kty(a) != jwk->kty) {
-				const char *msg = apr_psprintf(
-				    pool, "algorithm \"%s\" is not compatible with the key type of \"%s\"", a, fname);
+			rv = oidc_cfg_parse_key_alg_check(pool, a, jwk, fname);
+			if (rv != NULL) {
 				oidc_jwk_destroy(jwk);
-				return msg;
+				return rv;
 			}
 			jwk->alg = apr_pstrdup(pool, a);
 		}

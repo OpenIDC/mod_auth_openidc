@@ -162,11 +162,17 @@ apr_byte_t oidc_jose_jws_algorithm_is_supported(apr_pool_t *pool, const char *al
  * return all supported content encryption key algorithms
  */
 apr_array_header_t *oidc_jose_jwe_supported_algorithms(apr_pool_t *pool) {
-	apr_array_header_t *result = apr_array_make(pool, 4, sizeof(const char *));
+	apr_array_header_t *result = apr_array_make(pool, 8, sizeof(const char *));
 	APR_ARRAY_PUSH(result, const char *) = CJOSE_HDR_ALG_A128KW;
 	APR_ARRAY_PUSH(result, const char *) = CJOSE_HDR_ALG_A192KW;
 	APR_ARRAY_PUSH(result, const char *) = CJOSE_HDR_ALG_A256KW;
 	APR_ARRAY_PUSH(result, const char *) = CJOSE_HDR_ALG_RSA_OAEP;
+	if (oidc_jose_ecdh_es_supported()) {
+		APR_ARRAY_PUSH(result, const char *) = OIDC_JOSE_HDR_ALG_ECDH_ES;
+		APR_ARRAY_PUSH(result, const char *) = OIDC_JOSE_HDR_ALG_ECDH_ES_A128KW;
+		APR_ARRAY_PUSH(result, const char *) = OIDC_JOSE_HDR_ALG_ECDH_ES_A192KW;
+		APR_ARRAY_PUSH(result, const char *) = OIDC_JOSE_HDR_ALG_ECDH_ES_A256KW;
+	}
 	return result;
 }
 
@@ -525,6 +531,31 @@ const char *oidc_jose_version(void) {
 apr_byte_t oidc_jose_version_deprecated(apr_pool_t *pool) {
 	const char *version = apr_pstrdup(pool, cjose_version());
 	return (_oidc_strstr(version, OIDC_JOSE_CJOSE_VERSION_DEPRECATED) == version);
+}
+
+/* the first version of cjose that implements ECDH-ES key agreement followed by AES Key Wrap is 0.8.0 */
+#define OIDC_JOSE_CJOSE_VERSION_ECDH_ES_MINOR 8
+
+/*
+ * check if ECDH-ES key agreement, direct and followed by AES Key Wrap (RFC 7518 section 4.6), is supported:
+ * that takes cjose >= 0.8.0, the first release that implements the Key Wrap variants; cjose has implemented
+ * direct ECDH-ES since 0.6.0, but its older releases leave the validation of the ephemeral public key that
+ * the sender of a JWE supplies to OpenSSL, so the algorithms are supported together or not at all
+ *
+ * NB: it is the version of cjose in use that is checked, not the one that this was compiled against: those
+ * share a library name, so that either may be the newer one
+ */
+apr_byte_t oidc_jose_ecdh_es_supported(void) {
+#if (OIDC_JOSE_EC_SUPPORT)
+	const char *version = cjose_version();
+	char *minor = NULL;
+	const long major = strtol(version, &minor, 10);
+	if ((minor == version) || (*minor != OIDC_CHAR_DOT))
+		return FALSE;
+	return ((major > 0) || (strtol(minor + 1, NULL, 10) >= OIDC_JOSE_CJOSE_VERSION_ECDH_ES_MINOR));
+#else
+	return FALSE;
+#endif
 }
 
 /*

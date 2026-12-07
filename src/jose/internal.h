@@ -63,6 +63,12 @@ OIDC_STATIC_ASSERT(OIDC_JOSE_JWK_KTY_RSA == CJOSE_JWK_KTY_RSA, kty_rsa);
 OIDC_STATIC_ASSERT(OIDC_JOSE_JWK_KTY_EC == CJOSE_JWK_KTY_EC, kty_ec);
 OIDC_STATIC_ASSERT(OIDC_JOSE_JWK_KTY_OCT == CJOSE_JWK_KTY_OCT, kty_oct);
 
+/*
+ * check if ECDH-ES key agreement, direct and followed by AES Key Wrap (RFC 7518 section 4.6), is supported, which
+ * depends on the version of cjose that is in use at runtime
+ */
+apr_byte_t oidc_jose_ecdh_es_supported(void);
+
 /* assemble an error report; the oidc_jose_error* macros in jose.h expand to this */
 void _oidc_jose_error_set(oidc_jose_error_t *error, const char *source, const int line, const char *function,
 			  const char *fmt, ...);

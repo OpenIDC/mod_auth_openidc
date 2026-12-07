@@ -1000,6 +1000,80 @@ START_TEST(test_cfg_parse_key_files_alg) {
 	ck_assert_str_eq(APR_ARRAY_IDX(keys, 0, oidc_jwk_t *)->kid, "RSbank@2024");
 	ck_assert_ptr_null(APR_ARRAY_IDX(keys, 0, oidc_jwk_t *)->alg);
 	oidc_jwk_list_destroy(keys);
+
+	/* an AES Key Wrap algorithm that does not follow "ECDH-ES" is an algorithm of its own, for a symmetric
+	 * key, which a key file does not hold */
+	keys = NULL;
+	ck_assert_ptr_nonnull(
+	    oidc_cfg_parse_public_key_files(pool, apr_psprintf(pool, "enc:RSA-OAEP+A256KW@%s/public.pem", dir), &keys));
+	oidc_jwk_list_destroy(keys);
+}
+END_TEST
+
+/*
+ * the "+" in the name of an ECDH-ES algorithm with AES Key Wrap is part of that name and does not separate two
+ * algorithms; those algorithms take cjose >= 0.8.0, which test_jose establishes from the version of cjose
+ * by itself, so here it suffices to ask the module
+ */
+START_TEST(test_cfg_parse_key_files_alg_ecdh_es) {
+	apr_pool_t *pool = oidc_test_pool_get();
+	const char *dir = oidc_test_srcdir();
+	oidc_jose_error_t err;
+	char *s_json = NULL;
+	apr_array_header_t *keys = NULL;
+	const char *arg = apr_psprintf(pool, "enc:ECDH-ES+A256KW@ec-1#%s/ecpriv.key", dir);
+
+	if (oidc_alg2kty("ECDH-ES+A256KW") != OIDC_JOSE_JWK_KTY_EC) {
+		/* refused when the configuration is read, and for what it is: the key is of the right type */
+		const char *rv = oidc_cfg_parse_private_key_files(pool, arg, &keys);
+		ck_assert_ptr_nonnull(rv);
+		ck_assert_msg(_oidc_strstr(rv, "is not supported (cjose ") != NULL, "%s", rv);
+		oidc_jwk_list_destroy(keys);
+		return;
+	}
+
+	/* a single algorithm: the key is published once, under its own kid */
+	ck_assert_ptr_null(oidc_cfg_parse_private_key_files(pool, arg, &keys));
+	ck_assert_int_eq(keys->nelts, 1);
+	const oidc_jwk_t *jwk = APR_ARRAY_IDX(keys, 0, oidc_jwk_t *);
+	ck_assert_str_eq(jwk->use, OIDC_JOSE_JWK_ENC_STR);
+	ck_assert_str_eq(jwk->alg, "ECDH-ES+A256KW");
+	ck_assert_str_eq(jwk->kid, "ec-1");
+	ck_assert_int_eq(oidc_jwk_to_json(pool, jwk, &s_json, &err), TRUE);
+	ck_assert_ptr_nonnull(_oidc_strstr(s_json, "\"alg\":\"ECDH-ES+A256KW\""));
+	oidc_jwk_list_destroy(keys);
+
+	/* and so is the public key, which is what the provider gets to see */
+	keys = NULL;
+	arg = apr_psprintf(pool, "enc:ECDH-ES+A256KW@ec-1#%s/eccert.pem", dir);
+	ck_assert_ptr_null(oidc_cfg_parse_public_key_files(pool, arg, &keys));
+	ck_assert_int_eq(keys->nelts, 1);
+	ck_assert_str_eq(APR_ARRAY_IDX(keys, 0, oidc_jwk_t *)->kid, "ec-1");
+	ck_assert_int_eq(oidc_jwk_to_json(pool, APR_ARRAY_IDX(keys, 0, oidc_jwk_t *), &s_json, &err), TRUE);
+	ck_assert_ptr_nonnull(_oidc_strstr(s_json, "\"alg\":\"ECDH-ES+A256KW\""));
+	ck_assert_ptr_nonnull(_oidc_strstr(s_json, "\"use\":\"enc\""));
+	oidc_jwk_list_destroy(keys);
+
+	/* in a list, next to direct ECDH-ES and to another Key Wrap variant */
+	keys = NULL;
+	arg = apr_psprintf(pool, "enc:ECDH-ES+ECDH-ES+A128KW+ECDH-ES+A256KW@ec#%s/ecpriv.key", dir);
+	ck_assert_ptr_null(oidc_cfg_parse_private_key_files(pool, arg, &keys));
+	ck_assert_int_eq(keys->nelts, 3);
+	ck_assert_str_eq(APR_ARRAY_IDX(keys, 0, oidc_jwk_t *)->alg, "ECDH-ES");
+	ck_assert_str_eq(APR_ARRAY_IDX(keys, 0, oidc_jwk_t *)->kid, "ec-ECDH-ES");
+	ck_assert_str_eq(APR_ARRAY_IDX(keys, 1, oidc_jwk_t *)->alg, "ECDH-ES+A128KW");
+	ck_assert_str_eq(APR_ARRAY_IDX(keys, 1, oidc_jwk_t *)->kid, "ec-ECDH-ES+A128KW");
+	ck_assert_str_eq(APR_ARRAY_IDX(keys, 2, oidc_jwk_t *)->alg, "ECDH-ES+A256KW");
+	ck_assert_str_eq(APR_ARRAY_IDX(keys, 2, oidc_jwk_t *)->kid, "ec-ECDH-ES+A256KW");
+	oidc_jwk_list_destroy(keys);
+
+	/* it takes an EC key */
+	keys = NULL;
+	const char *rv =
+	    oidc_cfg_parse_private_key_files(pool, apr_psprintf(pool, "enc:ECDH-ES+A256KW@%s/private.pem", dir), &keys);
+	ck_assert_ptr_nonnull(rv);
+	ck_assert_msg(_oidc_strstr(rv, "is not compatible with the key type") != NULL, "%s", rv);
+	oidc_jwk_list_destroy(keys);
 }
 END_TEST
 
@@ -2768,6 +2842,7 @@ int main(void) {
 	tcase_add_test(parse, test_cfg_parse_action_on_error_refresh_as);
 	tcase_add_test(parse, test_cfg_parse_public_key_files);
 	tcase_add_test(parse, test_cfg_parse_key_files_alg);
+	tcase_add_test(parse, test_cfg_parse_key_files_alg_ecdh_es);
 	tcase_add_test(parse, test_cfg_parse_remote_user_claim);
 	tcase_add_test(parse, test_cfg_parse_http_timeout);
 	tcase_add_test(parse, test_cfg_parse_int);

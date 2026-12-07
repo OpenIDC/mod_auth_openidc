@@ -1,4 +1,14 @@
 12/07/2026
+- jose: support the ECDH-ES key agreement algorithms - ECDH-ES, ECDH-ES+A128KW, ECDH-ES+A192KW and
+  ECDH-ES+A256KW - to decrypt an encrypted ID token and an encrypted response from the UserInfo endpoint with an
+  EC key from OIDCPrivateKeyFiles, and accept them in OIDCIDTokenEncryptedResponseAlg and
+  OIDCUserInfoEncryptedResponseAlg, when running with cjose >= 0.8.0: that is the first release that implements
+  the variants with AES Key Wrap, and with an older cjose none of the four is enabled; see #1403; thanks
+  @bf-ferrilli
+- config: the "+" in the name of an ECDH-ES algorithm with AES Key Wrap is part of that name in the
+  "<alg>[+<alg>...]@" prefix of OIDCPublicKeyFiles and OIDCPrivateKeyFiles and no longer separates two
+  algorithms, so that "enc:ECDH-ES+A256KW@<filename>" publishes an EC key once and with that "alg"; an algorithm
+  that is not supported is reported as that, instead of as incompatible with the type of the key
 - jose: report an encrypted JWT that cjose cannot import as that, with the "alg" or "enc" value that is not
   supported and the version of cjose, instead of passing it on as a signed JWT, which resulted in the unrelated
   "cjose_jws_import failed: invalid argument"; see #1403
