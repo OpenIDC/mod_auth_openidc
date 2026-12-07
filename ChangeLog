@@ -1,3 +1,7 @@
+12/07/2026
+- test: do not expect a compressed JWT to be refused when it is parsed without decompression in a build that
+  has neither brotli nor zlib, in which compression is a plain copy: test_jose failed there; see #1403
+
 11/28/2026
 - test/fuzz: bound the Require arguments that fuzz_authz runs at 256 bytes: every word of them is tried against
   every claim, so an input with thousands of both ran the fuzzer out of memory or time, at a cost that no

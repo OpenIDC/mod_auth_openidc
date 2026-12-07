@@ -472,9 +472,12 @@ START_TEST(test_jwt_sign_parse_compressed) {
 	apr_hash_t *keys = apr_hash_make(pool);
 	apr_hash_set(keys, sym->kid, APR_HASH_KEY_STRING, sym);
 
-	/* parsing it back without asking for decompression yields an unusable payload */
+	/* parsing it back without asking for decompression yields an unusable payload; that takes a build with
+	 * brotli or zlib: without either of them compression is a plain copy and there is nothing to refuse */
+#if defined(USE_LIBBROTLI) || defined(USE_ZLIB)
 	oidc_jwt_t *plain = NULL;
 	ck_assert_int_eq(oidc_jwt_parse(pool, s_jwt, &plain, keys, FALSE, &err), FALSE);
+#endif
 
 	/* ... and with it, the original claims come back */
 	oidc_jwt_t *parsed = NULL;
