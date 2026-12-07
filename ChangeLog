@@ -1,4 +1,7 @@
 12/07/2026
+- jose: report an encrypted JWT that cjose cannot import as that, with the "alg" or "enc" value that is not
+  supported and the version of cjose, instead of passing it on as a signed JWT, which resulted in the unrelated
+  "cjose_jws_import failed: invalid argument"; see #1403
 - test: do not expect a compressed JWT to be refused when it is parsed without decompression in a build that
   has neither brotli nor zlib, in which compression is a plain copy: test_jose failed there; see #1403
 

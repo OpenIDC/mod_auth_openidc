@@ -887,6 +887,58 @@ START_TEST(test_jwe_decrypt_refuses_truncated_gcm_tag) {
 }
 END_TEST
 
+/*
+ * a JWE that cjose cannot import is reported as such, with the "alg" or the "enc" that is not supported, and
+ * not passed on for an attempt to import it as a signed JWT, which reported no more than an invalid argument
+ */
+START_TEST(test_jwe_import_error) {
+	apr_pool_t *pool = oidc_test_pool_get();
+	oidc_jose_error_t err;
+	apr_hash_t *keys = apr_hash_make(pool);
+	oidc_jwt_t *jwt = NULL;
+	char *plaintext = NULL;
+	int plaintext_len = 0;
+
+	/* {"alg":"XYZ","enc":"A256GCM"} */
+	_oidc_memset(&err, 0, sizeof(err));
+	ck_assert_int_eq(
+	    oidc_jwt_parse(pool, "eyJhbGciOiJYWVoiLCJlbmMiOiJBMjU2R0NNIn0.YQ.YQ.YQ.YQ", &jwt, keys, FALSE, &err),
+	    FALSE);
+	ck_assert_ptr_null(jwt);
+	ck_assert_msg(_oidc_strstr(err.text, "unsupported JWE \"alg\" value \"XYZ\"") == err.text, "%s", err.text);
+	ck_assert_ptr_nonnull(_oidc_strstr(err.text, cjose_version()));
+	ck_assert_ptr_null(_oidc_strstr(err.text, "cjose_jws_import"));
+
+	/* {"alg":"dir","enc":"XYZ"} */
+	_oidc_memset(&err, 0, sizeof(err));
+	ck_assert_int_eq(oidc_jwt_parse(pool, "eyJhbGciOiJkaXIiLCJlbmMiOiJYWVoifQ..YQ.YQ.YQ", &jwt, keys, FALSE, &err),
+			 FALSE);
+	ck_assert_msg(_oidc_strstr(err.text, "unsupported JWE \"enc\" value \"XYZ\"") == err.text, "%s", err.text);
+
+	/* {"alg":"dir","enc":"A256GCM"} and an Initialization Vector that is not base64url encoded: both are
+	 * supported, so that neither is blamed */
+	_oidc_memset(&err, 0, sizeof(err));
+	ck_assert_int_eq(
+	    oidc_jwt_parse(pool, "eyJhbGciOiJkaXIiLCJlbmMiOiJBMjU2R0NNIn0..!!.YQ.YQ", &jwt, keys, FALSE, &err), FALSE);
+	ck_assert_msg(_oidc_strstr(err.text, "cjose_jwe_import failed") == err.text, "%s", err.text);
+
+	/* five parts without a header to look into */
+	_oidc_memset(&err, 0, sizeof(err));
+	ck_assert_int_eq(oidc_jwe_decrypt(pool, "a.b.c.d.e", keys, &plaintext, &plaintext_len, &err, FALSE), FALSE);
+	ck_assert_ptr_null(plaintext);
+	ck_assert_msg(_oidc_strstr(err.text, "cjose_jwe_import failed") == err.text, "%s", err.text);
+
+	/* three parts are not a JWE and are still passed on, unless a JWE is what must be there */
+	ck_assert_int_eq(oidc_jwe_decrypt(pool, "a.b.c", keys, &plaintext, &plaintext_len, &err, FALSE), TRUE);
+	ck_assert_str_eq(plaintext, "a.b.c");
+	plaintext = NULL;
+	_oidc_memset(&err, 0, sizeof(err));
+	ck_assert_int_eq(oidc_jwe_decrypt(pool, "a.b.c", keys, &plaintext, &plaintext_len, &err, TRUE), FALSE);
+	ck_assert_ptr_null(plaintext);
+	ck_assert_msg(_oidc_strstr(err.text, "cjose_jwe_import failed") == err.text, "%s", err.text);
+}
+END_TEST
+
 START_TEST(test_jose_hash_bytes) {
 	apr_pool_t *pool = oidc_test_pool_get();
 	unsigned char *out = NULL;
@@ -1911,6 +1963,7 @@ int main(void) {
 	tcase_add_test(core, test_jwe_decrypt_use_mismatch);
 	tcase_add_test(core, test_jwe_decrypt_no_keys_configured);
 	tcase_add_test(core, test_jwe_decrypt_refuses_truncated_gcm_tag);
+	tcase_add_test(core, test_jwe_import_error);
 	tcase_add_test(core, test_jose_hash_bytes);
 	tcase_add_test(core, test_jwk_json_parse_and_jwks);
 	tcase_add_test(core, test_jwk_list_destroy);

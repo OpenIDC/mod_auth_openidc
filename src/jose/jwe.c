@@ -186,8 +186,53 @@ static apr_byte_t oidc_jwe_gcm_tag_is_valid(cjose_jwe_t *jwe, const char *compac
 	return TRUE;
 }
 
+/* the number of separators in the compact serialization of a JWE, which has five parts: RFC 7516 section 3.1 */
+#define OIDC_JWE_COMPACT_SEPARATORS 4
+
 /*
- * decrypt a JSON Web Token
+ * check if the input has the five parts of the compact serialization of a JWE, as opposed to the three parts
+ * of a signed JWT
+ */
+static apr_byte_t oidc_jwe_is_compact_jwe(const char *input) {
+	int n = 0;
+	for (const char *p = input; (p != NULL) && (*p != '\0'); p++)
+		if (*p == OIDC_CHAR_DOT)
+			n++;
+	return (n == OIDC_JWE_COMPACT_SEPARATORS);
+}
+
+/*
+ * report a JWE that cjose could not import, naming the "alg" or the "enc" in its header when that is one that
+ * is not supported: cjose returns no more than "invalid argument" for an algorithm that it does not implement
+ */
+static void oidc_jwe_import_error(apr_pool_t *pool, const char *input, const char *reason, oidc_jose_error_t *err) {
+	char *hdr = NULL;
+	char *alg = NULL;
+	char *enc = NULL;
+	oidc_json_t *json = NULL;
+	const char *dot = input ? strchr(input, OIDC_CHAR_DOT) : NULL;
+
+	if ((dot != NULL) && (oidc_util_base64url_decode(pool, &hdr, apr_pstrmemdup(pool, input, dot - input)) > 0) &&
+	    (oidc_json_parse(pool, hdr, 0, &json, NULL) == TRUE)) {
+		oidc_json_object_get_string(pool, json, OIDC_JOSE_HDR_ALG, &alg, NULL);
+		oidc_json_object_get_string(pool, json, OIDC_JOSE_HDR_ENC, &enc, NULL);
+		oidc_json_decref(json);
+	}
+
+	if ((alg != NULL) && (_oidc_strcmp(alg, CJOSE_HDR_ALG_DIR) != 0) &&
+	    (oidc_jose_jwe_algorithm_is_supported(pool, alg) == FALSE))
+		oidc_jose_error(err, "unsupported JWE \"alg\" value \"%s\" (cjose %s): cjose_jwe_import failed: %s",
+				alg, cjose_version(), reason);
+	else if ((enc != NULL) && (oidc_jose_jwe_encryption_is_supported(pool, enc) == FALSE))
+		oidc_jose_error(err, "unsupported JWE \"enc\" value \"%s\" (cjose %s): cjose_jwe_import failed: %s",
+				enc, cjose_version(), reason);
+	else
+		oidc_jose_error(err, "cjose_jwe_import failed: %s", reason);
+}
+
+/*
+ * decrypt a JSON Web Token; unless the import must succeed, input that is not a JWE is passed on as it is, but
+ * input in the form of a JWE that cannot be imported is an error, as it cannot be a signed JWT either
  */
 apr_byte_t oidc_jwe_decrypt(apr_pool_t *pool, const char *input_json, apr_hash_t *keys, char **plaintext,
 			    int *plaintext_len, oidc_jose_error_t *err, apr_byte_t import_must_succeed) {
@@ -209,12 +254,12 @@ apr_byte_t oidc_jwe_decrypt(apr_pool_t *pool, const char *input_json, apr_hash_t
 				*plaintext_len = (int)content_len;
 		}
 		cjose_jwe_release(jwe);
-	} else if (import_must_succeed == FALSE) {
+	} else if ((import_must_succeed == FALSE) && (oidc_jwe_is_compact_jwe(input_json) == FALSE)) {
 		*plaintext = apr_pstrdup(pool, input_json);
 		if (plaintext_len)
 			*plaintext_len = (int)_oidc_strlen(input_json);
 	} else {
-		oidc_jose_error(err, "cjose_jwe_import failed: %s", oidc_cjose_e2s(pool, cjose_err));
+		oidc_jwe_import_error(pool, input_json, oidc_cjose_e2s(pool, cjose_err), err);
 	}
 	return (*plaintext != NULL);
 }
