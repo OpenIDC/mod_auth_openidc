@@ -57,6 +57,13 @@
   got past the selection of a key and the key agreement in cjose was never run
 
 12/08/2026
+- security: bound the number of chunks that is taken from the counter cookie of a chunked cookie where that
+  cookie is cleared, as CVE-2024-24814 did in 2.4.15.2 where it is read: with OIDCSessionType "client-cookie" a
+  request without a session, such as a logout request, with a counter cookie that announces a large number of
+  chunks made the server write a Set-Cookie header for each of them, which takes the memory and the CPU time of
+  the process that handles the request; the bounds are now checked where the counter is read, for all of its
+  uses; the default OIDCSessionType "server-cache" is affected only with OIDCSessionCacheFallbackToCookie "On",
+  for as long as the cache backend fails (GHSA-ww76-2prx-j357)
 - ci: also build and test against cjose 1.0.0, a library with another name (libcjose.so.1) that takes OpenSSL
   >= 3.0 and builds with CMake only; it is not released yet and is taken from the main branch of cisco/cjose at a
   pinned commit, once with its default options and once with the ML-DSA signature algorithms enabled

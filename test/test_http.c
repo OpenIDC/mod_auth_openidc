@@ -725,6 +725,66 @@ START_TEST(test_set_chunked_cookie_clear) {
 }
 END_TEST
 
+/* count the Set-Cookie response headers that set a cookie whose "<name>=<value>" starts with the given string */
+static int test_http_count_set_cookie(const request_rec *r, const char *starts_with) {
+	const apr_array_header_t *h = apr_table_elts(r->err_headers_out);
+	const apr_table_entry_t *elts = (const apr_table_entry_t *)h->elts;
+	int n = 0;
+	for (int i = 0; i < h->nelts; i++)
+		if ((_oidc_strcmp(elts[i].key, "Set-Cookie") == 0) &&
+		    (_oidc_strncmp(elts[i].val, starts_with, _oidc_strlen(starts_with)) == 0))
+			n++;
+	return n;
+}
+
+/*
+ * the counter cookie is sent by the client, and clearing a chunked cookie writes a Set-Cookie header for each
+ * chunk that it announces: that is only done for a count that could have been written here, and a counter that
+ * holds anything else is removed without touching a chunk
+ */
+START_TEST(test_set_chunked_cookie_clear_count_out_of_bounds) {
+	request_rec *r = oidc_test_request_get();
+
+	/* the maximum is still honoured: 99 chunks and the counter, next to the cookie itself */
+	apr_table_set(r->headers_in, "Cookie", "big_chunks=99");
+	ck_assert(oidc_http_set_chunked_cookie(r, "big", "", 0, 100, NULL) == TRUE);
+	ck_assert_int_eq(test_http_count_set_cookie(r, "big_"), 100);
+	ck_assert_int_eq(test_http_count_set_cookie(r, "big_98=;"), 1);
+	ck_assert_int_eq(test_http_count_set_cookie(r, "big_chunks=;"), 1);
+	ck_assert_int_eq(test_http_count_set_cookie(r, "big=;"), 1);
+
+	/* one more than the maximum: only the counter goes */
+	apr_table_clear(r->err_headers_out);
+	apr_table_set(r->headers_in, "Cookie", "big_chunks=100");
+	ck_assert(oidc_http_set_chunked_cookie(r, "big", "", 0, 100, NULL) == TRUE);
+	ck_assert_int_eq(test_http_count_set_cookie(r, "big_"), 1);
+	ck_assert_int_eq(test_http_count_set_cookie(r, "big_chunks=;"), 1);
+	ck_assert_int_eq(test_http_count_set_cookie(r, "big=;"), 1);
+
+	/* a negative count: the same */
+	apr_table_clear(r->err_headers_out);
+	apr_table_set(r->headers_in, "Cookie", "big_chunks=-1");
+	ck_assert(oidc_http_set_chunked_cookie(r, "big", "", 0, 100, NULL) == TRUE);
+	ck_assert_int_eq(test_http_count_set_cookie(r, "big_"), 1);
+	ck_assert_int_eq(test_http_count_set_cookie(r, "big_chunks=;"), 1);
+
+	/* the largest count that the counter can hold, where a value that fits in one cookie replaces a chunked one */
+	apr_table_clear(r->err_headers_out);
+	apr_table_set(r->headers_in, "Cookie", "big_chunks=2147483647");
+	ck_assert(oidc_http_set_chunked_cookie(r, "big", "value", 0, 100, NULL) == TRUE);
+	ck_assert_int_eq(test_http_count_set_cookie(r, "big_"), 1);
+	ck_assert_int_eq(test_http_count_set_cookie(r, "big_chunks=;"), 1);
+	ck_assert_int_eq(test_http_count_set_cookie(r, "big=value;"), 1);
+
+	/* a counter that is not a number at all is no counter: nothing is cleared, as before */
+	apr_table_clear(r->err_headers_out);
+	apr_table_set(r->headers_in, "Cookie", "big_chunks=many");
+	ck_assert(oidc_http_set_chunked_cookie(r, "big", "", 0, 100, NULL) == TRUE);
+	ck_assert_int_eq(test_http_count_set_cookie(r, "big_"), 0);
+	ck_assert_int_eq(test_http_count_set_cookie(r, "big=;"), 1);
+}
+END_TEST
+
 START_TEST(test_other_header_getters) {
 	request_rec *r = oidc_test_request_get();
 	apr_table_set(r->headers_in, "X-Requested-With", "XMLHttpRequest");
@@ -1634,6 +1694,7 @@ int main(void) {
 	tcase_add_test(accept, test_set_cookie_append_env_and_size_warn);
 	tcase_add_test(accept, test_get_chunked_cookie_negatives);
 	tcase_add_test(accept, test_set_chunked_cookie_clear);
+	tcase_add_test(accept, test_set_chunked_cookie_clear_count_out_of_bounds);
 	tcase_add_test(accept, test_other_header_getters);
 	tcase_add_test(accept, test_init_and_cleanup_noop);
 

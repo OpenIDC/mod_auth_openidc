@@ -5427,6 +5427,38 @@ START_TEST(test_handle_logout_local_no_return_url) {
 }
 END_TEST
 
+/*
+ * a logout request is handled without a session and removes the session cookie, which for OIDCSessionType
+ * "client-cookie" is a chunked one: the counter cookie that such a request sends along must not make it write
+ * a Set-Cookie header for each of the chunks that it announces
+ */
+START_TEST(test_handle_logout_client_cookie_chunk_count_out_of_bounds) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_session_t *session = NULL;
+	int set_cookies = 0;
+
+	c->session_type = OIDC_SESSION_TYPE_CLIENT_COOKIE;
+	apr_table_set(r->headers_in, "Cookie", apr_psprintf(r->pool, "%s_chunks=100", oidc_cfg_dir_cookie_get(r)));
+	oidc_session_load(r, &session);
+	ck_assert_ptr_null(session->remote_user);
+
+	r->args = "logout=get";
+	ck_assert_int_eq(oidc_logout(r, c, session), OK);
+
+	/* the session cookie and its counter are removed, and that is all */
+	const apr_array_header_t *h = apr_table_elts(r->err_headers_out);
+	const apr_table_entry_t *elts = (const apr_table_entry_t *)h->elts;
+	for (int i = 0; i < h->nelts; i++)
+		if (_oidc_strcmp(elts[i].key, "Set-Cookie") == 0)
+			set_cookies++;
+	ck_assert_int_eq(set_cookies, 2);
+
+	c->session_type = OIDC_SESSION_TYPE_SERVER_CACHE;
+	oidc_session_free(r, session);
+}
+END_TEST
+
 START_TEST(test_handle_logout_local_with_return_url) {
 	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *c = oidc_test_cfg_get();
@@ -8128,6 +8160,7 @@ int main(void) {
 	TCase *logout = tcase_create("logout");
 	tcase_add_checked_fixture(logout, oidc_test_setup, oidc_test_teardown);
 	tcase_add_test(logout, test_handle_logout_local_no_return_url);
+	tcase_add_test(logout, test_handle_logout_client_cookie_chunk_count_out_of_bounds);
 	tcase_add_test(logout, test_handle_logout_local_with_return_url);
 	tcase_add_test(logout, test_handle_logout_invalid_return_url);
 	tcase_add_test(logout, test_handle_logout_request_no_url_no_session);
