@@ -42,8 +42,10 @@
  **************************************************************************/
 
 #include "check_util.h"
+#include "handle/handle.h"
 #include "mod_auth_openidc.h"
 #include "proto/proto.h"
+#include "session.h"
 #include "util.h"
 #include "util/pcre_subst.h"
 #include "util/request_state.h"
@@ -192,6 +194,92 @@ START_TEST(test_util_appinfo_set) {
 	oidc_json_decref(claims);
 }
 END_TEST
+
+/*
+ * overwrite the part of the stack that the functions that the caller called before have used, which is what
+ * the remainder of a request does to it before the application gets to see what was passed to it
+ */
+static void oidc_test_stack_overwrite(void) {
+	volatile char buf[4096];
+	for (size_t i = 0; i < sizeof(buf); i++)
+		buf[i] = ((i % 16) == 15) ? '\0' : 'X';
+}
+
+START_TEST(test_util_appinfo_env_encoding_none) {
+	/* called through a volatile pointer so that it is not inlined and gets a stack frame of its own */
+	void (*volatile stack_overwrite)(void) = oidc_test_stack_overwrite;
+	oidc_json_t *claims = NULL;
+	request_rec *r = oidc_test_request_get();
+
+	ck_assert_int_eq(oidc_json_decode_object(r,
+						 "{"
+						 "\"sub\":\"joe\","
+						 "\"iat\":1796735054,"
+						 "\"anint\":5,"
+						 "\"neg\":-42,"
+						 "\"abool\":true,"
+						 "\"areal\":1.5"
+						 "}",
+						 &claims),
+			 TRUE);
+
+	oidc_util_appinfo_set_all(r, claims, "OIDC_CLAIM_", ",", OIDC_APPINFO_PASS_HEADERS | OIDC_APPINFO_PASS_ENVVARS,
+				  OIDC_APPINFO_ENCODING_NONE);
+
+	/* the values must be the request's own by now: neither the stack nor the claims are there to stay */
+	oidc_json_decref(claims);
+	stack_overwrite();
+
+	ck_assert_table_str(r->subprocess_env, "OIDC_CLAIM_sub", "joe");
+	ck_assert_table_str(r->subprocess_env, "OIDC_CLAIM_iat", "1796735054");
+	ck_assert_table_str(r->subprocess_env, "OIDC_CLAIM_anint", "5");
+	ck_assert_table_str(r->subprocess_env, "OIDC_CLAIM_neg", "-42");
+	ck_assert_table_str(r->subprocess_env, "OIDC_CLAIM_abool", "1");
+	ck_assert_table_str(r->subprocess_env, "OIDC_CLAIM_areal", "1.5");
+
+	ck_assert_table_str(r->headers_in, "OIDC_CLAIM_sub", "joe");
+	ck_assert_table_str(r->headers_in, "OIDC_CLAIM_iat", "1796735054");
+	ck_assert_table_str(r->headers_in, "OIDC_CLAIM_anint", "5");
+	ck_assert_table_str(r->headers_in, "OIDC_CLAIM_neg", "-42");
+}
+END_TEST
+
+#ifdef USE_LIBJQ
+START_TEST(test_util_appinfo_env_encoding_none_userinfo_claims_expr) {
+	const char *name = "Joe Tester, whose name is long enough to be allocated in a block of its own";
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
+	oidc_json_t *claims = NULL;
+	oidc_session_t *z = NULL;
+
+	ck_assert_ptr_null(
+	    oidc_cmd_dir_pass_claims_as_set(oidc_test_cmd_get(OIDCPassClaimsAs), dir_cfg, "environment", "none"));
+	/* the identity filter: the claims that are passed are those of the object that the filter produced */
+	ck_assert_ptr_null(
+	    oidc_cmd_dir_userinfo_claims_expr_set(oidc_test_cmd_get(OIDCUserInfoClaimsExpr), dir_cfg, "."));
+
+	/* there is no session cookie on the request: this creates an empty session */
+	oidc_session_load(r, &z);
+	ck_assert_ptr_nonnull(z);
+	ck_assert_int_eq(oidc_json_decode_object(
+			     r, apr_psprintf(r->pool, "{\"sub\":\"joe\",\"name\":\"%s\",\"anint\":5}", name), &claims),
+			 TRUE);
+	oidc_session_set_userinfo_claims(r, z, claims);
+	oidc_json_decref(claims);
+
+	oidc_userinfo_pass_as(r, cfg, z, oidc_cfg_dir_pass_info_in_get(r), oidc_cfg_dir_pass_info_encoding_get(r));
+
+	/* the object that the filter produced is gone by now, the claims of the session are not */
+	ck_assert_table_str(r->subprocess_env, "OIDC_CLAIM_sub", "joe");
+	ck_assert_table_str(r->subprocess_env, "OIDC_CLAIM_name", name);
+	ck_assert_table_str(r->subprocess_env, "OIDC_CLAIM_anint", "5");
+	ck_assert_table_unset(r->headers_in, "OIDC_CLAIM_name");
+
+	oidc_session_free(r, z);
+}
+END_TEST
+#endif
 
 START_TEST(test_util_appinfo_array_delimiter_escape) {
 	apr_byte_t rc = FALSE;
@@ -2099,6 +2187,10 @@ int main(void) {
 	c = tcase_create("appinfo");
 	tcase_add_checked_fixture(c, oidc_test_setup, oidc_test_teardown);
 	tcase_add_test(c, test_util_appinfo_set);
+	tcase_add_test(c, test_util_appinfo_env_encoding_none);
+#ifdef USE_LIBJQ
+	tcase_add_test(c, test_util_appinfo_env_encoding_none_userinfo_claims_expr);
+#endif
 	tcase_add_test(c, test_util_appinfo_array_delimiter_escape);
 	suite_add_tcase(s, c);
 

@@ -1,4 +1,11 @@
 12/08/2026
+- security: copy the values of the claims that are passed in environment variables with OIDCPassClaimsAs
+  "environment" or "both" and the "none" encoding: since 2.4.20.3 the value of an integer claim such as "iat"
+  pointed to a buffer on the stack of a function that had returned, so that the application was passed what
+  that memory held by the time that it read the variable, and in a build with libjq the string claims of the
+  object that OIDCUserInfoClaimsExpr produces pointed to memory that had been freed; claims that are passed in
+  headers and the "latin1", which is the default, and "base64url" encodings were not affected; reported by
+  trmosala (GHSA-4hf6-8r46-w7f5)
 - security: only decrypt an encrypted JWT whose "alg" is one that is supported: RSA1_5, which was disabled on
   04/23/2024, was still decrypted with an RSA key from OIDCPrivateKeyFiles by a cjose older than 0.6.2.3
 

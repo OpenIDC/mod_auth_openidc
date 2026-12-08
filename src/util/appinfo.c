@@ -142,7 +142,10 @@ static void oidc_util_appinfo_pair_apply(request_rec *r, const char *s_name, con
 			   oidc_http_hdr_value_for_log(r, s_name, s_value));
 
 		if (batched == TRUE)
-			apr_table_addn(ctx->env, s_name, s_value);
+			/* the table keeps the pointer that it is given and a value that was not encoded is still
+			 * the caller's: the buffer that an integer claim is printed in or a string that is owned by
+			 * the claims object, neither of which needs to exist for as long as the request does */
+			apr_table_addn(ctx->env, s_name, apr_pstrdup(r->pool, s_value));
 		else
 			apr_table_set(r->subprocess_env, s_name, s_value);
 	}
