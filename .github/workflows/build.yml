@@ -92,6 +92,58 @@ jobs:
     - name: Test
       run: make check || (cat test/test-suite.log && exit 1)
 
+  cjose-1_0:
+    name: cjose-1.0 (ML-DSA ${{ matrix.ml_dsa }})
+    # cjose 1.0.0 is another library to link against than the 0.6.2.x and 0.8.x of the
+    # other jobs: libcjose.so.1 instead of libcjose.so.0, built with CMake only, on
+    # OpenSSL >= 3.0, and with a cjose_jwk_get_keydata that no longer hands out OpenSSL
+    # objects. The module builds against all three from the same sources, and this job
+    # keeps it that way.
+    #
+    # It is built twice, because ML-DSA (RFC 9964) is a build option of cjose 1.0.0 that
+    # is off by default, so that the version of cjose does not tell whether the algorithms
+    # are there: oidc_jose_ml_dsa_supported() must answer "no" for the one build and "yes"
+    # for the other, and test_jose_ml_dsa_supported fails when it does not. The option
+    # takes OpenSSL >= 3.5, which the runner has; cjose refuses to configure without it.
+    #
+    # 1.0.0 is not released yet: this is the main branch of cisco/cjose, pinned to a commit
+    # so that a change there cannot fail a push here that has nothing to do with it. Move
+    # the pin to follow that branch, and name the tag instead once there is one.
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        ml_dsa: ["OFF", "ON"]
+    env:
+      CJOSE_VERSION: 1.0.0
+      CJOSE_COMMIT: 2e456d4a2f43011ec45c055d35bc9e7fdf400778
+    steps:
+    - uses: actions/checkout@v5
+    - name: Dependencies
+      # no libcjose-dev: the cjose step below provides it
+      run: |
+        sudo apt-get update -y
+        sudo apt-get install -y apache2-dev libssl-dev check pkg-config
+        sudo apt-get install -y libjansson-dev libcurl4-openssl-dev libhiredis-dev libpcre2-dev libjq-dev check
+    - name: cjose ${{ env.CJOSE_VERSION }}
+      run: |
+        curl -fsSL "https://github.com/cisco/cjose/archive/${CJOSE_COMMIT}.tar.gz" | tar xz -C "$RUNNER_TEMP"
+        cmake -S "$RUNNER_TEMP/cjose-${CJOSE_COMMIT}" -B "$RUNNER_TEMP/cjose-build" \
+          -DCMAKE_INSTALL_PREFIX=/usr/local -DCMAKE_BUILD_TYPE=Release \
+          -DCJOSE_BUILD_TESTS=OFF -DCJOSE_ENABLE_ML_DSA=${{ matrix.ml_dsa }}
+        cmake --build "$RUNNER_TEMP/cjose-build" --parallel
+        sudo cmake --install "$RUNNER_TEMP/cjose-build"
+        sudo ldconfig
+        test "$(pkg-config --modversion cjose)" = "${CJOSE_VERSION}"
+    - name: Configure
+      run: |
+        ./autogen.sh
+        ./configure --with-jq
+    - name: Make
+      run: make
+    - name: Test
+      run: make check || (cat test/test-suite.log && exit 1)
+
   valgrind:
     runs-on: ubuntu-latest
     # `make valgrind` defaults OIDC_TEST_REDIS_SERVER/OIDC_TEST_MEMCACHE_SERVER

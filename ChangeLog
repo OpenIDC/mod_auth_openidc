@@ -1,4 +1,7 @@
 12/08/2026
+- ci: also build and test against cjose 1.0.0, a library with another name (libcjose.so.1) that takes OpenSSL
+  >= 3.0 and builds with CMake only; it is not released yet and is taken from the main branch of cisco/cjose at a
+  pinned commit, once with its default options and once with the ML-DSA signature algorithms enabled
 - jose: add oidc_jose_ml_dsa_supported(), which tells whether the cjose in use implements the ML-DSA signature
   algorithms of RFC 9964; its version does not, because cjose 1.0.0 only builds them in when it is asked to;
   nothing depends on it yet: ML-DSA signatures are not verified, whatever cjose can do
