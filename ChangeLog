@@ -1,3 +1,7 @@
+12/08/2026
+- security: only decrypt an encrypted JWT whose "alg" is one that is supported: RSA1_5, which was disabled on
+  04/23/2024, was still decrypted with an RSA key from OIDCPrivateKeyFiles by a cjose older than 0.6.2.3
+
 12/07/2026
 - jose: support the ECDH-ES key agreement algorithms - ECDH-ES, ECDH-ES+A128KW, ECDH-ES+A192KW and
   ECDH-ES+A256KW - to decrypt an encrypted ID token and an encrypted response from the UserInfo endpoint with an

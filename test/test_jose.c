@@ -796,6 +796,108 @@ START_TEST(test_jwe_decrypt_kty_mismatch) {
 }
 END_TEST
 
+/*
+ * have cjose encrypt for an RSA key with the key management algorithm provided, as its sender would; returns
+ * NULL when the cjose in use does not implement that algorithm
+ */
+static char *_jose_test_jwe_rsa_encrypt(apr_pool_t *pool, const oidc_jwk_t *jwk, const char *alg, int with_kid,
+					const char *payload) {
+	cjose_err cjose_err;
+	cjose_header_t *hdr = cjose_header_new(&cjose_err);
+	ck_assert_ptr_nonnull(hdr);
+	ck_assert(cjose_header_set(hdr, CJOSE_HDR_ALG, alg, &cjose_err));
+	ck_assert(cjose_header_set(hdr, CJOSE_HDR_ENC, CJOSE_HDR_ENC_A256GCM, &cjose_err));
+	if (with_kid)
+		ck_assert(cjose_header_set(hdr, CJOSE_HDR_KID, jwk->kid, &cjose_err));
+	cjose_jwe_t *jwe =
+	    cjose_jwe_encrypt(jwk->cjose_jwk, hdr, (const uint8_t *)payload, _oidc_strlen(payload), &cjose_err);
+	cjose_header_release(hdr);
+	if (jwe == NULL)
+		return NULL;
+	char *serialized = cjose_jwe_export(jwe, &cjose_err);
+	ck_assert_ptr_nonnull(serialized);
+	char *rv = apr_pstrdup(pool, serialized);
+	cjose_get_dealloc()(serialized);
+	cjose_jwe_release(jwe);
+	return rv;
+}
+
+/*
+ * return a compact serialized JWE with its header replaced by the one provided
+ */
+static char *_jose_test_jwe_set_header(apr_pool_t *pool, const char *jwe, const char *hdr) {
+	cjose_err cjose_err;
+	char *b64 = NULL;
+	size_t b64_len = 0;
+	ck_assert(cjose_base64url_encode((const uint8_t *)hdr, _oidc_strlen(hdr), &b64, &b64_len, &cjose_err));
+	char *rv = apr_pstrcat(pool, apr_pstrmemdup(pool, b64, b64_len), strchr(jwe, OIDC_CHAR_DOT), NULL);
+	cjose_get_dealloc()(b64);
+	return rv;
+}
+
+/*
+ * a JWE is decrypted only when its key management algorithm is one that is decrypted here: RSA PKCS #1 v1.5
+ * key encryption is refused, with and without a "kid", also when the cjose in use still implements it, whereas
+ * the same key decrypts RSA-OAEP, and RSA-OAEP-256 when cjose implements that
+ */
+START_TEST(test_jwe_decrypt_refuses_rsa1_5) {
+	apr_pool_t *pool = oidc_test_pool_get();
+	oidc_jose_error_t err;
+	oidc_jwk_t *priv = NULL;
+	const char *payload = "this is a secret";
+
+	ck_assert_int_eq(oidc_jwk_parse_pem_private_key(
+			     pool, NULL, apr_psprintf(pool, "%s/%s", oidc_test_srcdir(), "private.pem"), &priv, &err),
+			 TRUE);
+	apr_hash_t *keys = apr_hash_make(pool);
+	apr_hash_set(keys, priv->kid, APR_HASH_KEY_STRING, priv);
+
+	for (int with_kid = 0; with_kid < 2; with_kid++) {
+		char *plaintext = NULL;
+		int plaintext_len = 0;
+
+		const char *oaep = _jose_test_jwe_rsa_encrypt(pool, priv, CJOSE_HDR_ALG_RSA_OAEP, with_kid, payload);
+		ck_assert_ptr_nonnull(oaep);
+		ck_assert_int_eq(oidc_jwe_decrypt(pool, oaep, keys, &plaintext, &plaintext_len, &err, TRUE), TRUE);
+		ck_assert_str_eq(plaintext, payload);
+
+		/* not announced, but a key can be published for it: cjose implements it as of 0.8.0 */
+		const char *oaep256 =
+		    _jose_test_jwe_rsa_encrypt(pool, priv, OIDC_JOSE_HDR_ALG_RSA_OAEP_256, with_kid, payload);
+		if (oaep256 != NULL) {
+			plaintext = NULL;
+			ck_assert_int_eq(oidc_jwe_decrypt(pool, oaep256, keys, &plaintext, &plaintext_len, &err, TRUE),
+					 TRUE);
+			ck_assert_str_eq(plaintext, payload);
+		}
+
+		/* one that cjose would decrypt when it still implements RSA1_5, or else a JWE that names it */
+		const char *rsa1_5 = _jose_test_jwe_rsa_encrypt(pool, priv, "RSA1_5", with_kid, payload);
+		if (rsa1_5 == NULL) {
+			const char *kid = with_kid ? apr_psprintf(pool, ",\"kid\":\"%s\"", priv->kid) : "";
+			rsa1_5 = _jose_test_jwe_set_header(
+			    pool, oaep, apr_psprintf(pool, "{\"alg\":\"RSA1_5\",\"enc\":\"A256GCM\"%s}", kid));
+		}
+		plaintext = NULL;
+		_oidc_memset(&err, 0, sizeof(err));
+		ck_assert_int_eq(oidc_jwe_decrypt(pool, rsa1_5, keys, &plaintext, &plaintext_len, &err, TRUE), FALSE);
+		ck_assert_ptr_null(plaintext);
+		ck_assert_msg(_oidc_strstr(err.text, "unsupported JWE \"alg\" value \"RSA1_5\"") == err.text, "%s",
+			      err.text);
+
+		/* nor when it is parsed as a JWT that may be encrypted */
+		oidc_jwt_t *jwt = NULL;
+		_oidc_memset(&err, 0, sizeof(err));
+		ck_assert_int_eq(oidc_jwt_parse(pool, rsa1_5, &jwt, keys, FALSE, &err), FALSE);
+		ck_assert_ptr_null(jwt);
+		ck_assert_msg(_oidc_strstr(err.text, "unsupported JWE \"alg\" value \"RSA1_5\"") == err.text, "%s",
+			      err.text);
+	}
+
+	oidc_jwk_destroy(priv);
+}
+END_TEST
+
 START_TEST(test_jwe_decrypt_use_mismatch) {
 	apr_pool_t *pool = oidc_test_pool_get();
 	oidc_jose_error_t err;
@@ -1026,11 +1128,10 @@ START_TEST(test_jwe_decrypt_ecdh_es) {
 		}
 
 		/* refused: a Key Wrap variant because cjose does not import it, and direct ECDH-ES, which cjose has
-		 * implemented since 0.6.0, because no type of key is associated with it; either is reported as
-		 * what it is and not as a signed JWT that could not be imported */
+		 * implemented since 0.6.0, because it is not one of the algorithms that are decrypted then; either
+		 * is reported as what it is and not as a signed JWT that could not be imported */
 		ck_assert_ptr_null(plaintext);
-		const char *reason = (_oidc_strcmp(v->alg, "ECDH-ES") == 0) ? "does not match the JWE \"alg\" header"
-									    : "unsupported JWE \"alg\" value";
+		const char *reason = "unsupported JWE \"alg\" value";
 		ck_assert_msg(_oidc_strstr(err.text, reason) != NULL, "%s/%s: %s", v->alg, v->enc, err.text);
 		oidc_jwt_t *jwt = NULL;
 		_oidc_memset(&err, 0, sizeof(err));
@@ -2270,6 +2371,7 @@ int main(void) {
 	tcase_add_test(core, test_jwe_decrypt_kid_not_found);
 	tcase_add_test(core, test_jwe_decrypt_kty_mismatch);
 	tcase_add_test(core, test_jwe_decrypt_use_mismatch);
+	tcase_add_test(core, test_jwe_decrypt_refuses_rsa1_5);
 	tcase_add_test(core, test_jwe_decrypt_no_keys_configured);
 	tcase_add_test(core, test_jwe_decrypt_refuses_truncated_gcm_tag);
 	tcase_add_test(core, test_jwe_decrypt_ecdh_es);

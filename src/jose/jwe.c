@@ -124,6 +124,23 @@ static uint8_t *oidc_jwe_decrypt_any(apr_pool_t *pool, cjose_jwe_t *jwe, apr_has
 }
 
 /*
+ * check that the key management algorithm that a JWE names is one that is decrypted here: those that can be
+ * configured and are announced, "dir", which this module uses for the state that it encrypts itself, and
+ * RSA-OAEP-256, which a key can be published for and that is decrypted when cjose implements it
+ *
+ * NB: this is not left to cjose or to oidc_alg2kty, which maps any "alg" that starts with "RS" to an RSA key:
+ * the "alg" is chosen by the sender of a JWE, who need not be the Provider, and releases of cjose before
+ * 0.6.2.3 implement RSA PKCS #1 v1.5 key encryption ("RSA1_5"); support for that was removed because a private
+ * key operation that reveals, e.g. by the time that it takes, whether the padding of its input is valid lets
+ * the sender decrypt a message, or sign one, without the key (Bleichenbacher, the Marvin attack)
+ */
+static apr_byte_t oidc_jwe_alg_is_allowed(apr_pool_t *pool, const char *alg) {
+	return ((_oidc_strcmp(alg, CJOSE_HDR_ALG_DIR) == 0) ||
+		(_oidc_strcmp(alg, OIDC_JOSE_HDR_ALG_RSA_OAEP_256) == 0) ||
+		(oidc_jose_jwe_algorithm_is_supported(pool, alg) == TRUE));
+}
+
+/*
  * decrypt a JWT and return the plaintext
  */
 static uint8_t *oidc_jwe_decrypt_impl(apr_pool_t *pool, cjose_jwe_t *jwe, apr_hash_t *keys, size_t *content_len,
@@ -136,6 +153,11 @@ static uint8_t *oidc_jwe_decrypt_impl(apr_pool_t *pool, cjose_jwe_t *jwe, apr_ha
 
 	if ((keys == NULL) || (apr_hash_count(keys) == 0)) {
 		oidc_jose_error(err, "no decryption keys configured");
+		return NULL;
+	}
+
+	if (oidc_jwe_alg_is_allowed(pool, alg) == FALSE) {
+		oidc_jose_error(err, "unsupported JWE \"alg\" value \"%s\"", alg);
 		return NULL;
 	}
 
