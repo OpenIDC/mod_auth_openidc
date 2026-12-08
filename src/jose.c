@@ -559,6 +559,32 @@ apr_byte_t oidc_jose_ecdh_es_supported(void) {
 }
 
 /*
+ * a compact serialized JWS that names an ML-DSA signature algorithm and that is signed with nothing: its
+ * protected header is {"alg":"ML-DSA-44"}, its payload {} and its signature a single zero octet
+ */
+#define OIDC_JOSE_ML_DSA_PROBE "eyJhbGciOiJNTC1EU0EtNDQifQ.e30.AA"
+
+/*
+ * check if the ML-DSA signature algorithms of RFC 9964 - ML-DSA-44, ML-DSA-65 and ML-DSA-87 - are implemented
+ * by the cjose that is in use; its version does not tell: cjose 1.0.0 is the first release that has them, and
+ * it only builds them in when it is asked to (CJOSE_ENABLE_ML_DSA, off by default, takes OpenSSL >= 3.5). So
+ * cjose itself is asked: it resolves the algorithm of a JWS when it imports one, before and without looking at
+ * the signature, and it refuses the JWS when it does not implement the algorithm. That takes no function or
+ * constant that an older cjose does not have, so that this also compiles against, and answers "no" for, those
+ *
+ * NB: nothing depends on the answer yet: the module does not verify ML-DSA signatures, whatever cjose can do;
+ * this is what support for them is to be made conditional on, as oidc_jose_ecdh_es_supported() is for ECDH-ES
+ */
+apr_byte_t oidc_jose_ml_dsa_supported(void) {
+	cjose_err cjose_err;
+	cjose_jws_t *jws = cjose_jws_import(OIDC_JOSE_ML_DSA_PROBE, sizeof(OIDC_JOSE_ML_DSA_PROBE) - 1, &cjose_err);
+	const apr_byte_t supported = (jws != NULL);
+	/* releasing the NULL that a refused import returns is a no-op in every version of cjose */
+	cjose_jws_release(jws);
+	return supported;
+}
+
+/*
  * hash a byte sequence with the specified algorithm
  */
 apr_byte_t oidc_jose_hash_bytes(apr_pool_t *pool, const char *s_digest, const unsigned char *input,

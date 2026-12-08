@@ -1023,6 +1023,61 @@ START_TEST(test_jose_ecdh_es_supported) {
 }
 END_TEST
 
+static const char *const _jose_test_ml_dsa_algs[] = {"ML-DSA-44", "ML-DSA-65", "ML-DSA-87"};
+
+/*
+ * the ML-DSA signature algorithms (RFC 9964) are in cjose >= 1.0.0 only, and there only when cjose was built
+ * with them (CJOSE_ENABLE_ML_DSA, off by default), which its version does not tell: see
+ * oidc_jose_ml_dsa_supported(). Whether they must be there is established here by having cjose generate an
+ * ML-DSA key, and not by asking the module, for the reason that is given at _jose_test_ecdh_es_expected()
+ */
+START_TEST(test_jose_ml_dsa_supported) {
+	apr_pool_t *pool = oidc_test_pool_get();
+	apr_byte_t expected = FALSE;
+
+#ifdef CJOSE_HDR_ALG_ML_DSA_44
+	/* the headers of cjose >= 1.0.0: the functions for the key type exist, and fail when ML-DSA is not built in */
+	cjose_err cjose_err;
+	cjose_jwk_t *jwk = cjose_jwk_create_AKP_random(CJOSE_JWK_AKP_ML_DSA_44, &cjose_err);
+	if (jwk != NULL) {
+		expected = TRUE;
+
+		/* and what is then reported as supported does work: cjose verifies a signature that it produced */
+		cjose_header_t *hdr = cjose_header_new(&cjose_err);
+		ck_assert_ptr_nonnull(hdr);
+		ck_assert(cjose_header_set(hdr, CJOSE_HDR_ALG, CJOSE_HDR_ALG_ML_DSA_44, &cjose_err));
+		cjose_jws_t *signed_jws = cjose_jws_sign(jwk, hdr, (const uint8_t *)"{}", 2, &cjose_err);
+		ck_assert_msg(signed_jws != NULL, "cjose_jws_sign failed: %s", cjose_err.message);
+		const char *compact = NULL;
+		ck_assert(cjose_jws_export(signed_jws, &compact, &cjose_err));
+
+		cjose_jws_t *jws = cjose_jws_import(compact, _oidc_strlen(compact), &cjose_err);
+		ck_assert_msg(jws != NULL, "cjose_jws_import failed: %s", cjose_err.message);
+		ck_assert_msg(cjose_jws_verify(jws, jwk, &cjose_err), "cjose_jws_verify failed: %s", cjose_err.message);
+
+		cjose_jws_release(jws);
+		cjose_jws_release(signed_jws);
+		cjose_header_release(hdr);
+		cjose_jwk_release(jwk);
+	}
+#endif
+	/* else the headers of an older cjose: that is libcjose.so.0 at runtime, and no cjose of that name has ML-DSA */
+
+	ck_assert_msg(oidc_jose_ml_dsa_supported() == expected, "cjose %s", cjose_version());
+
+	/*
+	 * whatever cjose can do, the module does not offer the algorithms: nothing is conditional on
+	 * oidc_jose_ml_dsa_supported() yet, and these are the expectations to change to "expected" when it is
+	 */
+	for (size_t i = 0; i < sizeof(_jose_test_ml_dsa_algs) / sizeof(_jose_test_ml_dsa_algs[0]); i++) {
+		const char *alg = _jose_test_ml_dsa_algs[i];
+		ck_assert_msg(oidc_jose_jws_algorithm_is_supported(pool, alg) == FALSE, "%s with cjose %s", alg,
+			      cjose_version());
+		ck_assert_msg(oidc_alg2kty(alg) == -1, "%s with cjose %s", alg, cjose_version());
+	}
+}
+END_TEST
+
 #define _JOSE_TEST_ECDH_ES_KID_P256 "ecdh-p-256"
 #define _JOSE_TEST_ECDH_ES_KID_P384 "ecdh-p-384"
 #define _JOSE_TEST_ECDH_ES_KID_P521 "ecdh-p-521"
@@ -2337,6 +2392,7 @@ int main(void) {
 	tcase_add_test(sup, test_jose_jws_algorithm_is_supported);
 	tcase_add_test(sup, test_jose_alg2kty);
 	tcase_add_test(sup, test_jose_ecdh_es_supported);
+	tcase_add_test(sup, test_jose_ml_dsa_supported);
 	tcase_add_test(sup, test_jose_jwe_supported_algorithms);
 	tcase_add_test(sup, test_jose_jwe_algorithm_is_supported);
 	tcase_add_test(sup, test_jose_jwe_supported_encryptions);

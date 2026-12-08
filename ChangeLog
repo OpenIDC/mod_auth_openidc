@@ -1,4 +1,7 @@
 12/08/2026
+- jose: add oidc_jose_ml_dsa_supported(), which tells whether the cjose in use implements the ML-DSA signature
+  algorithms of RFC 9964; its version does not, because cjose 1.0.0 only builds them in when it is asked to;
+  nothing depends on it yet: ML-DSA signatures are not verified, whatever cjose can do
 - security: copy the values of the claims that are passed in environment variables with OIDCPassClaimsAs
   "environment" or "both" and the "none" encoding: since 2.4.20.3 the value of an integer claim such as "iat"
   pointed to a buffer on the stack of a function that had returned, so that the application was passed what

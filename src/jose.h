@@ -153,6 +153,12 @@ apr_byte_t oidc_jose_jwe_encryption_is_supported(apr_pool_t *pool, const char *e
 /* return the version string of the underlying JOSE backend library */
 const char *oidc_jose_version(void);
 
+/*
+ * check if the underlying JOSE backend library implements the ML-DSA signature algorithms (RFC 9964), which its
+ * version does not tell; NB: the module itself does not verify ML-DSA signatures (yet), whatever this returns
+ */
+apr_byte_t oidc_jose_ml_dsa_supported(void);
+
 /* hash helpers */
 apr_byte_t oidc_jose_hash_string(apr_pool_t *pool, const char *alg, const char *msg, char **hash,
 				 unsigned int *hash_len, oidc_jose_error_t *err);
