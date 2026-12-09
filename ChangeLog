@@ -1,3 +1,8 @@
+12/09/2026
+- test/fuzz: give fuzz_jwt an EC private key and two ECDH-ES seeds for it, one for direct key agreement and one
+  for ECDH-ES+A128KW: the only EC key that the target held was a public signature key, so that no ECDH-ES JWE
+  got past the selection of a key and the key agreement in cjose was never run
+
 12/08/2026
 - ci: also build and test against cjose 1.0.0, a library with another name (libcjose.so.1) that takes OpenSSL
   >= 3.0 and builds with CMake only; it is not released yet and is taken from the main branch of cisco/cjose at a

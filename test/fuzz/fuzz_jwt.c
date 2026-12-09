@@ -13,7 +13,7 @@
  * signature verification against a fixed key set. The key set is the one the
  * unit tests carry for their RFC vectors, so the seeds in corpus/jwt that are
  * real tokens verify successfully and the success paths past the signature
- * check -- claim extraction, re-serialization -- stay reachable (the two JWE
+ * check -- claim extraction, re-serialization -- stay reachable (the JWE
  * vectors decrypt, but carry a plain-text rather than a JSON payload, so they
  * stop at the payload decode; they still drive the key-unwrap and AEAD code):
  *
@@ -22,10 +22,21 @@
  *   RSA   RS256  the x5t-headed id_token vector (no kid)
  *   RSA   RSA-OAEP private key, RFC 7516 §A.1 (JWE decryption)
  *   oct   A128KW, draft-ietf-jose-json-web-encryption-40 §A.3 (JWE decryption)
+ *   EC    ECDH-ES private key on P-256, kid "ecdh-p-256" (JWE decryption)
  *
  * A token without a kid is tried against every key of a compatible type, so
  * mutations of the seeds keep hitting the verification code rather than only
  * the kid lookup.
+ *
+ * The EC private key is what makes ECDH-ES reachable at all: "f6qtj" is a
+ * public signature key, which is never tried for a JWE, so without a private
+ * EC key every ECDH-ES JWE stops at the key selection and the key agreement,
+ * the key derivation and the AES Key Wrap that follow in cjose are not run.
+ * The key and the two seeds for it, jwe-ecdh-es-gcm (direct key agreement) and
+ * jwe-ecdh-es-a128kw (ECDH-ES+A128KW), are vectors of the unit tests
+ * (test_jose.c), which another implementation produced. They decrypt with
+ * cjose >= 0.8.0 only, see oidc_jose_ecdh_es_supported(): with an older cjose
+ * they are refused for their "alg", and that refusal is what they cover then.
  */
 
 #include "fuzz.h"
@@ -107,6 +118,10 @@ static const struct {
      "\"qi\":\"VIMpMYbPf47dT1w_zDUXfPimsSegnMOA1zTaX7aGk_8urY6R8-ZW1FxU7AlWAyLWybqq6t16VFd7hQd0y6flUK4SlOyd"
      "B61gwanOsXGOAOv82cHq0E3eL4HrtZkUuKvnPrMnsUUFlfUdybVzxyjz9JF_XyaY14ardLSjf4L_FNY\"}"},
     {"a128kw", "{\"kty\":\"oct\",\"k\":\"GawgguFyGrWKav7AX4VKUg\"}"},
+    {"ecdh-p-256", "{\"kty\":\"EC\",\"kid\":\"ecdh-p-256\",\"crv\":\"P-256\","
+		   "\"d\":\"wZ5-9Uqm2dz6gevTqBRqNWOWT-LtSd6CCIJI5bemoEk\","
+		   "\"x\":\"U6prmPZVcrAJR78zoL9XoFvKjqy5Fgjbsbhc4EmzJxI\","
+		   "\"y\":\"DM37OCYOHhsXL15AmaZyzcmCdnPtS3VJ6Cs5WSOFSgE\"}"},
     {NULL, NULL},
 };
 
