@@ -1489,6 +1489,12 @@ START_TEST(test_handle_refresh_interval_no_timestamp) {
 }
 END_TEST
 
+/* make a session pass the checks for the host that it was created for and for its maximum duration */
+static void _session_set_valid_for_host(request_rec *r, oidc_session_t *session) {
+	oidc_session_set_cookie_domain(r, session, "www.example.com");
+	oidc_session_set_session_expires(r, session, apr_time_now() + apr_time_from_sec(3600));
+}
+
 START_TEST(test_handle_refresh_request_error_arms) {
 	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *c = oidc_test_cfg_get();
@@ -1501,6 +1507,7 @@ START_TEST(test_handle_refresh_request_error_arms) {
 
 	/* matching access_token but no issuer in the session: the provider lookup fails */
 	oidc_session_set_access_token(r, session, "AT-1");
+	_session_set_valid_for_host(r, session);
 	r->args = "refresh=https%3A%2F%2Fwww.example.com%2Fprotected%2F&access_token=AT-1";
 	ck_assert_int_eq(oidc_refresh_token_request(r, c, session), HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
@@ -3435,6 +3442,7 @@ START_TEST(test_handle_refresh_request_happy_path) {
 	oidc_session_set_issuer(r, session, "https://idp.example.com");
 	oidc_session_set_access_token(r, session, "AT-MATCHING");
 	oidc_session_set_refresh_token(r, session, "RT-OLD");
+	_session_set_valid_for_host(r, session);
 
 	r->args = "refresh=https%3A%2F%2Fwww.example.com%2Fprotected%2F&access_token=AT-MATCHING";
 	ck_assert_int_eq(oidc_refresh_token_request(r, c, session), HTTP_MOVED_TEMPORARILY);
@@ -3449,6 +3457,64 @@ START_TEST(test_handle_refresh_request_happy_path) {
 
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
+	oidc_session_free(r, session);
+}
+END_TEST
+
+/*
+ * the refresh hook is passed the session as the cookie has it: it must refuse one that was created for
+ * another host or that is past its maximum duration, as a request to the application is refused,
+ * before a token is refreshed for it
+ */
+START_TEST(test_handle_refresh_request_session_checks) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_provider_t *provider = oidc_cfg_provider_get(c);
+	oidc_session_t *session = NULL;
+	oidc_session_load(r, &session);
+
+	/* nothing listens on the token endpoint: a refresh that is attempted is reported as "refresh_failed" */
+	oidc_cfg_provider_token_endpoint_url_set(r->pool, provider, "http://127.0.0.1:1/token");
+	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
+
+	session->remote_user = apr_pstrdup(r->pool, "alice");
+	oidc_session_set_issuer(r, session, "https://idp.example.com");
+	oidc_session_set_access_token(r, session, "AT-1");
+	oidc_session_set_refresh_token(r, session, "RT-1");
+	r->args = "refresh=https%3A%2F%2Fwww.example.com%2Fprotected%2F&access_token=AT-1";
+
+	/* a session that was created for another host */
+	oidc_session_set_cookie_domain(r, session, "other.example.com");
+	oidc_session_set_session_expires(r, session, apr_time_now() + apr_time_from_sec(3600));
+	ck_assert_int_eq(oidc_refresh_token_request(r, c, session), HTTP_MOVED_TEMPORARILY);
+	const char *loc = apr_table_get(r->headers_out, "Location");
+	ck_assert_ptr_nonnull(loc);
+	ck_assert_msg(_oidc_strstr(loc, "error_code=cookie_domain_mismatch") != NULL, "cookie domain reported");
+	ck_assert_str_eq(oidc_session_get_access_token(r, session), "AT-1");
+	ck_assert_str_eq(session->remote_user, "alice");
+
+	/* a session without a host is refused in the same way */
+	oidc_session_set_cookie_domain(r, session, NULL);
+	ck_assert_int_eq(oidc_refresh_token_request(r, c, session), HTTP_MOVED_TEMPORARILY);
+	loc = apr_table_get(r->headers_out, "Location");
+	ck_assert_msg(_oidc_strstr(loc, "error_code=cookie_domain_mismatch") != NULL, "missing cookie domain reported");
+
+	/* a session that is past its maximum duration: it is refused and removed */
+	oidc_session_set_cookie_domain(r, session, "www.example.com");
+	oidc_session_set_session_expires(r, session, apr_time_now() - apr_time_from_sec(1));
+	ck_assert_int_eq(oidc_refresh_token_request(r, c, session), HTTP_MOVED_TEMPORARILY);
+	loc = apr_table_get(r->headers_out, "Location");
+	ck_assert_msg(_oidc_strstr(loc, "error_code=session_expired") != NULL, "expired session reported");
+	ck_assert_ptr_null(session->remote_user);
+
+	/* a wrong access token is reported as such, whatever the state of the session: nothing about
+	 * the session is told to, or done for, a caller that does not hold the token */
+	oidc_session_set_access_token(r, session, "AT-1");
+	r->args = "refresh=https%3A%2F%2Fwww.example.com%2Fprotected%2F&access_token=AT-OTHER";
+	ck_assert_int_eq(oidc_refresh_token_request(r, c, session), HTTP_MOVED_TEMPORARILY);
+	loc = apr_table_get(r->headers_out, "Location");
+	ck_assert_msg(_oidc_strstr(loc, "error_code=no_access_token_match") != NULL, "token mismatch comes first");
+
 	oidc_session_free(r, session);
 }
 END_TEST
@@ -7096,6 +7162,81 @@ START_TEST(test_handle_content_handler_redirect_uri_info_no_session) {
 }
 END_TEST
 
+/* put a session for a user in the cache and its cookie on the request, as a browser would present it */
+static void _content_session_cookie(request_rec *r, oidc_cfg_t *c, const char *user) {
+	oidc_session_t *s = e2e_login_session(r, c, oidc_cfg_provider_get(c), user, NULL);
+	ck_assert_ptr_nonnull(s->uuid);
+	apr_table_set(r->headers_in, "Cookie", apr_psprintf(r->pool, "%s=%s", oidc_cfg_dir_cookie_get(r), s->uuid));
+	oidc_session_free(r, s);
+
+	cmd_parms *cmd = oidc_test_cmd_get(OIDCInfoHook);
+	ck_assert_ptr_null(oidc_cmd_info_hook_data_set(cmd, NULL, OIDC_HOOK_INFO_ACCES_TOKEN));
+
+	r->parsed_uri.path = apr_pstrdup(r->pool, "/protected/");
+	r->args = "info=json&extend_session=false";
+}
+
+/*
+ * a request for session info that the authentication hook did not retain a session for is not served
+ * from the session cookie when the request was not authenticated with that session: the session that the
+ * cookie refers to was not checked then
+ */
+START_TEST(test_handle_content_handler_info_session_not_authenticated) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *c = oidc_test_cfg_get();
+	_content_session_cookie(r, c, "alice");
+
+	/* let through without authentication: a CORS preflight, or a request that also asks for the JWKs */
+	r->user = "";
+	r->ap_auth_type = NULL;
+	r->method_number = M_OPTIONS;
+	ck_assert_int_eq(oidc_content_handler(r), HTTP_UNAUTHORIZED);
+	r->method_number = M_GET;
+	r->ap_auth_type = OIDC_AUTH_TYPE_OPENID_OAUTH20;
+	ck_assert_int_eq(oidc_content_handler(r), HTTP_UNAUTHORIZED);
+	r->user = NULL;
+	ck_assert_int_eq(oidc_content_handler(r), HTTP_UNAUTHORIZED);
+
+	/* authenticated with an access token, also when that is one of the same user */
+	r->user = "mallory";
+	r->ap_auth_type = OIDC_AUTH_TYPE_OPENID_OAUTH20;
+	ck_assert_int_eq(oidc_content_handler(r), HTTP_UNAUTHORIZED);
+	r->user = "alice";
+	ck_assert_int_eq(oidc_content_handler(r), HTTP_UNAUTHORIZED);
+
+	/* a user without an authentication type that says how it was established */
+	r->ap_auth_type = NULL;
+	ck_assert_int_eq(oidc_content_handler(r), HTTP_UNAUTHORIZED);
+
+	/* authenticated with a session, but not with the one that the cookie refers to */
+	r->user = "mallory";
+	r->ap_auth_type = OIDC_AUTH_TYPE_OPENID_CONNECT;
+	ck_assert_int_eq(oidc_content_handler(r), HTTP_UNAUTHORIZED);
+
+	/* nothing was sent for any of them */
+	ck_assert_ptr_null(oidc_request_state_get(r, "sent_body"));
+}
+END_TEST
+
+/*
+ * Apache does not run the authentication hook for an internal redirect or a sub-request that the same
+ * configuration applies to, so that no session is retained for it: a request for session info that comes
+ * from a request that was authenticated with the session is served from the session cookie
+ */
+START_TEST(test_handle_content_handler_info_session_inherited) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *c = oidc_test_cfg_get();
+	_content_session_cookie(r, c, "alice");
+
+	r->user = "alice";
+	r->ap_auth_type = "OpenID-Connect";
+	ck_assert_int_eq(oidc_content_handler(r), OK);
+	const char *body = oidc_request_state_get(r, "sent_body");
+	ck_assert_ptr_nonnull(body);
+	ck_assert_ptr_nonnull(_oidc_strstr(body, "\"" OIDC_HOOK_INFO_ACCES_TOKEN "\""));
+}
+END_TEST
+
 START_TEST(test_handle_content_handler_redirect_uri_dpop_disabled) {
 	request_rec *r = oidc_test_request_get();
 	r->parsed_uri.path = apr_pstrdup(r->pool, "/protected/");
@@ -7511,6 +7652,7 @@ int main(void) {
 	tcase_add_test(refresh, test_handle_refresh_request_session_has_no_access_token);
 	tcase_add_test(refresh, test_handle_refresh_request_access_token_mismatch);
 	tcase_add_test(refresh, test_handle_refresh_request_happy_path);
+	tcase_add_test(refresh, test_handle_refresh_request_session_checks);
 	tcase_add_test(refresh, test_handle_refresh_grant_cache_hit);
 	tcase_add_test(refresh, test_handle_refresh_grant_with_id_token);
 	tcase_add_test(refresh, test_handle_refresh_grant_cached_results_clamps_and_id_token);
@@ -7705,6 +7847,8 @@ int main(void) {
 	tcase_add_test(content, test_handle_content_handler_redirect_uri_http_state);
 	tcase_add_test(content, test_handle_content_handler_redirect_uri_html_state);
 	tcase_add_test(content, test_handle_content_handler_redirect_uri_info_no_session);
+	tcase_add_test(content, test_handle_content_handler_info_session_not_authenticated);
+	tcase_add_test(content, test_handle_content_handler_info_session_inherited);
 	tcase_add_test(content, test_handle_content_handler_redirect_uri_dpop_disabled);
 	tcase_add_test(content, test_handle_content_handler_discovery_state);
 	tcase_add_test(content, test_handle_content_handler_authn_post_state);

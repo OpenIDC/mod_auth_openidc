@@ -48,20 +48,62 @@
 #include "util/util_cfg.h"
 
 /*
+ * see if this request was authenticated with a session: by the authentication hook, or by the request that
+ * it is an internal redirect or a sub-request of, which it inherits the user and the authentication type from
+ */
+static apr_byte_t oidc_content_session_authenticated(const request_rec *r) {
+	return (r->user != NULL) && (r->user[0] != '\0') && (r->ap_auth_type != NULL) &&
+	       (_oidc_strnatcasecmp(r->ap_auth_type, OIDC_AUTH_TYPE_OPENID_CONNECT) == 0);
+}
+
+/*
+ * get the session that a request for session info is served with, or NULL when there is none
+ */
+static oidc_session_t *oidc_content_info_session_get(request_rec *r) {
+	oidc_session_t *session = NULL;
+
+	/* see if a session was retained in the request state */
+	apr_pool_userdata_get((void **)&session, OIDC_USERDATA_SESSION, r->pool);
+	if (session != NULL)
+		return session;
+
+	/*
+	 * No session was retained, so the authentication hook did not handle this as a request for session info
+	 * and did not check a session for it. Apache does not run that hook for an internal redirect or a
+	 * sub-request when the same configuration applies to it: such a request for session info is served when
+	 * the request that it comes from was authenticated with the session. In any other case the session cookie
+	 * is not looked at: the request was let through without authentication, as a CORS preflight or a request
+	 * for the JWKs is, or it was authenticated with an access token, and the session that the cookie refers to
+	 * was not checked: not for the host that it was created for, not for its maximum duration and not
+	 * against the Require directives that apply.
+	 */
+	if (oidc_content_session_authenticated(r) == FALSE) {
+		oidc_warn(r, "no session was authenticated for this request");
+		return NULL;
+	}
+
+	/* load the session that the request was authenticated with from the cache */
+	oidc_session_load(r, &session);
+	if ((session->remote_user == NULL) || (_oidc_strcmp(session->remote_user, r->user) != 0)) {
+		oidc_warn(r, "the session is not the one that this request was authenticated with");
+		oidc_session_free(r, session);
+		return NULL;
+	}
+
+	return session;
+}
+
+/*
  * handle a request for session info on the redirect URI
  */
 static int oidc_content_handle_info_request(request_rec *r, oidc_cfg_t *c) {
 	int rc = OK;
 	/* track if the session needs to be updated/saved into the cache */
 	apr_byte_t needs_save = FALSE;
-	oidc_session_t *session = NULL;
+	oidc_session_t *session = oidc_content_info_session_get(r);
 
-	/* see if a session was retained in the request state */
-	apr_pool_userdata_get((void **)&session, OIDC_USERDATA_SESSION, r->pool);
-
-	/* if no retained session was found, load it from the cache or create a new one*/
 	if (session == NULL)
-		oidc_session_load(r, &session);
+		return HTTP_UNAUTHORIZED;
 
 	/*
 	 * see if the request state indicates that the (retained)

@@ -472,6 +472,22 @@ int oidc_refresh_token_request(request_rec *r, oidc_cfg_t *c, oidc_session_t *se
 		goto end;
 	}
 
+	/*
+	 * this handler is passed the session as it was loaded from the cookie, so apply what a request to the
+	 * application is checked for: the session was created for this host and has not reached its maximum duration
+	 */
+	if (oidc_check_cookie_domain(r, c, session) == FALSE) {
+		error_code = "cookie_domain_mismatch";
+		goto end;
+	}
+
+	if (apr_time_now() > oidc_session_get_session_expires(r, session)) {
+		oidc_warn(r, "maximum session duration exceeded for user: %s", session->remote_user);
+		oidc_session_kill(r, session);
+		error_code = "session_expired";
+		goto end;
+	}
+
 	/* get a handle to the provider configuration */
 	if (oidc_get_provider_from_session(r, c, session, &provider) == FALSE) {
 		error_code = "session_corruption";

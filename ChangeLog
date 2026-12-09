@@ -1,4 +1,19 @@
 12/09/2026
+- security: apply the checks for the host that a session was created for and for OIDCSessionMaxDuration in the
+  refresh hook ("refresh=<url>&access_token=<token>" on the redirect URI) as well: the holder of a session cookie
+  and of the access token of that session could have the token refreshed once more after the session had reached
+  its maximum duration; such a request is now redirected with the error_code "session_expired", or
+  "cookie_domain_mismatch" for a session of another host
+- security: only serve a request for session info (OIDCInfoHook) with a session that was checked for that request:
+  when the authentication hook had not retained a session for it, the content handler loaded the one that the
+  session cookie refers to; that is the case for a request that is let through without authentication, such as an
+  OPTIONS request or one that also asks for the JWKs, and for one that is authenticated with an access token, so
+  that with the redirect URI under AuthType auth-openidc or oauth20 the holder of a session cookie was served the
+  info of that session without the checks for the host that it was created for and for OIDCSessionMaxDuration, with
+  an OPTIONS request also without the Require directives that apply, and could keep the session alive beyond its
+  maximum duration by repeating the request; a request that reaches the info hook by an internal redirect or a
+  sub-request from a request that was authenticated with the session is served as before; AuthType openid-connect
+  was not affected
 - test/fuzz: give fuzz_jwt an EC private key and two ECDH-ES seeds for it, one for direct key agreement and one
   for ECDH-ES+A128KW: the only EC key that the target held was a public signature key, so that no ECDH-ES JWE
   got past the selection of a key and the key agreement in cjose was never run
