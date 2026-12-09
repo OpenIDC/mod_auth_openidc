@@ -271,10 +271,47 @@ AP_DECLARE(int) ap_is_initial_req(request_rec *r) {
 	return (r->main == NULL) && (r->prev == NULL);
 }
 
+/*
+ * the character that the digits after the backslash at s stand for in an expression, and their number in
+ * *digits: one to three octal digits; -1 for any other run of digits, which the expression parser of httpd
+ * refuses
+ */
+static int oidc_test_expr_octal(const char *s, size_t *digits) {
+	int value = 0;
+	int valid = 1;
+	size_t n = 0;
+	while (apr_isdigit(s[1 + n])) {
+		if ((s[1 + n] > '7') || (n >= 3))
+			valid = 0;
+		else
+			value = (value * 8) + (s[1 + n] - '0');
+		n++;
+	}
+	*digits = n;
+	return (valid && (value <= 0xff)) ? value : -1;
+}
+
+/* see if an expression holds an escape sequence that the expression parser of httpd refuses */
+static int oidc_test_expr_bad_escape(const char *s) {
+	size_t digits = 0;
+	while (*s != '\0') {
+		if ((s[0] != '\\') || (s[1] == '\0')) {
+			s++;
+		} else if (apr_isdigit(s[1]) == 0) {
+			s += 2;
+		} else if (oidc_test_expr_octal(s, &digits) < 0) {
+			return 1;
+		} else {
+			s += 1 + digits;
+		}
+	}
+	return 0;
+}
+
 AP_DECLARE(ap_expr_info_t *)
 ap_expr_parse_cmd_mi(const cmd_parms *cmd, const char *expr, unsigned int flags, const char **err,
 		     ap_expr_lookup_fn_t *lookup_fn, int module_index) {
-	if (strcmp(expr, "#") == 0) {
+	if ((strcmp(expr, "#") == 0) || oidc_test_expr_bad_escape(expr)) {
 		*err = "error";
 		return NULL;
 	}
@@ -286,10 +323,128 @@ ap_expr_parse_cmd_mi(const cmd_parms *cmd, const char *expr, unsigned int flags,
 	return rv;
 }
 
+/*
+ * A model of what httpd makes of an expression that yields a string, as far as the tests need it: an escape
+ * sequence that the expression parser of httpd does not know is refused when the expression is parsed, the
+ * others are resolved as that parser resolves them, %{HTTP:<name>} is a request header,
+ * %{ENV:<name>} and %{reqenv:<name>} are variables of the request environment, %{error:<text>} fails the
+ * evaluation and any other variable is empty, as a regular expression back reference is. Text that follows a
+ * NUL character is cut off up to the next variable, which is what the parser does with it.
+ */
+
+/* the length of the variable that starts at s, with the variables in its argument */
+static size_t oidc_test_expr_var_len(const char *s) {
+	size_t n = 2;
+	int depth = 1;
+	while ((s[n] != '\0') && (depth > 0)) {
+		if ((s[n] == '\\') && (s[n + 1] != '\0')) {
+			n++;
+		} else if ((s[n] == '%') && (s[n + 1] == '{')) {
+			depth++;
+			n++;
+		} else if (s[n] == '}') {
+			depth--;
+		}
+		n++;
+	}
+	return n;
+}
+
+/* the value of the variable of length n that starts at s; NULL with *err set when it fails */
+static const char *oidc_test_expr_var(request_rec *r, const char *s, size_t n, const char **err) {
+	const char *value = NULL;
+	size_t len = n - 2;
+	if (s[n - 1] == '}')
+		len--;
+	char *name = apr_pstrmemdup(r->pool, s + 2, len);
+	char *arg = strchr(name, ':');
+	if (arg == NULL)
+		return "";
+	*arg = '\0';
+	arg++;
+	if (apr_strnatcasecmp(name, "HTTP") == 0)
+		value = apr_table_get(r->headers_in, arg);
+	else if ((apr_strnatcasecmp(name, "ENV") == 0) || (apr_strnatcasecmp(name, "reqenv") == 0))
+		value = apr_table_get(r->subprocess_env, arg);
+	else if (apr_strnatcasecmp(name, "error") == 0) {
+		if (err)
+			*err = "error";
+		return NULL;
+	}
+	return value ? value : "";
+}
+
+/* the character that the escape sequence at s stands for, and its length in *n */
+static int oidc_test_expr_escape(const char *s, size_t *n) {
+	static const char names[] = "nrtbf";
+	static const char values[] = "\n\r\t\b\f";
+	const char *name = NULL;
+	int value = 0;
+	*n = 2;
+	if (apr_isdigit(s[1])) {
+		size_t digits = 0;
+		value = oidc_test_expr_octal(s, &digits);
+		/* an expression with any other run of digits is refused when it is parsed */
+		if (value < 0)
+			return (unsigned char)s[1];
+		*n = 1 + digits;
+		return value;
+	}
+	name = strchr(names, s[1]);
+	return name ? (unsigned char)values[name - names] : (unsigned char)s[1];
+}
+
 AP_DECLARE(const char *) ap_expr_str_exec(request_rec *r, const ap_expr_info_t *expr, const char **err) {
+	const char *s = expr->filename;
+	const char *result = "";
+	const char *value = NULL;
+	char *text = NULL;
+	size_t len = 0;
+	size_t n = 0;
+	int c = 0;
+	int cut = 0;
+
 	if (err)
 		*err = NULL;
-	return expr->filename;
+	if ((s == NULL) || (r == NULL))
+		return s;
+
+	/* the text between two variables */
+	text = apr_pcalloc(r->pool, strlen(s) + 1);
+
+	while (*s != '\0') {
+		if (((s[0] == '%') && (s[1] == '{')) || ((s[0] == '$') && apr_isdigit(s[1]))) {
+			text[len] = '\0';
+			result = apr_pstrcat(r->pool, result, text, NULL);
+			len = 0;
+			cut = 0;
+			if (s[0] == '$') {
+				s += 2;
+				continue;
+			}
+			n = oidc_test_expr_var_len(s);
+			value = oidc_test_expr_var(r, s, n, err);
+			if (value == NULL)
+				return NULL;
+			result = apr_pstrcat(r->pool, result, value, NULL);
+			s += n;
+			continue;
+		}
+		n = 1;
+		c = (unsigned char)s[0];
+		if ((s[0] == '\\') && (s[1] != '\0'))
+			c = oidc_test_expr_escape(s, &n);
+		if (c == '\0')
+			cut = 1;
+		if (cut == 0) {
+			text[len] = (char)c;
+			len++;
+		}
+		s += n;
+	}
+	text[len] = '\0';
+
+	return apr_pstrcat(r->pool, result, text, NULL);
 }
 
 /* Return the primed first command-output line; an unprimed command fails with NULL. */

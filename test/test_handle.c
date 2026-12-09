@@ -25,6 +25,8 @@
  *
  **************************************************************************/
 
+#include <stdarg.h>
+
 #include "cache/cache.h"
 #include "cfg/cfg_int.h"
 #include "cfg/dir.h"
@@ -3527,10 +3529,332 @@ END_TEST
 
 /* helper that re-applies the same Require-claim pattern used throughout the legacy tests */
 static authz_status _legacy_authz(request_rec *r, oidc_json_t *json, const char *require_args) {
-	ap_expr_info_t *parsed = (ap_expr_info_t *)apr_pcalloc(r->pool, sizeof(ap_expr_info_t));
-	parsed->filename = require_args;
+	const void *parsed = NULL;
+	ck_assert_ptr_null(oidc_authz_24_parse_config(oidc_test_cmd_get("Require"), require_args, &parsed));
+	ck_assert_ptr_nonnull(parsed);
 	return oidc_authz_24_worker(r, json, require_args, parsed, oidc_authz_match_claim);
 }
+
+/*
+ * The specifications of a "Require claim" line are told apart when the configuration is read and each one is
+ * evaluated as an expression of its own. The tests below record what a line is evaluated to with a match
+ * function that never matches. The expression stubs are a model of httpd: that the result is what httpd makes
+ * of these lines was established by comparing two builds of the module in httpd itself.
+ */
+static apr_array_header_t *_authz_recorded = NULL;
+
+static apr_byte_t _authz_record(request_rec *r, const char *spec, oidc_json_t *claims) {
+	(void)claims;
+	APR_ARRAY_PUSH(_authz_recorded, const char *) = apr_pstrdup(r->pool, spec);
+	return FALSE;
+}
+
+/* have a line evaluated that was parsed beforehand, with the match function that records and never matches */
+static void _authz_evaluate(request_rec *r, const char *line, const void *parsed) {
+	oidc_json_t *claims = oidc_json_object();
+	r->user = "dummy";
+	_authz_recorded = apr_array_make(r->pool, 4, sizeof(const char *));
+	ck_assert_int_eq(oidc_authz_24_worker(r, claims, line, parsed, _authz_record), AUTHZ_DENIED);
+	oidc_json_decref(claims);
+	/* a line that is denied is added to a list in the request environment, which is copied each time: that
+	 * adds up over the thousands of lines that one request is used for here */
+	apr_table_unset(r->subprocess_env, "OIDC_AUTHZ_ERROR");
+}
+
+/* the words of a line that is evaluated as a whole and split afterwards, which is what a line used to mean */
+static const apr_array_header_t *_authz_words(request_rec *r, const char *line) {
+	apr_array_header_t *words = apr_array_make(r->pool, 4, sizeof(const char *));
+	ap_expr_info_t whole;
+	memset(&whole, 0, sizeof(whole));
+	whole.filename = line;
+	const char *t = ap_expr_str_exec(r, &whole, NULL);
+	const char *w = ap_getword_conf(r->pool, &t);
+	while (w[0] != '\0') {
+		APR_ARRAY_PUSH(words, const char *) = w;
+		w = ap_getword_conf(r->pool, &t);
+	}
+	return words;
+}
+
+/* assert that the specifications that were recorded for a line are the expected ones */
+static void _authz_assert_recorded(const char *line, const apr_array_header_t *expected) {
+	const apr_array_header_t *specs = _authz_recorded;
+	ck_assert_msg(specs->nelts == expected->nelts, "\"%s\": %d specifications, expected %d", line, specs->nelts,
+		      expected->nelts);
+	for (int i = 0; i < specs->nelts; i++)
+		ck_assert_msg(
+		    _oidc_strcmp(APR_ARRAY_IDX(specs, i, const char *), APR_ARRAY_IDX(expected, i, const char *)) == 0,
+		    "\"%s\": specification %d is \"%s\", expected \"%s\"", line, i,
+		    APR_ARRAY_IDX(specs, i, const char *), APR_ARRAY_IDX(expected, i, const char *));
+}
+
+/* assert that a line is accepted and evaluated to the expected specifications */
+static void _authz_assert_specs(request_rec *r, const char *line, const apr_array_header_t *expected) {
+	const void *parsed = NULL;
+	ck_assert_ptr_null(oidc_authz_24_parse_config(oidc_test_cmd_get("Require"), line, &parsed));
+	ck_assert_ptr_nonnull(parsed);
+	_authz_evaluate(r, line, parsed);
+	_authz_assert_recorded(line, expected);
+}
+
+/* assert that a line is evaluated to the given specifications; the list ends with NULL */
+static void _authz_assert_specs_are(request_rec *r, const char *line, ...) {
+	apr_array_header_t *expected = apr_array_make(r->pool, 4, sizeof(const char *));
+	va_list ap;
+	va_start(ap, line);
+	const char *spec = va_arg(ap, const char *);
+	while (spec != NULL) {
+		APR_ARRAY_PUSH(expected, const char *) = spec;
+		spec = va_arg(ap, const char *);
+	}
+	va_end(ap);
+	_authz_assert_specs(r, line, expected);
+}
+
+/* quoting and escape sequences: a line means what it meant when it was split after it was evaluated */
+START_TEST(test_handle_authz_specs_quoting) {
+	request_rec *r = oidc_test_request_get();
+
+	_authz_assert_specs_are(r, "sub:a sub:b", "sub:a", "sub:b", NULL);
+	_authz_assert_specs_are(r, "  sub:a \t sub:b  ", "sub:a", "sub:b", NULL);
+	_authz_assert_specs_are(r, "\"name:Hans Jones\" 'dept:Human Resources' sub:a", "name:Hans Jones",
+				"dept:Human Resources", "sub:a", NULL);
+	_authz_assert_specs_are(r, "\"a\"b c", "a", "b", "c", NULL);
+	_authz_assert_specs_are(r, "a\"b c\"", "a\"b", "c\"", NULL);
+	_authz_assert_specs_are(r, "\"not closed a b", "not closed a b", NULL);
+
+	/* the expression parser takes a backslash off, so that one for a regular expression is written twice */
+	_authz_assert_specs_are(r, "\"email~^alice@example\\\\.com$\"", "email~^alice@example\\.com$", NULL);
+	_authz_assert_specs_are(r, "email~^alice@example\\\\.com$", "email~^alice@example\\.com$", NULL);
+	_authz_assert_specs_are(r, "\"sub~^user\\\\d+$\"", "sub~^user\\d+$", NULL);
+	_authz_assert_specs_are(r, "\"name~\\w+ Jones$\"", "name~w+ Jones$", NULL);
+	_authz_assert_specs_are(r, "\"a\\\\\\\\b\"", "a\\b", NULL);
+
+	/* an escape sequence for a space separates two specifications, one for a quote opens or closes one */
+	_authz_assert_specs_are(r, "a\\ b", "a", "b", NULL);
+	_authz_assert_specs_are(r, "a\\40b a\\tb", "a", "b", "a", "b", NULL);
+	_authz_assert_specs_are(r, "\\\"a b\\\" c", "a b", "c", NULL);
+	_authz_assert_specs_are(r, "\\42a b\\42 c", "a b", "c", NULL);
+	_authz_assert_specs_are(r, "\"a\\\\\\\" b\" c", "a\" b", "c", NULL);
+	_authz_assert_specs_are(r, "'a\\\\\\' b' c", "a' b", "c", NULL);
+	_authz_assert_specs_are(r, "a\\101b", "aAb", NULL);
+
+	/* an empty specification in quotes ends the list, as an empty word did */
+	_authz_assert_specs_are(r, "sub:a \"\" sub:b", "sub:a", NULL);
+	_authz_assert_specs_are(r, "", NULL);
+	_authz_assert_specs_are(r, "   ", NULL);
+	_authz_assert_specs_are(r, NULL, NULL);
+
+	/* text after a NUL character is cut off, a back reference is empty */
+	_authz_assert_specs_are(r, "a\\0b c", "a", NULL);
+	_authz_assert_specs_are(r, "a $1 b$2 $3\"c d\"", "a", "b", "c d", NULL);
+	_authz_assert_specs_are(r, "\\0x y$1\"c d\" \"e\\\\$2\" f\"", "c d", "e\" f", NULL);
+}
+END_TEST
+
+/* what a variable holds is part of the specification that it is written in */
+START_TEST(test_handle_authz_specs_variables) {
+	request_rec *r = oidc_test_request_get();
+
+	apr_table_set(r->headers_in, "X-Dept", "sales");
+	_authz_assert_specs_are(r, "\"dept:%{HTTP:X-Dept}\" sub:a", "dept:sales", "sub:a", NULL);
+	_authz_assert_specs_are(r, "dept:%{HTTP:X-Dept} sub:a", "dept:sales", "sub:a", NULL);
+	_authz_assert_specs_are(r, "dept:\\%{HTTP:X-Dept}", "dept:%{HTTP:X-Dept}", NULL);
+	_authz_assert_specs_are(r, "x:%{HTTP:%{HTTP:X-Dept}} \"y %{HTTP:X\\}} z\"", "x:", "y  z", NULL);
+
+	/* whitespace and quotes in it do not start another specification */
+	apr_table_set(r->headers_in, "X-Dept", "x\" \"sub~.");
+	_authz_assert_specs_are(r, "\"dept:%{HTTP:X-Dept}\" sub:a", "dept:x\" \"sub~.", "sub:a", NULL);
+	apr_table_set(r->headers_in, "X-Dept", "x' 'sub~.");
+	_authz_assert_specs_are(r, "'dept:%{HTTP:X-Dept}' sub:a", "dept:x' 'sub~.", "sub:a", NULL);
+	apr_table_set(r->headers_in, "X-Dept", "x sub~.");
+	_authz_assert_specs_are(r, "dept:%{HTTP:X-Dept} sub:a", "dept:x sub~.", "sub:a", NULL);
+	apr_table_set(r->headers_in, "X-Dept", "\"sub~.\"");
+	_authz_assert_specs_are(r, "%{HTTP:X-Dept} sub:a", "\"sub~.\"", "sub:a", NULL);
+	apr_table_set(r->headers_in, "X-Dept", "Human Resources");
+	_authz_assert_specs_are(r, "dept:%{HTTP:X-Dept}", "dept:Human Resources", NULL);
+
+	/* a backslash at the end of it does not take the closing quote with it */
+	apr_table_set(r->headers_in, "X-Dept", "x\\");
+	_authz_assert_specs_are(r, "\"dept:%{HTTP:X-Dept}\" sub:a", "dept:x\\", "sub:a", NULL);
+	/* two backslashes in it stand for one, as in any word */
+	apr_table_set(r->headers_in, "X-Dept", "a\\\\b");
+	_authz_assert_specs_are(r, "\"dept:%{HTTP:X-Dept}\" dept:%{HTTP:X-Dept}", "dept:a\\b", "dept:a\\b", NULL);
+
+	/* one that is empty: a specification without quotes is not there, one in quotes ends the list */
+	apr_table_unset(r->headers_in, "X-Dept");
+	_authz_assert_specs_are(r, "%{HTTP:X-Dept} sub:a", "sub:a", NULL);
+	_authz_assert_specs_are(r, "sub:a \"%{HTTP:X-Dept}\" sub:b", "sub:a", NULL);
+	apr_table_set(r->subprocess_env, "HINT", "h1");
+	_authz_assert_specs_are(r, "\"uid:%{ENV:HINT}\"", "uid:h1", NULL);
+}
+END_TEST
+
+/* a line whose variables hold no whitespace, quote or backslash is evaluated to the words that it was split into
+ * before */
+START_TEST(test_handle_authz_specs_as_before) {
+	request_rec *r = oidc_test_request_get();
+	static const char *const lines[] = {
+	    "sub:user42",
+	    "\"email~^alice@example\\\\.com$\"",
+	    "\"sub~^user\\\\d+$\"",
+	    "\"name~\\w+ Jones$\"",
+	    "\"name:Hans Jones\"",
+	    "sub:nobody sub:user42",
+	    "\"dept:%{HTTP:X-A}\"",
+	    "dept:%{HTTP:X-A}",
+	    "\"\" sub:user42",
+	    "%{HTTP:X-None} sub:user42",
+	    "\"%{HTTP:X-None}\" sub:user42",
+	    "\"a\"b c",
+	    "a\"b c\"",
+	    "'a b' \"c d\"",
+	    "\"unterminated a b",
+	    "a\\ b",
+	    "a\\40b",
+	    "\"a\\42 b\" c",
+	    "\\\"a b\\\"",
+	    "a\\\\\\\\b",
+	    "\"a\\\\\\\" b\" c",
+	    "\"a\\\\\" b",
+	    "a\\0b c",
+	    "\"a\\0b\" c",
+	    "$1\"a b\"",
+	    "a $1 b $0",
+	    "sub~^a{1,3}$",
+	    "x:%{md5:%{HTTP:X-A}} y",
+	    "\"x %{HTTP:X-A\\}} y\" z",
+	    "$0+\"A|%{HTTP:X-None}\\w",
+	    "\",\"\\bx1",
+	    "\\'sub^  =\\f''",
+	    ")\\134%{nosuchvar}=  x1 \\\"\"\\ '",
+	    "%{HTTP:X-B} +$0 a\\101",
+	    "\\$ A*$1x1sub%{HTTP:X-A\\}}user\\x",
+	    "\"\\}|~",
+	    "user $\\f$1%{HTTP:X-B}",
+	    "\\42",
+	    "=%{HTTP:X-A\\}}A\\42'",
+	    "\"%{HTTP:X-A}\t%{HTTP:%{HTTP:X-A}}=\\7\"\"",
+	    "\"\\7",
+	    "\",",
+	    "\\fsub",
+	    ").*\\r^)user\\w",
+	    "\\d'%{HTTP:X-None}?\",  b+~. \\\"",
+	    "\\}% \"\\. (\\ |",
+	    ".\\134user*\"\\.%{HTTP:X-A}\\\\%{HTTP:X-B}).\"\\\"a",
+	    "(\\\\\\7\"    \"'\"'",
+	    "'.",
+	    "%{HTTP:X-A\\}}(\"",
+	    "'%{HTTP:X-A\\}}:,",
+	    "\\%",
+	    "'~@aa:'",
+	    "-\\\"!%{HTTP:X-None}^\t/",
+	    "%{HTTP:X+ \";\\w~",
+	    "\\b*' ,",
+	    "*\\134\\d\" \"'\\z",
+	    "\"~*\\  ,%{HTTP:X-A})   'a",
+	    "-!\"\\\\z",
+	    "\"$0\\\\z",
+	    "\\\".|%{nosuchvar}.*\"",
+	    "\\134",
+	    "b%{HTTP:X-B}    \\.",
+	    "~-;\\%:'\\f?/",
+	    "\\nb\\47\"",
+	};
+
+	apr_table_set(r->headers_in, "X-A", "alpha");
+	apr_table_set(r->headers_in, "X-B", "be.ta");
+	for (size_t i = 0; i < sizeof(lines) / sizeof(lines[0]); i++)
+		_authz_assert_specs(r, lines[i], _authz_words(r, lines[i]));
+}
+END_TEST
+
+/* make up a line from the given characters */
+static const char *_authz_random_line(request_rec *r, unsigned int *seed, const char *alphabet, size_t max) {
+	const size_t n = strlen(alphabet);
+	*seed = (*seed * 1103515245U) + 12345U;
+	const size_t len = (*seed >> 16) % max;
+	char *line = apr_pcalloc(r->pool, len + 1);
+	for (size_t i = 0; i < len; i++) {
+		*seed = (*seed * 1103515245U) + 12345U;
+		line[i] = alphabet[(*seed >> 16) % n];
+	}
+	return line;
+}
+
+/* the same for lines that are made up of the characters that tell specifications apart */
+START_TEST(test_handle_authz_specs_random) {
+	request_rec *r = oidc_test_request_get();
+	unsigned int seed = 20261209;
+	const void *parsed = NULL;
+	int compared = 0;
+
+	/* without a variable: the words that the line was split into before; a line that is refused, for an
+	 * escape sequence that the expression parser does not know, was refused before */
+	for (int i = 0; i < 4000; i++) {
+		const char *line = _authz_random_line(r, &seed, "\\\\\\\\\"\"''  \t$0179a:n.b", 24);
+		if (oidc_authz_24_parse_config(oidc_test_cmd_get("Require"), line, &parsed) == NULL) {
+			_authz_evaluate(r, line, parsed);
+			_authz_assert_recorded(line, _authz_words(r, line));
+			compared++;
+		}
+	}
+	ck_assert_int_gt(compared, 3000);
+
+	/* with variables, closed or not: a line that is accepted is evaluated, whatever it holds */
+	for (int i = 0; i < 4000; i++) {
+		const char *line = _authz_random_line(r, &seed, "\\\\\"' $0%%{{}}a:HTTP", 24);
+		if (oidc_authz_24_parse_config(oidc_test_cmd_get("Require"), line, &parsed) == NULL)
+			_authz_evaluate(r, line, parsed);
+	}
+}
+END_TEST
+
+/* a claim is matched against the specifications, and a line that cannot be parsed or evaluated matches nothing */
+START_TEST(test_handle_authz_specs_match) {
+	request_rec *r = oidc_test_request_get();
+	const void *parsed = NULL;
+	oidc_json_t *claims = NULL;
+	r->user = "dummy";
+	const char *json = "{\"sub\":\"mallory\",\"dept\":\"none\",\"name\":\"Hans Jones\"}";
+	ck_assert_int_eq(oidc_json_decode_object(r, json, &claims), TRUE);
+
+	ck_assert_int_eq(_legacy_authz(r, claims, "sub:alice \"name:Hans Jones\""), AUTHZ_GRANTED);
+	ck_assert_int_eq(_legacy_authz(r, claims, "sub:alice name:Hans Jones"), AUTHZ_DENIED);
+	ck_assert_int_eq(_legacy_authz(r, claims, "\"name~^\\\\w+ Jones$\""), AUTHZ_GRANTED);
+
+	/* a value that says more than one thing does not add a specification that matches */
+	apr_table_set(r->headers_in, "X-Dept", "none");
+	ck_assert_int_eq(_legacy_authz(r, claims, "\"dept:%{HTTP:X-Dept}\""), AUTHZ_GRANTED);
+	apr_table_set(r->headers_in, "X-Dept", "x\" \"sub~.");
+	ck_assert_int_eq(_legacy_authz(r, claims, "\"dept:%{HTTP:X-Dept}\""), AUTHZ_DENIED);
+	apr_table_set(r->headers_in, "X-Dept", "x sub~.");
+	ck_assert_int_eq(_legacy_authz(r, claims, "dept:%{HTTP:X-Dept}"), AUTHZ_DENIED);
+
+	/* an empty specification in quotes ends the list before one that would match */
+	ck_assert_int_eq(_legacy_authz(r, claims, "\"\" sub:mallory"), AUTHZ_DENIED);
+
+	/* an expression that cannot be evaluated denies, also when a specification before it matches */
+	ck_assert_int_eq(_legacy_authz(r, claims, "sub:mallory \"x:%{error:now}\""), AUTHZ_DENIED);
+
+	/* an expression that cannot be parsed is a configuration error: the stubbed parser refuses "#" and an
+	 * escape sequence that httpd does not know */
+	cmd_parms *cmd = oidc_test_cmd_get("Require");
+	ck_assert_ptr_nonnull(oidc_authz_24_parse_config(cmd, "sub:mallory # sub:a", &parsed));
+	ck_assert_ptr_nonnull(oidc_authz_24_parse_config(cmd, "sub:mallory \"x:a\\8\"", &parsed));
+	/* also in text that is in none of the specifications, because it comes after a NUL character */
+	ck_assert_ptr_nonnull(oidc_authz_24_parse_config(cmd, "sub:mallory \\0 \\8", &parsed));
+	ck_assert_ptr_nonnull(oidc_authz_24_parse_config(cmd, "\\0\\1234", &parsed));
+	ck_assert_ptr_null(parsed);
+
+	/* a line that was not parsed beforehand is split into words as it is */
+	ck_assert_int_eq(oidc_authz_24_worker(r, claims, "sub:alice \"name:Hans Jones\"", NULL, oidc_authz_match_claim),
+			 AUTHZ_GRANTED);
+	ck_assert_int_eq(oidc_authz_24_worker(r, claims, NULL, NULL, oidc_authz_match_claim), AUTHZ_DENIED);
+
+	oidc_json_decref(claims);
+}
+END_TEST
 
 START_TEST(test_handle_legacy_authz_worker) {
 	request_rec *r = oidc_test_request_get();
@@ -7754,6 +8078,11 @@ int main(void) {
 	TCase *legacy = tcase_create("legacy");
 	tcase_add_checked_fixture(legacy, oidc_test_setup, oidc_test_teardown);
 	tcase_add_test(legacy, test_handle_legacy_authz_worker);
+	tcase_add_test(legacy, test_handle_authz_specs_quoting);
+	tcase_add_test(legacy, test_handle_authz_specs_variables);
+	tcase_add_test(legacy, test_handle_authz_specs_as_before);
+	tcase_add_test(legacy, test_handle_authz_specs_random);
+	tcase_add_test(legacy, test_handle_authz_specs_match);
 	tcase_add_test(legacy, test_handle_authz_claim_name_cannot_take_over_value);
 	tcase_add_test(legacy, test_handle_legacy_remote_user);
 	tcase_add_test(legacy, test_handle_legacy_is_auth_capable_request);

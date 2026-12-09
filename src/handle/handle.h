@@ -66,6 +66,7 @@ authz_status oidc_authz_24_checker_claims_expr(request_rec *r, const char *requi
 					       const void *parsed_require_args);
 #endif
 authz_status oidc_authz_24_checker_claim(request_rec *r, const char *require_args, const void *parsed_require_args);
+const char *oidc_authz_24_parse_config(cmd_parms *cmd, const char *require_line, const void **parsed_require_line);
 authz_status oidc_authz_24_worker(request_rec *r, oidc_json_t *claims, const char *require_args,
 				  const void *parsed_require_args, oidc_authz_match_claim_fn_type match_claim_fn);
 

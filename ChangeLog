@@ -1,4 +1,12 @@
 12/09/2026
+- security: tell the specifications of a "Require claim" line apart when the configuration is read and evaluate
+  each of them as an expression of its own: the line was evaluated as a whole and split into specifications
+  afterwards, so that whitespace or a quote in the value of a variable started another specification; where a
+  line takes a value from the request, as in Require claim "dept:%{HTTP:X-Dept}", a client could add a
+  specification that any user matches; the value of a variable is now part of the specification that it is
+  written in: an unquoted dept:%{HTTP:X-Dept} matches a value with a space in it, and a variable that holds
+  several specifications no longer yields more than one; a line means what it meant otherwise, backslashes
+  included: one for a regular expression is still written twice, as in "email~^alice@example\\.com$"
 - security: apply the checks for the host that a session was created for and for OIDCSessionMaxDuration in the
   refresh hook ("refresh=<url>&access_token=<token>" on the redirect URI) as well: the holder of a session cookie
   and of the access token of that session could have the token refreshed once more after the session had reached

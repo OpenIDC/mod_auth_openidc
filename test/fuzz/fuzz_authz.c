@@ -29,8 +29,10 @@
  *             handler short-cuts apply to
  *   bit 4     OIDCUnAuthAction pass
  *   bit 5     an OPTIONS request
- *   bit 6     the Require arguments given as an expression (the test stubs
- *             evaluate an expression to its own text)
+ *   bit 6     the Require arguments parsed beforehand, as httpd has them parsed
+ *             when it reads the configuration: each specification is an
+ *             expression of its own (the test stubs resolve escape sequences
+ *             and a few variables in it)
  *   bit 7     a browser navigation (Accept: text/html), so OIDCUnAutzAction
  *             auth issues the authentication request instead of a 401
  * and the rest holds up to four newline-separated sections:
@@ -209,13 +211,11 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
 	fuzz_authz_claims_set(&r, OIDC_REQUEST_STATE_KEY_IDTOKEN, sections[2]);
 	fuzz_authz_claims_set(&r, OIDC_REQUEST_STATE_KEY_CLAIMS, sections[3]);
 
-	ap_expr_info_t *expr = NULL;
-	if (sel & 64) {
-		expr = apr_pcalloc(pool, sizeof(ap_expr_info_t));
-		expr->filename = require_args;
-	}
+	const void *parsed = NULL;
+	if ((sel & 64) && (oidc_authz_24_parse_config(fuzz_cmd(pool, &r, "Require"), require_args, &parsed) != NULL))
+		parsed = NULL;
 
-	oidc_authz_24_checker_claim(&r, require_args, expr);
+	oidc_authz_24_checker_claim(&r, require_args, parsed);
 
 	oidc_test_set_auth_type(NULL);
 	ap_set_module_config(r.per_dir_config, &auth_openidc_module, saved);
