@@ -1551,7 +1551,7 @@ char *oidc_http_get_cookie(request_rec *r, const char *cookieName) {
  * a decimal number, so this bounds both what is written and what is accepted on the way back in */
 #define OIDC_HTTP_COOKIE_CHUNKS_MAX 99
 
-/* what oidc_http_get_chunked_count returns for a counter cookie that holds a number that is not written here */
+/* what oidc_http_get_chunked_count returns for a counter cookie that holds a value that is not written here */
 #define OIDC_HTTP_COOKIE_CHUNKS_INVALID -1
 
 /*
@@ -1564,13 +1564,21 @@ static char *oidc_http_get_chunk_count_name(request_rec *r, const char *cookieNa
 
 /*
  * get the number of cookie chunks set by the browser: 0 when the cookie is not chunked, i.e. when there is no
- * counter cookie or it does not hold a number, and OIDC_HTTP_COOKIE_CHUNKS_INVALID when it holds one that is out
- * of bounds; the counter is sent by the client and the callers loop over what is returned here, so the bounds
- * are checked here, for all of them
+ * counter cookie or it has no value, and OIDC_HTTP_COOKIE_CHUNKS_INVALID when its value is anything but a number
+ * from 0 to OIDC_HTTP_COOKIE_CHUNKS_MAX; the counter is sent by the client and the callers loop over what is
+ * returned here, so it is checked here, for all of them
  */
 static int oidc_http_get_chunked_count(request_rec *r, const char *cookieName) {
 	const char *chunkCountValue = oidc_http_get_cookie(r, oidc_http_get_chunk_count_name(r, cookieName));
-	const int chunkCount = _oidc_str_to_int(chunkCountValue, 0);
+	int chunkCount = 0;
+	/* a counter without a value is what is sent to unset one: a client that returns it holds no chunks */
+	if ((chunkCountValue == NULL) || (*chunkCountValue == '\0'))
+		return 0;
+	if (_oidc_str_to_int_checked(chunkCountValue, &chunkCount) == FALSE) {
+		/* not a number, or one that does not fit in an int; the value is the client's and is not logged */
+		oidc_warn(r, "chunk count for cookie \"%s\" is not a valid number", cookieName);
+		return OIDC_HTTP_COOKIE_CHUNKS_INVALID;
+	}
 	if ((chunkCount < 0) || (chunkCount > OIDC_HTTP_COOKIE_CHUNKS_MAX)) {
 		oidc_warn(r, "chunk count for cookie \"%s\" out of bounds: %d", cookieName, chunkCount);
 		return OIDC_HTTP_COOKIE_CHUNKS_INVALID;
@@ -1620,8 +1628,9 @@ static void oidc_http_clear_chunked_cookie(request_rec *r, const char *cookieNam
 	const int chunkCount = oidc_http_get_chunked_count(r, cookieName);
 	if (chunkCount == 0)
 		return;
-	/* a counter that is out of bounds was not written here, so it does not tell which chunks the browser
-	 * holds: none of them is unset then, only the counter itself, so that it is not sent again */
+	/* a counter that is not a number, or one that is out of bounds, was not written here, so it does not tell
+	 * which chunks the browser holds: none of them is unset then, only the counter itself, so that it is not
+	 * sent again */
 	if (chunkCount != OIDC_HTTP_COOKIE_CHUNKS_INVALID) {
 		for (int i = 0; i < chunkCount; i++)
 			oidc_http_set_cookie(r, oidc_http_get_chunk_cookie_name(r, cookieName, i), "", expires, ext);

@@ -22,6 +22,11 @@
   provider; an algorithm, a key size or a call that such a provider refuses went unnoticed in the other jobs
 
 12/09/2026
+- http: refuse a counter cookie of a chunked cookie whose value is not a number, or is a number that does not
+  fit in an int, the way one that is out of bounds is refused: the cookie is not read, and where it is cleared
+  only the counter is unset; such a counter was taken for none at all, so that the cookie was read as one that
+  is not chunked and the counter was left with the browser; a counter without a value, which is what is sent
+  to unset one, still means that the cookie is not chunked; a follow-up to the fix for GHSA-ww76-2prx-j357
 - take every random value from the random number generator of OpenSSL (RAND_bytes) instead of from the one of
   APR: session identifiers, nonces, PKCE code verifiers, the "jti" of a JWT, a generated crypto passphrase and
   the seed of the shared memory cache hash, among others; they now come from where the keys and initialization

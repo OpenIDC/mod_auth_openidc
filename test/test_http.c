@@ -696,6 +696,27 @@ START_TEST(test_get_chunked_cookie_negatives) {
 	apr_table_set(r->headers_in, "Cookie", "big_chunks=200; big_0=AA");
 	ck_assert_ptr_null(oidc_http_get_chunked_cookie(r, "big", 5));
 
+	/* so is a counter that does not hold a number, also where it starts with one, and a count that does not fit
+	 * in an int: it is not taken for the counter of a cookie that is not chunked, whatever else is sent */
+	static const char *const not_a_count[] = {"many", "3x", "99999999999", "-99999999999"};
+	for (size_t i = 0; i < sizeof(not_a_count) / sizeof(not_a_count[0]); i++) {
+		apr_table_set(
+		    r->headers_in, "Cookie",
+		    apr_psprintf(r->pool, "big_chunks=%s; big=plain; big_0=AA; big_1=BB; big_2=CC", not_a_count[i]));
+		ck_assert_msg(oidc_http_get_chunked_cookie(r, "big", 5) == NULL,
+			      "a cookie was read with the counter \"%s\"", not_a_count[i]);
+	}
+
+	/* a counter without a value is what is sent to unset one, and a count of 0 announces no chunks: the cookie
+	 * is not chunked then, and is read as it is */
+	static const char *const no_count[] = {"", "0"};
+	for (size_t i = 0; i < sizeof(no_count) / sizeof(no_count[0]); i++) {
+		apr_table_set(r->headers_in, "Cookie", apr_psprintf(r->pool, "big_chunks=%s; big=plain", no_count[i]));
+		v = oidc_http_get_chunked_cookie(r, "big", 5);
+		ck_assert_msg(_oidc_strcmp(v, "plain") == 0, "the cookie was not read with the counter \"%s\"",
+			      no_count[i]);
+	}
+
 	/* a missing chunk aborts the reassembly: must not return a truncated prefix */
 	apr_table_set(r->headers_in, "Cookie", "big_chunks=2; big_0=AA");
 	v = oidc_http_get_chunked_cookie(r, "big", 5);
@@ -776,12 +797,32 @@ START_TEST(test_set_chunked_cookie_clear_count_out_of_bounds) {
 	ck_assert_int_eq(test_http_count_set_cookie(r, "big_chunks=;"), 1);
 	ck_assert_int_eq(test_http_count_set_cookie(r, "big=value;"), 1);
 
-	/* a counter that is not a number at all is no counter: nothing is cleared, as before */
-	apr_table_clear(r->err_headers_out);
-	apr_table_set(r->headers_in, "Cookie", "big_chunks=many");
-	ck_assert(oidc_http_set_chunked_cookie(r, "big", "", 0, 100, NULL) == TRUE);
-	ck_assert_int_eq(test_http_count_set_cookie(r, "big_"), 0);
-	ck_assert_int_eq(test_http_count_set_cookie(r, "big=;"), 1);
+	/* a count that does not fit in an int, of either sign, and a counter that does not hold a number, also where
+	 * it starts with one: the same */
+	static const char *const not_a_count[] = {"99999999999", "-99999999999", "many", "3x"};
+	for (size_t i = 0; i < sizeof(not_a_count) / sizeof(not_a_count[0]); i++) {
+		apr_table_clear(r->err_headers_out);
+		apr_table_set(r->headers_in, "Cookie", apr_psprintf(r->pool, "big_chunks=%s", not_a_count[i]));
+		ck_assert(oidc_http_set_chunked_cookie(r, "big", "", 0, 100, NULL) == TRUE);
+		ck_assert_msg(test_http_count_set_cookie(r, "big_") == 1,
+			      "%d cookies were unset for the counter \"%s\"", test_http_count_set_cookie(r, "big_"),
+			      not_a_count[i]);
+		ck_assert_int_eq(test_http_count_set_cookie(r, "big_chunks=;"), 1);
+		ck_assert_int_eq(test_http_count_set_cookie(r, "big=;"), 1);
+	}
+
+	/* a counter without a value is what is sent to unset one, and a count of 0 announces no chunks: the cookie
+	 * is not chunked then and there is nothing to clear, as before */
+	static const char *const no_count[] = {"", "0"};
+	for (size_t i = 0; i < sizeof(no_count) / sizeof(no_count[0]); i++) {
+		apr_table_clear(r->err_headers_out);
+		apr_table_set(r->headers_in, "Cookie", apr_psprintf(r->pool, "big_chunks=%s", no_count[i]));
+		ck_assert(oidc_http_set_chunked_cookie(r, "big", "", 0, 100, NULL) == TRUE);
+		ck_assert_msg(test_http_count_set_cookie(r, "big_") == 0,
+			      "%d cookies were unset for the counter \"%s\"", test_http_count_set_cookie(r, "big_"),
+			      no_count[i]);
+		ck_assert_int_eq(test_http_count_set_cookie(r, "big=;"), 1);
+	}
 }
 END_TEST
 
