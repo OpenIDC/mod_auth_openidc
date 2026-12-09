@@ -1,4 +1,11 @@
 12/09/2026
+- take every random value from the random number generator of OpenSSL (RAND_bytes) instead of from the one of
+  APR: session identifiers, nonces, PKCE code verifiers, the "jti" of a JWT, a generated crypto passphrase and
+  the seed of the shared memory cache hash, among others; they now come from where the keys and initialization
+  vectors of the JOSE operations already came from, which is the DRBG of the FIPS provider when OpenSSL is set up
+  to use it; on OpenSSL older than 1.1.1, which does not reseed after a fork by itself, a child process reseeds
+  the generator when it starts; the USE_URANDOM compile time option is removed: it was there to avoid an APR
+  that blocks on /dev/random
 - security: tell the specifications of a "Require claim" line apart when the configuration is read and evaluate
   each of them as an expression of its own: the line was evaluated as a whole and split into specifications
   afterwards, so that whitespace or a quote in the value of a variable started another specification; where a

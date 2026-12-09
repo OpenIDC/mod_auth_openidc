@@ -623,8 +623,8 @@ void oidc_util_set_trace_parent(request_rec *r, const oidc_cfg_t *c, const char 
 		s_parent_id = apr_psprintf(r->pool, "%s%02x", s_parent_id, parent_id[i]);
 
 	if (v == NULL) {
-		if (apr_generate_random_bytes(trace_id, OIDC_TP_TRACE_ID_LEN) != APR_SUCCESS) {
-			oidc_warn(r, "apr_generate_random_bytes failed: no \"%s\" header will be set",
+		if (oidc_util_rand_bytes(trace_id, OIDC_TP_TRACE_ID_LEN) != TRUE) {
+			oidc_warn(r, "oidc_util_rand_bytes failed: no \"%s\" header will be set",
 				  OIDC_HTTP_HDR_TRACE_PARENT);
 			return;
 		}

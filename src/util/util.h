@@ -111,6 +111,7 @@ oidc_jwk_t *oidc_util_key_list_first(const apr_array_header_t *key_list, int kty
 apr_byte_t oidc_util_key_derive_passphrase_key(const char *passphrase, unsigned char *out, apr_size_t out_len);
 
 // random.c
+apr_byte_t oidc_util_rand_bytes(unsigned char *buf, apr_size_t length);
 unsigned int oidc_util_rand_int(unsigned int mod);
 apr_byte_t oidc_util_rand_str(request_rec *r, char **output, int len);
 char *oidc_util_rand_hex_str(request_rec *r, apr_pool_t *pool, int len);

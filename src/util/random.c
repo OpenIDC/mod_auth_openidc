@@ -42,78 +42,31 @@
 
 #include "util/util.h"
 
-#ifdef USE_URANDOM
-
-#include <fcntl.h>
-#include <sys/stat.h>
-#include <unistd.h>
-
-#define DEV_RANDOM "/dev/urandom"
-
-#endif
+#include <limits.h>
+#include <openssl/rand.h>
 
 /*
- * generate a number of random bytes, either using libapr or urandom (no per-request logging)
+ * generate a number of random bytes (no per-request logging); they come from the random number generator of
+ * OpenSSL, as the keys and the initialization vectors of the JOSE operations do, which is the DRBG of the FIPS
+ * provider when OpenSSL is set up to use that provider
  */
-static apr_byte_t _oidc_util_rand(unsigned char *buf, apr_size_t length) {
-	apr_byte_t rv = FALSE;
-
-#ifndef USE_URANDOM
-
-	rv = (apr_generate_random_bytes(buf, length) == APR_SUCCESS);
-
-#else
-
-	int fd = -1;
-
-	do {
-		apr_ssize_t rc;
-
-		if (fd == -1) {
-			fd = open(DEV_RANDOM, O_RDONLY);
-			if (fd == -1)
-				return FALSE;
-		}
-
-		do {
-			rc = read(fd, buf, length);
-		} while (rc == -1 && errno == EINTR);
-
-		if (rc < 0) {
-			int errnum = errno;
-			close(fd);
-			return FALSE;
-		} else if (rc == 0) {
-			close(fd);
-			fd = -1; /* force open() again */
-		} else {
-			buf += rc;
-			length -= rc;
-		}
-	} while (length > 0);
-
-	close(fd);
-
-	rv = TRUE;
-
-#endif
-
-	return rv;
+apr_byte_t oidc_util_rand_bytes(unsigned char *buf, apr_size_t length) {
+	if (length == 0)
+		return TRUE;
+	/* RAND_bytes takes an int; nothing in here asks for more than a few kilobytes */
+	if (length > INT_MAX)
+		return FALSE;
+	return (RAND_bytes(buf, (int)length) == 1);
 }
 
 /*
- * generate a number of random bytes, either using libapr or urandom
+ * generate a number of random bytes for a request, which is logged when there is one
  */
-static apr_byte_t _oidc_util_rand_bytes(request_rec *r, unsigned char *buf, apr_size_t len) {
+static apr_byte_t _oidc_util_rand_bytes_log(const request_rec *r, unsigned char *buf, apr_size_t len) {
 	apr_byte_t rv = TRUE;
-#ifndef USE_URANDOM
-	const char *gen = "apr";
-#else
-	const char *gen = DEV_RANDOM;
-#endif
 	if (r)
-		oidc_debug(r, "use [%s] for generating %" APR_SIZE_T_FMT " random bytes", gen, len);
-	rv = _oidc_util_rand(buf, len);
+		oidc_debug(r, "use [openssl] for generating %" APR_SIZE_T_FMT " random bytes", len);
+	rv = oidc_util_rand_bytes(buf, len);
 	if (r)
 		oidc_debug(r, "return: %d", rv);
 	return rv;
@@ -131,7 +84,7 @@ unsigned int oidc_util_rand_int(unsigned int mod) {
 	/* reject the short tail [0, 2^N mod `mod`) so v % mod is uniformly distributed */
 	reject = (0u - mod) % mod;
 	do {
-		if (_oidc_util_rand((unsigned char *)&v, sizeof(v)) != TRUE)
+		if (oidc_util_rand_bytes((unsigned char *)&v, sizeof(v)) != TRUE)
 			return 0;
 	} while (v < reject);
 	return v % mod;
@@ -142,8 +95,8 @@ unsigned int oidc_util_rand_int(unsigned int mod) {
  */
 apr_byte_t oidc_util_rand_str(request_rec *r, char **str, int len) {
 	unsigned char *bytes = apr_pcalloc(r->pool, len);
-	if (_oidc_util_rand_bytes(r, bytes, len) != TRUE) {
-		oidc_error(r, "_oidc_util_rand_bytes returned an error");
+	if (_oidc_util_rand_bytes_log(r, bytes, len) != TRUE) {
+		oidc_error(r, "oidc_util_rand_bytes returned an error");
 		return FALSE;
 	}
 	if (oidc_util_base64url_encode(r, str, (const char *)bytes, len, OIDC_BASE64URL_PADDING_STRIP) <= 0) {
@@ -158,9 +111,9 @@ apr_byte_t oidc_util_rand_str(request_rec *r, char **str, int len) {
  */
 char *oidc_util_rand_hex_str(request_rec *r, apr_pool_t *pool, int len) {
 	unsigned char *bytes = apr_pcalloc(pool, len);
-	if (_oidc_util_rand_bytes(r, bytes, len) != TRUE) {
+	if (_oidc_util_rand_bytes_log(r, bytes, len) != TRUE) {
 		if (r)
-			oidc_error(r, "_oidc_util_rand_bytes returned an error");
+			oidc_error(r, "oidc_util_rand_bytes returned an error");
 		return NULL;
 	}
 	return oidc_util_hex_encode(pool, bytes, len);

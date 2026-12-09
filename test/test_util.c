@@ -52,11 +52,13 @@
 #include "util/util.h"
 #include "util/util_cfg.h"
 #include <jansson.h> /* this test builds JSON fixtures with the backend API directly (no longer pulled in via jose.h) */
+#include <limits.h>  /* INT_MAX for the length that the random number generator refuses */
 #ifndef _WIN32
 /* the symlink, EMFILE and RLIMIT_FSIZE tests below are POSIX-only */
 #include <fcntl.h>	  /* open()/close() for the EMFILE fd-exhaustion trick below */
 #include <signal.h>	  /* SIGXFSZ for the RLIMIT_FSIZE trick below */
 #include <sys/resource.h> /* getrlimit()/setrlimit(RLIMIT_NOFILE/RLIMIT_FSIZE) for the same tricks */
+#include <sys/wait.h>	  /* waitpid() for the children of the random number generator test */
 #include <unistd.h>
 #endif
 
@@ -1277,6 +1279,77 @@ START_TEST(test_util_random) {
 }
 END_TEST
 
+/*
+ * the bytes come from the random number generator of OpenSSL: no bytes at all is not an error and leaves the
+ * buffer alone, a length that RAND_bytes cannot take is refused, and what comes back is not all zeroes and not
+ * the same twice
+ */
+START_TEST(test_util_rand_bytes) {
+	unsigned char a[32];
+	unsigned char b[32];
+	unsigned char zero[32];
+
+	_oidc_memset(zero, 0, sizeof(zero));
+	_oidc_memset(a, 0, sizeof(a));
+	_oidc_memset(b, 0, sizeof(b));
+
+	ck_assert_int_eq(oidc_util_rand_bytes(a, 0), TRUE);
+	ck_assert_int_eq(memcmp(a, zero, sizeof(a)), 0);
+	ck_assert_int_eq(oidc_util_rand_bytes(NULL, (apr_size_t)INT_MAX + 1), FALSE);
+
+	ck_assert_int_eq(oidc_util_rand_bytes(a, sizeof(a)), TRUE);
+	ck_assert_int_eq(oidc_util_rand_bytes(b, sizeof(b)), TRUE);
+	ck_assert_int_ne(memcmp(a, zero, sizeof(a)), 0);
+	ck_assert_int_ne(memcmp(b, zero, sizeof(b)), 0);
+	ck_assert_int_ne(memcmp(a, b, sizeof(a)), 0);
+}
+END_TEST
+
+#ifndef _WIN32
+/*
+ * the children of the server inherit the state that the random number generator has in the parent, and must not
+ * return the same bytes because of it: neither two children that are forked from one state, nor a child and the
+ * parent that goes on from that state
+ */
+START_TEST(test_util_rand_bytes_fork) {
+	unsigned char parent[32];
+	unsigned char children[2][32];
+
+	/* the generator is in use before the first fork, as it is in the server once it has read its configuration */
+	ck_assert_int_eq(oidc_util_rand_bytes(parent, sizeof(parent)), TRUE);
+
+	for (int child = 0; child < 2; child++) {
+		int fds[2];
+		int status = 0;
+		ck_assert_int_eq(pipe(fds), 0);
+		const pid_t pid = fork();
+		ck_assert_msg(pid >= 0, "fork failed");
+		if (pid == 0) {
+			unsigned char bytes[32];
+			close(fds[0]);
+			if (oidc_util_rand_bytes(bytes, sizeof(bytes)) != TRUE)
+				_exit(2);
+			if (write(fds[1], bytes, sizeof(bytes)) != (ssize_t)sizeof(bytes))
+				_exit(3);
+			_exit(0);
+		}
+		close(fds[1]);
+		ck_assert_int_eq(read(fds[0], children[child], sizeof(children[child])),
+				 (ssize_t)sizeof(children[child]));
+		close(fds[0]);
+		ck_assert_int_eq(waitpid(pid, &status, 0), pid);
+		ck_assert_msg(WIFEXITED(status) && (WEXITSTATUS(status) == 0), "child %d failed with status %d", child,
+			      status);
+	}
+
+	ck_assert_int_eq(oidc_util_rand_bytes(parent, sizeof(parent)), TRUE);
+	ck_assert_int_ne(memcmp(children[0], children[1], sizeof(parent)), 0);
+	ck_assert_int_ne(memcmp(children[0], parent, sizeof(parent)), 0);
+	ck_assert_int_ne(memcmp(children[1], parent, sizeof(parent)), 0);
+}
+END_TEST
+#endif
+
 START_TEST(test_util_url) {
 	request_rec *r = oidc_test_request_get();
 
@@ -2258,6 +2331,10 @@ int main(void) {
 	c = tcase_create("random");
 	tcase_add_checked_fixture(c, oidc_test_setup, oidc_test_teardown);
 	tcase_add_test(c, test_util_random);
+	tcase_add_test(c, test_util_rand_bytes);
+#ifndef _WIN32
+	tcase_add_test(c, test_util_rand_bytes_fork);
+#endif
 	suite_add_tcase(s, c);
 
 	c = tcase_create("url");

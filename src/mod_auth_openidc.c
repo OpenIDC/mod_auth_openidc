@@ -65,6 +65,7 @@
 #include <openssl/evp.h>
 #include <openssl/opensslconf.h>
 #include <openssl/opensslv.h>
+#include <openssl/rand.h>
 #if (OPENSSL_VERSION_NUMBER < 0x01000000)
 #define OPENSSL_NO_THREADID
 #endif
@@ -1589,6 +1590,13 @@ static void oidc_child_init(apr_pool_t *p, server_rec *s) {
 	/* drop any curl handles inherited over fork(): their connections share descriptors and
 	 * TLS state with the parent process */
 	oidc_http_curl_pool_child_init();
+#if (OPENSSL_VERSION_NUMBER < 0x10101000L)
+	/* OpenSSL 1.1.1 and later reseed their random number generator after a fork by themselves; before that the
+	 * processes that inherited one state differ only in what is mixed into each output, the process id above
+	 * all, and a later child can be given the process id of an earlier one */
+	if (RAND_poll() != 1)
+		oidc_swarn(s, "RAND_poll failed: the random number generator of this process was not reseeded");
+#endif
 	while (sp != NULL) {
 		const oidc_cfg_t *cfg = (oidc_cfg_t *)ap_get_module_config(sp->module_config, &auth_openidc_module);
 		oidc_cfg_child_init(p, cfg, sp);

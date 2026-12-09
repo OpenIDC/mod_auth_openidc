@@ -48,6 +48,7 @@
 #include "cfg/cache.h"
 #include "cfg/cfg_int.h"
 #include "metrics.h"
+#include "util/util.h"
 #include <apr_general.h>
 #include <apr_shm.h>
 #include <stdint.h>
@@ -333,8 +334,8 @@ static int oidc_cache_shm_post_config(apr_pool_t *pool, server_rec *s) {
 	hdr->nbuckets = nbuckets;
 	/* round the slot stride up to the entry's 64-byte alignment (see oidc_cache_shm_segment_size) */
 	hdr->entry_size = (apr_uint32_t)APR_ALIGN((apr_size_t)entry_size_max, 64);
-	if (apr_generate_random_bytes((unsigned char *)hdr->hash_key, sizeof(hdr->hash_key)) != APR_SUCCESS) {
-		oidc_serror(s, "apr_generate_random_bytes failed to seed the shared memory cache hash");
+	if (oidc_util_rand_bytes((unsigned char *)hdr->hash_key, sizeof(hdr->hash_key)) != TRUE) {
+		oidc_serror(s, "oidc_util_rand_bytes failed to seed the shared memory cache hash");
 		return HTTP_INTERNAL_SERVER_ERROR;
 	}
 	hdr->last_pressure_warning = 0;
