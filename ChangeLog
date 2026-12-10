@@ -7,6 +7,10 @@
   mode, a previous passphrase included, and log that the mode is seen: the FIPS providers of Red Hat and of
   OpenSSL 4 do not derive a key from a shorter one and the one of OpenSSL 3 would; nothing changes when OpenSSL
   does not operate in FIPS mode
+- ci: run the test suite with the FIPS provider of OpenSSL as the only provider that OpenSSL has cryptography
+  from: a "fips" job builds the provider of OpenSSL 3.5.9, installs it with every check that it has switched on
+  (fipsinstall -pedantic) and runs the tests with it against cjose 1.0.0, which does its cryptography in the
+  provider; an algorithm, a key size or a call that such a provider refuses went unnoticed in the other jobs
 
 12/09/2026
 - take every random value from the random number generator of OpenSSL (RAND_bytes) instead of from the one of

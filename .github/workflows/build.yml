@@ -144,6 +144,112 @@ jobs:
     - name: Test
       run: make check || (cat test/test-suite.log && exit 1)
 
+  fips:
+    # The test suite with the FIPS provider of OpenSSL as the only provider that OpenSSL has
+    # cryptography from, which is how a deployment is set up that must do all its
+    # cryptography in a FIPS 140-3 validated module. Every other job runs with the default
+    # provider, where an algorithm, a key size or a call that such a provider refuses goes
+    # unnoticed.
+    #
+    # The provider is built from the source of an OpenSSL version that has a certificate and
+    # is installed with "fipsinstall -pedantic", so with every check that it has switched on:
+    # that is stricter than the providers that distributions ship, and it is what refused
+    # the RSASSA-PSS signatures of cjose 1.0.0 (below). It runs with the libcrypto of the
+    # runner, which README-FIPS.md of OpenSSL allows for any 3.x. The openssl.cnf that the
+    # tests run with loads it and the base provider, not the default one, and has every
+    # algorithm fetched with "fips=yes". This shows that the module works in such a
+    # deployment; a provider that is built here is not a validated one.
+    #
+    # cjose is 1.0.0 because that is the version that does its cryptography through the EVP
+    # interface, so in the provider: 0.8.1 and older call low-level functions of OpenSSL
+    # that go around it, and pass because of that. It is the main branch of cisco/cjose plus
+    # the change that sets the digest of an RSASSA-PSS signature before its padding
+    # (cisco/cjose#210): without it a PS256 signature is refused by this provider, and with
+    # it a DPoP proof that is made with an RSA key and a private_key_jwt client assertion
+    # that is signed with PS256. Name cisco/cjose and a commit of its main branch, or the
+    # tag, once that is merged.
+    runs-on: ubuntu-latest
+    env:
+      OPENSSL_FIPS_VERSION: 3.5.9
+      OPENSSL_FIPS_SHA256: 603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a
+      CJOSE_VERSION: 1.0.0
+      CJOSE_REPO: OpenIDC/cjose
+      CJOSE_COMMIT: 0d0e3446fd1c5f176adc5c50f36408bf73d936ec
+    steps:
+    - uses: actions/checkout@v5
+    - name: Dependencies
+      # no libcjose-dev: the cjose step below provides it
+      run: |
+        sudo apt-get update -y
+        sudo apt-get install -y apache2-dev libssl-dev check pkg-config
+        sudo apt-get install -y libjansson-dev libcurl4-openssl-dev libhiredis-dev libpcre2-dev libjq-dev check
+    - name: FIPS provider ${{ env.OPENSSL_FIPS_VERSION }}
+      # only the provider is built, and nothing of it is installed in the system: the tests
+      # are pointed at it with OPENSSL_CONF and OPENSSL_MODULES, the other steps do not see it
+      run: |
+        curl -fsSL -o "$RUNNER_TEMP/openssl.tar.gz" \
+          "https://github.com/openssl/openssl/releases/download/openssl-${OPENSSL_FIPS_VERSION}/openssl-${OPENSSL_FIPS_VERSION}.tar.gz"
+        echo "${OPENSSL_FIPS_SHA256}  $RUNNER_TEMP/openssl.tar.gz" | sha256sum -c -
+        tar xzf "$RUNNER_TEMP/openssl.tar.gz" -C "$RUNNER_TEMP"
+        cd "$RUNNER_TEMP/openssl-${OPENSSL_FIPS_VERSION}"
+        ./Configure enable-fips no-tests no-docs
+        make -j"$(nproc)" build_generated
+        make -j"$(nproc)" providers/fips.so
+        mkdir "$RUNNER_TEMP/fips"
+        cp providers/fips.so "$RUNNER_TEMP/fips/"
+        openssl fipsinstall -pedantic -module "$RUNNER_TEMP/fips/fips.so" -out "$RUNNER_TEMP/fips/fipsmodule.cnf"
+        {
+          echo "config_diagnostics = 1"
+          echo "openssl_conf = openssl_init"
+          echo ".include $RUNNER_TEMP/fips/fipsmodule.cnf"
+          echo "[openssl_init]"
+          echo "providers = provider_sect"
+          echo "alg_section = algorithm_sect"
+          echo "[provider_sect]"
+          echo "fips = fips_sect"
+          echo "base = base_sect"
+          echo "[base_sect]"
+          echo "activate = 1"
+          echo "[algorithm_sect]"
+          echo "default_properties = fips=yes"
+        } > "$RUNNER_TEMP/fips/openssl.cnf"
+    - name: cjose ${{ env.CJOSE_VERSION }}
+      run: |
+        curl -fsSL "https://github.com/${CJOSE_REPO}/archive/${CJOSE_COMMIT}.tar.gz" | tar xz -C "$RUNNER_TEMP"
+        cmake -S "$RUNNER_TEMP/cjose-${CJOSE_COMMIT}" -B "$RUNNER_TEMP/cjose-build" \
+          -DCMAKE_INSTALL_PREFIX=/usr/local -DCMAKE_BUILD_TYPE=Release -DCJOSE_BUILD_TESTS=OFF
+        cmake --build "$RUNNER_TEMP/cjose-build" --parallel
+        sudo cmake --install "$RUNNER_TEMP/cjose-build"
+        sudo ldconfig
+        test "$(pkg-config --modversion cjose)" = "${CJOSE_VERSION}"
+    - name: Configure
+      run: |
+        ./autogen.sh
+        ./configure --with-jq
+    - name: Make
+      run: make
+    - name: FIPS provider only
+      # not a test of the module: when this fails the tests below would not run the way this
+      # job means them to, and their passing would say nothing. The FIPS and the base provider
+      # are loaded and the default one is not, SHA-256 is there and MD5 is not.
+      env:
+        OPENSSL_CONF: ${{ runner.temp }}/fips/openssl.cnf
+        OPENSSL_MODULES: ${{ runner.temp }}/fips
+      run: |
+        openssl list -providers | tee "$RUNNER_TEMP/fips/providers"
+        grep -q -x '  fips' "$RUNNER_TEMP/fips/providers"
+        grep -q -x '  base' "$RUNNER_TEMP/fips/providers"
+        if grep -q -x '  default' "$RUNNER_TEMP/fips/providers" ; then echo "the default provider is loaded" ; exit 1 ; fi
+        echo -n fips | openssl dgst -sha256
+        if echo -n fips | openssl dgst -md5 ; then echo "MD5 is available" ; exit 1 ; fi
+        grep -E '^signature-digest-check *= *1' "$RUNNER_TEMP/fips/fipsmodule.cnf"
+        grep -E '^hmac-key-check *= *1' "$RUNNER_TEMP/fips/fipsmodule.cnf"
+    - name: Test
+      env:
+        OPENSSL_CONF: ${{ runner.temp }}/fips/openssl.cnf
+        OPENSSL_MODULES: ${{ runner.temp }}/fips
+      run: make check || (cat test/test-suite.log && exit 1)
+
   valgrind:
     runs-on: ubuntu-latest
     # `make valgrind` defaults OIDC_TEST_REDIS_SERVER/OIDC_TEST_MEMCACHE_SERVER
