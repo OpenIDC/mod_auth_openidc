@@ -2367,9 +2367,15 @@ START_TEST(test_metadata_conf_parse_invalid_values) {
 	oidc_json_decref(j);
 
 	/* each one is reported */
-	const char *setters[] = {"profile",		 "signed_jwks_uri_keys", "userinfo_token_method",
-				 "token_endpoint_auth",	 "dpop_mode",		 "cert_bound_tokens",
-				 "auth_request_method", "pkce",		 "jwks_uri_refresh_interval"};
+	const char *setters[] = {"profile",
+				 "signed_jwks_uri_keys",
+				 "userinfo_token_method",
+				 "token_endpoint_auth",
+				 "dpop_mode",
+				 "cert_bound_tokens",
+				 "auth_request_method",
+				 "pkce",
+				 "jwks_uri_refresh_interval"};
 	for (int i = 0; i < (int)(sizeof(setters) / sizeof(setters[0])); i++)
 		ck_assert_msg(_oidc_strstr(errors, apr_psprintf(r->pool, "oidc_cfg_provider_%s_set: ", setters[i])) !=
 				  NULL,

@@ -822,8 +822,8 @@ static oidc_cfg_t *e2e_vhost_with_public_keys(request_rec *r, const char *const 
 	server_rec *s = e2e_vhost_create(r);
 	for (int i = 0; keys[i] != NULL; i++) {
 		const char *hash = strchr(keys[i], '#');
-		const char *arg = apr_psprintf(r->pool, "%.*s#%s/%s", (int)(hash - keys[i]), keys[i],
-					       oidc_test_srcdir(), hash + 1);
+		const char *arg =
+		    apr_psprintf(r->pool, "%.*s#%s/%s", (int)(hash - keys[i]), keys[i], oidc_test_srcdir(), hash + 1);
 		ck_assert_ptr_null(
 		    oidc_cmd_oauth_verify_public_keys_set(e2e_vhost_cmd(s, OIDCOAuthVerifyCertFiles), NULL, arg));
 	}

@@ -2744,8 +2744,9 @@ START_TEST(test_proto_response_code_iss_required) {
 	oidc_test_http_response_t resp = {
 	    .status_code = 200,
 	    .content_type = "application/json",
-	    .body = apr_psprintf(r->pool, "{\"access_token\":\"AT-ISS-1\",\"token_type\":\"Bearer\",\"id_token\":\"%s\"}",
-				 e2e_sign_hybrid_idtoken(r, secret, nonce, NULL, "AT-ISS-1"))};
+	    .body =
+		apr_psprintf(r->pool, "{\"access_token\":\"AT-ISS-1\",\"token_type\":\"Bearer\",\"id_token\":\"%s\"}",
+			     e2e_sign_hybrid_idtoken(r, secret, nonce, NULL, "AT-ISS-1"))};
 	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
 	ck_assert_ptr_nonnull(srv);
 	oidc_cfg_provider_token_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
@@ -2753,16 +2754,16 @@ START_TEST(test_proto_response_code_iss_required) {
 
 	/* no "iss": refused without contacting the token endpoint */
 	oidc_jwt_t *jwt = NULL;
-	ck_assert_int_eq(oidc_proto_response_code(r, c, ps, provider, e2e_code_response_params(r, "code-without-iss", NULL),
-						  "query", &jwt),
+	ck_assert_int_eq(oidc_proto_response_code(r, c, ps, provider,
+						  e2e_code_response_params(r, "code-without-iss", NULL), "query", &jwt),
 			 FALSE);
 	ck_assert_ptr_null(jwt);
 
 	/* with the configured issuer it is accepted, which also proves that the token request above was never made:
 	 * the server would otherwise have served its single response already */
-	ck_assert_int_eq(oidc_proto_response_code(r, c, ps, provider,
-						  e2e_code_response_params(r, "code-with-iss", "https://idp.example.com"),
-						  "query", &jwt),
+	ck_assert_int_eq(oidc_proto_response_code(
+			     r, c, ps, provider,
+			     e2e_code_response_params(r, "code-with-iss", "https://idp.example.com"), "query", &jwt),
 			 TRUE);
 	ck_assert_ptr_nonnull(jwt);
 
@@ -2790,8 +2791,8 @@ START_TEST(test_proto_response_code_missing_token_type) {
 	     .body = apr_psprintf(r->pool, "{\"access_token\":\"AT-TT-1\",\"id_token\":\"%s\"}", id_token)},
 	    {.status_code = 200,
 	     .content_type = "application/json",
-	     .body = apr_psprintf(r->pool, "{\"access_token\":\"AT-TT-1\",\"token_type\":\"Bearer\",\"id_token\":\"%s\"}",
-				  id_token)}};
+	     .body = apr_psprintf(
+		 r->pool, "{\"access_token\":\"AT-TT-1\",\"token_type\":\"Bearer\",\"id_token\":\"%s\"}", id_token)}};
 	oidc_test_http_server_t *srv = oidc_test_http_server_start_seq(r->pool, resp, 2);
 	ck_assert_ptr_nonnull(srv);
 	oidc_cfg_provider_token_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
@@ -4459,11 +4460,12 @@ START_TEST(test_proto_jwks_uri_keys_rollover_refresh) {
 
 	const char *k1 = "{\"kty\":\"oct\",\"kid\":\"k1\",\"use\":\"sig\",\"k\":\"AAECAwQFBgcICQoLDA0ODw\"}";
 	const char *k2 = "{\"kty\":\"oct\",\"kid\":\"k2\",\"use\":\"sig\",\"k\":\"EBEPDg0MCwoJCAcGBQQDAgEA\"}";
-	oidc_test_http_response_t resps[2] = {
-	    {.status_code = 200, .content_type = "application/json", .body = apr_psprintf(r->pool, "{\"keys\":[%s]}", k1)},
-	    {.status_code = 200,
-	     .content_type = "application/json",
-	     .body = apr_psprintf(r->pool, "{\"keys\":[%s,%s]}", k1, k2)}};
+	oidc_test_http_response_t resps[2] = {{.status_code = 200,
+					       .content_type = "application/json",
+					       .body = apr_psprintf(r->pool, "{\"keys\":[%s]}", k1)},
+					      {.status_code = 200,
+					       .content_type = "application/json",
+					       .body = apr_psprintf(r->pool, "{\"keys\":[%s,%s]}", k1, k2)}};
 	oidc_test_http_server_t *srv = oidc_test_http_server_start_seq(r->pool, resps, 2);
 	ck_assert_ptr_nonnull(srv);
 
@@ -4504,8 +4506,8 @@ static const char *e2e_rsa_public_jwk_json(request_rec *r, apr_byte_t altered) {
 	oidc_jose_error_t err;
 	oidc_jwk_t *jwk = NULL;
 	char *s_json = NULL;
-	ck_assert_int_eq(oidc_jwk_parse_pem_public_key(r->pool, NULL, apr_psprintf(r->pool, "%s/public.pem", oidc_test_srcdir()),
-						       &jwk, &err),
+	ck_assert_int_eq(oidc_jwk_parse_pem_public_key(
+			     r->pool, NULL, apr_psprintf(r->pool, "%s/public.pem", oidc_test_srcdir()), &jwk, &err),
 			 TRUE);
 	ck_assert_int_eq(oidc_jwk_to_json(r->pool, jwk, &s_json, &err), TRUE);
 	oidc_jwk_destroy(jwk);
@@ -4522,9 +4524,8 @@ static const char *e2e_rsa_public_jwk_json(request_rec *r, apr_byte_t altered) {
 static oidc_jwt_t *e2e_rs256_jwt_without_kid(request_rec *r) {
 	oidc_jose_error_t err;
 	oidc_jwk_t *jwk = NULL;
-	ck_assert_int_eq(oidc_jwk_parse_pem_private_key(r->pool, NULL,
-							apr_psprintf(r->pool, "%s/private.pem", oidc_test_srcdir()),
-							&jwk, &err),
+	ck_assert_int_eq(oidc_jwk_parse_pem_private_key(
+			     r->pool, NULL, apr_psprintf(r->pool, "%s/private.pem", oidc_test_srcdir()), &jwk, &err),
 			 TRUE);
 	oidc_jwt_t *jwt = oidc_jwt_new(r->pool, TRUE, TRUE);
 	jwt->header.alg = apr_pstrdup(r->pool, "RS256");

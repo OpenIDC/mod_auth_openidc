@@ -1254,7 +1254,8 @@ typedef struct e2e_refresh_race_t {
 
 static void e2e_refresh_race_populate(void *data) {
 	const e2e_refresh_race_t *race = data;
-	oidc_cache_set_refresh_token(race->r, race->refresh_token, race->s_json, apr_time_now() + apr_time_from_sec(30));
+	oidc_cache_set_refresh_token(race->r, race->refresh_token, race->s_json,
+				     apr_time_now() + apr_time_from_sec(30));
 }
 
 /*
@@ -1269,7 +1270,8 @@ START_TEST(test_handle_refresh_grant_recovers_concurrent_result) {
 	oidc_session_load(r, &session);
 	oidc_session_set_refresh_token(r, session, "RT-RACE");
 
-	/* the other caller writes from the mock server's thread, so it gets a request of its own on a pool of its own */
+	/* the other caller writes from the mock server's thread, so it gets a request of its own on a pool of
+	 * its own */
 	apr_pool_t *pool = NULL;
 	ck_assert_int_eq(apr_pool_create(&pool, NULL), APR_SUCCESS);
 	request_rec *other = apr_pmemdup(pool, r, sizeof(request_rec));

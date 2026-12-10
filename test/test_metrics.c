@@ -486,7 +486,8 @@ START_TEST(test_metrics_handle_request_flushed_reset_timing) {
 	ck_assert_int_eq(oidc_metrics_handle_request(r), OK);
 	timing = e2e_metrics_json_provider_token(r, oidc_request_state_get(r, "sent_body"), &json);
 	int n = 0;
-	for (void *iter = oidc_json_object_iter(timing); iter != NULL; iter = oidc_json_object_iter_next(timing, iter)) {
+	for (void *iter = oidc_json_object_iter(timing); iter != NULL;
+	     iter = oidc_json_object_iter_next(timing, iter)) {
 		const oidc_json_t *v = oidc_json_object_iter_value(iter);
 		if (!oidc_json_is_integer(v))
 			continue;

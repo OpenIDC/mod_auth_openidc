@@ -2545,8 +2545,8 @@ static void test_cfg_oauth_merge_set(server_rec *s, oidc_cfg_t *cfg, const char 
 	ap_set_module_config(s->module_config, &auth_openidc_module, cfg);
 	const char *rv = NULL;
 	if (auth != NULL) {
-		rv = oidc_cmd_oauth_introspection_endpoint_auth_set(oidc_test_cmd_get(OIDCOAuthIntrospectionEndpointAuth),
-								    NULL, auth);
+		rv = oidc_cmd_oauth_introspection_endpoint_auth_set(
+		    oidc_test_cmd_get(OIDCOAuthIntrospectionEndpointAuth), NULL, auth);
 		ck_assert_msg(rv == NULL, "%s: %s", OIDCOAuthIntrospectionEndpointAuth, rv);
 	}
 	if (expiry_claim != NULL) {
