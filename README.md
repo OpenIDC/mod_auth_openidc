@@ -34,6 +34,8 @@ Custom fine-grained authorization rules - based on Apache's `Require` primitives
 set of claims provided in the `id_token`/ `userinfo` claims, see [here](https://github.com/OpenIDC/mod_auth_openidc/wiki/Authorization).
 Clustering for resilience and performance can be configured using one of the supported cache backends options as
 listed [here](https://github.com/OpenIDC/mod_auth_openidc/wiki/Caching).
+The module can be deployed so that its cryptographic operations are performed by a FIPS 140-3 validated OpenSSL
+provider, see [here](https://github.com/OpenIDC/mod_auth_openidc/wiki/FIPS).
 
 For a complete overview of all configuration options, see the file [`auth_openidc.conf`](https://github.com/OpenIDC/mod_auth_openidc/blob/master/auth_openidc.conf).
 This file can also serve as an include file for `httpd.conf`.
