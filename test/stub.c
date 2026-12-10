@@ -34,7 +34,7 @@ static const char *_oidc_test_brigade_body = NULL;
 static apr_status_t _oidc_test_brigade_rc = APR_SUCCESS;
 static const char *_oidc_test_exec_line_output = NULL;
 
-/* the error-level request log messages since oidc_test_log_errors_start(), when started */
+/* the error-level log messages, of a request or of the server, since oidc_test_log_errors_start(), when started */
 #define OIDC_TEST_LOG_ERRORS_MAX 16384
 static char _oidc_test_log_errors[OIDC_TEST_LOG_ERRORS_MAX];
 static size_t _oidc_test_log_errors_len = 0;
@@ -456,12 +456,30 @@ void oidc_test_exec_line_prime(const char *output) {
 	_oidc_test_exec_line_output = output;
 }
 
+/* keep an error-level log message for oidc_test_log_errors_stop() */
+static void oidc_test_log_errors_add(int level, const char *fmt, va_list ap) {
+	if ((!_oidc_test_log_errors_on) || (level > APLOG_ERR) ||
+	    (_oidc_test_log_errors_len >= OIDC_TEST_LOG_ERRORS_MAX - 1))
+		return;
+	int n = vsnprintf(_oidc_test_log_errors + _oidc_test_log_errors_len,
+			  OIDC_TEST_LOG_ERRORS_MAX - 1 - _oidc_test_log_errors_len, fmt, ap);
+	if (n > 0)
+		_oidc_test_log_errors_len += (size_t)n;
+	if (_oidc_test_log_errors_len > OIDC_TEST_LOG_ERRORS_MAX - 2)
+		_oidc_test_log_errors_len = OIDC_TEST_LOG_ERRORS_MAX - 2;
+	_oidc_test_log_errors[_oidc_test_log_errors_len++] = '\n';
+	_oidc_test_log_errors[_oidc_test_log_errors_len] = '\0';
+}
+
 AP_DECLARE(void)
 ap_log_error_(const char *file, int line, int module_index, int level, apr_status_t status, const server_rec *s,
 	      const char *fmt, ...) {
+	va_list ap;
+	va_start(ap, fmt);
+	oidc_test_log_errors_add(level, fmt, ap);
+	va_end(ap);
 	if (level < APLOG_DEBUG) {
 		fprintf(stderr, "%s:%d [%d] [%d] ", file, line, level, status);
-		va_list ap;
 		va_start(ap, fmt);
 		vfprintf(stderr, fmt, ap);
 		va_end(ap);
@@ -473,19 +491,9 @@ AP_DECLARE(void)
 ap_log_rerror_(const char *file, int line, int module_index, int level, apr_status_t status, const request_rec *r,
 	       const char *fmt, ...) {
 	va_list ap;
-	if ((_oidc_test_log_errors_on) && (level <= APLOG_ERR) &&
-	    (_oidc_test_log_errors_len < OIDC_TEST_LOG_ERRORS_MAX - 1)) {
-		va_start(ap, fmt);
-		int n = vsnprintf(_oidc_test_log_errors + _oidc_test_log_errors_len,
-				  OIDC_TEST_LOG_ERRORS_MAX - 1 - _oidc_test_log_errors_len, fmt, ap);
-		va_end(ap);
-		if (n > 0)
-			_oidc_test_log_errors_len += (size_t)n;
-		if (_oidc_test_log_errors_len > OIDC_TEST_LOG_ERRORS_MAX - 2)
-			_oidc_test_log_errors_len = OIDC_TEST_LOG_ERRORS_MAX - 2;
-		_oidc_test_log_errors[_oidc_test_log_errors_len++] = '\n';
-		_oidc_test_log_errors[_oidc_test_log_errors_len] = '\0';
-	}
+	va_start(ap, fmt);
+	oidc_test_log_errors_add(level, fmt, ap);
+	va_end(ap);
 	if (level < APLOG_DEBUG) {
 		fprintf(stderr, "%s:%d [%d] [%d] ", file, line, level, status);
 		va_start(ap, fmt);

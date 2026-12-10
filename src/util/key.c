@@ -43,6 +43,16 @@
 #include "util/util.h"
 
 #include <openssl/evp.h>
+#include <openssl/opensslv.h>
+#if (OPENSSL_VERSION_NUMBER >= 0x30000000L) && !defined(LIBRESSL_VERSION_NUMBER)
+#include <openssl/core_names.h>
+#include <openssl/kdf.h>
+#include <openssl/params.h>
+#include <openssl/provider.h>
+#define OIDC_UTIL_KEY_DERIVE_EVP_KDF 1
+#else
+#include <openssl/crypto.h>
+#endif
 
 /* iteration count for PBKDF2-HMAC-SHA256, per current OWASP guidance; this only runs once per
  * (re)start, in the single-threaded post_config phase -- see oidc_cfg_crypto_passphrase_post_config */
@@ -60,12 +70,78 @@
 apr_byte_t oidc_util_key_derive_passphrase_key(const char *passphrase, unsigned char *out, apr_size_t out_len) {
 	if ((passphrase == NULL) || (_oidc_strlen(passphrase) == 0))
 		return FALSE;
+#ifdef OIDC_UTIL_KEY_DERIVE_EVP_KDF
+	/*
+	 * PKCS5_PBKDF2_HMAC asks the provider, with the "pkcs5" parameter, not to check that the values comply
+	 * with NIST SP 800-132; without that parameter the choice is the provider's: the default provider does
+	 * not check, the FIPS provider does, and the output is the same
+	 */
+	apr_byte_t rv = FALSE;
+	unsigned int iterations = OIDC_UTIL_KEY_DERIVE_ITERATIONS;
+	char digest[] = "SHA256";
+	unsigned char salt[] = OIDC_UTIL_KEY_DERIVE_SALT;
+	/* OpenSSL does not write to the password, but takes it as a pointer to non-const */
+	OSSL_PARAM params[] = {
+	    OSSL_PARAM_construct_utf8_string(OSSL_KDF_PARAM_DIGEST, digest, 0),
+	    OSSL_PARAM_construct_octet_string(OSSL_KDF_PARAM_PASSWORD, (void *)passphrase, _oidc_strlen(passphrase)),
+	    OSSL_PARAM_construct_octet_string(OSSL_KDF_PARAM_SALT, salt, sizeof(salt) - 1),
+	    OSSL_PARAM_construct_uint(OSSL_KDF_PARAM_ITER, &iterations), OSSL_PARAM_construct_end()};
+	EVP_KDF *kdf = EVP_KDF_fetch(NULL, "PBKDF2", NULL);
+	EVP_KDF_CTX *ctx = (kdf != NULL) ? EVP_KDF_CTX_new(kdf) : NULL;
+	if (ctx != NULL)
+		rv = (EVP_KDF_derive(ctx, out, out_len, params) == 1);
+	EVP_KDF_CTX_free(ctx);
+	EVP_KDF_free(kdf);
+	return rv;
+#else
 	return (PKCS5_PBKDF2_HMAC(passphrase, (int)_oidc_strlen(passphrase),
 				  (const unsigned char *)OIDC_UTIL_KEY_DERIVE_SALT,
 				  (int)(sizeof(OIDC_UTIL_KEY_DERIVE_SALT) - 1), OIDC_UTIL_KEY_DERIVE_ITERATIONS,
 				  EVP_sha256(), (int)out_len, out) == 1)
 		   ? TRUE
 		   : FALSE;
+#endif
+}
+
+/*
+ * check if OpenSSL is set up to use FIPS approved algorithms only: with OpenSSL 3 and later that is so when
+ * "fips=yes" is a default property of the algorithms that are fetched (which openssl.cnf, a system in FIPS mode
+ * or SSLFIPS sets), or when the FIPS provider is loaded and the default provider is not; before OpenSSL 3 it is
+ * the FIPS mode of the library
+ */
+apr_byte_t oidc_util_key_fips_enabled(void) {
+#if defined(LIBRESSL_VERSION_NUMBER)
+	return FALSE;
+#elif (OPENSSL_VERSION_NUMBER >= 0x30000000L)
+	if (EVP_default_properties_is_fips_enabled(NULL) == 1)
+		return TRUE;
+	return ((OSSL_PROVIDER_available(NULL, "fips") == 1) && (OSSL_PROVIDER_available(NULL, "default") != 1));
+#else
+	return (FIPS_mode() != 0);
+#endif
+}
+
+/*
+ * the reason why a passphrase is too short to derive a key from when OpenSSL operates in FIPS mode, or NULL when
+ * it is not, or when OpenSSL does not operate in that mode
+ *
+ * NIST SP 800-132 leaves the minimum (OIDC_UTIL_KEY_FIPS_PASSPHRASE_LEN_MIN) to the provider: the FIPS provider
+ * of OpenSSL 3 sets none, the one of OpenSSL 4 and the ones that Red Hat ships set 8 bytes, which is also the
+ * shortest password that the validation tests of NIST use
+ *
+ * NB: this is the only minimum for FIPS mode in the module; cjose 0.6.2.7 and later refuse an HMAC key that is
+ * shorter than the hash output and an RSA key of fewer than 2048 bits themselves, whatever the mode is
+ */
+const char *oidc_util_key_fips_check_passphrase(apr_pool_t *pool, const char *passphrase) {
+	const apr_size_t len = (passphrase != NULL) ? _oidc_strlen(passphrase) : 0;
+	/* an empty one is "not set"; the mode is looked at last: that takes locks in OpenSSL */
+	if ((len == 0) || (len >= OIDC_UTIL_KEY_FIPS_PASSPHRASE_LEN_MIN) || (oidc_util_key_fips_enabled() == FALSE))
+		return NULL;
+	return apr_psprintf(pool,
+			    "a passphrase of %" APR_SIZE_T_FMT
+			    " characters is shorter than the %d characters that deriving a key takes when OpenSSL "
+			    "operates in FIPS mode",
+			    len, OIDC_UTIL_KEY_FIPS_PASSPHRASE_LEN_MIN);
 }
 
 /*

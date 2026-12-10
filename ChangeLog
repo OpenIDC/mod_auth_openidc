@@ -1,3 +1,13 @@
+12/10/2026
+- derive the key of an OIDCCryptoPassphrase with the key derivation interface of OpenSSL 3 (EVP_KDF) instead of
+  with PKCS5_PBKDF2_HMAC, which asks the provider not to check that the values comply with NIST SP 800-132: a
+  FIPS provider now applies the checks that it has; the derived key is the same, so that existing sessions,
+  state cookies and cache entries remain valid; OpenSSL before 3.0 is called as it was
+- refuse an OIDCCryptoPassphrase of fewer than 8 characters when the server starts and OpenSSL operates in FIPS
+  mode, a previous passphrase included, and log that the mode is seen: the FIPS providers of Red Hat and of
+  OpenSSL 4 do not derive a key from a shorter one and the one of OpenSSL 3 would; nothing changes when OpenSSL
+  does not operate in FIPS mode
+
 12/09/2026
 - take every random value from the random number generator of OpenSSL (RAND_bytes) instead of from the one of
   APR: session identifiers, nonces, PKCE code verifiers, the "jti" of a JWT, a generated crypto passphrase and

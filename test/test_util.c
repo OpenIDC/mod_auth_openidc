@@ -1255,6 +1255,67 @@ START_TEST(test_util_key_sets_hash_merge_precedence) {
 }
 END_TEST
 
+/*
+ * the key that is derived from a passphrase must not change: the sessions, state cookies and cache entries of a
+ * running deployment are encrypted with it; the expected values come from another implementation of
+ * PBKDF2-HMAC-SHA256 (hashlib.pbkdf2_hmac in Python), with the salt and the iteration count of util/key.c
+ */
+START_TEST(test_util_key_derive_passphrase_known_answer) {
+	static const struct {
+		const char *passphrase;
+		const char *key;
+	} kat[] = {
+	    {"12345678901234567890123456789012", "02f9ba532fa2188aea61b33b00c889bdd1aa90b999621ef8253880ecc3a9d7ba"},
+	    {"a passphrase of some length", "f281b851e02360bb766099a9a55ddf2c9747caa0c9847f639de1ce5ec8319ac6"},
+	    /* shorter than what a FIPS provider may take: derived only when OpenSSL does not operate in FIPS mode */
+	    {"short", "f5903b0ee7d762f7386b34844cccf2842835e4f0e015891a531dacd5d97edae2"},
+	};
+	unsigned char key[OIDC_CRYPTO_PASSPHRASE_DERIVED_KEY_LEN];
+	char hex[(2 * OIDC_CRYPTO_PASSPHRASE_DERIVED_KEY_LEN) + 1];
+
+	for (size_t i = 0; i < sizeof(kat) / sizeof(kat[0]); i++) {
+		if (oidc_util_key_fips_check_passphrase(oidc_test_pool_get(), kat[i].passphrase) != NULL)
+			continue;
+		memset(key, 0, sizeof(key));
+		ck_assert_int_eq(oidc_util_key_derive_passphrase_key(kat[i].passphrase, key, sizeof(key)), TRUE);
+		for (size_t j = 0; j < sizeof(key); j++)
+			snprintf(hex + (2 * j), 3, "%02x", key[j]);
+		ck_assert_str_eq(hex, kat[i].key);
+	}
+
+	ck_assert_int_eq(oidc_util_key_derive_passphrase_key(NULL, key, sizeof(key)), FALSE);
+	ck_assert_int_eq(oidc_util_key_derive_passphrase_key("", key, sizeof(key)), FALSE);
+}
+END_TEST
+
+/* the FIPS mode of OpenSSL is followed, and in that mode only a passphrase is too short at fewer than 8 characters */
+START_TEST(test_util_key_fips) {
+	apr_pool_t *pool = oidc_test_pool_get();
+	const apr_byte_t was = oidc_util_key_fips_enabled();
+
+	if (was == FALSE)
+		ck_assert_ptr_null(oidc_util_key_fips_check_passphrase(pool, "short"));
+
+	const int prev = oidc_test_fips_set(1);
+	if (prev < 0)
+		return;
+
+	ck_assert_int_eq(oidc_util_key_fips_enabled(), TRUE);
+
+	const char *reason = oidc_util_key_fips_check_passphrase(pool, "1234567");
+	ck_assert_ptr_nonnull(reason);
+	ck_assert_str_eq(reason, "a passphrase of 7 characters is shorter than the 8 characters that deriving a key "
+				 "takes when OpenSSL operates in FIPS mode");
+	ck_assert_ptr_null(oidc_util_key_fips_check_passphrase(pool, "12345678"));
+	/* one that is not set is not too short */
+	ck_assert_ptr_null(oidc_util_key_fips_check_passphrase(pool, NULL));
+	ck_assert_ptr_null(oidc_util_key_fips_check_passphrase(pool, ""));
+
+	oidc_test_fips_set(prev);
+	ck_assert_int_eq(oidc_util_key_fips_enabled(), was);
+}
+END_TEST
+
 START_TEST(test_util_random) {
 	request_rec *r = oidc_test_request_get();
 	unsigned int v;
@@ -2318,6 +2379,8 @@ int main(void) {
 	tcase_add_test(c, test_util_jwt_bound);
 	tcase_add_test(c, test_util_jwt_passphrase_rotation);
 	tcase_add_test(c, test_util_jwt_without_derived_keys);
+	tcase_add_test(c, test_util_key_derive_passphrase_known_answer);
+	tcase_add_test(c, test_util_key_fips);
 	tcase_add_test(c, test_util_jwt_without_subprocess_env);
 	tcase_add_test(c, test_util_jwt_payload_that_looks_compressed);
 	suite_add_tcase(s, c);

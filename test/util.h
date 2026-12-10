@@ -68,6 +68,12 @@ void oidc_test_setenv(apr_pool_t *pool, const char *name, const char *value);
 void oidc_test_unsetenv(apr_pool_t *pool, const char *name);
 void oidc_test_set_auth_type(const char *auth_type);
 void oidc_test_crypto_passphrase_rederive(oidc_cfg_t *cfg);
+/*
+ * make OpenSSL fetch FIPS approved algorithms only, or not, and return what it did before, for restoring it; -1
+ * when this OpenSSL cannot be switched (before 3.0); NB: with the mode on and no FIPS provider loaded there is
+ * nothing to fetch, so only what the module refuses before it calls OpenSSL can be tested that way
+ */
+int oidc_test_fips_set(int on);
 
 /*
  * the server-lifetime hooks the module registers with httpd, recorded by the ap_hook_* stubs so a

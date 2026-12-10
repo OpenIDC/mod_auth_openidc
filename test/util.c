@@ -302,6 +302,18 @@ cmd_parms *oidc_test_cmd_get(const char *primitive) {
 	return cmd;
 }
 
+/* switch the FIPS mode of OpenSSL for a test, see util.h */
+int oidc_test_fips_set(int on) {
+#if (OPENSSL_VERSION_NUMBER >= 0x30000000L) && !defined(LIBRESSL_VERSION_NUMBER)
+	int was = EVP_default_properties_is_fips_enabled(NULL);
+	if (EVP_default_properties_enable_fips(NULL, on) != 1)
+		return -1;
+	return was;
+#else
+	return -1;
+#endif
+}
+
 /* Re-derive keys after tests directly replace passphrase secrets at runtime. */
 void oidc_test_crypto_passphrase_rederive(oidc_cfg_t *cfg) {
 	cfg->crypto_passphrase.derived_key1_set = FALSE;

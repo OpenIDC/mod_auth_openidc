@@ -348,6 +348,19 @@ static int oidc_config_ensure_crypto_passphrase(server_rec *s, oidc_cfg_t *cfg, 
 		oidc_cfg_crypto_passphrase_secret1_set(cfg, oidc_util_rand_hex_str(NULL, s->process->pool, 32));
 	}
 
+	/* a passphrase that is too short to derive a key from in FIPS mode, the previous one included: refused
+	 * here, by the name of its directive, since a FIPS provider that has a minimum refuses the derivation
+	 * without telling why and one that has none would derive the key */
+	const char *refused =
+	    oidc_util_key_fips_check_passphrase(s->process->pconf, oidc_cfg_crypto_passphrase_secret1_get(cfg));
+	if (refused == NULL)
+		refused =
+		    oidc_util_key_fips_check_passphrase(s->process->pconf, oidc_cfg_crypto_passphrase_secret2_get(cfg));
+	if (refused != NULL) {
+		oidc_check_serror(s, "'" OIDCCryptoPassphrase "' cannot be used: %s", refused);
+		return HTTP_INTERNAL_SERVER_ERROR;
+	}
+
 	if (oidc_cfg_crypto_passphrase_derive_keys_cached(s->process->pool, kdf_cache, cfg) == FALSE) {
 		oidc_check_serror(s, "oidc_cfg_crypto_passphrase_derive_keys_cached failed");
 		return HTTP_INTERNAL_SERVER_ERROR;

@@ -1526,6 +1526,12 @@ static int oidc_post_config(apr_pool_t *pool, apr_pool_t *p1, apr_pool_t *p2, se
 		     OIDC_JOSE_EC_SUPPORT ? "yes" : "no", OIDC_JOSE_GCM_SUPPORT ? "yes" : "no", _OIDC_USE_MEMCACHE,
 		     _OIDC_USE_REDIS, _OIDC_USE_JQ);
 
+	if (oidc_util_key_fips_enabled() == TRUE)
+		ap_log_error(APLOG_MARK, APLOG_INFO, 0, s,
+			     "%s - OpenSSL operates in FIPS mode: an " OIDCCryptoPassphrase
+			     " of fewer than %d characters is refused",
+			     NAMEVERSION, OIDC_UTIL_KEY_FIPS_PASSPHRASE_LEN_MIN);
+
 	oidc_http_init();
 
 #if ((OPENSSL_VERSION_NUMBER < 0x10100000) && defined(OPENSSL_THREADS) && APR_HAS_THREADS)

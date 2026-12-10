@@ -109,6 +109,10 @@ apr_hash_t *oidc_util_key_sets_hash_merge(apr_pool_t *pool, apr_hash_t *k1, apr_
 apr_hash_t *oidc_util_key_symmetric_merge(apr_pool_t *pool, const apr_array_header_t *keys, const oidc_jwk_t *jwk);
 oidc_jwk_t *oidc_util_key_list_first(const apr_array_header_t *key_list, int kty, const char *use);
 apr_byte_t oidc_util_key_derive_passphrase_key(const char *passphrase, unsigned char *out, apr_size_t out_len);
+/* the shortest passphrase that a key is derived from when OpenSSL operates in FIPS mode, see key.c */
+#define OIDC_UTIL_KEY_FIPS_PASSPHRASE_LEN_MIN 8
+apr_byte_t oidc_util_key_fips_enabled(void);
+const char *oidc_util_key_fips_check_passphrase(apr_pool_t *pool, const char *passphrase);
 
 // random.c
 apr_byte_t oidc_util_rand_bytes(unsigned char *buf, apr_size_t length);
