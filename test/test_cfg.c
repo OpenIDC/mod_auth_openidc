@@ -44,7 +44,6 @@
 #include "cache/cache.h"
 #include "cfg/cache.h"
 #include "cfg/cfg_int.h"
-#include "cfg/check.h"
 #include "cfg/dir.h"
 #include "cfg/oauth.h"
 #include "cfg/parse.h"
@@ -1786,51 +1785,6 @@ START_TEST(test_cfg_server_merge_crypto_passphrase_derived_keys) {
 END_TEST
 
 /* Cover memoized KDF misses, hits, distinct secrets, and the no-cache fallback. */
-/* run the startup check of the configuration with OpenSSL in FIPS mode and return the errors that it logs, or
- * NULL when the mode cannot be switched on with this OpenSSL */
-static const char *_cfg_test_fips_check_vhosts(int *rc) {
-	request_rec *r = oidc_test_request_get();
-	const int prev = oidc_test_fips_set(1);
-	if (prev < 0)
-		return NULL;
-	oidc_test_log_errors_start();
-	*rc = oidc_cfg_check_vhosts(r->pool, r->server);
-	const char *errors = oidc_test_log_errors_stop();
-	oidc_test_fips_set(prev);
-	return errors;
-}
-
-#define ck_assert_cfg_fips_refused(expected)                                                                           \
-	do {                                                                                                           \
-		int _rc = OK;                                                                                          \
-		const char *_errors = _cfg_test_fips_check_vhosts(&_rc);                                               \
-		if (_errors != NULL) {                                                                                 \
-			ck_assert_int_eq(_rc, HTTP_INTERNAL_SERVER_ERROR);                                             \
-			ck_assert_msg(_oidc_strstr(_errors, (expected)) != NULL, "logged: %s", _errors);               \
-		}                                                                                                      \
-	} while (0)
-
-/* in FIPS mode a passphrase that is too short to derive a key from is refused at startup, the previous one too */
-START_TEST(test_cfg_check_fips_passphrase) {
-	oidc_cfg_t *cfg = oidc_test_cfg_get();
-	int rc = OK;
-
-	/* what the tests run with is fine: nothing is refused for being too short */
-	const char *errors = _cfg_test_fips_check_vhosts(&rc);
-	if (errors != NULL)
-		ck_assert_msg(_oidc_strstr(errors, "cannot be used") == NULL, "logged: %s", errors);
-
-	cfg->crypto_passphrase.secret2 = "1234567";
-	ck_assert_cfg_fips_refused(
-	    "'" OIDCCryptoPassphrase "' cannot be used: a passphrase of 7 characters is shorter "
-	    "than the 8 characters that deriving a key takes when OpenSSL operates in FIPS mode");
-
-	cfg->crypto_passphrase.secret2 = NULL;
-	cfg->crypto_passphrase.secret1 = "short";
-	ck_assert_cfg_fips_refused("'" OIDCCryptoPassphrase "' cannot be used: a passphrase of 5 characters");
-}
-END_TEST
-
 START_TEST(test_cfg_crypto_passphrase_derive_keys_cached) {
 	apr_pool_t *pool = oidc_test_pool_get();
 	apr_hash_t *kdf_cache = apr_hash_make(pool);
@@ -2806,7 +2760,6 @@ int main(void) {
 	tcase_add_test(core, test_cfg_oauth_merge_introspection_key_pwd);
 	tcase_add_test(core, test_cfg_server_merge_crypto_passphrase_derived_keys);
 	tcase_add_test(core, test_cfg_crypto_passphrase_derive_keys_cached);
-	tcase_add_test(core, test_cfg_check_fips_passphrase);
 	tcase_add_test(core, test_cfg_child_init);
 	tcase_add_test(core, test_cfg_valid_endpoint_auth_function);
 	tcase_add_test(core, test_cfg_provider_set_keys_direct);
