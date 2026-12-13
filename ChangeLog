@@ -1,3 +1,9 @@
+12/13/2026
+- initialize when the module is loaded by a restart of a server that is running (apachectl graceful or restart):
+  the post_config hook skipped its first call as the pass at startup that only checks the configuration, which a
+  restart does not have, so that nothing was initialized and every child process crashed in oidc_cfg_child_init
+  until the next restart; see #1404; thanks @scsets
+
 12/10/2026
 - derive the key of an OIDCCryptoPassphrase with the key derivation interface of OpenSSL 3 (EVP_KDF) instead of
   with PKCS5_PBKDF2_HMAC, which asks the provider not to check that the values comply with NIST SP 800-132: a

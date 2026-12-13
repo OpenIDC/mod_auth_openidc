@@ -212,6 +212,7 @@ void oidc_test_setup(void) {
 	/* reset the stubbed AuthType so a test that changed it does not leak into
 	 * the next one under CK_FORK=no */
 	oidc_test_set_auth_type(NULL);
+	oidc_test_main_state_set(AP_SQ_MS_RUN_MPM);
 	apr_pool_create(&pool, NULL);
 	request = oidc_test_request_init(pool);
 }

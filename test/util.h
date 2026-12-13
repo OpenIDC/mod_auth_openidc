@@ -85,6 +85,8 @@ typedef void (*oidc_test_hook_insert_filter_fn)(request_rec *r);
 typedef apr_status_t (*oidc_test_input_filter_fn)(ap_filter_t *f, apr_bucket_brigade *b, ap_input_mode_t mode,
 						  apr_read_type_e block, apr_off_t nbytes);
 oidc_test_hook_post_config_fn oidc_test_hook_post_config_get(void);
+/* the state that ap_state_query(AP_SQ_MAIN_STATE) reports, e.g. AP_SQ_MS_CREATE_PRE_CONFIG */
+void oidc_test_main_state_set(int state);
 oidc_test_hook_child_init_fn oidc_test_hook_child_init_get(void);
 oidc_test_hook_insert_filter_fn oidc_test_hook_insert_filter_get(void);
 oidc_test_input_filter_fn oidc_test_input_filter_get(void);

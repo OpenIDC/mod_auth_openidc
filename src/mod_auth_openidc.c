@@ -1485,22 +1485,14 @@ static apr_status_t oidc_process_cleanup(void *data) {
 }
 
 /*
- * handler that is called (twice) after the configuration phase; check if everything is OK
+ * handler that is called after the configuration phase; check if everything is OK
  */
 static int oidc_post_config(apr_pool_t *pool, apr_pool_t *p1, apr_pool_t *p2, server_rec *s) {
-	const char *userdata_key = "oidc_post_config";
-	void *data = NULL;
 
-	/* Since the post_config hook is invoked twice (once
-	 * for 'sanity checking' of the config and once for
-	 * the actual server launch, we have to use a hack
-	 * to not run twice
-	 */
-	apr_pool_userdata_get(&data, userdata_key, s->process->pool);
-	if (data == NULL) {
-		apr_pool_userdata_set((const void *)1, userdata_key, apr_pool_cleanup_null, s->process->pool);
+	/* at startup httpd runs this hook twice and the first pass only checks the configuration: skip that one;
+	 * a restart runs it once, and that is the first call for a module that the restart loaded */
+	if (ap_state_query(AP_SQ_MAIN_STATE) == AP_SQ_MS_CREATE_PRE_CONFIG)
 		return OK;
-	}
 
 #ifdef USE_MEMCACHE
 #define _OIDC_USE_MEMCACHE "yes"

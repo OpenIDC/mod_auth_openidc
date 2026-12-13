@@ -249,6 +249,18 @@ oidc_test_hook_child_init_fn oidc_test_hook_child_init_get(void) {
 	return _oidc_test_hook_child_init;
 }
 
+/* what ap_state_query reports as the state of the server: one that serves requests, unless a test that drives the
+ * post_config hook sets the pass of the configuration that the hook runs in */
+static int _oidc_test_main_state = AP_SQ_MS_RUN_MPM;
+
+void oidc_test_main_state_set(int state) {
+	_oidc_test_main_state = state;
+}
+
+AP_DECLARE(int) ap_state_query(int query_code) {
+	return (query_code == AP_SQ_MAIN_STATE) ? _oidc_test_main_state : AP_SQ_NOT_SUPPORTED;
+}
+
 AP_DECLARE(void)
 ap_hook_post_config(int (*post_config)(apr_pool_t *pool, apr_pool_t *p1, apr_pool_t *p2, server_rec *s),
 		    const char *const *aszPre, const char *const *aszSucc, int nOrder) {
