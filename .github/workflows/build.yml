@@ -296,6 +296,29 @@ jobs:
     - name: Valgrind
       run: make valgrind
 
+  # the module in a real httpd that is started, restarted (graceful and not) and stopped, with
+  # the module loaded and unloaded by a restart, with each MPM: the unit tests call one hook at
+  # a time and cannot see what httpd does between two generations of its configuration, which
+  # is where a module that a restart loaded used to stay uninitialized (#1404)
+  lifecycle:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v5
+    - name: Dependencies
+      run: |
+        sudo apt-get update -y
+        sudo apt-get install -y apache2-dev libcjose-dev libssl-dev check pkg-config
+        sudo apt-get install -y libjansson-dev libcurl4-openssl-dev libhiredis-dev libpcre2-dev libjq-dev check
+        sudo apt-get install -y apache2-bin curl
+    - name: Configure
+      run: |
+        ./autogen.sh
+        ./configure --with-jq
+    - name: Make
+      run: make
+    - name: Lifecycle
+      run: test/lifecycle.sh
+
   distcheck:
     runs-on: ubuntu-latest
     steps:

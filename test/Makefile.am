@@ -196,7 +196,8 @@ EXTRA_DIST = \
 	fuzz/dict \
 	fuzz/build.sh \
 	fuzz/oss-fuzz-build.sh \
-	fuzz/README.md
+	fuzz/README.md \
+	lifecycle.sh
 
 clean-local:
 	rm -f *.gcno

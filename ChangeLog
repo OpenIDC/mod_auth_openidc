@@ -3,6 +3,9 @@
   the post_config hook skipped its first call as the pass at startup that only checks the configuration, which a
   restart does not have, so that nothing was initialized and every child process crashed in oidc_cfg_child_init
   until the next restart; see #1404; thanks @scsets
+- ci: start, restart and stop the module in a real httpd with each MPM: a "lifecycle" job runs test/lifecycle.sh,
+  which loads and unloads the module by a graceful restart and by a restart, and checks after every step that it
+  initialized when loaded, that it answers a request and that no child process crashed
 
 12/10/2026
 - derive the key of an OIDCCryptoPassphrase with the key derivation interface of OpenSSL 3 (EVP_KDF) instead of
