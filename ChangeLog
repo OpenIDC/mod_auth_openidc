@@ -1,3 +1,6 @@
+12/14/2026
+- release 2.4.20.6
+
 12/13/2026
 - initialize when the module is loaded by a restart of a server that is running (apachectl graceful or restart):
   the post_config hook skipped its first call as the pass at startup that only checks the configuration, which a
