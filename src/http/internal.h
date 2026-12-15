@@ -97,15 +97,6 @@ const char *oidc_http_redact_json_for_log(const request_rec *r, const char *data
 /* return the configured local interface (CURLOPT_INTERFACE) or NULL if unset */
 const char *oidc_http_interface(const request_rec *r);
 
-/* context structure for encoding parameters */
-typedef struct oidc_http_encode_t {
-	request_rec *r;
-	/* the encoded "key=value" fragments, joined once with "&" by the callers in http_url.c and http_log.c;
-	 * accumulating them into a growing string per parameter instead made the work quadratic in the number of
-	 * parameters, which a request-controlled parameter count can turn into an OOM (OSS-Fuzz 551746349) */
-	apr_array_header_t *elems;
-} oidc_http_encode_t;
-
 /* the value of a request header; also used by the client to pass headers on, see http/client.c */
 const char *oidc_http_hdr_in_get(const request_rec *r, const char *name);
 

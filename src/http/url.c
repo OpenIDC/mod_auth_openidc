@@ -23,10 +23,17 @@
 
 #include "const.h"
 #include "http/http.h"
-#include "http/internal.h"
-#include "jose.h"
 
 #include <apr_strings.h>
+
+/* context structure for encoding parameters */
+typedef struct oidc_http_encode_t {
+	request_rec *r;
+	/* the encoded "key=value" fragments, joined once with "&" by the callers below;
+	 * accumulating them into a growing string per parameter instead made the work quadratic in the number of
+	 * parameters, which a request-controlled parameter count can turn into an OOM (OSS-Fuzz 551746349) */
+	apr_array_header_t *elems;
+} oidc_http_encode_t;
 
 /*
  * URL-encode a string: percent-encode every byte outside of the RFC 3986 unreserved set,
