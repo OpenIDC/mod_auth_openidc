@@ -9,6 +9,7 @@
   util/pcre.c and the JOSE functions all start with oidc_jose_; test/check_layering.sh and test/check_naming.sh
   enforce both rules in make check; no functional change, but the log lines of a renamed function carry its new
   name
+- bump to 2.4.21
 
 12/14/2026
 - release 2.4.20.6
