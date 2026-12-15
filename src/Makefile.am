@@ -93,12 +93,12 @@ libauth_openidc_la_SOURCES = \
 	util/util.c \
 	metrics.c \
 	oauth.c \
-	http.c \
-	http_body.c \
-	http_cookie.c \
-	http_hdr.c \
-	http_log.c \
-	http_url.c \
+	http/body.c \
+	http/client.c \
+	http/cookie.c \
+	http/hdr.c \
+	http/log.c \
+	http/url.c \
 	session.c \
 	metadata.c \
 	metadata/util.c \
@@ -156,8 +156,8 @@ noinst_HEADERS = \
 	json.h \
 	jose.h \
 	jose/internal.h \
-	http.h \
-	http_int.h \
+	http/http.h \
+	http/internal.h \
 	metrics.h \
 	names.h \
 	types.h \

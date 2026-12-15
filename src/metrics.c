@@ -48,7 +48,7 @@
 
 #include "util/util.h"
 #include "util/url.h"
-#include "http.h"
+#include "http/http.h"
 #include "cache/cache.h"
 #include "cfg/cfg_int.h"
 #include "metrics.h"

@@ -28,7 +28,7 @@
  * @Author: Hans Zandbelt - hans.zandbelt@openidc.com
  */
 
-#include "http.h"
+#include "http/http.h"
 #include "metadata/internal.h"
 
 #include "cfg/parse.h"

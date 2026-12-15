@@ -41,7 +41,7 @@
  */
 
 #include "handle/handle.h"
-#include "http.h"
+#include "http/http.h"
 #include "metrics.h"
 #include "proto/proto.h"
 #include "state.h"

@@ -53,8 +53,8 @@
 
 #include "cfg/dir.h"
 #include "const.h"
-#include "http.h"
-#include "http_int.h"
+#include "http/http.h"
+#include "http/internal.h"
 #include "metrics.h"
 #include "names.h"
 #include "util/util.h"

@@ -53,7 +53,7 @@
 #include "cfg/dir.h"
 #include "cfg/oauth.h"
 #include "handle/handle.h"
-#include "http.h"
+#include "http/http.h"
 #include "metrics.h"
 #include "oauth.h"
 #include "proto/proto.h"

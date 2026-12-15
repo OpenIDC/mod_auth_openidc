@@ -41,7 +41,7 @@
  */
 
 #include "util/appinfo.h"
-#include "http.h"
+#include "http/http.h"
 #include "util/util.h"
 
 /*

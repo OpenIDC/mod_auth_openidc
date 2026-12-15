@@ -43,7 +43,7 @@
 #include <limits.h>
 
 #include "cfg/dir.h"
-#include "http.h"
+#include "http/http.h"
 #include "metrics.h"
 #include "proto/proto.h"
 #include "util/util.h"

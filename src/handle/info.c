@@ -43,7 +43,7 @@
 #include <limits.h>
 
 #include "handle/handle.h"
-#include "http.h"
+#include "http/http.h"
 #include "util/html.h"
 #include "util/url.h"
 #include "util/util.h"

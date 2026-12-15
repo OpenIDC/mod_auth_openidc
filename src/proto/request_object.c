@@ -41,7 +41,7 @@
  */
 
 #include "cache/cache.h"
-#include "http.h"
+#include "http/http.h"
 #include "metadata.h"
 #include "names.h"
 #include "proto/proto.h"

@@ -56,7 +56,7 @@
 #include "cfg/cfg_int.h"   /* oidc_cfg_t members, for the HTTP retry counts */
 #include "cfg/provider.h"  /* oidc_cfg_provider_client_secret_set */
 #include "handle/handle.h" /* oidc_response_authorization_redirect / _post */
-#include "http.h"          /* oidc_http_url_encode / _decode */
+#include "http/http.h"          /* oidc_http_url_encode / _decode */
 #include "state.h"         /* oidc_state_browser_fingerprint, oidc_state_cookie_name */
 #include "mod_auth_openidc.h" /* OIDC_METHOD_GET */
 #include "util/key.h"         /* oidc_util_key_symmetric_create */

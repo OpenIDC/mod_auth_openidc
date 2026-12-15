@@ -41,18 +41,17 @@
  */
 
 /*
- * Internal-only declarations shared by src/http.c and the src/http_*.c files
- * split off from it. Exposes the curl-adjacent helpers and context types so
- * the unit-test binary can exercise them without standing up a real HTTP
- * transfer. Not part of the public module API and not installed; do not
- * include from outside src/ or test/.
+ * Internal-only declarations shared by the files in src/http/. Exposes the
+ * curl-adjacent helpers and context types so the unit-test binary can exercise
+ * them without standing up a real HTTP transfer. Not part of the public module
+ * API and not installed; do not include from outside src/ or test/.
  */
 
 #ifndef _MOD_AUTH_OPENIDC_HTTP_INT_H_
 #define _MOD_AUTH_OPENIDC_HTTP_INT_H_
 
 #include "cfg/cfg.h"
-#include "http.h"
+#include "http/http.h"
 
 #include <curl/curl.h>
 
@@ -92,7 +91,7 @@ struct curl_slist *oidc_http_request_build_header_list(request_rec *r, const oid
 /* construct (and cache via subprocess_env override) the outgoing User-Agent string */
 const char *oidc_http_user_agent(request_rec *r);
 
-/* oidc_http_redact_body_for_log() is declared in the public http.h */
+/* oidc_http_redact_body_for_log() is declared in the public http/http.h */
 const char *oidc_http_redact_json_for_log(const request_rec *r, const char *data);
 
 /* return the configured local interface (CURLOPT_INTERFACE) or NULL if unset */
@@ -107,7 +106,7 @@ typedef struct oidc_http_encode_t {
 	apr_array_header_t *elems;
 } oidc_http_encode_t;
 
-/* the value of a request header; also used by the client to pass headers on, see http.c */
+/* the value of a request header; also used by the client to pass headers on, see http/client.c */
 const char *oidc_http_hdr_in_get(const request_rec *r, const char *name);
 
 #endif /* _MOD_AUTH_OPENIDC_HTTP_INT_H_ */

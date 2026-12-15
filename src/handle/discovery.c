@@ -42,7 +42,7 @@
 
 #include "cfg/dir.h"
 #include "handle/handle.h"
-#include "http.h"
+#include "http/http.h"
 #include "metadata.h"
 #include "proto/proto.h"
 #include "util/html.h"

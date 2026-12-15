@@ -22,8 +22,8 @@
  */
 
 #include "const.h"
-#include "http.h"
-#include "http_int.h"
+#include "http/http.h"
+#include "http/internal.h"
 #include "jose.h"
 
 #include <apr_strings.h>

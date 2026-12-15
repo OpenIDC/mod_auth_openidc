@@ -41,7 +41,7 @@
  */
 
 #include "cfg/parse.h"
-#include "http.h"
+#include "http/http.h"
 #include "names.h"
 #include "proto/proto.h"
 #include "util/key.h"

@@ -44,7 +44,7 @@
 #include "cfg/directives.h"   /* OIDCOAuthAcceptTokenAs, ... */
 #include "cfg/oauth.h"        /* oidc_cmd_oauth_verify_shared_keys_set, ... */
 #include "cfg/provider.h"     /* oidc_cfg_provider_client_secret_set */
-#include "http.h"             /* oidc_http_url_encode / _decode */
+#include "http/http.h"             /* oidc_http_url_encode / _decode */
 #include "jose.h"             /* oidc_jwt_new, oidc_jwt_sign, oidc_jwk_destroy, ... */
 #include "mod_auth_openidc.h" /* auth_openidc_module */
 #include "oauth.h"            /* oidc_oauth_get_bearer_token, oidc_oauth_check_userid */

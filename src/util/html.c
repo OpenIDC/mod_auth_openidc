@@ -45,7 +45,7 @@
 #include "util/request_state.h"
 #include "util/util.h"
 
-#include "http.h"
+#include "http/http.h"
 
 /*
  * return the HTML escape sequence for a character, or NULL if the character passes through unchanged

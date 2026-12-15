@@ -32,7 +32,7 @@
 #include "util/url.h"
 
 #include "cfg/dir.h"
-#include "http.h"
+#include "http/http.h"
 #include "metrics.h"
 #include "names.h"
 #include "proto/proto.h"

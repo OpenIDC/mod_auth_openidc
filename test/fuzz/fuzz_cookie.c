@@ -27,11 +27,11 @@
 #include "fuzz.h"
 /* util.h pulls in const.h before any Apache header does, so config.h's
  * PACKAGE_* defines win the race against Apache's own (empty) ones in
- * ap_config_auto.h; keep it ahead of http.h, see cfg/cfg.h's own ordering
+ * ap_config_auto.h; keep it ahead of http/http.h, see cfg/cfg.h's own ordering
  * (clang-format's include sorting would undo exactly that, hence the guard) */
 /* clang-format off */
 #include "util.h"  /* test fixture */
-#include "http.h"  /* oidc_http_get_cookie, oidc_http_get_chunked_cookie */
+#include "http/http.h"  /* oidc_http_get_cookie, oidc_http_get_chunked_cookie */
 #include "state.h" /* oidc_state_cookies_clean_expired */
 /* clang-format on */
 

@@ -24,7 +24,7 @@
  */
 
 #include "handle/handle.h"
-#include "http.h"
+#include "http/http.h"
 #include "names.h"
 #include "util/appinfo.h"
 #include "util/request_state.h"

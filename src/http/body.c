@@ -22,7 +22,7 @@
  */
 
 #include "const.h"
-#include "http.h"
+#include "http/http.h"
 #include "metrics.h"
 #include "util/request_state.h"
 

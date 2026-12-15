@@ -31,8 +31,8 @@
 /* clang-format off */
 #include "util.h"          /* test fixture */
 #include "cfg/parse.h"     /* oidc_cfg_parse_is_valid_url */
-#include "http.h"          /* oidc_http_url_encode, ... */
-#include "http_int.h"      /* oidc_http_redact_body_for_log / _json_for_log */
+#include "http/http.h"          /* oidc_http_url_encode, ... */
+#include "http/internal.h"      /* oidc_http_redact_body_for_log / _json_for_log */
 #include "jose.h"          /* oidc_proto_jwt_header_peek */
 #include "state.h"         /* oidc_state_browser_fingerprint */
 #include "util/html.h"     /* oidc_util_html_escape, oidc_util_html_javascript_escape */

@@ -31,7 +31,7 @@
 #include "metadata/internal.h"
 
 #include "cache/cache.h"
-#include "http.h"
+#include "http/http.h"
 #include "metrics.h"
 #include "proto/proto.h"
 #include "util/util.h"

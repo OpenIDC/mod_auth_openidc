@@ -46,8 +46,8 @@
 #include "cfg/dir.h"
 #include "cfg/provider.h"
 #include "check_util.h"
-#include "http.h"
-#include "http_int.h"
+#include "http/http.h"
+#include "http/internal.h"
 #include "http_server.h"
 #include "util.h"
 #include <curl/curl.h>

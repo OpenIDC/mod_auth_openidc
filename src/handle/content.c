@@ -43,7 +43,7 @@
 #include "cache/cache.h"
 #include "cfg/cache.h"
 #include "handle/handle.h"
-#include "http.h"
+#include "http/http.h"
 #include "metrics.h"
 #include "util/html.h"
 #include "util/request_state.h"

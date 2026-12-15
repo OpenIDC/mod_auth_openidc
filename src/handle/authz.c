@@ -44,7 +44,7 @@
 
 #include "cfg/dir.h"
 #include "handle/handle.h"
-#include "http.h"
+#include "http/http.h"
 #include "http_protocol.h"
 #include "metrics.h"
 #include "proto/proto.h"

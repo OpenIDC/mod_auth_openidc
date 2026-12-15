@@ -40,7 +40,7 @@
 #include "cfg/cfg_int.h"   /* oidc_cfg_t members, for the HTTP retry counts */
 #include "cfg/provider.h"  /* oidc_cfg_provider_client_secret_set */
 #include "handle/handle.h" /* oidc_logout */
-#include "http.h"          /* oidc_http_url_encode */
+#include "http/http.h"          /* oidc_http_url_encode */
 #include "util/key.h"      /* oidc_util_key_symmetric_create */
 #include "util/util.h"     /* oidc_json_decode_object */
 /* clang-format on */

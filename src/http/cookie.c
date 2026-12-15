@@ -23,7 +23,7 @@
 
 #include "cfg/dir.h"
 #include "const.h"
-#include "http.h"
+#include "http/http.h"
 #include "metrics.h"
 #include "names.h"
 #include "util/url.h"

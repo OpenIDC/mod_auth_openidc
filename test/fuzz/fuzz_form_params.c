@@ -19,11 +19,11 @@
 #include "fuzz.h"
 /* util.h pulls in const.h before any Apache header does, so config.h's
  * PACKAGE_* defines win the race against Apache's own (empty) ones in
- * ap_config_auto.h; keep it ahead of http.h, see cfg/cfg.h's own ordering
+ * ap_config_auto.h; keep it ahead of http/http.h, see cfg/cfg.h's own ordering
  * (clang-format's include sorting would undo exactly that, hence the guard) */
 /* clang-format off */
 #include "util.h" /* test fixture */
-#include "http.h" /* oidc_util_read_form_encoded_params */
+#include "http/http.h" /* oidc_util_read_form_encoded_params */
 /* clang-format on */
 
 #include <apr_pools.h>

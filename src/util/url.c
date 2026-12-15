@@ -41,7 +41,7 @@
  */
 
 #include "util/url.h"
-#include "http.h"
+#include "http/http.h"
 #include "util/util.h"
 
 #include <http_protocol.h>

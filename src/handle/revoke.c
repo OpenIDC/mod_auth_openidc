@@ -42,7 +42,7 @@
 
 #include "cache/cache.h"
 #include "handle/handle.h"
-#include "http.h"
+#include "http/http.h"
 #include "names.h"
 #include "oauth.h"
 #include "util/url.h"
