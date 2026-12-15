@@ -43,8 +43,8 @@
 #include "cfg/dir.h"
 #include "cfg/cfg_int.h"
 #include "cfg/parse.h"
+#include "util/expr.h"
 #include "util/util.h"
-#include "util/util_cfg.h"
 
 /*
  * "unset" sentinel for the INT_OFF members below: the standard OIDC_CONFIG_POS_INT_UNSET (-1)

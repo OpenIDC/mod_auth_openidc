@@ -40,9 +40,9 @@
  * @Author: Hans Zandbelt - hans.zandbelt@openidc.com
  */
 
+#include "util/expr.h"
 #include "util/pcre_subst.h"
 #include "util/util.h"
-#include "util/util_cfg.h"
 
 /*
  * regexp substitute

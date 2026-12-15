@@ -20,12 +20,6 @@ cfg/cfg.c -> metrics.h
 cfg/cfg_int.h -> http.h
 cfg/parse.c -> http.h
 
-# util_cfg.h declares functions of util/url.c, util/jwt.c and util/appinfo.c next
-# to the two of util/expr.c that these files use
-cfg/cfg.c -> util/util_cfg.h
-cfg/dir.c -> util/util_cfg.h
-util/expr.c -> util/util_cfg.h
-
 # cfg validating against the flows and PKCE methods that proto implements
 cfg/parse.c -> proto/proto.h
 cfg/provider.c -> proto/proto.h

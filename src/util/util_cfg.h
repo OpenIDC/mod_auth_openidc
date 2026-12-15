@@ -47,6 +47,7 @@
 
 #include "cfg/cfg.h"
 #include "cfg/dir.h"
+#include "util/expr.h"
 #include "util/util.h"
 
 // appinfo.c
@@ -55,12 +56,6 @@ void oidc_util_appinfo_set(request_rec *r, const char *s_key, const char *s_valu
 void oidc_util_appinfo_set_all(request_rec *r, oidc_json_t *j_attrs, const char *claim_prefix,
 			       const char *claim_delimiter, oidc_appinfo_pass_in_t pass_in,
 			       oidc_appinfo_encoding_t encoding);
-
-// util.c
-// expr.c
-char *oidc_util_apr_expr_parse(cmd_parms *cmd, const char *str, oidc_apr_expr_t **expr,
-			       oidc_apr_expr_result_t result_type);
-const char *oidc_util_apr_expr_exec(request_rec *r, const oidc_apr_expr_t *expr, oidc_apr_expr_result_t result_type);
 
 // jwt.c
 apr_byte_t oidc_util_jwt_create(request_rec *r, const oidc_crypto_passphrase_t *passphrase, const char *s_payload,

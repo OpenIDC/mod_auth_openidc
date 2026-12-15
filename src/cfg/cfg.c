@@ -50,8 +50,8 @@
 #include "http.h"
 #include "jose.h"
 #include "metrics.h"
+#include "util/expr.h"
 #include "util/util.h"
-#include "util/util_cfg.h"
 
 #if OPENSSL_API_COMPAT < 0x10100000L
 #include <openssl/err.h>
