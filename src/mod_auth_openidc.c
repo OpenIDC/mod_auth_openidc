@@ -489,7 +489,7 @@ static const oidc_redirect_uri_dispatch_t _oidc_redirect_uri_dispatch[] = {
 /*
  * handle all requests to the redirect_uri
  */
-int oidc_handle_redirect_uri_request(request_rec *r, oidc_cfg_t *c, oidc_session_t *session) {
+int oidc_redirect_uri_request(request_rec *r, oidc_cfg_t *c, oidc_session_t *session) {
 
 	const oidc_redirect_uri_dispatch_t *entry = NULL;
 	int rc = OK;
@@ -546,7 +546,7 @@ int oidc_handle_redirect_uri_request(request_rec *r, oidc_cfg_t *c, oidc_session
  * handle a request to the redirect URI: dispatch, optionally retain the session and free, then return rc
  */
 static int oidc_check_userid_openidc_redirect_uri(request_rec *r, oidc_cfg_t *c, oidc_session_t *session) {
-	int rc = oidc_handle_redirect_uri_request(r, c, session);
+	int rc = oidc_redirect_uri_request(r, c, session);
 
 	/* see if the session needs to be retained for the content handler phase */
 	oidc_session_t *retain = NULL;
@@ -733,7 +733,7 @@ static void oidc_ssl_id_callback(CRYPTO_THREADID *id) {
  * set up what the configuration of a virtual host needs at run time: the cache backend, which defaults to shm, the
  * mutex for refreshing tokens and the metrics
  */
-int oidc_cfg_post_config(apr_pool_t *pool, oidc_cfg_t *cfg, server_rec *s) {
+int oidc_server_post_config(apr_pool_t *pool, oidc_cfg_t *cfg, server_rec *s) {
 	if (oidc_cfg_cache_impl_get(cfg) == NULL)
 		oidc_cfg_cache_impl_set(cfg, &oidc_cache_shm);
 	if ((oidc_cfg_cache_impl_get(cfg)->post_config != NULL) &&
@@ -749,7 +749,7 @@ int oidc_cfg_post_config(apr_pool_t *pool, oidc_cfg_t *cfg, server_rec *s) {
 /*
  * initialize the same in a child process
  */
-void oidc_cfg_child_init(apr_pool_t *pool, const oidc_cfg_t *cfg, server_rec *s) {
+void oidc_server_child_init(apr_pool_t *pool, const oidc_cfg_t *cfg, server_rec *s) {
 	if ((oidc_cfg_cache_impl_get(cfg)->child_init != NULL) &&
 	    (oidc_cfg_cache_impl_get(cfg)->child_init(pool, s) != APR_SUCCESS))
 		oidc_serror(s, "cfg->cache->child_init failed");
@@ -761,7 +761,7 @@ void oidc_cfg_child_init(apr_pool_t *pool, const oidc_cfg_t *cfg, server_rec *s)
 /*
  * release the mutex for refreshing tokens and the metrics when the process ends
  */
-void oidc_cfg_process_cleanup(oidc_cfg_t *cfg, server_rec *s) {
+void oidc_server_process_cleanup(oidc_cfg_t *cfg, server_rec *s) {
 	oidc_refresh_mutex_destroy(s);
 	if (oidc_cfg_metrics_hook_data_get(cfg) != NULL) {
 		if (oidc_metrics_cleanup(s) != APR_SUCCESS) {
@@ -779,7 +779,7 @@ static apr_status_t oidc_process_cleanup(void *data) {
 	server_rec *sp = (server_rec *)data;
 	while (sp != NULL) {
 		oidc_cfg_t *cfg = (oidc_cfg_t *)ap_get_module_config(sp->module_config, &auth_openidc_module);
-		oidc_cfg_process_cleanup(cfg, sp);
+		oidc_server_process_cleanup(cfg, sp);
 		sp = sp->next;
 	}
 
@@ -881,7 +881,7 @@ static int oidc_post_config(apr_pool_t *pool, apr_pool_t *p1, apr_pool_t *p2, se
 	server_rec *sp = s;
 	while (sp != NULL) {
 		oidc_cfg_t *cfg = (oidc_cfg_t *)ap_get_module_config(sp->module_config, &auth_openidc_module);
-		if (oidc_cfg_post_config(pool, cfg, sp) != OK)
+		if (oidc_server_post_config(pool, cfg, sp) != OK)
 			return HTTP_INTERNAL_SERVER_ERROR;
 		sp = sp->next;
 	}
@@ -917,7 +917,7 @@ static void oidc_child_init(apr_pool_t *p, server_rec *s) {
 #endif
 	while (sp != NULL) {
 		const oidc_cfg_t *cfg = (oidc_cfg_t *)ap_get_module_config(sp->module_config, &auth_openidc_module);
-		oidc_cfg_child_init(p, cfg, sp);
+		oidc_server_child_init(p, cfg, sp);
 		sp = sp->next;
 	}
 }

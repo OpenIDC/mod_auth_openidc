@@ -835,7 +835,7 @@ START_TEST(test_cmd_cache_type) {
 	ck_assert_ptr_null(oidc_cache_backend_get("totally_bogus_cache"));
 
 	/* restore the shm backend the test fixture expects so the subsequent teardown
-	 * (oidc_cfg_process_cleanup -> cache->destroy) operates on a known-good impl */
+	 * (oidc_server_process_cleanup -> cache->destroy) operates on a known-good impl */
 	ck_assert_ptr_null(oidc_cmd_cache_type_set(cmd, NULL, "shm"));
 }
 END_TEST
@@ -1886,7 +1886,7 @@ START_TEST(test_cfg_child_init) {
 	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	/* simply exercise the child_init path; the shm cache impl has no child_init,
 	 * so this primarily covers the function's bookkeeping for the refresh mutex */
-	oidc_cfg_child_init(pool, cfg, oidc_test_request_get()->server);
+	oidc_server_child_init(pool, cfg, oidc_test_request_get()->server);
 }
 END_TEST
 

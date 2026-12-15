@@ -8,7 +8,7 @@
  *
  * Copyright (C) 2017-2026 ZmartZone Holding BV - hans.zandbelt@openidc.com
  *
- * Fuzz target for the redirect_uri dispatcher (oidc_handle_redirect_uri_request)
+ * Fuzz target for the redirect_uri dispatcher (oidc_redirect_uri_request)
  * and the content-handler phase behind it (oidc_content_handler): one query
  * string, chosen by whoever can make a browser hit the redirect URI, selects
  * and parameterizes every sub-feature the module hangs off that one URL --
@@ -53,7 +53,7 @@
 #include <string.h>
 
 /* the top-level dispatch entry lives in mod_auth_openidc.c and has no public header */
-extern int oidc_handle_redirect_uri_request(request_rec *r, oidc_cfg_t *c, oidc_session_t *session);
+extern int oidc_redirect_uri_request(request_rec *r, oidc_cfg_t *c, oidc_session_t *session);
 
 /* a host that the fixture does not serve */
 #define FUZZ_OTHER_HOST "other.example.com"
@@ -165,7 +165,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
 					       (sel & 4) ? FUZZ_OTHER_HOST : fuzz_session_cookie_domain(&r, cfg));
 	}
 
-	int rc = oidc_handle_redirect_uri_request(&r, cfg, session);
+	int rc = oidc_redirect_uri_request(&r, cfg, session);
 	/* the phase that renders what the handler prepared, and the sub-features that run there */
 	if ((rc == OK) || (rc == DECLINED))
 		oidc_content_handler(&r);
