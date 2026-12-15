@@ -43,7 +43,7 @@
 #include "cfg/provider.h"
 #include "cfg/cfg_int.h"
 #include "cfg/parse.h"
-#include "jose.h"
+#include "jose/jose.h"
 #include "names.h"
 
 /*

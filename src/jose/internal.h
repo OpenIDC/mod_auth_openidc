@@ -46,12 +46,12 @@
 #ifndef _MOD_AUTH_OPENIDC_JOSE_INTERNAL_H_
 #define _MOD_AUTH_OPENIDC_JOSE_INTERNAL_H_
 
-#include "jose.h"
+#include "jose/jose.h"
 
 #include <cjose/cjose.h>
 
 /*
- * render a cjose error into a string; defined here rather than in jose.h so the public header stays free of
+ * render a cjose error into a string; defined here rather than in jose/jose.h so the public header stays free of
  * the cjose error type
  */
 #define oidc_cjose_e2s(pool, cjose_err)                                                                                \
@@ -69,14 +69,14 @@ OIDC_STATIC_ASSERT(OIDC_JOSE_JWK_KTY_OCT == CJOSE_JWK_KTY_OCT, kty_oct);
  */
 apr_byte_t oidc_jose_ecdh_es_supported(void);
 
-/* assemble an error report; the oidc_jose_error* macros in jose.h expand to this */
+/* assemble an error report; the oidc_jose_error* macros in jose/jose.h expand to this */
 void _oidc_jose_error_set(oidc_jose_error_t *error, const char *source, const int line, const char *function,
 			  const char *fmt, ...);
 
 /* return the key type for an algorithm */
-/* oidc_alg2kty() is declared in the public jose.h */
+/* oidc_alg2kty() is declared in the public jose/jose.h */
 
-/* oidc_jwt_hdr_set() is declared in the public jose.h */
+/* oidc_jwt_hdr_set() is declared in the public jose/jose.h */
 
 /* whether the cjose version in use is deprecated */
 apr_byte_t oidc_jose_version_deprecated(apr_pool_t *pool);

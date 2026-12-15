@@ -46,7 +46,7 @@
 #include "util/request_state.h"
 #include "util/url.h"
 #include "util/util.h"
-#include <jansson.h> /* this test builds JSON fixtures with the backend API directly (no longer pulled in via jose.h) */
+#include <jansson.h> /* this test builds JSON fixtures with the backend API directly (no longer pulled in via jose/jose.h) */
 
 /* the top-level dispatch entry for OIDCRedirectURI requests lives in
  * mod_auth_openidc.c and has no public header — declare it here so the

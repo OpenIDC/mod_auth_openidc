@@ -45,7 +45,7 @@
 
 #include "cfg/dir.h"
 #include "const.h" // for the PACKAGE_* defines
-#include "jose.h"
+#include "jose/jose.h"
 #include "json.h"
 #include "proto/proto.h"
 #include "session.h"

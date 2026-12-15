@@ -41,7 +41,7 @@
  */
 
 #include "util/jwt.h"
-#include "jose.h"
+#include "jose/jose.h"
 #include "util/util.h"
 
 #define OIDC_JWT_INTERNAL_NO_COMPRESS_ENV_VAR "OIDC_JWT_INTERNAL_NO_COMPRESS"

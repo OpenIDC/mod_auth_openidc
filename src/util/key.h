@@ -46,7 +46,7 @@
 /* keys: symmetric keys from client secrets, key sets, and keys derived from passphrases */
 
 #include "const.h"
-#include "jose.h"
+#include "jose/jose.h"
 
 apr_byte_t oidc_util_key_symmetric_create(request_rec *r, const char *client_secret, unsigned int r_key_len,
 					  const char *hash_algo, apr_byte_t set_kid, oidc_jwk_t **jwk);

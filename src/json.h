@@ -52,7 +52,7 @@
 #include <stddef.h>
 
 /*
- * JSON backend abstraction. Only json.c uses the backend API directly; jose.c is the exception
+ * JSON backend abstraction. Only json.c uses the backend API directly; jose/jose.c is the exception
  * because cjose exposes the backend value type in its public API.
  */
 typedef struct json_t oidc_json_t;

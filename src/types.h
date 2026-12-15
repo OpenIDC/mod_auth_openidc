@@ -63,7 +63,7 @@ typedef struct oidc_cache_mutex_t oidc_cache_mutex_t;
 typedef struct oidc_http_timeout_t oidc_http_timeout_t;
 typedef struct oidc_http_outgoing_proxy_t oidc_http_outgoing_proxy_t;
 
-/* jose.h */
+/* jose/jose.h */
 typedef struct oidc_jwk_t oidc_jwk_t;
 
 #endif /* _MOD_AUTH_OPENIDC_TYPES_H_ */

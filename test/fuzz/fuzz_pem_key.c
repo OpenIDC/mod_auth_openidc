@@ -31,7 +31,7 @@
 /* clang-format off */
 #include "util.h"        /* test fixture */
 #include "cfg/parse.h"   /* oidc_cfg_parse_key_record */
-#include "jose.h"        /* oidc_jwk_pem_bio_to_jwk */
+#include "jose/jose.h"        /* oidc_jwk_pem_bio_to_jwk */
 /* clang-format on */
 
 #include <apr_pools.h>

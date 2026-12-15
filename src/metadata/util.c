@@ -32,7 +32,7 @@
 #include "metadata/internal.h"
 
 #include "cfg/parse.h"
-#include "jose.h"
+#include "jose/jose.h"
 #include "util/util.h"
 
 #include <apr_strings.h>

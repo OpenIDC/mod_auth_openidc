@@ -31,7 +31,7 @@
 #include "cfg/cfg.h"
 #include "cfg/parse.h"
 #include "cfg/provider.h"
-#include "jose.h"
+#include "jose/jose.h"
 #include "metadata.h"
 #include "proto/proto.h"
 

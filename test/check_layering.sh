@@ -19,7 +19,7 @@
 #
 #   0 base      const.h, names.h, types.h and the generated config.h
 #   1 core      json, the generic helpers in util/
-#   2 jose      jose.c, jose/, util/key.c
+#   2 jose      jose/, util/key
 #   3 cfg       cfg/ (except check), util/expr
 #   4 services  http/, cache/, metrics, the request-level helpers in util/
 #   5 protocol  proto/, metadata, session, state
@@ -92,7 +92,7 @@ layer_of() {
 		util/util.[ch])
 		echo 1
 		;;
-	jose.[ch] | jose/* | util/key.[ch])
+	jose/* | util/key.[ch])
 		echo 2
 		;;
 	cfg/check.[ch])

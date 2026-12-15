@@ -45,7 +45,7 @@
 #include "cache/cache.h"
 #include "cfg/dir.h"
 #include "http/http.h"
-#include "jose.h"
+#include "jose/jose.h"
 #include "metrics.h"
 #include "util/expr.h"
 #include "util/jq.h"

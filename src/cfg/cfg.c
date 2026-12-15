@@ -46,7 +46,7 @@
 #include "cfg/oauth.h"
 #include "cfg/parse.h"
 #include "cfg/provider.h"
-#include "jose.h"
+#include "jose/jose.h"
 #include "names.h"
 #include "util/expr.h"
 #include "util/key.h"

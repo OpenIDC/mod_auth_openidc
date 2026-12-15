@@ -47,7 +47,7 @@
 #include "cfg/cfg_int.h"
 #include "cfg/provider.h"
 #include "check_util.h"
-#include "jose.h"
+#include "jose/jose.h"
 #include "mod_auth_openidc.h"
 #include "util.h"
 #include "util/jwt.h"

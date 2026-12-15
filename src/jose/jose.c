@@ -55,7 +55,7 @@
 #include <zlib.h>
 #endif
 
-#include "jose.h"
+#include "jose/jose.h"
 
 /* cjose exposes the backend JSON type, so this file is the only raw JSON user outside json.c. */
 #include <jansson.h>

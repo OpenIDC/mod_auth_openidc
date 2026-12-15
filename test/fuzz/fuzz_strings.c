@@ -33,7 +33,7 @@
 #include "cfg/parse.h"     /* oidc_cfg_parse_is_valid_url */
 #include "http/http.h"          /* oidc_http_url_encode, ... */
 #include "http/internal.h"      /* oidc_http_redact_body_for_log / _json_for_log */
-#include "jose.h"          /* oidc_proto_jwt_header_peek */
+#include "jose/jose.h"          /* oidc_proto_jwt_header_peek */
 #include "state.h"         /* oidc_state_browser_fingerprint */
 #include "util/html.h"     /* oidc_util_html_escape, oidc_util_html_javascript_escape */
 #include "util/util.h"     /* oidc_util_strcasestr, oidc_util_issuer_match, ... */

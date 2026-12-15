@@ -211,7 +211,7 @@ struct oidc_jwk_t {
 	/* X.509 Certificate SHA-256 Thumbprint */
 	char *x5t_S256;
 	/* backend-private handle to the JOSE library's key object (currently a cjose_jwk_t); typed as
-	 * void* so this public header needs no backend types: only jose.c and the jose/ subdirectory,
+	 * void* so this public header needs no backend types: only the files in jose/,
 	 * which include the real backend header, may dereference or operate on it */
 	void *cjose_jwk;
 };
@@ -301,7 +301,7 @@ typedef struct oidc_jwt_t {
 	/* parsed JWT payload */
 	oidc_jwt_payload_t payload;
 	/* backend-private handle to the JOSE library's signature object (currently a cjose_jws_t); typed
-	 * as void* so this public header needs no backend types: only jose.c and the jose/ subdirectory,
+	 * as void* so this public header needs no backend types: only the files in jose/,
 	 * which include the real backend header, may dereference or operate on it */
 	void *cjose_jws;
 } oidc_jwt_t;

@@ -51,7 +51,7 @@
 #include "http_server.h"
 #include "util.h"
 #include <curl/curl.h>
-#include <jansson.h> /* this test builds JSON fixtures with the backend API directly (no longer pulled in via jose.h) */
+#include <jansson.h> /* this test builds JSON fixtures with the backend API directly (no longer pulled in via jose/jose.h) */
 
 START_TEST(test_http_accept) {
 	request_rec *r = oidc_test_request_get();

@@ -55,7 +55,7 @@
 #include "util.h"
 #include "util/key.h"
 #include "util/util.h"
-#include <jansson.h> /* this test builds JSON fixtures with the backend API directly (no longer pulled in via jose.h) */
+#include <jansson.h> /* this test builds JSON fixtures with the backend API directly (no longer pulled in via jose/jose.h) */
 
 /* client assertion audiences passed to oidc_proto_token_endpoint_auth */
 static const oidc_proto_endpoint_auth_aud_t test_aud_none = {NULL, FALSE};

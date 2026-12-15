@@ -58,8 +58,8 @@
 #include "util/request_state.h"
 #include "util/url.h"
 #include "util/util.h"
-#include <jansson.h> /* this test builds JSON fixtures with the backend API directly (no longer pulled in via jose.h) */
-#include <limits.h>  /* INT_MAX for the length that the random number generator refuses */
+#include <jansson.h> /* this test builds JSON fixtures with the backend API directly (no longer pulled in via jose/jose.h) */
+#include <limits.h> /* INT_MAX for the length that the random number generator refuses */
 #ifndef _WIN32
 /* the symlink, EMFILE and RLIMIT_FSIZE tests below are POSIX-only */
 #include <fcntl.h>	  /* open()/close() for the EMFILE fd-exhaustion trick below */

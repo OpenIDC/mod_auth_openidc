@@ -43,7 +43,7 @@
 #include "cfg/parse.h"
 #include "cfg/dir.h"
 #include "const.h"
-#include "jose.h"
+#include "jose/jose.h"
 #include "names.h"
 #include "util/util.h"
 #include <apr_base64.h>

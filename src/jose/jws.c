@@ -43,7 +43,7 @@
  * @Author: Hans Zandbelt - hans.zandbelt@openidc.com
  */
 
-#include "jose.h"
+#include "jose/jose.h"
 
 #include "jose/internal.h"
 

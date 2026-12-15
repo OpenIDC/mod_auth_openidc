@@ -126,7 +126,7 @@
  * assert that oidc_jwt_parse() of S succeeds, reporting the jose error string
  * on failure (the bare ck_assert_int_eq(oidc_jwt_parse(...), TRUE) only says
  * "!= TRUE", not why). COMPRESS is FALSE, matching every call site. The
- * including TU must pull in jose.h (oidc_jwt_parse / oidc_jose_e2s).
+ * including TU must pull in jose/jose.h (oidc_jwt_parse / oidc_jose_e2s).
  */
 #define ck_assert_jwt_parses(pool, s, jwt, keys, err)                                                                  \
 	ck_assert_msg(oidc_jwt_parse((pool), (s), &(jwt), (keys), FALSE, &(err)) == TRUE, "oidc_jwt_parse failed: %s", \

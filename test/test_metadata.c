@@ -41,7 +41,7 @@
 
 #include <apr_file_io.h>
 #include <apr_strings.h>
-#include <jansson.h> /* this test builds JSON fixtures with the backend API directly (no longer pulled in via jose.h) */
+#include <jansson.h> /* this test builds JSON fixtures with the backend API directly (no longer pulled in via jose/jose.h) */
 
 /*
  * Minimum-viable OpenID Connect provider metadata JSON, used by the
