@@ -54,7 +54,7 @@
 #include "util/jq.h"
 #include "util/jwt.h"
 #include "util/key.h"
-#include "util/pcre_subst.h"
+#include "util/pcre.h"
 #include "util/request_state.h"
 #include "util/url.h"
 #include "util/util.h"

@@ -35,7 +35,7 @@
 #include <ctype.h>
 #include <stdio.h>
 
-#include "util/pcre_subst.h"
+#include "util/pcre.h"
 
 #ifdef HAVE_LIBPCRE2
 #define PCRE2_CODE_UNIT_WIDTH 8
@@ -46,7 +46,7 @@
 
 /*
  * gcc -DDEBUG_BUILD=1 -DDEBUG_PCRE_SUBST=1 -I/opt/local/include/apr-1 -I/opt/local/include -o pcre_subst
- * src/pcre_subst.c -L/opt/local/lib -lpcre -lapr-1
+ * src/util/pcre.c -L/opt/local/lib -lpcre -lapr-1
  */
 
 struct oidc_pcre {

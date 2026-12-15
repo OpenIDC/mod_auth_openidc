@@ -50,7 +50,7 @@
 #include "proto/proto.h"
 #include "util/html.h"
 #include "util/jq.h"
-#include "util/pcre_subst.h"
+#include "util/pcre.h"
 #include "util/request_state.h"
 #include "util/url.h"
 #include "util/util.h"

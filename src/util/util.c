@@ -42,7 +42,7 @@
  */
 
 #include "util/util.h"
-#include "util/pcre_subst.h"
+#include "util/pcre.h"
 
 #include <apr_lib.h>
 

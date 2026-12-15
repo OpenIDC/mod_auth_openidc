@@ -41,7 +41,7 @@
  */
 
 #include "util/expr.h"
-#include "util/pcre_subst.h"
+#include "util/pcre.h"
 #include "util/util.h"
 
 /*
