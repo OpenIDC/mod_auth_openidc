@@ -178,8 +178,6 @@ void oidc_proto_state_set_path_scope(oidc_proto_state_t *proto_state, const char
 // proto.c
 apr_byte_t oidc_proto_nonce_gen(request_rec *r, char **nonce);
 char *oidc_proto_jti_gen(request_rec *r);
-apr_array_header_t *oidc_proto_supported_flows(apr_pool_t *pool);
-apr_byte_t oidc_proto_flow_is_supported(apr_pool_t *pool, const char *flow);
 int oidc_proto_return_www_authenticate(request_rec *r, const char *error, const char *error_description);
 
 // request.c

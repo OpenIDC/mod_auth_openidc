@@ -76,32 +76,6 @@ char *oidc_proto_jti_gen(request_rec *r) {
 }
 
 /*
- * return the supported flows
- */
-apr_array_header_t *oidc_proto_supported_flows(apr_pool_t *pool) {
-	apr_array_header_t *result = apr_array_make(pool, 6, sizeof(const char *));
-	APR_ARRAY_PUSH(result, const char *) = OIDC_PROTO_RESPONSE_TYPE_CODE;
-	APR_ARRAY_PUSH(result, const char *) = OIDC_PROTO_RESPONSE_TYPE_IDTOKEN;
-	APR_ARRAY_PUSH(result, const char *) = OIDC_PROTO_RESPONSE_TYPE_IDTOKEN_TOKEN;
-	APR_ARRAY_PUSH(result, const char *) = OIDC_PROTO_RESPONSE_TYPE_CODE_IDTOKEN;
-	APR_ARRAY_PUSH(result, const char *) = OIDC_PROTO_RESPONSE_TYPE_CODE_TOKEN;
-	APR_ARRAY_PUSH(result, const char *) = OIDC_PROTO_RESPONSE_TYPE_CODE_IDTOKEN_TOKEN;
-	return result;
-}
-
-/*
- * check if a particular OpenID Connect flow is supported
- */
-apr_byte_t oidc_proto_flow_is_supported(apr_pool_t *pool, const char *flow) {
-	apr_array_header_t *flows = oidc_proto_supported_flows(pool);
-	for (int i = 0; i < flows->nelts; i++) {
-		if (oidc_util_spaced_string_equals(pool, flow, APR_ARRAY_IDX(flows, i, const char *)))
-			return TRUE;
-	}
-	return FALSE;
-}
-
-/*
  * set the WWW-Authenticate response header according to https://tools.ietf.org/html/rfc6750#section-3
  */
 int oidc_proto_return_www_authenticate(request_rec *r, const char *error, const char *error_description) {

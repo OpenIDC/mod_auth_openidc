@@ -97,4 +97,8 @@ const char *oidc_parse_remote_user_claim(apr_pool_t *pool, const char *v1, const
 const char *oidc_cfg_parse_http_timeout(apr_pool_t *pool, const char *arg1, const char *arg2, const char *arg3,
 					oidc_http_timeout_t *http_timeout);
 
+/* the OpenID Connect flows (response types) that the module supports */
+apr_array_header_t *oidc_proto_supported_flows(apr_pool_t *pool);
+apr_byte_t oidc_proto_flow_is_supported(apr_pool_t *pool, const char *flow);
+
 #endif // _MOD_AUTH_OPENIDC_CFG_PARSE_H_

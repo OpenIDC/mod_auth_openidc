@@ -21,5 +21,4 @@ cfg/cfg_int.h -> http.h
 cfg/parse.c -> http.h
 
 # cfg validating against the flows and PKCE methods that proto implements
-cfg/parse.c -> proto/proto.h
 cfg/provider.c -> proto/proto.h
