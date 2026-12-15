@@ -214,7 +214,7 @@ apr_byte_t oidc_userinfo_refresh_claims(request_rec *r, oidc_cfg_t *cfg, oidc_se
 		goto end;
 
 	/* get the current provider info */
-	if (oidc_get_provider_from_session(r, cfg, session, &provider) == FALSE) {
+	if (oidc_provider_from_session(r, cfg, session, &provider) == FALSE) {
 		*needs_save = TRUE;
 		rc = FALSE;
 		goto end;
@@ -412,7 +412,7 @@ static void oidc_userinfo_pass_entry(request_rec *r, oidc_cfg_t *cfg, const oidc
 	switch (p->type) {
 	case OIDC_PASS_USERINFO_AS_CLAIMS:
 		/* set the userinfo claims in the app headers */
-		oidc_set_app_claims(r, cfg, claims);
+		oidc_pass_app_claims(r, cfg, claims);
 		break;
 	case OIDC_PASS_USERINFO_AS_JSON_OBJECT:
 		/* pass the userinfo JSON object to the app in a header or environment variable */

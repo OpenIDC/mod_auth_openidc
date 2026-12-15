@@ -78,12 +78,12 @@ authz_status oidc_authz_24_worker(request_rec *r, oidc_json_t *claims, const cha
 
 // content.c
 int oidc_content_handler(request_rec *r);
-apr_byte_t oidc_enabled(request_rec *r, oidc_cfg_t *c);
+apr_byte_t oidc_content_enabled(request_rec *r, oidc_cfg_t *c);
 int oidc_content_readiness(request_rec *r);
 
 // discovery.c
 int oidc_discovery_request(request_rec *r, oidc_cfg_t *cfg);
-apr_byte_t oidc_is_discovery_response(request_rec *r, oidc_cfg_t *cfg);
+apr_byte_t oidc_discovery_is_response(request_rec *r, oidc_cfg_t *cfg);
 int oidc_discovery_response(request_rec *r, oidc_cfg_t *c);
 
 // dpop.c
@@ -101,28 +101,28 @@ int oidc_logout_request(request_rec *r, oidc_cfg_t *c, oidc_session_t *session, 
 			apr_byte_t revoke_tokens);
 
 // pass.c
-void oidc_scrub_headers(request_rec *r);
-void oidc_strip_cookies(request_rec *r);
-apr_byte_t oidc_set_app_claims(request_rec *r, const oidc_cfg_t *cfg, oidc_json_t *claims);
-void oidc_copy_tokens_to_request_state(request_rec *r, const oidc_session_t *session);
-void oidc_session_pass_tokens(request_rec *r, const oidc_cfg_t *cfg, oidc_session_t *session, apr_byte_t extend_session,
+void oidc_pass_scrub_headers(request_rec *r);
+void oidc_pass_strip_cookies(request_rec *r);
+apr_byte_t oidc_pass_app_claims(request_rec *r, const oidc_cfg_t *cfg, oidc_json_t *claims);
+void oidc_pass_tokens_to_request_state(request_rec *r, const oidc_session_t *session);
+void oidc_pass_session_tokens(request_rec *r, const oidc_cfg_t *cfg, oidc_session_t *session, apr_byte_t extend_session,
 			      apr_byte_t *needs_save);
-apr_byte_t oidc_get_remote_user(request_rec *r, const char *claim_name, const char *replace, const char *reg_exp,
-				const oidc_json_t *json, char **request_user);
+apr_byte_t oidc_pass_remote_user(request_rec *r, const char *claim_name, const char *replace, const char *reg_exp,
+				 const oidc_json_t *json, char **request_user);
 
 // provider.c
 apr_byte_t oidc_provider_static_config(request_rec *r, oidc_cfg_t *c, oidc_provider_t **provider);
-oidc_provider_t *oidc_get_provider_for_issuer(request_rec *r, oidc_cfg_t *c, const char *issuer,
-					      apr_byte_t allow_discovery);
-apr_byte_t oidc_get_provider_from_session(request_rec *r, oidc_cfg_t *c, const oidc_session_t *session,
-					  oidc_provider_t **provider);
+oidc_provider_t *oidc_provider_for_issuer(request_rec *r, oidc_cfg_t *c, const char *issuer,
+					  apr_byte_t allow_discovery);
+apr_byte_t oidc_provider_from_session(request_rec *r, oidc_cfg_t *c, const oidc_session_t *session,
+				      oidc_provider_t **provider);
 
 // redirect_url.c
 typedef enum {
 	OIDC_REDIRECT_URL_ANY_HOST = 0,	 /* allow redirects to other hosts */
 	OIDC_REDIRECT_URL_SAME_HOST = 1, /* restrict redirects to the current host */
 } oidc_redirect_url_scope_t;
-apr_byte_t oidc_validate_redirect_url(request_rec *r, const oidc_cfg_t *c, const char *redirect_to_url,
+apr_byte_t oidc_redirect_url_validate(request_rec *r, const oidc_cfg_t *c, const char *redirect_to_url,
 				      oidc_redirect_url_scope_t scope, char **err_str, char **err_desc);
 
 // refresh.c
@@ -148,8 +148,8 @@ int oidc_request_authenticate_user(request_rec *r, oidc_cfg_t *c, oidc_provider_
 				   const char *login_hint, const char *id_token_hint, const char *prompt,
 				   const char *auth_request_params, const char *path_scope);
 apr_byte_t oidc_request_check_cookie_domain(request_rec *r, const oidc_cfg_t *c, const char *original_url);
-const char *oidc_original_request_method(request_rec *r, oidc_cfg_t *cfg, apr_byte_t handle_discovery_response);
-apr_byte_t oidc_is_auth_capable_request(const request_rec *r);
+const char *oidc_request_original_method(request_rec *r, oidc_cfg_t *cfg, apr_byte_t handle_discovery_response);
+apr_byte_t oidc_request_is_auth_capable(const request_rec *r);
 
 // response.c
 apr_byte_t oidc_response_post_preserve_javascript(request_rec *r, const char *location, char **javascript,

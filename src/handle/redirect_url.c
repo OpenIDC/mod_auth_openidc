@@ -135,7 +135,7 @@ static apr_byte_t oidc_validate_redirect_url_chars(request_rec *r, const char *u
 /*
  * avoid cross site request forgery on the redirect_to_url
  */
-apr_byte_t oidc_validate_redirect_url(request_rec *r, const oidc_cfg_t *c, const char *redirect_to_url,
+apr_byte_t oidc_redirect_url_validate(request_rec *r, const oidc_cfg_t *c, const char *redirect_to_url,
 				      oidc_redirect_url_scope_t scope, char **err_str, char **err_desc) {
 	apr_uri_t uri;
 	if (redirect_to_url == NULL)

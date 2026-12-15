@@ -365,7 +365,7 @@ int oidc_request_authenticate_user(request_rec *r, oidc_cfg_t *c, oidc_provider_
 		return HTTP_INTERNAL_SERVER_ERROR;
 	}
 
-	oidc_proto_state_set_original_method(proto_state, oidc_original_request_method(r, c, TRUE));
+	oidc_proto_state_set_original_method(proto_state, oidc_request_original_method(r, c, TRUE));
 	oidc_proto_state_set_issuer(proto_state, oidc_cfg_provider_issuer_get(provider));
 	oidc_proto_state_set_response_type(proto_state, oidc_cfg_provider_response_type_get(provider));
 	oidc_proto_state_set_nonce(proto_state, nonce);
@@ -414,12 +414,12 @@ int oidc_request_authenticate_user(request_rec *r, oidc_cfg_t *c, oidc_provider_
 /*
  * return the HTTP method being called: only for POST data persistence purposes
  */
-const char *oidc_original_request_method(request_rec *r, oidc_cfg_t *cfg, apr_byte_t handle_discovery_response) {
+const char *oidc_request_original_method(request_rec *r, oidc_cfg_t *cfg, apr_byte_t handle_discovery_response) {
 	const char *method = OIDC_METHOD_GET;
 
 	char *m = NULL;
 	if ((handle_discovery_response == TRUE) && (oidc_util_url_matches_redirect_uri(r, cfg)) &&
-	    (oidc_is_discovery_response(r, cfg))) {
+	    (oidc_discovery_is_response(r, cfg))) {
 		/* the method parameter is client-supplied: map it onto one of the known methods instead of
 		 * storing an arbitrary value in the state */
 		oidc_util_url_parameter_get(r, OIDC_DISC_RM_PARAM, &m);
@@ -462,7 +462,7 @@ const char *oidc_original_request_method(request_rec *r, oidc_cfg_t *cfg, apr_by
 /*
  * see if this is a request that is capable of completing an authentication round trip to the Provider
  */
-apr_byte_t oidc_is_auth_capable_request(const request_rec *r) {
+apr_byte_t oidc_request_is_auth_capable(const request_rec *r) {
 
 	if ((oidc_http_hdr_in_x_requested_with_get(r) != NULL) &&
 	    (_oidc_strnatcasecmp(oidc_http_hdr_in_x_requested_with_get(r), OIDC_HTTP_HDR_VAL_XML_HTTP_REQUEST) == 0))

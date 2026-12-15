@@ -231,7 +231,7 @@ int oidc_content_handler(request_rec *r) {
 		return oidc_metrics_handle_request(r);
 	}
 
-	if (oidc_enabled(r, c) == FALSE) {
+	if (oidc_content_enabled(r, c) == FALSE) {
 		OIDC_METRICS_COUNTER_INC(r, c, OM_CONTENT_REQUEST_DECLINED);
 		return DECLINED;
 	}
@@ -281,7 +281,7 @@ int oidc_content_handler(request_rec *r) {
 /*
  * check of mod_auth_openidc needs to handle this request
  */
-apr_byte_t oidc_enabled(request_rec *r, oidc_cfg_t *c) {
+apr_byte_t oidc_content_enabled(request_rec *r, oidc_cfg_t *c) {
 
 	if (ap_auth_type(r) == NULL)
 		return FALSE;

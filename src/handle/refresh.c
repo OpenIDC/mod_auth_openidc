@@ -477,7 +477,7 @@ int oidc_refresh_token_request(request_rec *r, oidc_cfg_t *c, oidc_session_t *se
 	}
 
 	/* do input validation on the return to parameter value */
-	if (oidc_validate_redirect_url(r, c, return_to, OIDC_REDIRECT_URL_SAME_HOST, &error_str, &error_description) ==
+	if (oidc_redirect_url_validate(r, c, return_to, OIDC_REDIRECT_URL_SAME_HOST, &error_str, &error_description) ==
 	    FALSE) {
 		oidc_error(r, "return_to URL validation failed: %s: %s", error_str, error_description);
 		return HTTP_INTERNAL_SERVER_ERROR;
@@ -520,7 +520,7 @@ int oidc_refresh_token_request(request_rec *r, oidc_cfg_t *c, oidc_session_t *se
 	}
 
 	/* get a handle to the provider configuration */
-	if (oidc_get_provider_from_session(r, c, session, &provider) == FALSE) {
+	if (oidc_provider_from_session(r, c, session, &provider) == FALSE) {
 		error_code = "session_corruption";
 		goto end;
 	}
@@ -533,7 +533,7 @@ int oidc_refresh_token_request(request_rec *r, oidc_cfg_t *c, oidc_session_t *se
 	}
 
 	/* pass the tokens to the application, possibly updating the expiry */
-	oidc_session_pass_tokens(r, c, session, TRUE, &needs_save);
+	oidc_pass_session_tokens(r, c, session, TRUE, &needs_save);
 
 	if (oidc_session_save(r, session, OIDC_SESSION_SAVE_UPDATE) == FALSE) {
 		error_code = "error saving session";
@@ -628,7 +628,7 @@ apr_byte_t oidc_refresh_access_token_when_due(request_rec *r, oidc_cfg_t *cfg, o
 	if ((due == FALSE) && (oidc_refresh_access_token_interval_due(r, session, interval) == FALSE))
 		return TRUE;
 
-	if (oidc_get_provider_from_session(r, cfg, session, &provider) == FALSE)
+	if (oidc_provider_from_session(r, cfg, session, &provider) == FALSE)
 		return FALSE;
 
 	if (oidc_refresh_token_grant(r, cfg, session, provider, NULL, NULL, NULL) == FALSE) {

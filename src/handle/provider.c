@@ -108,8 +108,8 @@ apr_byte_t oidc_provider_static_config(request_rec *r, oidc_cfg_t *c, oidc_provi
 /*
  * return the oidc_provider_t struct for the specified issuer
  */
-oidc_provider_t *oidc_get_provider_for_issuer(request_rec *r, oidc_cfg_t *c, const char *issuer,
-					      apr_byte_t allow_discovery) {
+oidc_provider_t *oidc_provider_for_issuer(request_rec *r, oidc_cfg_t *c, const char *issuer,
+					  apr_byte_t allow_discovery) {
 
 	/* by default we'll assume that we're dealing with a single statically configured OP */
 	oidc_provider_t *provider = NULL;
@@ -132,8 +132,8 @@ oidc_provider_t *oidc_get_provider_for_issuer(request_rec *r, oidc_cfg_t *c, con
 /*
  * get a handle to the provider configuration via the "issuer" stored in the session
  */
-apr_byte_t oidc_get_provider_from_session(request_rec *r, oidc_cfg_t *c, const oidc_session_t *session,
-					  oidc_provider_t **provider) {
+apr_byte_t oidc_provider_from_session(request_rec *r, oidc_cfg_t *c, const oidc_session_t *session,
+				      oidc_provider_t **provider) {
 
 	oidc_debug(r, "enter");
 
@@ -145,7 +145,7 @@ apr_byte_t oidc_get_provider_from_session(request_rec *r, oidc_cfg_t *c, const o
 	}
 
 	/* get the provider info associated with the issuer value */
-	oidc_provider_t *p = oidc_get_provider_for_issuer(r, c, issuer, FALSE);
+	oidc_provider_t *p = oidc_provider_for_issuer(r, c, issuer, FALSE);
 	if (p == NULL) {
 		oidc_error(r, "session corrupted: no provider found for issuer: %s", issuer);
 		return FALSE;

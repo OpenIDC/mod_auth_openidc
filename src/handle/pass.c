@@ -90,7 +90,7 @@ static void oidc_scrub_request_headers(request_rec *r, const char *claim_prefix,
 /*
  * scrub all mod_auth_openidc related headers
  */
-void oidc_scrub_headers(request_rec *r) {
+void oidc_pass_scrub_headers(request_rec *r) {
 	const oidc_cfg_t *cfg = ap_get_module_config(r->server->module_config, &auth_openidc_module);
 
 	const char *prefix = oidc_cfg_claim_prefix_get(cfg);
@@ -169,7 +169,7 @@ static void oidc_strip_cookies_keep(const request_rec *r, const char *cookie, co
 /*
  * strip the session cookie from the headers sent to the application/backend
  */
-void oidc_strip_cookies(request_rec *r) {
+void oidc_pass_strip_cookies(request_rec *r) {
 
 	const apr_array_header_t *strip = oidc_cfg_dir_strip_cookies_get(r);
 	char *cookies = apr_pstrdup(r->pool, oidc_http_hdr_in_cookie_get(r));
@@ -204,7 +204,7 @@ void oidc_strip_cookies(request_rec *r) {
  * set the claims from a JSON object (c.q. id_token or user_info response) stored
  * in the session in to HTTP headers passed on to the application
  */
-apr_byte_t oidc_set_app_claims(request_rec *r, const oidc_cfg_t *cfg, oidc_json_t *claims) {
+apr_byte_t oidc_pass_app_claims(request_rec *r, const oidc_cfg_t *cfg, oidc_json_t *claims) {
 
 	oidc_appinfo_pass_in_t pass_in = oidc_cfg_dir_pass_info_in_get(r);
 
@@ -223,7 +223,7 @@ apr_byte_t oidc_set_app_claims(request_rec *r, const oidc_cfg_t *cfg, oidc_json_
 /*
  * copy the claims and id_token from the session to the request state
  */
-void oidc_copy_tokens_to_request_state(request_rec *r, const oidc_session_t *session) {
+void oidc_pass_tokens_to_request_state(request_rec *r, const oidc_session_t *session) {
 
 	const oidc_json_t *id_token = oidc_session_get_idtoken_claims(r, session);
 	const oidc_json_t *claims = oidc_session_get_userinfo_claims(r, session);
@@ -242,7 +242,7 @@ void oidc_copy_tokens_to_request_state(request_rec *r, const oidc_session_t *ses
 /*
  * pass refresh_token, access_token and access_token_expires as headers/environment variables to the application
  */
-void oidc_session_pass_tokens(request_rec *r, const oidc_cfg_t *cfg, oidc_session_t *session, apr_byte_t extend_session,
+void oidc_pass_session_tokens(request_rec *r, const oidc_cfg_t *cfg, oidc_session_t *session, apr_byte_t extend_session,
 			      apr_byte_t *needs_save) {
 
 	oidc_appinfo_pass_in_t pass_in = oidc_cfg_dir_pass_info_in_get(r);
@@ -316,8 +316,8 @@ void oidc_session_pass_tokens(request_rec *r, const oidc_cfg_t *cfg, oidc_sessio
 /*
  * get the r->user for this request based on the configuration for OIDC/OAuth
  */
-apr_byte_t oidc_get_remote_user(request_rec *r, const char *claim_name, const char *reg_exp, const char *replace,
-				const oidc_json_t *json, char **request_user) {
+apr_byte_t oidc_pass_remote_user(request_rec *r, const char *claim_name, const char *reg_exp, const char *replace,
+				 const oidc_json_t *json, char **request_user) {
 
 	/* get the claim value from the JSON object */
 	const oidc_json_t *username = oidc_json_object_get(json, claim_name);

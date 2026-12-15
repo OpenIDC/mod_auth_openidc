@@ -9,7 +9,7 @@ parser, reusing the libcheck test fixture (`test/util.c`) for a ready
 | target        | function under test                | what it stresses                                  |
 |---------------|------------------------------------|---------------------------------------------------|
 | `fuzz_base64` | `oidc_util_base64url_decode`       | base64url decoding (cookies, state, JWT segments) |
-| `fuzz_url`    | `oidc_validate_redirect_url`       | the open-redirect guard (return-to / logout URLs), in same-host, any-host and `OIDCRedirectURLsAllowed` configurations |
+| `fuzz_url`    | `oidc_redirect_url_validate`       | the open-redirect guard (return-to / logout URLs), in same-host, any-host and `OIDCRedirectURLsAllowed` configurations |
 | `fuzz_jwt`    | `oidc_jwt_parse` + `oidc_jwt_verify` | compact JWT/JWS/JWE parse, JWE decryption and signature verification against a fixed key set (the keys of the unit tests' RFC vectors and of their ECDH-ES ones, which need cjose >= 0.8.0 to decrypt) |
 | `fuzz_json`   | `oidc_json_decode_object`          | JSON decode (token / userinfo / metadata)         |
 | `fuzz_cookie` | `oidc_http_get_cookie`, `oidc_http_get_chunked_cookie`, `oidc_state_cookies_clean_expired` | raw `Cookie` request header tokenizing, chunked session-cookie reassembly (a browser-supplied chunk count) and the expired-state-cookie sweep with its `OIDCStateMaxNumberOfCookies` cap |

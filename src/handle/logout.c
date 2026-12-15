@@ -98,7 +98,7 @@ static void oidc_logout_revoke_tokens(request_rec *r, oidc_cfg_t *c, const oidc_
 
 	oidc_debug(r, "enter");
 
-	if (oidc_get_provider_from_session(r, c, session, &provider) == FALSE)
+	if (oidc_provider_from_session(r, c, session, &provider) == FALSE)
 		goto out;
 
 	if (apr_table_get(r->subprocess_env, OIDC_DONT_REVOKE_TOKENS_BEFORE_LOGOUT_ENVVAR) != NULL)
@@ -232,7 +232,7 @@ static oidc_provider_t *oidc_logout_request_front_channel_provider(request_rec *
 		return NULL;
 
 	if (oidc_util_url_parameter_get(r, OIDC_REDIRECT_URI_REQUEST_ISS, &iss) != FALSE)
-		return oidc_get_provider_for_issuer(r, c, iss, FALSE);
+		return oidc_provider_for_issuer(r, c, iss, FALSE);
 
 	/*
 	 * Microsoft Entra ID / Azure AD seems to be such a non spec compliant provider.
@@ -385,7 +385,7 @@ static int oidc_logout_backchannel_get_provider(request_rec *r, oidc_cfg_t *cfg,
 		oidc_error(r, "logout token does not contain an \"%s\" claim", OIDC_CLAIM_ISS);
 		return HTTP_BAD_REQUEST;
 	}
-	*provider = oidc_get_provider_for_issuer(r, cfg, jwt->payload.iss, FALSE);
+	*provider = oidc_provider_for_issuer(r, cfg, jwt->payload.iss, FALSE);
 	if (*provider == NULL) {
 		oidc_error(r, "no provider found for issuer: %s", jwt->payload.iss);
 		return HTTP_BAD_REQUEST;
@@ -585,7 +585,7 @@ static apr_byte_t oidc_logout_validate_url(request_rec *r, const oidc_cfg_t *c, 
 	}
 
 	/* do input validation on the logout parameter value */
-	if (oidc_validate_redirect_url(r, c, *url, OIDC_REDIRECT_URL_SAME_HOST, &error_str, &error_description) ==
+	if (oidc_redirect_url_validate(r, c, *url, OIDC_REDIRECT_URL_SAME_HOST, &error_str, &error_description) ==
 	    FALSE) {
 		*rv = oidc_util_html_send_error(r, error_str, error_description, HTTP_BAD_REQUEST);
 		return FALSE;
@@ -651,8 +651,8 @@ int oidc_logout(request_rec *r, oidc_cfg_t *c, oidc_session_t *session) {
 	if (oidc_logout_validate_url(r, c, &url, &rv) == FALSE)
 		return rv;
 
-	if (oidc_get_provider_from_session(r, c, session, &provider) == FALSE)
-		oidc_warn(r, "oidc_get_provider_from_session failed");
+	if (oidc_provider_from_session(r, c, session, &provider) == FALSE)
+		oidc_warn(r, "oidc_provider_from_session failed");
 
 	if ((provider != NULL) && (oidc_cfg_provider_end_session_endpoint_get(provider) != NULL))
 		url = oidc_logout_build_op_request(r, c, session, provider, url);

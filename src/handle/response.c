@@ -124,7 +124,7 @@ apr_byte_t oidc_response_post_preserve_javascript(request_rec *r, const char *lo
 
 	oidc_cfg_t *cfg = ap_get_module_config(r->server->module_config, &auth_openidc_module);
 
-	const char *method = oidc_original_request_method(r, cfg, FALSE);
+	const char *method = oidc_request_original_method(r, cfg, FALSE);
 
 	if (_oidc_strcmp(method, OIDC_METHOD_FORM_POST) != 0)
 		return FALSE;
@@ -435,7 +435,7 @@ static apr_byte_t oidc_response_match_state(request_rec *r, oidc_cfg_t *c, const
 		return FALSE;
 	}
 
-	*provider = oidc_get_provider_for_issuer(r, c, oidc_proto_state_get_issuer(*proto_state), FALSE);
+	*provider = oidc_provider_for_issuer(r, c, oidc_proto_state_get_issuer(*proto_state), FALSE);
 
 	return (*provider != NULL);
 }
@@ -501,14 +501,14 @@ static apr_byte_t oidc_response_set_request_user(request_rec *r, const oidc_cfg_
 	apr_byte_t rc = FALSE;
 	char *remote_user = NULL;
 	if (userinfo_claims == NULL) {
-		rc = oidc_get_remote_user(r, claim_name, oidc_cfg_remote_user_claim_get(c)->reg_exp,
-					  oidc_cfg_remote_user_claim_get(c)->replace, jwt->payload.value.json,
-					  &remote_user);
+		rc = oidc_pass_remote_user(r, claim_name, oidc_cfg_remote_user_claim_get(c)->reg_exp,
+					   oidc_cfg_remote_user_claim_get(c)->replace, jwt->payload.value.json,
+					   &remote_user);
 	} else {
 		oidc_json_t *claims = oidc_json_copy(userinfo_claims);
 		oidc_json_merge(r, jwt->payload.value.json, claims);
-		rc = oidc_get_remote_user(r, claim_name, oidc_cfg_remote_user_claim_get(c)->reg_exp,
-					  oidc_cfg_remote_user_claim_get(c)->replace, claims, &remote_user);
+		rc = oidc_pass_remote_user(r, claim_name, oidc_cfg_remote_user_claim_get(c)->reg_exp,
+					   oidc_cfg_remote_user_claim_get(c)->replace, claims, &remote_user);
 		oidc_json_decref(claims);
 	}
 
@@ -709,7 +709,7 @@ static int oidc_response_process(request_rec *r, oidc_cfg_t *c, oidc_session_t *
 		goto end;
 	}
 
-	/* check that we've actually authenticated a user; functions as error handling for oidc_get_remote_user */
+	/* check that we've actually authenticated a user; functions as error handling for oidc_pass_remote_user */
 	if (r->user == NULL) {
 		OIDC_METRICS_COUNTER_INC(r, c, OM_AUTHN_RESPONSE_ERROR_REMOTE_USER);
 		rc = HTTP_UNAUTHORIZED;

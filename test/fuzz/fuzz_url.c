@@ -8,7 +8,7 @@
  *
  * Copyright (C) 2017-2026 ZmartZone Holding BV - hans.zandbelt@openidc.com
  *
- * Fuzz target for oidc_validate_redirect_url(): the open-redirect guard that
+ * Fuzz target for oidc_redirect_url_validate(): the open-redirect guard that
  * vets attacker-supplied return-to / post_logout_redirect / target_link_uri
  * values before the module redirects to them. Seed corpus:
  * test/open-redirect-payload-list.txt (replayed line by line).
@@ -24,7 +24,7 @@
 
 #include "cfg/cfg_int.h" /* oidc_cfg_t members, for the allow-list */
 #include "fuzz.h"
-#include "handle/handle.h" /* oidc_validate_redirect_url */
+#include "handle/handle.h" /* oidc_redirect_url_validate */
 #include "util.h"	   /* test fixture */
 
 #include <apr_hash.h>
@@ -74,9 +74,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
 	char *url = apr_pstrmemdup(pool, (const char *)data, size);
 	char *err_str = NULL;
 	char *err_desc = NULL;
-	oidc_validate_redirect_url(&r, cfg, url, OIDC_REDIRECT_URL_SAME_HOST, &err_str, &err_desc);
-	oidc_validate_redirect_url(&r, cfg, url, OIDC_REDIRECT_URL_ANY_HOST, &err_str, &err_desc);
-	oidc_validate_redirect_url(&r, g_cfg_allowed, url, OIDC_REDIRECT_URL_SAME_HOST, &err_str, &err_desc);
+	oidc_redirect_url_validate(&r, cfg, url, OIDC_REDIRECT_URL_SAME_HOST, &err_str, &err_desc);
+	oidc_redirect_url_validate(&r, cfg, url, OIDC_REDIRECT_URL_ANY_HOST, &err_str, &err_desc);
+	oidc_redirect_url_validate(&r, g_cfg_allowed, url, OIDC_REDIRECT_URL_SAME_HOST, &err_str, &err_desc);
 
 	apr_pool_destroy(pool);
 	return 0;

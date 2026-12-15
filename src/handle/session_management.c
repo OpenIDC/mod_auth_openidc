@@ -134,7 +134,7 @@ static int oidc_session_management_iframe_rp(request_rec *r, const oidc_cfg_t *c
 	char *error_str = NULL;
 	char *error_description = NULL;
 	oidc_util_url_parameter_get(r, "login_uri", &login_uri);
-	if ((login_uri != NULL) && (oidc_validate_redirect_url(r, c, login_uri, OIDC_REDIRECT_URL_SAME_HOST, &error_str,
+	if ((login_uri != NULL) && (oidc_redirect_url_validate(r, c, login_uri, OIDC_REDIRECT_URL_SAME_HOST, &error_str,
 							       &error_description) == FALSE)) {
 		return HTTP_BAD_REQUEST;
 	}
@@ -175,7 +175,7 @@ int oidc_session_management(request_rec *r, oidc_cfg_t *c, oidc_session_t *sessi
 					   TRUE);
 	}
 
-	if ((oidc_get_provider_from_session(r, c, session, &provider) == FALSE) &&
+	if ((oidc_provider_from_session(r, c, session, &provider) == FALSE) &&
 	    ((oidc_provider_static_config(r, c, &provider) == FALSE) || (provider == NULL)))
 		return HTTP_NOT_FOUND;
 

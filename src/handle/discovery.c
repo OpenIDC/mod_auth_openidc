@@ -70,7 +70,7 @@
 /*
  * find out whether the request is a response from an IDP discovery page
  */
-apr_byte_t oidc_is_discovery_response(request_rec *r, oidc_cfg_t *cfg) {
+apr_byte_t oidc_discovery_is_response(request_rec *r, oidc_cfg_t *cfg) {
 	/*
 	 * prereq: this is a call to the configured redirect_uri, now see if:
 	 * the OIDC_DISC_OP_PARAM is present
@@ -230,7 +230,7 @@ int oidc_discovery_request(request_rec *r, oidc_cfg_t *cfg) {
 
 	/* obtain the URL we're currently accessing, to be stored in the state/session */
 	const char *current_url = oidc_util_url_cur(r, oidc_cfg_x_forwarded_headers_get(cfg));
-	const char *method = oidc_original_request_method(r, cfg, FALSE);
+	const char *method = oidc_request_original_method(r, cfg, FALSE);
 
 	/* generate CSRF token; 16 bytes (128 bits) of entropy */
 	char *csrf = NULL;
@@ -397,7 +397,7 @@ static apr_byte_t oidc_discovery_response_target_link_uri_validate(request_rec *
 	}
 
 	/* do input validation on the target_link_uri parameter value, step 2 */
-	if (oidc_validate_redirect_url(r, c, *target_link_uri, OIDC_REDIRECT_URL_SAME_HOST, &error_str,
+	if (oidc_redirect_url_validate(r, c, *target_link_uri, OIDC_REDIRECT_URL_SAME_HOST, &error_str,
 				       &error_description) == FALSE) {
 		*rv = oidc_util_html_send_error(r, error_str, error_description, HTTP_UNAUTHORIZED);
 		return FALSE;
@@ -615,7 +615,7 @@ int oidc_discovery_response(request_rec *r, oidc_cfg_t *c) {
 	apr_byte_t csrf_valid = oidc_discovery_response_csrf_check(r, c);
 
 	/* Only a CSRF-validated Discovery response may control scopes, authorization parameters or the method
-	 * of the original request, which oidc_original_request_method reads from this request state. */
+	 * of the original request, which oidc_request_original_method reads from this request state. */
 	if (csrf_valid == TRUE)
 		oidc_request_state_set(r, OIDC_REQUEST_STATE_KEY_DISCOVERY_CSRF, "");
 	if (csrf_valid == FALSE) {

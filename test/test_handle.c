@@ -460,7 +460,7 @@ START_TEST(test_handle_userinfo_pass_as_jwt_negatives) {
 }
 END_TEST
 
-/* "claims" is dispatched to oidc_set_app_claims and lands as individual claim headers */
+/* "claims" is dispatched to oidc_pass_app_claims and lands as individual claim headers */
 START_TEST(test_handle_userinfo_pass_as_claims) {
 	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *c = oidc_test_cfg_get();
@@ -2429,15 +2429,15 @@ START_TEST(test_handle_is_discovery_response) {
 	oidc_cfg_t *c = oidc_test_cfg_get();
 
 	/* the default args have neither iss nor disc_user => FALSE */
-	ck_assert_int_eq(oidc_is_discovery_response(r, c), FALSE);
+	ck_assert_int_eq(oidc_discovery_is_response(r, c), FALSE);
 
 	/* iss parameter present => TRUE */
 	r->args = "iss=https%3A%2F%2Fidp.example.com";
-	ck_assert_int_eq(oidc_is_discovery_response(r, c), TRUE);
+	ck_assert_int_eq(oidc_discovery_is_response(r, c), TRUE);
 
 	/* disc_user parameter present => TRUE */
 	r->args = "disc_user=alice%40example.com";
-	ck_assert_int_eq(oidc_is_discovery_response(r, c), TRUE);
+	ck_assert_int_eq(oidc_discovery_is_response(r, c), TRUE);
 }
 END_TEST
 
@@ -4017,7 +4017,7 @@ START_TEST(test_handle_mod_strip_cookies_many) {
 	apr_table_setn(r->headers_in, "Cookie", cookies);
 
 	apr_time_t start = apr_time_now();
-	oidc_strip_cookies(r);
+	oidc_pass_strip_cookies(r);
 	apr_time_t elapsed = apr_time_now() - start;
 
 	ck_assert_str_eq(apr_table_get(r->headers_in, "Cookie"), expected);
@@ -4026,7 +4026,7 @@ START_TEST(test_handle_mod_strip_cookies_many) {
 
 	/* nothing is left when every cookie is stripped */
 	apr_table_setn(r->headers_in, "Cookie", "strip=1; strip=2");
-	oidc_strip_cookies(r);
+	oidc_pass_strip_cookies(r);
 	ck_assert_ptr_null(apr_table_get(r->headers_in, "Cookie"));
 }
 END_TEST
@@ -4038,29 +4038,29 @@ START_TEST(test_handle_legacy_remote_user) {
 
 	/* simple username extracted by regex first-match (no replace) */
 	ck_assert_int_eq(oidc_json_decode_object(r, "{\"upn\":\"nneul@umsystem.edu\"}", &json), TRUE);
-	oidc_get_remote_user(r, "upn", "^(.*)@umsystem\\.edu", NULL, json, &remote_user);
+	oidc_pass_remote_user(r, "upn", "^(.*)@umsystem\\.edu", NULL, json, &remote_user);
 	ck_assert_str_eq(remote_user, "nneul");
-	ck_assert_int_eq(oidc_get_remote_user(r, "upn", "^(.*)@umsystem\\.edu", "$1", json, &remote_user), TRUE);
+	ck_assert_int_eq(oidc_pass_remote_user(r, "upn", "^(.*)@umsystem\\.edu", "$1", json, &remote_user), TRUE);
 	ck_assert_str_eq(remote_user, "nneul");
 	oidc_json_decref(json);
 
 	/* regex with replace expression that swaps captured groups */
 	json = NULL;
 	ck_assert_int_eq(oidc_json_decode_object(r, "{\"email\":\"nneul@umsystem.edu\"}", &json), TRUE);
-	ck_assert_int_eq(oidc_get_remote_user(r, "email", "^(.*)@([^.]+)\\..+$", "$2\\$1", json, &remote_user), TRUE);
+	ck_assert_int_eq(oidc_pass_remote_user(r, "email", "^(.*)@([^.]+)\\..+$", "$2\\$1", json, &remote_user), TRUE);
 	ck_assert_str_eq(remote_user, "umsystem\\nneul");
 	oidc_json_decref(json);
 
 	/* UTF-8 username — must round-trip through the replace expression intact */
 	json = NULL;
 	ck_assert_int_eq(oidc_json_decode_object(r, "{ \"name\": \"Dominik František Bučík\" }", &json), TRUE);
-	ck_assert_int_eq(oidc_get_remote_user(r, "name", "^(.*)$", "$1@test.com", json, &remote_user), TRUE);
+	ck_assert_int_eq(oidc_pass_remote_user(r, "name", "^(.*)$", "$1@test.com", json, &remote_user), TRUE);
 	ck_assert_str_eq(remote_user, "Dominik František Bučík@test.com");
 	oidc_json_decref(json);
 
 	json = NULL;
 	ck_assert_int_eq(oidc_json_decode_object(r, "{ \"preferred_username\": \"dbucik\" }", &json), TRUE);
-	ck_assert_int_eq(oidc_get_remote_user(r, "preferred_username", "^(.*)$", "$1@test.com", json, &remote_user),
+	ck_assert_int_eq(oidc_pass_remote_user(r, "preferred_username", "^(.*)$", "$1@test.com", json, &remote_user),
 			 TRUE);
 	ck_assert_str_eq(remote_user, "dbucik@test.com");
 	oidc_json_decref(json);
@@ -4071,34 +4071,34 @@ START_TEST(test_handle_legacy_is_auth_capable_request) {
 	request_rec *r = oidc_test_request_get();
 
 	apr_table_set(r->headers_in, "Accept", "*/*");
-	ck_assert_int_eq(oidc_is_auth_capable_request(r), TRUE);
+	ck_assert_int_eq(oidc_request_is_auth_capable(r), TRUE);
 
 	apr_table_set(r->headers_in, "X-Requested-With", "XMLHttpRequest");
-	ck_assert_int_eq(oidc_is_auth_capable_request(r), FALSE);
+	ck_assert_int_eq(oidc_request_is_auth_capable(r), FALSE);
 	apr_table_unset(r->headers_in, "X-Requested-With");
 
 	apr_table_set(r->headers_in, "Sec-Fetch-Mode", "navigate");
-	ck_assert_int_eq(oidc_is_auth_capable_request(r), TRUE);
+	ck_assert_int_eq(oidc_request_is_auth_capable(r), TRUE);
 	apr_table_unset(r->headers_in, "Sec-Fetch-Mode");
 
 	apr_table_set(r->headers_in, "Sec-Fetch-Mode", "cors");
-	ck_assert_int_eq(oidc_is_auth_capable_request(r), FALSE);
+	ck_assert_int_eq(oidc_request_is_auth_capable(r), FALSE);
 	apr_table_unset(r->headers_in, "Sec-Fetch-Mode");
 
 	apr_table_set(r->headers_in, "Sec-Fetch-Dest", "iframe");
-	ck_assert_int_eq(oidc_is_auth_capable_request(r), FALSE);
+	ck_assert_int_eq(oidc_request_is_auth_capable(r), FALSE);
 	apr_table_unset(r->headers_in, "Sec-Fetch-Dest");
 
 	apr_table_set(r->headers_in, "Sec-Fetch-Dest", "image");
-	ck_assert_int_eq(oidc_is_auth_capable_request(r), FALSE);
+	ck_assert_int_eq(oidc_request_is_auth_capable(r), FALSE);
 	apr_table_unset(r->headers_in, "Sec-Fetch-Dest");
 
 	apr_table_set(r->headers_in, "Sec-Fetch-Dest", "document");
-	ck_assert_int_eq(oidc_is_auth_capable_request(r), TRUE);
+	ck_assert_int_eq(oidc_request_is_auth_capable(r), TRUE);
 	apr_table_unset(r->headers_in, "Sec-Fetch-Dest");
 
 	apr_table_set(r->headers_in, "Accept", "application/json");
-	ck_assert_int_eq(oidc_is_auth_capable_request(r), FALSE);
+	ck_assert_int_eq(oidc_request_is_auth_capable(r), FALSE);
 	apr_table_unset(r->headers_in, "Accept");
 }
 END_TEST
@@ -4109,28 +4109,28 @@ START_TEST(test_handle_legacy_open_redirect) {
 	char *err_str = NULL, *err_desc = NULL;
 
 	/* a same-host URL is allowed; a different-host URL is not */
-	ck_assert_int_eq(oidc_validate_redirect_url(r, c, "https://www.example.com/somewhere",
+	ck_assert_int_eq(oidc_redirect_url_validate(r, c, "https://www.example.com/somewhere",
 						    OIDC_REDIRECT_URL_SAME_HOST, &err_str, &err_desc),
 			 TRUE);
-	ck_assert_int_eq(oidc_validate_redirect_url(r, c, "https://evil.example.com/somewhere",
+	ck_assert_int_eq(oidc_redirect_url_validate(r, c, "https://evil.example.com/somewhere",
 						    OIDC_REDIRECT_URL_SAME_HOST, &err_str, &err_desc),
 			 FALSE);
 	/* a hostname that differs from the current one only by whitespace is a different host */
-	ck_assert_int_eq(oidc_validate_redirect_url(r, c, "https://www.exam ple.com/somewhere",
+	ck_assert_int_eq(oidc_redirect_url_validate(r, c, "https://www.exam ple.com/somewhere",
 						    OIDC_REDIRECT_URL_SAME_HOST, &err_str, &err_desc),
 			 FALSE);
 
 	/* a same-host URL with a scheme other than http(s) is not, in any case */
-	ck_assert_int_eq(oidc_validate_redirect_url(r, c, "HTTPS://www.example.com/somewhere",
+	ck_assert_int_eq(oidc_redirect_url_validate(r, c, "HTTPS://www.example.com/somewhere",
 						    OIDC_REDIRECT_URL_SAME_HOST, &err_str, &err_desc),
 			 TRUE);
-	ck_assert_int_eq(oidc_validate_redirect_url(r, c, "javascript://www.example.com/%0aalert(1)",
+	ck_assert_int_eq(oidc_redirect_url_validate(r, c, "javascript://www.example.com/%0aalert(1)",
 						    OIDC_REDIRECT_URL_SAME_HOST, &err_str, &err_desc),
 			 FALSE);
-	ck_assert_int_eq(oidc_validate_redirect_url(r, c, "JaVaScRiPt://www.example.com/%0aalert(1)",
+	ck_assert_int_eq(oidc_redirect_url_validate(r, c, "JaVaScRiPt://www.example.com/%0aalert(1)",
 						    OIDC_REDIRECT_URL_SAME_HOST, &err_str, &err_desc),
 			 FALSE);
-	ck_assert_int_eq(oidc_validate_redirect_url(r, c, "data://www.example.com/x", OIDC_REDIRECT_URL_SAME_HOST,
+	ck_assert_int_eq(oidc_redirect_url_validate(r, c, "data://www.example.com/x", OIDC_REDIRECT_URL_SAME_HOST,
 						    &err_str, &err_desc),
 			 FALSE);
 
@@ -4148,7 +4148,7 @@ START_TEST(test_handle_legacy_open_redirect) {
 			line_buf[line_s - 1] = '\0';
 		err_str = NULL;
 		err_desc = NULL;
-		ck_assert_msg(oidc_validate_redirect_url(r, c, line_buf, OIDC_REDIRECT_URL_SAME_HOST, &err_str,
+		ck_assert_msg(oidc_redirect_url_validate(r, c, line_buf, OIDC_REDIRECT_URL_SAME_HOST, &err_str,
 							 &err_desc) == FALSE,
 			      "open-redirect payload was accepted: %s", line_buf);
 	}
@@ -4197,7 +4197,7 @@ START_TEST(test_handle_mod_scrub_headers_default_prefix) {
 	apr_table_set(r->headers_in, "OIDC_foo", "evil");
 	apr_table_set(r->headers_in, "X-Original", "kept");
 
-	oidc_scrub_headers(r);
+	oidc_pass_scrub_headers(r);
 
 	ck_assert_table_unset(r->headers_in, "OIDC_foo");
 	ck_assert_table_str(r->headers_in, "X-Original", "kept");
@@ -4209,7 +4209,7 @@ START_TEST(test_handle_mod_scrub_headers_empty_prefix_with_whitelist) {
 
 	/* with an empty OIDCClaimPrefix the whitelist set is overlaid on top of
 	 * the default OIDC_-prefix scrub: this exercises the apr_hash_overlay
-	 * branch in oidc_scrub_headers */
+	 * branch in oidc_pass_scrub_headers */
 	cmd_parms *cmd_prefix = oidc_test_cmd_get(OIDCClaimPrefix);
 	ck_assert_ptr_null(oidc_cmd_claim_prefix_set(cmd_prefix, NULL, ""));
 	cmd_parms *cmd_wl = oidc_test_cmd_get(OIDCWhiteListedClaims);
@@ -4218,7 +4218,7 @@ START_TEST(test_handle_mod_scrub_headers_empty_prefix_with_whitelist) {
 	apr_table_set(r->headers_in, "X-Custom-Scrub", "should-be-scrubbed");
 	apr_table_set(r->headers_in, "X-Other", "should-survive");
 
-	oidc_scrub_headers(r);
+	oidc_pass_scrub_headers(r);
 
 	ck_assert_table_unset(r->headers_in, "X-Custom-Scrub");
 	ck_assert_table_str(r->headers_in, "X-Other", "should-survive");
@@ -4237,7 +4237,7 @@ START_TEST(test_handle_mod_scrub_headers_custom_prefix) {
 	apr_table_set(r->headers_in, "OIDC_foo", "scrubbed");
 	apr_table_set(r->headers_in, "X-Other", "kept");
 
-	oidc_scrub_headers(r);
+	oidc_pass_scrub_headers(r);
 
 	ck_assert_table_unset(r->headers_in, "MY_email");
 	ck_assert_table_unset(r->headers_in, "OIDC_foo");
@@ -4266,7 +4266,7 @@ START_TEST(test_handle_mod_scrub_headers_name_variants) {
 	apr_table_addn(r->headers_in, "GROUPS", "admins");
 	apr_table_addn(r->headers_in, "X-Other", "kept");
 
-	oidc_scrub_headers(r);
+	oidc_pass_scrub_headers(r);
 
 	ck_assert_table_unset(r->headers_in, "X-Remote-User");
 	ck_assert_table_unset(r->headers_in, "X_Remote_User");
@@ -4288,7 +4288,7 @@ START_TEST(test_handle_mod_strip_cookies_configured) {
 	 * cookie-trim and empty-segment-skip code paths */
 	apr_table_set(r->headers_in, "Cookie", "session-id=abc; keep=this; ; tracker=xyz; mod_auth_openidc_session=ok");
 
-	oidc_strip_cookies(r);
+	oidc_pass_strip_cookies(r);
 
 	const char *cookies = apr_table_get(r->headers_in, "Cookie");
 	ck_assert_ptr_nonnull(cookies);
@@ -4387,7 +4387,7 @@ START_TEST(test_handle_mod_set_app_claims_pass_none) {
 
 	/* PASS_NONE short-circuits => returns TRUE without populating env vars */
 	oidc_json_t *claims = json_pack("{s:s}", "sub", "alice");
-	ck_assert_int_eq(oidc_set_app_claims(r, c, claims), TRUE);
+	ck_assert_int_eq(oidc_pass_app_claims(r, c, claims), TRUE);
 	ck_assert_table_unset(r->subprocess_env, "OIDC_CLAIM_sub");
 	oidc_json_decref(claims);
 }
@@ -4399,7 +4399,7 @@ START_TEST(test_handle_mod_set_app_claims_pass_both) {
 
 	/* default OIDCPassClaimsAs is "both" => the claim ends up as an env var */
 	oidc_json_t *claims = json_pack("{s:s}", "sub", "alice");
-	ck_assert_int_eq(oidc_set_app_claims(r, c, claims), TRUE);
+	ck_assert_int_eq(oidc_pass_app_claims(r, c, claims), TRUE);
 	ck_assert_table_str(r->subprocess_env, "OIDC_CLAIM_sub", "alice");
 	oidc_json_decref(claims);
 }
@@ -4446,7 +4446,7 @@ START_TEST(test_handle_mod_get_provider_from_session_no_issuer) {
 
 	/* an empty session has no issuer => returns FALSE */
 	oidc_provider_t *provider = NULL;
-	ck_assert_int_eq(oidc_get_provider_from_session(r, c, session, &provider), FALSE);
+	ck_assert_int_eq(oidc_provider_from_session(r, c, session, &provider), FALSE);
 	ck_assert_ptr_null(provider);
 
 	oidc_session_free(r, session);
@@ -4461,7 +4461,7 @@ START_TEST(test_handle_mod_get_provider_from_session_with_issuer) {
 	oidc_session_set_issuer(r, session, oidc_cfg_provider_issuer_get(oidc_cfg_provider_get(c)));
 
 	oidc_provider_t *provider = NULL;
-	ck_assert_int_eq(oidc_get_provider_from_session(r, c, session, &provider), TRUE);
+	ck_assert_int_eq(oidc_provider_from_session(r, c, session, &provider), TRUE);
 	ck_assert_ptr_nonnull(provider);
 
 	oidc_session_free(r, session);
@@ -4474,12 +4474,12 @@ START_TEST(test_handle_mod_get_remote_user_missing_claim) {
 	char *remote_user = NULL;
 
 	/* requested claim missing => FALSE, remote_user left untouched */
-	ck_assert_int_eq(oidc_get_remote_user(r, "preferred_username", NULL, NULL, json, &remote_user), FALSE);
+	ck_assert_int_eq(oidc_pass_remote_user(r, "preferred_username", NULL, NULL, json, &remote_user), FALSE);
 	ck_assert_ptr_null(remote_user);
 
 	/* claim present but not a string => FALSE as well */
 	oidc_json_object_set_new(json, "preferred_username", oidc_json_integer(42));
-	ck_assert_int_eq(oidc_get_remote_user(r, "preferred_username", NULL, NULL, json, &remote_user), FALSE);
+	ck_assert_int_eq(oidc_pass_remote_user(r, "preferred_username", NULL, NULL, json, &remote_user), FALSE);
 	oidc_json_decref(json);
 }
 END_TEST
@@ -4492,7 +4492,7 @@ START_TEST(test_handle_mod_validate_redirect_url_backslash_relative) {
 	/* a hostname-less URL whose only path is the empty string can't be
 	 * relative-validated: the "starts with /" check fails and we get
 	 * "Malformed URL" */
-	ck_assert_int_eq(oidc_validate_redirect_url(r, c, "evil", OIDC_REDIRECT_URL_SAME_HOST, &err_str, &err_desc),
+	ck_assert_int_eq(oidc_redirect_url_validate(r, c, "evil", OIDC_REDIRECT_URL_SAME_HOST, &err_str, &err_desc),
 			 FALSE);
 	ck_assert_ptr_nonnull(err_str);
 	ck_assert_str_eq(err_str, "Malformed URL");
@@ -4507,14 +4507,14 @@ START_TEST(test_handle_mod_validate_redirect_url_allowed) {
 
 	char *err_str = NULL, *err_desc = NULL;
 	/* matching the configured regex bypasses the same-host check */
-	ck_assert_int_eq(oidc_validate_redirect_url(r, c, "https://other.example.com/return",
+	ck_assert_int_eq(oidc_redirect_url_validate(r, c, "https://other.example.com/return",
 						    OIDC_REDIRECT_URL_SAME_HOST, &err_str, &err_desc),
 			 TRUE);
 
 	/* a URL that does not match the regex is rejected with "URL not allowed" */
 	err_str = NULL;
 	err_desc = NULL;
-	ck_assert_int_eq(oidc_validate_redirect_url(r, c, "https://evil.test/return", OIDC_REDIRECT_URL_SAME_HOST,
+	ck_assert_int_eq(oidc_redirect_url_validate(r, c, "https://evil.test/return", OIDC_REDIRECT_URL_SAME_HOST,
 						    &err_str, &err_desc),
 			 FALSE);
 	ck_assert_ptr_nonnull(err_str);
@@ -4528,22 +4528,22 @@ START_TEST(test_handle_mod_get_remote_user_regexp) {
 	char *remote_user = NULL;
 
 	/* substitution path (reg_exp + replace): rewrite the claim value */
-	ck_assert_int_eq(oidc_get_remote_user(r, "email", "^(.*)@.*$", "$1", json, &remote_user), TRUE);
+	ck_assert_int_eq(oidc_pass_remote_user(r, "email", "^(.*)@.*$", "$1", json, &remote_user), TRUE);
 	ck_assert_ptr_nonnull(remote_user);
 
 	/* first-match path (reg_exp, replace == NULL): extract the first capture group */
 	remote_user = NULL;
-	ck_assert_int_eq(oidc_get_remote_user(r, "email", "([A-Za-z]+)", NULL, json, &remote_user), TRUE);
+	ck_assert_int_eq(oidc_pass_remote_user(r, "email", "([A-Za-z]+)", NULL, json, &remote_user), TRUE);
 	ck_assert_ptr_nonnull(remote_user);
 
 	/* an invalid regex on the substitution path fails and clears the out-param */
 	remote_user = NULL;
-	ck_assert_int_eq(oidc_get_remote_user(r, "email", "(", "$1", json, &remote_user), FALSE);
+	ck_assert_int_eq(oidc_pass_remote_user(r, "email", "(", "$1", json, &remote_user), FALSE);
 	ck_assert_ptr_null(remote_user);
 
 	/* an invalid regex on the first-match path fails and clears the out-param */
 	remote_user = NULL;
-	ck_assert_int_eq(oidc_get_remote_user(r, "email", "(", NULL, json, &remote_user), FALSE);
+	ck_assert_int_eq(oidc_pass_remote_user(r, "email", "(", NULL, json, &remote_user), FALSE);
 	ck_assert_ptr_null(remote_user);
 
 	oidc_json_decref(json);
@@ -4556,7 +4556,7 @@ START_TEST(test_handle_mod_validate_redirect_url_edge_cases) {
 	char *err_str = NULL, *err_desc = NULL;
 
 	/* a NULL URL is rejected up front */
-	ck_assert_int_eq(oidc_validate_redirect_url(r, c, NULL, OIDC_REDIRECT_URL_SAME_HOST, &err_str, &err_desc),
+	ck_assert_int_eq(oidc_redirect_url_validate(r, c, NULL, OIDC_REDIRECT_URL_SAME_HOST, &err_str, &err_desc),
 			 FALSE);
 	ck_assert_ptr_nonnull(err_str);
 	ck_assert_str_eq(err_str, "Invalid URL");
@@ -4568,7 +4568,7 @@ START_TEST(test_handle_mod_validate_redirect_url_edge_cases) {
 	too_long[0] = '/';
 	err_str = NULL;
 	err_desc = NULL;
-	ck_assert_int_eq(oidc_validate_redirect_url(r, c, too_long, OIDC_REDIRECT_URL_SAME_HOST, &err_str, &err_desc),
+	ck_assert_int_eq(oidc_redirect_url_validate(r, c, too_long, OIDC_REDIRECT_URL_SAME_HOST, &err_str, &err_desc),
 			 FALSE);
 	ck_assert_ptr_nonnull(err_str);
 	ck_assert_str_eq(err_str, "URL too long");
@@ -4577,7 +4577,7 @@ START_TEST(test_handle_mod_validate_redirect_url_edge_cases) {
 	err_str = NULL;
 	err_desc = NULL;
 	ck_assert_int_eq(
-	    oidc_validate_redirect_url(r, c, "/path\ninjected", OIDC_REDIRECT_URL_SAME_HOST, &err_str, &err_desc),
+	    oidc_redirect_url_validate(r, c, "/path\ninjected", OIDC_REDIRECT_URL_SAME_HOST, &err_str, &err_desc),
 	    FALSE);
 	ck_assert_ptr_nonnull(err_str);
 }
@@ -4608,7 +4608,7 @@ START_TEST(test_handle_mod_session_pass_tokens_full) {
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCPassRefreshToken);
 	ck_assert_ptr_null(oidc_cmd_dir_pass_refresh_token_set(cmd, dir_cfg, "On"));
 
-	/* populate every field oidc_session_pass_tokens propagates and mark the
+	/* populate every field oidc_pass_session_tokens propagates and mark the
 	 * session as new so the samesite-update branch flips needs_save */
 	oidc_session_set_access_token(r, session, "AT-1");
 	oidc_session_set_access_token_type(r, session, "Bearer");
@@ -4621,7 +4621,7 @@ START_TEST(test_handle_mod_session_pass_tokens_full) {
 	session->expiry = apr_time_now() + apr_time_from_sec(3600 * 24);
 
 	apr_byte_t needs_save = FALSE;
-	oidc_session_pass_tokens(r, c, session, TRUE, &needs_save);
+	oidc_pass_session_tokens(r, c, session, TRUE, &needs_save);
 	ck_assert_int_eq(needs_save, TRUE);
 
 	/* the new-session bit must have been cleared as a side effect */
@@ -4646,16 +4646,16 @@ START_TEST(test_handle_mod_original_request_method_post_form) {
 	 * the request's actual method */
 	r->method_number = M_POST;
 	apr_table_set(r->headers_in, "Content-Type", "application/x-www-form-urlencoded");
-	ck_assert_str_eq(oidc_original_request_method(r, c, FALSE), OIDC_METHOD_GET);
+	ck_assert_str_eq(oidc_request_original_method(r, c, FALSE), OIDC_METHOD_GET);
 
 	/* with OIDCPreservePost on, POST+form-encoded => FORM_POST */
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCPreservePost);
 	ck_assert_ptr_null(oidc_cmd_dir_preserve_post_set(cmd, dir_cfg, "On"));
-	ck_assert_str_eq(oidc_original_request_method(r, c, FALSE), OIDC_METHOD_FORM_POST);
+	ck_assert_str_eq(oidc_request_original_method(r, c, FALSE), OIDC_METHOD_FORM_POST);
 
 	/* same setting but the request is a GET => still GET */
 	r->method_number = M_GET;
-	ck_assert_str_eq(oidc_original_request_method(r, c, FALSE), OIDC_METHOD_GET);
+	ck_assert_str_eq(oidc_request_original_method(r, c, FALSE), OIDC_METHOD_GET);
 }
 END_TEST
 
@@ -4692,7 +4692,7 @@ START_TEST(test_handle_mod_scrub_headers_insecure) {
 	oidc_cfg_t *c = oidc_test_cfg_get();
 	c->claim_prefix = apr_pstrdup(r->pool, "");
 	apr_table_set(r->headers_in, "X-Innocent", "value");
-	oidc_scrub_headers(r);
+	oidc_pass_scrub_headers(r);
 	ck_assert_ptr_nonnull(apr_table_get(r->headers_in, "X-Innocent"));
 }
 END_TEST
@@ -4728,7 +4728,7 @@ START_TEST(test_handle_mod_get_provider_from_session_unknown_issuer) {
 	c->metadata_dir = apr_pstrdup(r->pool, "/no-such-metadata-dir");
 	oidc_session_set_issuer(r, session, "https://unknown.example.org");
 	oidc_provider_t *provider = NULL;
-	ck_assert_int_eq(oidc_get_provider_from_session(r, c, session, &provider), FALSE);
+	ck_assert_int_eq(oidc_provider_from_session(r, c, session, &provider), FALSE);
 
 	oidc_session_free(r, session);
 }
@@ -4744,21 +4744,21 @@ START_TEST(test_handle_mod_original_request_method_discovery_response) {
 	r->args = "iss=https%3A%2F%2Fidp.example.com&method=form_post";
 
 	/* 3rd-party initiated SSO, i.e. no valid CSRF cookie/parameter pair: "form_post" is ignored */
-	ck_assert_str_eq(oidc_original_request_method(r, c, TRUE), OIDC_METHOD_GET);
+	ck_assert_str_eq(oidc_request_original_method(r, c, TRUE), OIDC_METHOD_GET);
 
 	/* a Discovery response that passed its CSRF check may restore the preserved POST */
 	oidc_request_state_set(r, OIDC_REQUEST_STATE_KEY_DISCOVERY_CSRF, "");
-	ck_assert_str_eq(oidc_original_request_method(r, c, TRUE), OIDC_METHOD_FORM_POST);
+	ck_assert_str_eq(oidc_request_original_method(r, c, TRUE), OIDC_METHOD_FORM_POST);
 
 	/* an unknown or absent value is not stored as-is but falls back to GET */
 	r->args = "iss=https%3A%2F%2Fidp.example.com&method=FORM_POST";
-	ck_assert_str_eq(oidc_original_request_method(r, c, TRUE), OIDC_METHOD_GET);
+	ck_assert_str_eq(oidc_request_original_method(r, c, TRUE), OIDC_METHOD_GET);
 	r->args = "iss=https%3A%2F%2Fidp.example.com&method=%3Cscript%3E";
-	ck_assert_str_eq(oidc_original_request_method(r, c, TRUE), OIDC_METHOD_GET);
+	ck_assert_str_eq(oidc_request_original_method(r, c, TRUE), OIDC_METHOD_GET);
 	r->args = "iss=https%3A%2F%2Fidp.example.com&method=get";
-	ck_assert_str_eq(oidc_original_request_method(r, c, TRUE), OIDC_METHOD_GET);
+	ck_assert_str_eq(oidc_request_original_method(r, c, TRUE), OIDC_METHOD_GET);
 	r->args = "iss=https%3A%2F%2Fidp.example.com";
-	ck_assert_str_eq(oidc_original_request_method(r, c, TRUE), OIDC_METHOD_GET);
+	ck_assert_str_eq(oidc_request_original_method(r, c, TRUE), OIDC_METHOD_GET);
 }
 END_TEST
 
@@ -4771,7 +4771,7 @@ START_TEST(test_handle_mod_validate_redirect_url_slash_backslash) {
 	char *err_str = NULL;
 	char *err_desc = NULL;
 	ck_assert_int_eq(
-	    oidc_validate_redirect_url(r, c, "/\\evil.example.org/", OIDC_REDIRECT_URL_SAME_HOST, &err_str, &err_desc),
+	    oidc_redirect_url_validate(r, c, "/\\evil.example.org/", OIDC_REDIRECT_URL_SAME_HOST, &err_str, &err_desc),
 	    FALSE);
 	ck_assert_str_eq(err_str, "Invalid Request");
 	ck_assert_ptr_nonnull(_oidc_strstr(err_desc, "evil.example.org"));
@@ -5004,7 +5004,7 @@ END_TEST
  * authentication hook.
  *
  * ap_auth_type() in the test stub always returns "openid-connect", so
- * oidc_enabled is TRUE and the dispatcher routes to the OIDC branch.
+ * oidc_content_enabled is TRUE and the dispatcher routes to the OIDC branch.
  */
 
 START_TEST(test_handle_check_user_id_subrequest_does_not_recycle_user) {
@@ -6089,7 +6089,7 @@ START_TEST(test_handle_logout_backchannel_no_issuer_metadata_dir) {
 	}
 
 	/* the same lookup by any other caller without an issuer finds no provider */
-	ck_assert_ptr_null(oidc_get_provider_for_issuer(r, c, NULL, FALSE));
+	ck_assert_ptr_null(oidc_provider_for_issuer(r, c, NULL, FALSE));
 
 	oidc_session_free(r, session);
 }
@@ -7721,7 +7721,7 @@ START_TEST(test_handle_logout_revoke_tokens) {
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 
 	/* session must have a remote_user (so the revoke branch runs) and an issuer
-	 * matching the static provider so oidc_get_provider_from_session resolves it */
+	 * matching the static provider so oidc_provider_from_session resolves it */
 	session->remote_user = apr_pstrdup(r->pool, "alice");
 	oidc_session_set_issuer(r, session, oidc_cfg_provider_issuer_get(provider));
 	oidc_session_set_refresh_token(r, session, "RT-revoke");

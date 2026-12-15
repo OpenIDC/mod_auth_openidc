@@ -96,7 +96,7 @@ static int oidc_handle_unauthenticated_user(request_rec *r, oidc_cfg_t *c) {
 		 * we're not going to pass information about an authenticated user to the application,
 		 * but we do need to scrub the headers that mod_auth_openidc would set for security reasons
 		 */
-		oidc_scrub_headers(r);
+		oidc_pass_scrub_headers(r);
 
 		return OK;
 
@@ -107,7 +107,7 @@ static int oidc_handle_unauthenticated_user(request_rec *r, oidc_cfg_t *c) {
 		 * won't redirect the user and thus avoid creating a state cookie
 		 * for a non-browser (= Javascript) call that will never return from the OP
 		 */
-		if ((oidc_cfg_dir_unauth_expr_is_set(r) == FALSE) && (oidc_is_auth_capable_request(r) == FALSE))
+		if ((oidc_cfg_dir_unauth_expr_is_set(r) == FALSE) && (oidc_request_is_auth_capable(r) == FALSE))
 			return HTTP_UNAUTHORIZED;
 	}
 
@@ -179,7 +179,7 @@ static void oidc_idtoken_pass_as(request_rec *r, const oidc_cfg_t *cfg, const oi
 
 	if (oidc_cfg_dir_pass_idtoken_as_get(r) & OIDC_PASS_IDTOKEN_AS_CLAIMS) {
 		/* set the id_token in the app headers */
-		oidc_set_app_claims(r, cfg, oidc_session_get_idtoken_claims(r, session));
+		oidc_pass_app_claims(r, cfg, oidc_session_get_idtoken_claims(r, session));
 	}
 
 	if (oidc_cfg_dir_pass_idtoken_as_get(r) & OIDC_PASS_IDTOKEN_AS_PAYLOAD) {
@@ -247,7 +247,7 @@ static int oidc_handle_existing_session(request_rec *r, oidc_cfg_t *cfg, oidc_se
 	 * but first we need to scrub the headers that we're going to use for security reasons
 	 * NB: need it before oidc_check_max_session_duration since OIDCUnAuthAction pass may be set
 	 */
-	oidc_scrub_headers(r);
+	oidc_pass_scrub_headers(r);
 
 	/* check if the maximum session duration was exceeded */
 	if (oidc_check_max_session_duration(r, cfg, session, &rc) == FALSE) {
@@ -287,10 +287,10 @@ static int oidc_handle_existing_session(request_rec *r, oidc_cfg_t *cfg, oidc_se
 		oidc_http_hdr_in_set(r, authn_header, r->user);
 
 	/* copy id_token and claims from session to request state and obtain their values */
-	oidc_copy_tokens_to_request_state(r, session);
+	oidc_pass_tokens_to_request_state(r, session);
 
 	/* pass the at, rt and at expiry to the application, possibly update the session expiry */
-	oidc_session_pass_tokens(r, cfg, session, extend_session, needs_save);
+	oidc_pass_session_tokens(r, cfg, session, extend_session, needs_save);
 
 	/* pass ID token and claims */
 	oidc_idtoken_pass_as(r, cfg, session, pass_in, encoding);
@@ -371,7 +371,7 @@ static int oidc_redirect_uri_handle_discovery_response(request_rec *r, oidc_cfg_
 static int oidc_redirect_uri_handle_in_content_handler(request_rec *r, oidc_cfg_t *c, oidc_session_t *session) {
 	/* no authentication happened, so any OIDC_* headers on this request are the
 	 * client's own and must not be passed on */
-	oidc_scrub_headers(r);
+	oidc_pass_scrub_headers(r);
 	r->user = "";
 	return OK;
 }
@@ -473,7 +473,7 @@ static const oidc_redirect_uri_dispatch_t _oidc_redirect_uri_dispatch[] = {
     {oidc_proto_response_is_redirect, NULL, FALSE, oidc_redirect_uri_handle_response_redirect, OM_REDIRECT_URI_AUTHN_RESPONSE_REDIRECT, TRUE},
     {NULL, OIDC_REDIRECT_URI_REQUEST_LOGOUT, FALSE, oidc_logout, OM_REDIRECT_URI_REQUEST_LOGOUT, FALSE},
     {oidc_redirect_uri_match_response_post, NULL, FALSE, oidc_response_authorization_post, OM_REDIRECT_URI_AUTHN_RESPONSE_POST, TRUE},
-    {oidc_is_discovery_response, NULL, FALSE, oidc_redirect_uri_handle_discovery_response, OM_REDIRECT_URI_DISCOVERY_RESPONSE, FALSE},
+    {oidc_discovery_is_response, NULL, FALSE, oidc_redirect_uri_handle_discovery_response, OM_REDIRECT_URI_DISCOVERY_RESPONSE, FALSE},
     {NULL, OIDC_REDIRECT_URI_REQUEST_INFO, TRUE, oidc_redirect_uri_handle_info, OM_REDIRECT_URI_REQUEST_INFO, FALSE},
     {NULL, OIDC_REDIRECT_URI_REQUEST_JWKS, FALSE, oidc_redirect_uri_handle_in_content_handler, OM_REDIRECT_URI_REQUEST_JWKS, FALSE},
     {NULL, OIDC_REDIRECT_URI_REQUEST_SESSION, FALSE, oidc_session_management, OM_REDIRECT_URI_REQUEST_SESSION, FALSE},
@@ -569,7 +569,7 @@ static int oidc_check_userid_openidc_existing_session(request_rec *r, oidc_cfg_t
 	}
 
 	oidc_session_free(r, session);
-	oidc_strip_cookies(r);
+	oidc_pass_strip_cookies(r);
 
 	return rc;
 }
@@ -634,7 +634,7 @@ static int oidc_check_mixed_userid_oauth(request_rec *r, oidc_cfg_t *c) {
 	if (r->method_number == M_OPTIONS) {
 		/* see the identical case in oidc_oauth_check_userid(): a CORS preflight is let
 		 * through unauthenticated, so its OIDC_* headers are the client's own */
-		oidc_scrub_headers(r);
+		oidc_pass_scrub_headers(r);
 		r->user = "";
 		return OK;
 	}
@@ -646,7 +646,7 @@ static int oidc_check_mixed_userid_oauth(request_rec *r, oidc_cfg_t *c) {
 
 int oidc_fixups(request_rec *r) {
 	oidc_cfg_t *c = ap_get_module_config(r->server->module_config, &auth_openidc_module);
-	if (oidc_enabled(r, c) == TRUE) {
+	if (oidc_content_enabled(r, c) == TRUE) {
 		OIDC_METRICS_TIMING_REQUEST_ADD(r, c, OM_MOD_AUTH_OPENIDC);
 		return OK;
 	}
@@ -667,7 +667,7 @@ int oidc_check_user_id(request_rec *r) {
 	oidc_debug(r, "incoming request: \"%s?%s\", ap_is_initial_req(r)=%d", r->parsed_uri.path,
 		   oidc_http_redact_body_for_log(r, r->args), ap_is_initial_req(r));
 
-	if (oidc_enabled(r, c) == FALSE) {
+	if (oidc_content_enabled(r, c) == FALSE) {
 		OIDC_METRICS_COUNTER_INC(r, c, OM_AUTHTYPE_DECLINED);
 		return DECLINED;
 	}
@@ -931,7 +931,7 @@ static void oidc_filter_in_insert_filter(request_rec *r) {
 
 	oidc_cfg_t *c = ap_get_module_config(r->server->module_config, &auth_openidc_module);
 
-	if (oidc_enabled(r, c) == FALSE)
+	if (oidc_content_enabled(r, c) == FALSE)
 		return;
 
 	if (ap_is_initial_req(r) == 0)

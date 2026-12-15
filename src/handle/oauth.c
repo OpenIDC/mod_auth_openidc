@@ -904,9 +904,9 @@ static apr_byte_t oidc_oauth_validate_jwt_access_token(request_rec *r, oidc_cfg_
 static apr_byte_t oidc_oauth_set_request_user(request_rec *r, const oidc_cfg_t *c, const oidc_json_t *token) {
 	char *remote_user = NULL;
 
-	if (oidc_get_remote_user(r, oidc_cfg_oauth_remote_user_claim_name_get(c),
-				 oidc_cfg_oauth_remote_user_claim_get(c)->reg_exp,
-				 oidc_cfg_oauth_remote_user_claim_get(c)->replace, token, &remote_user) == FALSE) {
+	if (oidc_pass_remote_user(r, oidc_cfg_oauth_remote_user_claim_name_get(c),
+				  oidc_cfg_oauth_remote_user_claim_get(c)->reg_exp,
+				  oidc_cfg_oauth_remote_user_claim_get(c)->replace, token, &remote_user) == FALSE) {
 		oidc_error(
 		    r,
 		    "" OIDCOAuthRemoteUserClaim
@@ -940,7 +940,7 @@ static int oidc_oauth_check_userid_redirect_uri(request_rec *r, oidc_cfg_t *c) {
 		 * by setting r->user. No authentication happened, so any OIDC_* headers
 		 * on this request came from the client and must not survive it.
 		 */
-		oidc_scrub_headers(r);
+		oidc_pass_scrub_headers(r);
 		r->user = "";
 		return OK;
 	}
@@ -1026,7 +1026,7 @@ int oidc_oauth_check_userid(request_rec *r, oidc_cfg_t *c, const char *access_to
 			/* a CORS preflight is let through unauthenticated, so the OIDC_* headers
 			 * it carries are the client's own and must be scrubbed like on any other
 			 * path that returns OK without authenticating */
-			oidc_scrub_headers(r);
+			oidc_pass_scrub_headers(r);
 			r->user = "";
 			return OK;
 		}
@@ -1064,7 +1064,7 @@ int oidc_oauth_check_userid(request_rec *r, oidc_cfg_t *c, const char *access_to
 	 * we're going to pass the information that we have to the application,
 	 * but first we need to scrub the headers that we're going to use for security reasons
 	 */
-	oidc_scrub_headers(r);
+	oidc_pass_scrub_headers(r);
 
 	oidc_oauth_pass_info_to_app(r, c, claims, access_token);
 
@@ -1072,7 +1072,7 @@ int oidc_oauth_check_userid(request_rec *r, oidc_cfg_t *c, const char *access_to
 	oidc_json_decref(claims);
 
 	/* strip any cookies that we need to */
-	oidc_strip_cookies(r);
+	oidc_pass_strip_cookies(r);
 
 	return OK;
 }

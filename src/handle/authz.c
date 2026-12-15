@@ -950,7 +950,7 @@ static authz_status oidc_authz_24_unauthorized_user(request_rec *r) {
 				OIDC_METRICS_COUNTER_INC(r, c, OM_AUTHZ_ACTION_401);
 				return AUTHZ_DENIED;
 			}
-		} else if (oidc_is_auth_capable_request(r) == FALSE) {
+		} else if (oidc_request_is_auth_capable(r) == FALSE) {
 			OIDC_METRICS_COUNTER_INC(r, c, OM_AUTHZ_ACTION_401);
 			return AUTHZ_DENIED;
 		}
