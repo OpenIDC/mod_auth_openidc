@@ -175,7 +175,6 @@ struct oidc_http_outgoing_proxy_t {
 
 #define OIDC_CFG_OPTIONS_SIZE(options) ((int)(sizeof(options) / sizeof(oidc_cfg_option_t)))
 
-void oidc_cfg_x_forwarded_headers_check(request_rec *r, oidc_hdr_x_forwarded_t x_forwarded_headers);
 const char *oidc_cfg_remote_user_claim_name_get(const oidc_cfg_t *cfg);
 
 oidc_provider_t *oidc_cfg_provider_get(oidc_cfg_t *);

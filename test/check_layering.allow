@@ -9,7 +9,7 @@
 
 # cfg calling the services: the cache backend names, the lifecycle of the
 # metrics, whose class names it also validates, and of the refresh mutex, the
-# proxy authentication types and the X-Forwarded-* request header getters
+# proxy authentication types, and the names of the X-Forwarded-* headers
 cfg/cache.c -> cache/cache.h
 cfg/cfg.c -> cache/cache.h
 cfg/cfg.c -> http.h

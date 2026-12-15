@@ -202,6 +202,34 @@ const char *oidc_util_url_cur_host(request_rec *r, oidc_hdr_x_forwarded_t x_forw
 	return host_str;
 }
 
+#define OIDC_CHECK_X_FORWARDED_HDR_LOG_DISABLE "OIDC_CHECK_X_FORWARDED_HDR_LOG_DISABLE"
+
+static void oidc_check_x_forwarded_hdr(request_rec *r, const oidc_hdr_x_forwarded_t x_forwarded_headers,
+				       const oidc_hdr_x_forwarded_t hdr_type, const char *hdr_str,
+				       const char *(hdr_func)(const request_rec *r)) {
+	apr_byte_t suppress = oidc_util_spaced_string_contains(
+	    r->pool, apr_table_get(r->subprocess_env, OIDC_CHECK_X_FORWARDED_HDR_LOG_DISABLE), hdr_str);
+	if (hdr_func(r)) {
+		if (!(x_forwarded_headers & hdr_type) && !suppress)
+			oidc_warn(r, "header %s received but %s not configured for it", hdr_str, OIDCXForwardedHeaders);
+	} else {
+		if ((x_forwarded_headers & hdr_type) && !suppress)
+			oidc_warn(r, "%s configured for header %s but not found in request", OIDCXForwardedHeaders,
+				  hdr_str);
+	}
+}
+
+static void oidc_cfg_x_forwarded_headers_check(request_rec *r, oidc_hdr_x_forwarded_t x_forwarded_headers) {
+	oidc_check_x_forwarded_hdr(r, x_forwarded_headers, OIDC_HDR_X_FORWARDED_HOST, OIDC_HTTP_HDR_X_FORWARDED_HOST,
+				   oidc_http_hdr_in_x_forwarded_host_get);
+	oidc_check_x_forwarded_hdr(r, x_forwarded_headers, OIDC_HDR_X_FORWARDED_PORT, OIDC_HTTP_HDR_X_FORWARDED_PORT,
+				   oidc_http_hdr_in_x_forwarded_port_get);
+	oidc_check_x_forwarded_hdr(r, x_forwarded_headers, OIDC_HDR_X_FORWARDED_PROTO, OIDC_HTTP_HDR_X_FORWARDED_PROTO,
+				   oidc_http_hdr_in_x_forwarded_proto_get);
+	oidc_check_x_forwarded_hdr(r, x_forwarded_headers, OIDC_HDR_FORWARDED, OIDC_HTTP_HDR_FORWARDED,
+				   oidc_http_hdr_in_forwarded_get);
+}
+
 /*
  * get the base part of the current URL (scheme + host (+ port))
  */
