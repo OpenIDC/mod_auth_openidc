@@ -42,6 +42,7 @@
  */
 
 #include "util/util.h"
+#include "util/pcre_subst.h"
 
 #include <apr_lib.h>
 
@@ -326,4 +327,83 @@ char *oidc_util_openssl_version(apr_pool_t *pool) {
 	s_version = OPENSSL_VERSION_TEXT;
 #endif
 	return s_version;
+}
+
+/*
+ * regexp substitute
+ *   Example:
+ *     regex: "^.*([0-9]+).*$"
+ *     replace: "$1"
+ *     text_original: "match 292 numbers"
+ *     text_replaced: "292"
+ */
+apr_byte_t oidc_util_regexp_substitute(apr_pool_t *pool, const char *input, const char *regexp, const char *replace,
+				       char **output, char **error_str) {
+
+	const char *substituted = NULL;
+	apr_byte_t rc = FALSE;
+
+	struct oidc_pcre *preg = oidc_pcre_compile(pool, regexp, error_str);
+	if (preg == NULL) {
+		*error_str =
+		    apr_psprintf(pool, "pattern [%s] is not a valid regular expression: %s", regexp, *error_str);
+		goto out;
+	}
+
+	if (_oidc_strlen(input) > OIDC_PCRE_SUBST_MAX_INPUT_LEN) {
+		*error_str = apr_psprintf(pool, "string length (%d) is larger than the maximum allowed (%d)",
+					  (int)_oidc_strlen(input), OIDC_PCRE_SUBST_MAX_INPUT_LEN);
+		goto out;
+	}
+
+	substituted = oidc_pcre_subst(pool, preg, input, (int)_oidc_strlen(input), replace);
+	if (substituted == NULL) {
+		*error_str = apr_psprintf(
+		    pool, "unknown error could not match string [%s] using pattern [%s] and replace matches in [%s]",
+		    input, regexp, replace);
+		goto out;
+	}
+
+	*output = apr_pstrdup(pool, substituted);
+	rc = TRUE;
+
+out:
+
+	if (preg)
+		oidc_pcre_free(preg);
+
+	return rc;
+}
+
+/*
+ * regexp match
+ */
+apr_byte_t oidc_util_regexp_first_match(apr_pool_t *pool, const char *input, const char *regexp, char **output,
+					char **error_str) {
+	apr_byte_t rv = FALSE;
+	int rc = 0;
+
+	struct oidc_pcre *preg = oidc_pcre_compile(pool, regexp, error_str);
+	if (preg == NULL) {
+		*error_str =
+		    apr_psprintf(pool, "pattern [%s] is not a valid regular expression: %s", regexp, *error_str);
+		goto out;
+	}
+
+	if ((rc = oidc_pcre_exec(pool, preg, input, (int)_oidc_strlen(input), error_str)) < 0)
+		goto out;
+
+	if (output && (oidc_pcre_get_substring(pool, preg, input, rc, output, error_str) <= 0)) {
+		*error_str = apr_psprintf(pool, "pcre_get_substring failed: %s", *error_str);
+		goto out;
+	}
+
+	rv = TRUE;
+
+out:
+
+	if (preg)
+		oidc_pcre_free(preg);
+
+	return rv;
 }

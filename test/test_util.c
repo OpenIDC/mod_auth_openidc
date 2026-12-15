@@ -48,10 +48,16 @@
 #include "proto/proto.h"
 #include "session.h"
 #include "util.h"
+#include "util/appinfo.h"
+#include "util/expr.h"
+#include "util/html.h"
+#include "util/jq.h"
+#include "util/jwt.h"
+#include "util/key.h"
 #include "util/pcre_subst.h"
 #include "util/request_state.h"
+#include "util/url.h"
 #include "util/util.h"
-#include "util/util_cfg.h"
 #include <jansson.h> /* this test builds JSON fixtures with the backend API directly (no longer pulled in via jose.h) */
 #include <limits.h>  /* INT_MAX for the length that the random number generator refuses */
 #ifndef _WIN32

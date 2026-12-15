@@ -54,7 +54,6 @@
 #include "mod_auth_openidc.h"
 #include "proto/proto.h"
 #include "util.h"
-#include "util/util_cfg.h"
 #include <apr_file_io.h>
 
 // provider

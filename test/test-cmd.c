@@ -49,6 +49,7 @@
 #include "jose.h"
 #include "session.h"
 #include "util.h"
+#include "util/key.h"
 #include "util/util.h"
 
 #include <apr_base64.h>

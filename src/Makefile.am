@@ -135,8 +135,13 @@ noinst_HEADERS = \
 	cache/cache.h \
 	cache/shm.h \
 	util/util.h \
-	util/util_cfg.h \
 	util/expr.h \
+	util/appinfo.h \
+	util/html.h \
+	util/jq.h \
+	util/jwt.h \
+	util/key.h \
+	util/url.h \
 	util/request_state.h \
 	util/pcre_subst.h \
 	oauth.h \

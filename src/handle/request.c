@@ -45,9 +45,10 @@
 #include "metrics.h"
 #include "proto/proto.h"
 #include "state.h"
+#include "util/html.h"
 #include "util/request_state.h"
+#include "util/url.h"
 #include "util/util.h"
-#include "util/util_cfg.h"
 
 apr_byte_t oidc_request_check_cookie_domain(request_rec *r, const oidc_cfg_t *c, const char *original_url) {
 	/*

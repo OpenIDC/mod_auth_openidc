@@ -48,8 +48,8 @@
 #include "metrics.h"
 #include "proto/proto.h"
 #include "session.h"
+#include "util/url.h"
 #include "util/util.h"
-#include "util/util_cfg.h"
 
 /*
  * the mutex that serializes refreshing the tokens of a session: a process-wide singleton, created when the

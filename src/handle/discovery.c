@@ -45,9 +45,10 @@
 #include "http.h"
 #include "metadata.h"
 #include "proto/proto.h"
+#include "util/html.h"
 #include "util/request_state.h"
+#include "util/url.h"
 #include "util/util.h"
-#include "util/util_cfg.h"
 
 #include <apr_lib.h>
 

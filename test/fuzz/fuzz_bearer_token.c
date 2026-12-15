@@ -48,7 +48,8 @@
 #include "jose.h"             /* oidc_jwt_new, oidc_jwt_sign, oidc_jwk_destroy, ... */
 #include "mod_auth_openidc.h" /* auth_openidc_module */
 #include "oauth.h"            /* oidc_oauth_get_bearer_token, oidc_oauth_check_userid */
-#include "util/util.h"        /* oidc_json_decode_object, oidc_util_key_symmetric_create */
+#include "util/key.h"         /* oidc_util_key_symmetric_create */
+#include "util/util.h"        /* oidc_json_decode_object */
 /* clang-format on */
 
 #include <apr_hash.h>

@@ -49,6 +49,7 @@
 #include "jose.h"
 #include "names.h"
 #include "util/expr.h"
+#include "util/key.h"
 #include "util/util.h"
 
 #if OPENSSL_API_COMPAT < 0x10100000L

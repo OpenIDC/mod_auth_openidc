@@ -44,6 +44,7 @@
 #include "metrics.h"
 #include "names.h"
 #include "proto/proto.h"
+#include "util/key.h"
 #include "util/util.h"
 
 #include <openssl/crypto.h>

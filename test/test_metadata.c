@@ -36,6 +36,7 @@
 #include "mod_auth_openidc.h"
 #include "proto/proto.h"
 #include "util.h"
+#include "util/key.h"
 #include "util/util.h"
 
 #include <apr_file_io.h>

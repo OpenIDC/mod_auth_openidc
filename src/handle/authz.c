@@ -48,10 +48,12 @@
 #include "http_protocol.h"
 #include "metrics.h"
 #include "proto/proto.h"
+#include "util/html.h"
+#include "util/jq.h"
 #include "util/pcre_subst.h"
 #include "util/request_state.h"
+#include "util/url.h"
 #include "util/util.h"
-#include "util/util_cfg.h"
 
 static apr_byte_t oidc_authz_match_json_string(request_rec *r, const char *spec, oidc_json_t *val, const char *key) {
 	return (_oidc_strcmp(oidc_json_string_value(val), spec) == 0);

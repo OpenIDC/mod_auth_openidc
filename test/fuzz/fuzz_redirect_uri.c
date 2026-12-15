@@ -43,7 +43,7 @@
 #include "cfg/provider.h"     /* oidc_cfg_provider_client_secret_set */
 #include "handle/handle.h"    /* oidc_content_handler */
 #include "mod_auth_openidc.h" /* oidc_session_t */
-#include "util/util_cfg.h"    /* oidc_util_url_cur_host */
+#include "util/url.h"        /* oidc_util_url_cur_host */
 /* clang-format on */
 
 #include <apr_pools.h>

@@ -47,6 +47,7 @@
 #endif
 
 #include "util/util.h"
+#include "util/url.h"
 #include "http.h"
 #include "cache/cache.h"
 #include "cfg/cfg_int.h"

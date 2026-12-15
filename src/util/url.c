@@ -40,9 +40,9 @@
  * @Author: Hans Zandbelt - hans.zandbelt@openidc.com
  */
 
+#include "util/url.h"
 #include "http.h"
 #include "util/util.h"
-#include "util/util_cfg.h"
 
 #include <http_protocol.h>
 

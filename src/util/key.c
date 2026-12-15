@@ -40,6 +40,7 @@
  * @Author: Hans Zandbelt - hans.zandbelt@openidc.com
  */
 
+#include "util/key.h"
 #include "jose.h"
 #include "util/util.h"
 

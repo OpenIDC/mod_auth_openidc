@@ -92,7 +92,7 @@ layer_of() {
 		util/util.[ch])
 		echo 1
 		;;
-	jose.[ch] | jose/* | util/key.c)
+	jose.[ch] | jose/* | util/key.[ch])
 		echo 2
 		;;
 	cfg/check.[ch])
@@ -101,9 +101,8 @@ layer_of() {
 	cfg/* | util/expr.[ch])
 		echo 3
 		;;
-	http.[ch] | http_int.h | cache/* | metrics.[ch] | util/appinfo.c | util/html.c | util/jq.c | util/jwt.c | \
-		util/url.c | util/util_cfg.h)
-		# util_cfg.h declares functions of util/url.c, util/jwt.c and util/appinfo.c
+	http.[ch] | http_int.h | cache/* | metrics.[ch] | util/appinfo.[ch] | util/html.[ch] | util/jq.[ch] | \
+		util/jwt.[ch] | util/url.[ch])
 		echo 4
 		;;
 	proto/* | metadata.[ch] | metadata/* | session.[ch] | state.[ch])

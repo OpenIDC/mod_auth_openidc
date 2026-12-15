@@ -46,6 +46,7 @@
 #include "metadata.h"
 #include "names.h"
 #include "proto/proto.h"
+#include "util/url.h"
 #include "util/util.h"
 
 /*

@@ -29,7 +29,7 @@
  */
 
 #include "metadata/internal.h"
-#include "util/util_cfg.h"
+#include "util/url.h"
 
 #include "cfg/dir.h"
 #include "http.h"

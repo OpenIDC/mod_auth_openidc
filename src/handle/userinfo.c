@@ -45,8 +45,10 @@
 #include "cfg/provider.h"
 #include "handle/handle.h"
 #include "proto/proto.h"
+#include "util/appinfo.h"
+#include "util/jq.h"
+#include "util/url.h"
 #include "util/util.h"
-#include "util/util_cfg.h"
 
 /*
  * store claims resolved from the userinfo endpoint in the session

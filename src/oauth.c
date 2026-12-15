@@ -50,9 +50,11 @@
 #include "metadata.h"
 #include "metrics.h"
 #include "proto/proto.h"
+#include "util/appinfo.h"
+#include "util/key.h"
 #include "util/request_state.h"
+#include "util/url.h"
 #include "util/util.h"
-#include "util/util_cfg.h"
 
 #include <apr_lib.h>
 

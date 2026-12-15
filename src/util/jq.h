@@ -40,39 +40,14 @@
  * @Author: Hans Zandbelt - hans.zandbelt@openidc.com
  */
 
-#ifndef _MOD_AUTH_OPENIDC_UTIL_CFG_H_
-#define _MOD_AUTH_OPENIDC_UTIL_CFG_H_
+#ifndef _MOD_AUTH_OPENIDC_UTIL_JQ_H_
+#define _MOD_AUTH_OPENIDC_UTIL_JQ_H_
 
-/* Configuration-dependent utilities, split out to keep cfg headers out of util/util.h. */
+/* jq filters on JSON claims */
 
-#include "cfg/cfg.h"
-#include "cfg/dir.h"
-#include "util/expr.h"
-#include "util/util.h"
+#include "const.h"
+#include "json.h"
 
-// appinfo.c
-void oidc_util_appinfo_set(request_rec *r, const char *s_key, const char *s_value, const char *claim_prefix,
-			   oidc_appinfo_pass_in_t pass_in, oidc_appinfo_encoding_t encoding);
-void oidc_util_appinfo_set_all(request_rec *r, oidc_json_t *j_attrs, const char *claim_prefix,
-			       const char *claim_delimiter, oidc_appinfo_pass_in_t pass_in,
-			       oidc_appinfo_encoding_t encoding);
+const char *oidc_util_jq_filter(request_rec *r, const oidc_json_t *json, const char *filter);
 
-// jwt.c
-apr_byte_t oidc_util_jwt_create(request_rec *r, const oidc_crypto_passphrase_t *passphrase, const char *s_payload,
-				char **compact_encoded_jwt);
-apr_byte_t oidc_util_jwt_verify(request_rec *r, const oidc_crypto_passphrase_t *passphrase,
-				const char *compact_encoded_jwt, char **s_payload);
-apr_byte_t oidc_util_jwt_create_bound(request_rec *r, const oidc_crypto_passphrase_t *passphrase, const char *s_payload,
-				      const char *binding, char **compact_encoded_jwt);
-apr_byte_t oidc_util_jwt_verify_bound(request_rec *r, const oidc_crypto_passphrase_t *passphrase,
-				      const char *compact_encoded_jwt, const char *binding, char **s_payload);
-
-// url.c
-const char *oidc_util_url_cur_host(request_rec *r, oidc_hdr_x_forwarded_t x_forwarded_headers);
-char *oidc_util_url_cur(request_rec *r, oidc_hdr_x_forwarded_t x_forwarded_headers);
-apr_byte_t oidc_util_url_cur_is_secure(const request_rec *r, const oidc_cfg_t *c);
-const char *oidc_util_url_abs(request_rec *r, const oidc_cfg_t *cfg, const char *url);
-const char *oidc_util_url_redirect_uri(request_rec *r, const oidc_cfg_t *c);
-apr_byte_t oidc_util_url_matches_redirect_uri(request_rec *r, const oidc_cfg_t *cfg);
-
-#endif // _MOD_AUTH_OPENIDC_UTIL_CFG_H_
+#endif /* _MOD_AUTH_OPENIDC_UTIL_JQ_H_ */

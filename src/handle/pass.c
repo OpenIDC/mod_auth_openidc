@@ -26,9 +26,9 @@
 #include "handle/handle.h"
 #include "http.h"
 #include "names.h"
+#include "util/appinfo.h"
 #include "util/request_state.h"
 #include "util/util.h"
-#include "util/util_cfg.h"
 
 /*
  * is the header name equivalent to one of the names that need scrubbing; the names are compared

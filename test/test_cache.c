@@ -50,8 +50,8 @@
 #include "jose.h"
 #include "mod_auth_openidc.h"
 #include "util.h"
+#include "util/jwt.h"
 #include "util/util.h"
-#include "util/util_cfg.h"
 #include <apr_thread_proc.h>
 #include <limits.h>
 #include <signal.h>

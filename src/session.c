@@ -47,8 +47,11 @@
 #include "http.h"
 #include "jose.h"
 #include "metrics.h"
+#include "util/expr.h"
+#include "util/jq.h"
+#include "util/jwt.h"
+#include "util/url.h"
 #include "util/util.h"
-#include "util/util_cfg.h"
 
 /* the name of the remote-user attribute in the session  */
 #define OIDC_SESSION_REMOTE_USER_KEY "r"

@@ -43,9 +43,10 @@
 #include "handle/handle.h"
 #include "http.h"
 #include "metrics.h"
+#include "util/html.h"
 #include "util/request_state.h"
+#include "util/url.h"
 #include "util/util.h"
-#include "util/util_cfg.h"
 
 /*
  * see if this request was authenticated with a session: by the authentication hook, or by the request that

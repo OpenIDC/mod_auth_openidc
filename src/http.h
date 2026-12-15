@@ -45,6 +45,7 @@
 #define _MOD_AUTH_OPENIDC_HTTP_H_
 
 #include "const.h" // for the PACKAGE_* defines
+#include "util/url.h"
 #include <apr.h>
 #include <apr_hash.h>
 #include <apr_time.h>

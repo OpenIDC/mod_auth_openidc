@@ -40,6 +40,7 @@
  * @Author: Hans Zandbelt - hans.zandbelt@openidc.com
  */
 
+#include "util/jq.h"
 #include "cache/cache.h"
 #include "jose.h"
 #include "util/util.h"

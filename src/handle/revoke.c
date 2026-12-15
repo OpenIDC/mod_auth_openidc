@@ -45,7 +45,7 @@
 #include "http.h"
 #include "names.h"
 #include "oauth.h"
-#include "util/util_cfg.h"
+#include "util/url.h"
 
 int oidc_revoke_session(request_rec *r, const oidc_cfg_t *c) {
 	apr_byte_t rc = FALSE;

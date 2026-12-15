@@ -58,8 +58,8 @@
 #include "metrics.h"
 #include "names.h"
 #include "util/request_state.h"
+#include "util/url.h"
 #include "util/util.h"
-#include "util/util_cfg.h"
 
 #include <http_protocol.h>
 

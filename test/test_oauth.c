@@ -37,6 +37,7 @@
 #include "oauth.h"
 #include "proto/proto.h"
 #include "util.h"
+#include "util/key.h"
 #include "util/request_state.h"
 #include "util/util.h"
 

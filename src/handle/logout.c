@@ -46,8 +46,10 @@
 #include "http.h"
 #include "metrics.h"
 #include "proto/proto.h"
+#include "util/html.h"
+#include "util/key.h"
+#include "util/url.h"
 #include "util/util.h"
-#include "util/util_cfg.h"
 
 #define OIDC_DONT_REVOKE_TOKENS_BEFORE_LOGOUT_ENVVAR "OIDC_DONT_REVOKE_TOKENS_BEFORE_LOGOUT"
 

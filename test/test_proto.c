@@ -53,6 +53,7 @@
 #include "mod_auth_openidc.h"
 #include "proto/proto.h"
 #include "util.h"
+#include "util/key.h"
 #include "util/util.h"
 #include <jansson.h> /* this test builds JSON fixtures with the backend API directly (no longer pulled in via jose.h) */
 

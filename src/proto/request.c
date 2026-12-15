@@ -45,6 +45,7 @@
 #include "metadata.h"
 #include "metrics.h"
 #include "proto/proto.h"
+#include "util/html.h"
 #include "util/util.h"
 
 /*

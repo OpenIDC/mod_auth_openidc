@@ -59,7 +59,8 @@
 #include "http.h"          /* oidc_http_url_encode / _decode */
 #include "state.h"         /* oidc_state_browser_fingerprint, oidc_state_cookie_name */
 #include "mod_auth_openidc.h" /* OIDC_METHOD_GET */
-#include "util/util.h"     /* oidc_json_decode_object, oidc_util_key_symmetric_create */
+#include "util/key.h"         /* oidc_util_key_symmetric_create */
+#include "util/util.h"     /* oidc_json_decode_object, oidc_util_base64url_encode */
 /* clang-format on */
 
 #include <apr_pools.h>

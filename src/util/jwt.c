@@ -40,9 +40,9 @@
  * @Author: Hans Zandbelt - hans.zandbelt@openidc.com
  */
 
+#include "util/jwt.h"
 #include "jose.h"
 #include "util/util.h"
-#include "util/util_cfg.h"
 
 #define OIDC_JWT_INTERNAL_NO_COMPRESS_ENV_VAR "OIDC_JWT_INTERNAL_NO_COMPRESS"
 

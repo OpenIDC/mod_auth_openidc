@@ -35,7 +35,8 @@
 #include "http_int.h"      /* oidc_http_redact_body_for_log / _json_for_log */
 #include "jose.h"          /* oidc_proto_jwt_header_peek */
 #include "state.h"         /* oidc_state_browser_fingerprint */
-#include "util/util.h"     /* oidc_util_html_escape, ... */
+#include "util/html.h"     /* oidc_util_html_escape, oidc_util_html_javascript_escape */
+#include "util/util.h"     /* oidc_util_strcasestr, oidc_util_issuer_match, ... */
 /* clang-format on */
 
 #include <apr_pools.h>

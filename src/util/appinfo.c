@@ -40,9 +40,9 @@
  * @Author: Hans Zandbelt - hans.zandbelt@openidc.com
  */
 
+#include "util/appinfo.h"
 #include "http.h"
 #include "util/util.h"
-#include "util/util_cfg.h"
 
 /*
  * convert a claim value from UTF-8 to the Latin1 character set

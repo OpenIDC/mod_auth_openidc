@@ -50,6 +50,7 @@
  */
 
 #include "cfg/check.h"
+#include "util/key.h"
 
 #include "cfg/dir.h"
 #include "cfg/oauth.h"

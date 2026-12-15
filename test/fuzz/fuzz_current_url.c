@@ -28,8 +28,7 @@
 /* util.h first: see the include-order note in fuzz_cookie.c */
 /* clang-format off */
 #include "util.h"          /* test fixture */
-#include "util/util.h"     /* oidc_util_url_cur_matches */
-#include "util/util_cfg.h" /* oidc_util_url_cur, oidc_util_url_cur_host, oidc_util_url_abs */
+#include "util/url.h"      /* oidc_util_url_cur, oidc_util_url_cur_host, oidc_util_url_abs, oidc_util_url_cur_matches */
 /* clang-format on */
 
 #include <apr_pools.h>
