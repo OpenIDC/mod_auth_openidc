@@ -41,12 +41,10 @@
  */
 
 #include "cfg/parse.h"
-#include "cfg/dir.h"
 #include "const.h"
 #include "jose/jose.h"
 #include "names.h"
 #include "util/util.h"
-#include <apr_base64.h>
 #include <apr_file_io.h>
 #include <apr_strings.h>
 

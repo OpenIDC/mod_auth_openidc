@@ -34,7 +34,6 @@
 #include "http/http.h"
 #include "metrics/metrics.h"
 #include "proto/proto.h"
-#include "util/util.h"
 
 #include <apr_hash.h>
 #include <apr_strings.h>

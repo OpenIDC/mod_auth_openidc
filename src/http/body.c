@@ -23,7 +23,6 @@
 
 #include "const.h"
 #include "http/http.h"
-#include "metrics/metrics.h"
 #include "util/request_state.h"
 
 #include <apr_strings.h>

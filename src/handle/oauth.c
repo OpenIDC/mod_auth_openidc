@@ -44,7 +44,6 @@
 #include "cfg/oauth.h"
 #include "cache/cache.h"
 #include "cfg/dir.h"
-#include "cfg/parse.h"
 #include "handle/handle.h"
 #include "http/http.h"
 #include "metadata/metadata.h"

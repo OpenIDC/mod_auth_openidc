@@ -49,17 +49,13 @@
 #include <apr_strings.h>
 
 #include <curl/curl.h>
-#include <openssl/opensslv.h>
 
-#include "cfg/dir.h"
 #include "const.h"
 #include "http/http.h"
 #include "http/internal.h"
 #include "metrics/metrics.h"
 #include "names.h"
 #include "util/util.h"
-
-#include <http_protocol.h>
 
 /* the reusable-handle pool lives at the bottom of this file */
 static CURL *oidc_http_curl_acquire(void);

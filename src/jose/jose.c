@@ -43,7 +43,6 @@
  * @Author: Hans Zandbelt - hans.zandbelt@openidc.com
  */
 
-#include <apr_base64.h>
 #define APR_WANT_BYTEFUNC
 #include <apr_want.h>
 
@@ -62,13 +61,9 @@
 
 #include <cjose/cjose.h>
 
-#include <openssl/bn.h>
 #include <openssl/err.h>
 #include <openssl/evp.h>
-#include <openssl/hmac.h>
 #include <openssl/opensslv.h>
-#include <openssl/pem.h>
-#include <openssl/rsa.h>
 #if OPENSSL_VERSION_NUMBER >= 0x30000000L
 #include <openssl/core_names.h>
 #endif

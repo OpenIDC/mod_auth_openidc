@@ -30,7 +30,7 @@
 
 #include "metadata/internal.h"
 
-#include <apr_file_io.h>
+#include <apr_file_info.h>
 
 /*
  * get the metadata for a specified issuer

@@ -42,7 +42,6 @@
 
 #include "metadata/metadata.h"
 #include "proto/proto.h"
-#include "util/util.h"
 
 /*
  * when no kid/x5t was specified, include the JWK in the result if it is usable for signing;

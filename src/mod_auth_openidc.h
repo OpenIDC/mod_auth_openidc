@@ -44,9 +44,6 @@
 #ifndef _MOD_AUTH_OPENIDC_H_
 #define _MOD_AUTH_OPENIDC_H_
 
-#include "cfg/cfg.h"
-#include "cfg/provider.h"
-#include "names.h"
 #include "session/session.h"
 
 int oidc_check_user_id(request_rec *r);

@@ -52,11 +52,9 @@
 #include "cfg/check.h"
 #include "util/key.h"
 
-#include "cfg/dir.h"
 #include "cfg/oauth.h"
 #include "cfg/provider.h"
 #include "const.h"
-#include "mod_auth_openidc.h"
 #include "proto/proto.h"
 #include "util/util.h"
 

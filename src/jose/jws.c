@@ -51,8 +51,6 @@
 
 #include <cjose/cjose.h>
 
-#include "util/util.h"
-
 /*
  * set a header value in a JWT
  */

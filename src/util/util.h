@@ -44,8 +44,6 @@
 #define _MOD_AUTH_OPENIDC_UTIL_H_
 
 #include "const.h"
-#include "json.h"
-#include "types.h"
 
 #include <apr_hash.h>
 

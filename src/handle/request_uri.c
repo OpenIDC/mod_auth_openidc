@@ -43,11 +43,8 @@
 #include "cache/cache.h"
 #include "handle/handle.h"
 #include "http/http.h"
-#include "metadata/metadata.h"
 #include "names.h"
-#include "proto/proto.h"
 #include "util/url.h"
-#include "util/util.h"
 
 /*
  * handle request object by reference request

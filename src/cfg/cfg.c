@@ -42,7 +42,6 @@
 
 #include "cfg/cache.h"
 #include "cfg/cfg_int.h"
-#include "cfg/dir.h"
 #include "cfg/oauth.h"
 #include "cfg/parse.h"
 #include "cfg/provider.h"

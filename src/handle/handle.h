@@ -49,7 +49,6 @@
 #include "json.h"
 #include "proto/proto.h"
 #include "session/session.h"
-#include <http_request.h>
 #include <mod_auth.h>
 
 /* the (global) key for the mod_auth_openidc related state that is stored in the request userdata context */

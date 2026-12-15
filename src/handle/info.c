@@ -46,7 +46,6 @@
 #include "http/http.h"
 #include "util/html.h"
 #include "util/url.h"
-#include "util/util.h"
 
 #define OIDC_INFO_PARAM_ACCESS_TOKEN_REFRESH_INTERVAL "access_token_refresh_interval"
 

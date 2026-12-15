@@ -43,7 +43,6 @@
 #include "util/jq.h"
 #include "cache/cache.h"
 #include "jose/jose.h"
-#include "util/util.h"
 
 #ifdef USE_LIBJQ
 

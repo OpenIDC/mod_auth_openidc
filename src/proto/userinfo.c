@@ -46,7 +46,6 @@
 #include "names.h"
 #include "proto/proto.h"
 #include "util/key.h"
-#include "util/util.h"
 
 /*
  * parse a JWT response from the userinfo endpoint: at this point the response is not a JSON object

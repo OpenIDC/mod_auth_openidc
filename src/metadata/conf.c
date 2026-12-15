@@ -32,9 +32,8 @@
 
 #include "cfg/parse.h"
 #include "proto/proto.h"
-#include "util/util.h"
 
-#include <apr_file_io.h>
+#include <apr_file_info.h>
 
 /*
  * check is a specified JOSE feature is supported

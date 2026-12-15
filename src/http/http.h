@@ -51,7 +51,6 @@
 #include <apr_time.h>
 // clang-format off
 #include <httpd.h>
-#include <http_log.h>
 #include <http_request.h>
 // clang-format on
 #include "json.h"

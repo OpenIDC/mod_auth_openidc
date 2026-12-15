@@ -50,7 +50,6 @@
 #ifndef _MOD_AUTH_OPENIDC_HTTP_INT_H_
 #define _MOD_AUTH_OPENIDC_HTTP_INT_H_
 
-#include "cfg/cfg.h"
 #include "http/http.h"
 
 #include <curl/curl.h>

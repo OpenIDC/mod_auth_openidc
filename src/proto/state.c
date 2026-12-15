@@ -42,7 +42,6 @@
 
 #include "proto/proto.h"
 #include "util/jwt.h"
-#include "util/util.h"
 
 #define OIDC_PROTO_STATE_ISSUER "i"
 #define OIDC_PROTO_STATE_ORIGINAL_URL "ou"

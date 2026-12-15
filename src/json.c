@@ -56,7 +56,6 @@
 
 #include "json.h"
 #include "names.h"
-#include "util/util.h"
 
 /*
  * translate the backend-independent OIDC_JSON_* flags into libjansson encode/decode flags

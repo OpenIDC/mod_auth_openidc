@@ -61,8 +61,6 @@
 #include <openssl/core_names.h>
 #endif
 
-#include "util/util.h"
-
 /*
  * extract a b64 encoded certificate representation as a single string
  */

@@ -54,7 +54,6 @@
 #include "jose/jose.h"
 #include "metrics/metrics.h"
 #include "util/jwt.h"
-#include "util/util.h"
 
 #ifdef AP_NEED_SET_MUTEX_PERMS
 #include "unixd.h"

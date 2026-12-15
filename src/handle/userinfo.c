@@ -48,7 +48,6 @@
 #include "util/appinfo.h"
 #include "util/jq.h"
 #include "util/url.h"
-#include "util/util.h"
 
 /*
  * store claims resolved from the userinfo endpoint in the session

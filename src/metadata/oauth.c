@@ -31,7 +31,6 @@
 
 #include "cfg/oauth.h"
 #include "proto/proto.h"
-#include "util/util.h"
 
 /*
  * parse the JSON OAuth 2.0 provider metadata in to the cfg->oauth struct

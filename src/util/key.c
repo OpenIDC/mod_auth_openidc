@@ -42,7 +42,6 @@
 
 #include "util/key.h"
 #include "jose/jose.h"
-#include "util/util.h"
 
 #include <openssl/evp.h>
 #include <openssl/opensslv.h>

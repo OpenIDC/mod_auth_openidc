@@ -42,14 +42,8 @@
 
 #include "proto/proto.h"
 #include "cfg/dir.h"
-#include "cfg/parse.h"
 #include "http/http.h"
-#include "metadata/metadata.h"
-#include "metrics/metrics.h"
 #include "util/util.h"
-
-#include <openssl/opensslconf.h>
-#include <openssl/opensslv.h>
 
 /* nonce bytes length */
 #define OIDC_PROTO_NONCE_LENGTH 32

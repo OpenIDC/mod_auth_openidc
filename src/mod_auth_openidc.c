@@ -51,7 +51,6 @@
 #include "cfg/cache.h"
 #include "cfg/check.h"
 #include "cfg/dir.h"
-#include "cfg/oauth.h"
 #include "handle/handle.h"
 #include "handle/oauth.h"
 #include "http/http.h"
@@ -65,7 +64,6 @@
 #include "util/util.h"
 
 #define OPENSSL_THREAD_DEFINES
-#include <openssl/err.h>
 #include <openssl/evp.h>
 #include <openssl/opensslconf.h>
 #include <openssl/opensslv.h>

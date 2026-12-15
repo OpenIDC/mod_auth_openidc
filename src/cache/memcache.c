@@ -47,7 +47,6 @@
 #include "cache/cache.h"
 #include "cfg/cfg_int.h"
 #include "jose/jose.h"
-#include "util/util.h"
 #include <ap_mpm.h>
 #include <apr_optional.h>
 

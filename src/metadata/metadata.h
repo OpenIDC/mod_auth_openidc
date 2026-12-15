@@ -43,7 +43,6 @@
 #ifndef _MOD_AUTH_OPENIDC_METADATA_H_
 #define _MOD_AUTH_OPENIDC_METADATA_H_
 
-#include "cfg/cfg.h"
 #include "cfg/provider.h"
 #include "json.h"
 

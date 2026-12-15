@@ -46,7 +46,6 @@
 #include "metrics/metrics.h"
 #include "util/html.h"
 #include "util/url.h"
-#include "util/util.h"
 
 static int oidc_session_management_iframe_op(request_rec *r, const char *check_session_iframe) {
 	oidc_debug(r, "enter");

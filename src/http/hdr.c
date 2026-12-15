@@ -24,7 +24,6 @@
 #include "cfg/cfg.h"
 #include "const.h"
 #include "http/http.h"
-#include "metrics/metrics.h"
 #include "names.h"
 #include "util/request_state.h"
 #include "util/util.h"

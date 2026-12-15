@@ -24,7 +24,6 @@
 #include "cfg/dir.h"
 #include "const.h"
 #include "http/http.h"
-#include "metrics/metrics.h"
 #include "names.h"
 #include "util/url.h"
 

@@ -45,7 +45,6 @@
 #include "names.h"
 #include "proto/proto.h"
 #include "util/key.h"
-#include "util/util.h"
 
 /*
  * setup for an endpoint call without authentication
