@@ -1,7 +1,8 @@
 12/15/2026
 - answer the readiness probe, format=status without a counter on the OIDCMetricsPublish path, also when
   OIDCMetricsData is not set, so that a health check needs no metrics to be collected; other requests on that
-  path still need OIDCMetricsData
+  path still need OIDCMetricsData; NB behaviour change: the readiness probe neither reads nor clears the
+  collected metrics, so reset=true no longer clears them there: pass it with another format to do so
 - restructure the source tree in layers, from the helpers that need nothing up to the module, where a file
   includes the headers of its own layer and of the layers below it only, and name every exported function after
   its directory or file: the HTTP code moves into src/http/, split by concern, jose.c, metadata.c, session.c,
