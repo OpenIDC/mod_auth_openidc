@@ -47,7 +47,7 @@
 #include "cfg/dir.h"
 #include "cfg/provider.h"
 #include "jose/jose.h"
-#include "session.h"
+#include "session/session.h"
 #include "util.h"
 #include "util/key.h"
 #include "util/util.h"

@@ -38,7 +38,7 @@
 #include "mod_auth_openidc.h"
 #include "oauth.h"
 #include "proto/proto.h"
-#include "session.h"
+#include "session/session.h"
 #include "state.h"
 #include "util.h"
 #include "util/html.h"

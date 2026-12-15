@@ -48,7 +48,7 @@
 #include "jose/jose.h"
 #include "json.h"
 #include "proto/proto.h"
-#include "session.h"
+#include "session/session.h"
 #include <http_request.h>
 #include <mod_auth.h>
 

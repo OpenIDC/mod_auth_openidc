@@ -46,7 +46,7 @@
 #include "http/http.h"
 #include "mod_auth_openidc.h"
 #include "proto/proto.h"
-#include "session.h"
+#include "session/session.h"
 #include "util.h"
 #include "util/appinfo.h"
 #include "util/expr.h"

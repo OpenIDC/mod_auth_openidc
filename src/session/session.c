@@ -41,7 +41,7 @@
  * @Author: Hans Zandbelt - hans.zandbelt@openidc.com
  */
 
-#include "session.h"
+#include "session/session.h"
 #include "cache/cache.h"
 #include "cfg/dir.h"
 #include "http/http.h"

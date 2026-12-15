@@ -47,7 +47,7 @@
 #include "http/http.h"
 #include "metrics.h"
 #include "proto/proto.h"
-#include "session.h"
+#include "session/session.h"
 #include "util/url.h"
 #include "util/util.h"
 

@@ -99,7 +99,7 @@ libauth_openidc_la_SOURCES = \
 	http/hdr.c \
 	http/log.c \
 	http/url.c \
-	session.c \
+	session/session.c \
 	metadata/metadata.c \
 	metadata/util.c \
 	metadata/jwks.c \
@@ -152,7 +152,7 @@ noinst_HEADERS = \
 	oauth.h \
 	metadata/metadata.h \
 	metadata/internal.h \
-	session.h \
+	session/session.h \
 	json.h \
 	jose/jose.h \
 	jose/internal.h \

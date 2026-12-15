@@ -47,7 +47,7 @@
 #include "cfg/cfg.h"
 #include "cfg/provider.h"
 #include "names.h"
-#include "session.h"
+#include "session/session.h"
 
 int oidc_check_user_id(request_rec *r);
 int oidc_fixups(request_rec *r);

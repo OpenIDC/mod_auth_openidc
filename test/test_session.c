@@ -41,7 +41,7 @@
  */
 
 /*
- * Tests for session.c — save/load roundtrips for both the server-cache and the
+ * Tests for session/session.c — save/load roundtrips for both the server-cache and the
  * (otherwise uncovered) self-contained client-cookie storage backends, plus the
  * access-token / userinfo last-refresh timestamps and a getter/setter roundtrip.
  */
@@ -51,7 +51,7 @@
 #include "cfg/dir.h"
 #include "check_util.h"
 #include "jose/jose.h"
-#include "session.h"
+#include "session/session.h"
 #include "util.h"
 #include "util/util.h"
 #include <jansson.h> /* json_pack for claim fixtures */
