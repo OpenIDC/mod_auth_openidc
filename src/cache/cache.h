@@ -46,6 +46,7 @@
 #ifndef _MOD_AUTH_OPENIDC_CACHE_H_
 #define _MOD_AUTH_OPENIDC_CACHE_H_
 
+#include "cfg/cache.h"
 #include "const.h" // for the PACKAGE_* defines
 #include "types.h"
 #include <apr_global_mutex.h>
@@ -60,23 +61,6 @@
 #define OIDC_CACHE_KEY_SIZE_MAX 512
 
 typedef void *(*oidc_cache_cfg_create)(apr_pool_t *pool);
-typedef int (*oidc_cache_post_config_function)(apr_pool_t *pool, server_rec *s);
-typedef int (*oidc_cache_child_init_function)(apr_pool_t *p, server_rec *s);
-typedef apr_byte_t (*oidc_cache_get_function)(request_rec *r, const char *section, const char *key, char **value);
-typedef apr_byte_t (*oidc_cache_set_function)(request_rec *r, const char *section, const char *key, const char *value,
-					      apr_time_t expiry);
-typedef int (*oidc_cache_destroy_function)(apr_pool_t *pool, server_rec *s);
-
-struct oidc_cache_t {
-	const char *name;
-	int encrypt_by_default;
-	oidc_cache_post_config_function post_config;
-	oidc_cache_child_init_function child_init;
-	oidc_cache_get_function get;
-	oidc_cache_set_function set;
-	oidc_cache_destroy_function destroy;
-};
-
 struct oidc_cache_mutex_t {
 	apr_global_mutex_t *gmutex;
 	apr_thread_mutex_t *tmutex;

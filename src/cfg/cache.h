@@ -50,6 +50,27 @@ void oidc_cfg_cache_merge_server_config(oidc_cfg_t *c, const oidc_cfg_t *base, c
 oidc_cache_t *oidc_cfg_cache_impl_get(const oidc_cfg_t *cfg);
 void oidc_cfg_cache_impl_set(oidc_cfg_t *cfg, oidc_cache_t *impl);
 
+/*
+ * the interface of a cache backend: the configuration holds the one that OIDCCacheType selects, destroys it with
+ * the server configuration and takes the default of OIDCCacheEncrypt from it; cache/ implements it
+ */
+typedef int (*oidc_cache_post_config_function)(apr_pool_t *pool, server_rec *s);
+typedef int (*oidc_cache_child_init_function)(apr_pool_t *p, server_rec *s);
+typedef apr_byte_t (*oidc_cache_get_function)(request_rec *r, const char *section, const char *key, char **value);
+typedef apr_byte_t (*oidc_cache_set_function)(request_rec *r, const char *section, const char *key, const char *value,
+					      apr_time_t expiry);
+typedef int (*oidc_cache_destroy_function)(apr_pool_t *pool, server_rec *s);
+
+struct oidc_cache_t {
+	const char *name;
+	int encrypt_by_default;
+	oidc_cache_post_config_function post_config;
+	oidc_cache_child_init_function child_init;
+	oidc_cache_get_function get;
+	oidc_cache_set_function set;
+	oidc_cache_destroy_function destroy;
+};
+
 // NB: the OIDC* directive name strings live in cfg/directives.h; the custom
 //     set-routine declarations are needed here because cfg/cmds.c references
 //     them when building the oidc_cfg_cmds[] command table

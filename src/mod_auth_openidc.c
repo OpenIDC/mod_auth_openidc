@@ -1018,8 +1018,22 @@ static apr_status_t oidc_filter_in_filter(ap_filter_t *f, apr_bucket_brigade *br
 /*
  * register our authentication and authorization functions
  */
+/*
+ * the lookups of the directive values that the configuration cannot implement itself
+ */
+static const oidc_cfg_vocabulary_t oidc_vocabulary = {
+    oidc_cache_backend_names,	  oidc_cache_backend_get, oidc_metrics_is_valid_classname,
+    oidc_http_proxy_auth_options, oidc_http_proxy_s2auth,
+};
+
+void oidc_vocabulary_register(void) {
+	oidc_cfg_vocabulary_register(&oidc_vocabulary);
+}
+
 static void oidc_register_hooks(apr_pool_t *pool) {
 	oidc_pre_config_init();
+	/* before any directive of the module can be read: Apache runs register_hooks when it loads the module */
+	oidc_vocabulary_register();
 	ap_hook_post_config(oidc_post_config, NULL, NULL, APR_HOOK_LAST);
 	ap_hook_child_init(oidc_child_init, NULL, NULL, APR_HOOK_MIDDLE);
 	ap_hook_fixups(oidc_fixups, NULL, NULL, APR_HOOK_MIDDLE);

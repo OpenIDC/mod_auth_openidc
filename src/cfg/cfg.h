@@ -173,6 +173,25 @@ struct oidc_http_outgoing_proxy_t {
 	unsigned long auth_type;
 };
 
+/*
+ * the values of a few directives are implemented by the layers above the configuration: the cache backends of
+ * OIDCCacheType, the classes of OIDCMetricsData and the proxy authentication types of OIDCOutgoingProxy; the module
+ * registers how to look them up when it is loaded, before any directive is read, so that the configuration
+ * validates and resolves them without depending on those layers
+ */
+typedef struct oidc_cfg_vocabulary_t {
+	/* the names of the cache backends, NULL-terminated, and the backend of a name */
+	const char **(*cache_backend_names)(apr_pool_t *pool);
+	oidc_cache_t *(*cache_backend_get)(const char *name);
+	/* whether a name is a metrics class, with the names of all classes in valid_names when it is not */
+	apr_byte_t (*metrics_is_valid_classname)(apr_pool_t *pool, const char *name, char **valid_names);
+	/* the names of the proxy authentication types, NULL-terminated, and the type of a name */
+	const char **(*proxy_auth_options)(void);
+	unsigned long (*proxy_s2auth)(const char *name);
+} oidc_cfg_vocabulary_t;
+
+void oidc_cfg_vocabulary_register(const oidc_cfg_vocabulary_t *vocabulary);
+
 #define OIDC_CFG_OPTIONS_SIZE(options) ((int)(sizeof(options) / sizeof(oidc_cfg_option_t)))
 
 const char *oidc_cfg_remote_user_claim_name_get(const oidc_cfg_t *cfg);

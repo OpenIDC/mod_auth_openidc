@@ -288,4 +288,9 @@ struct oidc_cfg_t {
 #define OIDC_CFG_MEMBER_FUNCS_URL(member)                                                                              \
 	OIDC_CFG_MEMBER_FUNCS_TYPE(member, const char *, oidc_valid_http_url(cmd->pool, arg))
 
+/* the vocabulary that the module registered, NULL before it did */
+const oidc_cfg_vocabulary_t *oidc_cfg_vocabulary_get(void);
+/* the error for a directive whose values the module did not register */
+#define OIDC_CFG_VOCABULARY_MISSING "the module did not register the values of this directive"
+
 #endif // _MOD_AUTH_OPENIDC_CFG_CFG_INT_H_

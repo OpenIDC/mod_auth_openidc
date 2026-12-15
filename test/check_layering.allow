@@ -1,16 +1,10 @@
 # check_layering.allow
 #
 # The includes in src/ that point to a higher layer than that of the including
-# file and that exist today; see check_layering.sh for the layers. One
+# file and that are accepted anyway; see check_layering.sh for the layers. One
 # "<file> -> <header>" per line, both relative to src/.
 #
-# The list is meant only to shrink: delete a line when its include is gone (the
-# check fails until you do), and do not add one for new code.
-
-# cfg using the services: the cache backend names and the structure of a
-# cache backend, the metrics class names, the proxy authentication types, and
-# the names of the X-Forwarded-* headers
-cfg/cache.c -> cache/cache.h
-cfg/cfg.c -> cache/cache.h
-cfg/cfg.c -> http.h
-cfg/cfg.c -> metrics.h
+# There are none: every file includes only headers of its own layer or of a
+# lower one. Keep it that way: move what a file needs down to its layer rather
+# than adding a line here. The check fails on a line that no longer matches an
+# include, so that the list cannot go stale.

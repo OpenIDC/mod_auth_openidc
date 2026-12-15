@@ -40,7 +40,6 @@
  * @Author: Hans Zandbelt - hans.zandbelt@openidc.com
  */
 
-#include "cache/cache.h"
 #include "cfg/cache.h"
 #include "cfg/cfg_int.h"
 #include "cfg/parse.h"
@@ -50,10 +49,13 @@
  */
 const char *oidc_cmd_cache_type_set(cmd_parms *cmd, void *ptr, const char *arg) {
 	oidc_cfg_t *cfg = (oidc_cfg_t *)ap_get_module_config(cmd->server->module_config, &auth_openidc_module);
-	/* both the accepted values and the lookup come from the backend registry in cache/common.c */
-	const char *rv = oidc_cfg_parse_is_valid_option(cmd->pool, arg, oidc_cache_backend_names(cmd->pool));
+	/* both the accepted values and the lookup come from the backend registry in cache/common.c, through the
+	 * vocabulary that the module registered */
+	const oidc_cfg_vocabulary_t *v = oidc_cfg_vocabulary_get();
+	const char *rv = (v != NULL) ? oidc_cfg_parse_is_valid_option(cmd->pool, arg, v->cache_backend_names(cmd->pool))
+				     : OIDC_CFG_VOCABULARY_MISSING;
 	if (rv == NULL)
-		cfg->cache.impl = oidc_cache_backend_get(arg);
+		cfg->cache.impl = v->cache_backend_get(arg);
 	return OIDC_CONFIG_DIR_RV(cmd, rv);
 }
 

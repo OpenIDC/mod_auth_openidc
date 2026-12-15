@@ -40,16 +40,13 @@
  * @Author: Hans Zandbelt - hans.zandbelt@openidc.com
  */
 
-#include "cache/cache.h"
 #include "cfg/cache.h"
 #include "cfg/cfg_int.h"
 #include "cfg/dir.h"
 #include "cfg/oauth.h"
 #include "cfg/parse.h"
 #include "cfg/provider.h"
-#include "http.h"
 #include "jose.h"
-#include "metrics.h"
 #include "names.h"
 #include "util/expr.h"
 #include "util/util.h"
@@ -217,6 +214,16 @@ apr_byte_t oidc_cfg_crypto_passphrase_derive_keys_cached(apr_pool_t *pool, apr_h
 	return oidc_crypto_passphrase_derive_keys_cached(pool, kdf_cache, &cfg->crypto_passphrase);
 }
 
+static const oidc_cfg_vocabulary_t *_oidc_cfg_vocabulary = NULL;
+
+void oidc_cfg_vocabulary_register(const oidc_cfg_vocabulary_t *vocabulary) {
+	_oidc_cfg_vocabulary = vocabulary;
+}
+
+const oidc_cfg_vocabulary_t *oidc_cfg_vocabulary_get(void) {
+	return _oidc_cfg_vocabulary;
+}
+
 const char *oidc_cmd_outgoing_proxy_set(cmd_parms *cmd, void *ptr, const char *arg1, const char *arg2,
 					const char *arg3) {
 	oidc_cfg_t *cfg = (oidc_cfg_t *)ap_get_module_config(cmd->server->module_config, &auth_openidc_module);
@@ -225,10 +232,12 @@ const char *oidc_cmd_outgoing_proxy_set(cmd_parms *cmd, void *ptr, const char *a
 		cfg->outgoing_proxy.host_port = apr_pstrdup(cmd->pool, arg1);
 	if (arg2)
 		cfg->outgoing_proxy.username_password = apr_pstrdup(cmd->pool, arg2);
-	if (arg3) {
-		rv = oidc_cfg_parse_is_valid_option(cmd->pool, arg3, oidc_http_proxy_auth_options());
+	if ((arg3) && (_oidc_cfg_vocabulary == NULL)) {
+		rv = OIDC_CFG_VOCABULARY_MISSING;
+	} else if (arg3) {
+		rv = oidc_cfg_parse_is_valid_option(cmd->pool, arg3, _oidc_cfg_vocabulary->proxy_auth_options());
 		if (rv == NULL)
-			cfg->outgoing_proxy.auth_type = oidc_http_proxy_s2auth(arg3);
+			cfg->outgoing_proxy.auth_type = _oidc_cfg_vocabulary->proxy_s2auth(arg3);
 	}
 	return OIDC_CONFIG_DIR_RV(cmd, rv);
 }
@@ -493,7 +502,9 @@ const char *oidc_cmd_metrics_hook_data_set(cmd_parms *cmd, void *m, const char *
 	oidc_cfg_t *cfg = (oidc_cfg_t *)ap_get_module_config(cmd->server->module_config, &auth_openidc_module);
 	const char *rv = NULL;
 	char *valid_names = NULL;
-	if (oidc_metrics_is_valid_classname(cmd->pool, arg, &valid_names) == TRUE) {
+	if (_oidc_cfg_vocabulary == NULL) {
+		rv = OIDC_CFG_VOCABULARY_MISSING;
+	} else if (_oidc_cfg_vocabulary->metrics_is_valid_classname(cmd->pool, arg, &valid_names) == TRUE) {
 		if (cfg->metrics_hook_data == NULL)
 			cfg->metrics_hook_data = apr_hash_make(cmd->pool);
 		apr_hash_set(cfg->metrics_hook_data, arg, APR_HASH_KEY_STRING, arg);

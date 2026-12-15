@@ -26,14 +26,15 @@
 #   6 handlers  handle/, oauth
 #   7 module    mod_auth_openidc.c, cfg/check
 #
-# Nothing in the compiler enforces that, and the code does not quite follow it
-# today: an include that points upward makes the lower file depend on the higher
-# one, so that the layers stop being layers. This check stops new ones; the
-# allowlist holds the ones that exist and is meant only to shrink. To remove an
-# entry, move what the lower file needs down to its layer or lower, e.g. a
-# constant into a header without dependencies, or a function to the layer of the
-# code that calls it, then delete the line: the check also fails on an entry
-# that no longer matches an include, so that the list stays exact.
+# Nothing in the compiler enforces that: an include that points upward makes the
+# lower file depend on the higher one, so that the layers stop being layers.
+# This check stops them. The allowlist in check_layering.allow can hold an
+# exception, and is empty: when a lower file needs something of a higher layer,
+# move it down to the lower layer, e.g. a constant into a header without
+# dependencies, a function to the layer of the code that calls it, or a lookup
+# into the vocabulary that the module registers with the configuration. The
+# check also fails on an allowlist entry that no longer matches an include, so
+# that the list stays exact.
 #
 # The layer of every file comes from the table in layer_of below: a file that it
 # does not cover fails the check, so a new file has to be given a layer.
@@ -211,7 +212,11 @@ EOF
 
 nfound=$(wc -l <"$tmp_found" | tr -d ' ')
 if [ "$status" -eq 0 ]; then
-	echo "PASS: $nfiles source files in their layers; the $nfound upward includes are the allowlisted ones"
+	if [ "$nfound" -eq 0 ]; then
+		echo "PASS: $nfiles source files in their layers, and none includes a header of a higher layer"
+	else
+		echo "PASS: $nfiles source files in their layers; the $nfound upward includes are the allowlisted ones"
+	fi
 else
 	echo "FAIL: see the errors above; the layers are described in check_layering.sh" >&2
 fi

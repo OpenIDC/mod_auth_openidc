@@ -771,6 +771,31 @@ START_TEST(test_cmd_provider_idtoken_iat_slack) {
 END_TEST
 
 /*
+ * the directives whose values the module registers with the configuration (OIDCCacheType, OIDCMetricsData and the
+ * authentication type of OIDCOutgoingProxy) report an error, rather than dereference nothing, when no vocabulary is
+ * registered, and work again once it is
+ */
+START_TEST(test_cfg_vocabulary_missing) {
+	oidc_cfg_vocabulary_register(NULL);
+	const char *cache = oidc_cmd_cache_type_set(oidc_test_cmd_get(OIDCCacheType), NULL, "shm");
+	const char *metrics = oidc_cmd_metrics_hook_data_set(oidc_test_cmd_get(OIDCMetricsData), NULL, "provider");
+	const char *proxy = oidc_cmd_outgoing_proxy_set(oidc_test_cmd_get(OIDCOutgoingProxy), NULL,
+							"proxy.example.com:3128", NULL, "basic");
+	/* restore before asserting, so that a failure does not leak into the next test under CK_FORK=no */
+	oidc_vocabulary_register();
+
+	ck_assert_ptr_nonnull(_oidc_strstr(cache, OIDC_CFG_VOCABULARY_MISSING));
+	ck_assert_ptr_nonnull(_oidc_strstr(metrics, OIDC_CFG_VOCABULARY_MISSING));
+	ck_assert_ptr_nonnull(_oidc_strstr(proxy, OIDC_CFG_VOCABULARY_MISSING));
+
+	ck_assert_ptr_null(oidc_cmd_cache_type_set(oidc_test_cmd_get(OIDCCacheType), NULL, "shm"));
+	ck_assert_ptr_null(oidc_cmd_metrics_hook_data_set(oidc_test_cmd_get(OIDCMetricsData), NULL, "provider"));
+	ck_assert_ptr_null(oidc_cmd_outgoing_proxy_set(oidc_test_cmd_get(OIDCOutgoingProxy), NULL,
+						       "proxy.example.com:3128", NULL, "basic"));
+}
+END_TEST
+
+/*
  * Tests for the cfg/cache.c directive setters: OIDCCacheType,
  * OIDCCacheShmEntrySizeMax, OIDCCacheDir, OIDCSessionType.
  */
@@ -2826,6 +2851,7 @@ int main(void) {
 	TCase *cache = tcase_create("cache");
 	tcase_add_checked_fixture(cache, oidc_test_setup, oidc_test_teardown);
 	tcase_add_test(cache, test_cmd_cache_type);
+	tcase_add_test(cache, test_cfg_vocabulary_missing);
 	tcase_add_test(cache, test_cmd_cache_shm_entry_size_max);
 	tcase_add_test(cache, test_cmd_cache_dir);
 	tcase_add_test(cache, test_cmd_session_type);

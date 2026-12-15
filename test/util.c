@@ -212,6 +212,7 @@ static request_rec *oidc_test_request_init(apr_pool_t *pool) {
 void oidc_test_setup(void) {
 	apr_initialize();
 	oidc_pre_config_init();
+	oidc_vocabulary_register();
 	/* reset the stubbed AuthType so a test that changed it does not leak into
 	 * the next one under CK_FORK=no */
 	oidc_test_set_auth_type(NULL);
