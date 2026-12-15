@@ -559,6 +559,10 @@ START_TEST(test_oauth_check_userid_jwt_validation_cached) {
 	ck_assert_int_eq(oidc_oauth_check_userid(r, c, access_token), OK);
 	ck_assert_ptr_nonnull(r->user);
 	ck_assert_str_eq(r->user, "bob");
+
+	/* remove the planted entry: a cache that outlives this test would serve it to a later test that signs the
+	 * identical token (same claims and key, within the same second) */
+	ck_assert_int_eq(oidc_cache_set_access_token(r, oidc_oauth_cache_key(r, c, access_token), NULL, 0), TRUE);
 }
 END_TEST
 
@@ -750,6 +754,10 @@ START_TEST(test_oauth_check_userid_jwt_audience_cached) {
 	r->user = NULL;
 	ck_assert_int_eq(oidc_oauth_check_userid(r, c, access_token), HTTP_UNAUTHORIZED);
 	ck_assert_ptr_null(r->user);
+
+	/* remove the planted entry: a cache that outlives this test would serve it to a later test that signs the
+	 * identical token (same claims and key, within the same second) */
+	ck_assert_int_eq(oidc_cache_set_access_token(r, oidc_oauth_cache_key(r, c, access_token), NULL, 0), TRUE);
 }
 END_TEST
 

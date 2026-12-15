@@ -216,6 +216,10 @@ START_TEST(test_proto_validate_nonce) {
 	oidc_jose_error_t err;
 	ck_assert_jwt_parses(r->pool, s_jwt, jwt, NULL, err);
 
+	/* the token is fixed, so a cache that outlives a test run may still hold its nonce: remove it, the second
+	 * validation below is the replay */
+	oidc_cache_set_nonce(r, nonce, NULL, 0);
+
 	ck_assert_int_eq(oidc_proto_idtoken_validate_nonce(r, c, oidc_cfg_provider_get(c), nonce, jwt), TRUE);
 	ck_assert_int_eq(oidc_proto_idtoken_validate_nonce(r, c, oidc_cfg_provider_get(c), nonce, jwt), FALSE);
 	oidc_jwt_destroy(jwt);
