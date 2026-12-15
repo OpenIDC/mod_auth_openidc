@@ -50,6 +50,7 @@
 #include "http.h"
 #include "jose.h"
 #include "metrics.h"
+#include "names.h"
 #include "util/expr.h"
 #include "util/util.h"
 
