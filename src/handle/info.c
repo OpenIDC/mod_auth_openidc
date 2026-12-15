@@ -181,7 +181,7 @@ static int oidc_info_send_response(request_rec *r, const oidc_json_t *json, cons
 
 	if (_oidc_strcmp(OIDC_HOOK_INFO_FORMAT_JSON, s_format) == 0) {
 		r_value = oidc_json_encode(r->pool, json, OIDC_JSON_PRESERVE_ORDER);
-		return oidc_util_http_send(r, r_value, _oidc_strlen(r_value), OIDC_HTTP_CONTENT_TYPE_JSON, OK);
+		return oidc_http_send(r, r_value, _oidc_strlen(r_value), OIDC_HTTP_CONTENT_TYPE_JSON, OK);
 	}
 
 	r_value = oidc_json_encode(r->pool, json, OIDC_JSON_PRESERVE_ORDER | OIDC_JSON_INDENT(2));

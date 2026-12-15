@@ -270,9 +270,8 @@ static int oidc_logout_request_front_channel(request_rec *r, oidc_cfg_t *c, cons
 	const char *accept = oidc_http_hdr_in_accept_get(r);
 	if ((_oidc_strcmp(url, OIDC_IMG_STYLE_LOGOUT_PARAM_VALUE) == 0) ||
 	    (accept && _oidc_strstr(accept, OIDC_HTTP_CONTENT_TYPE_IMAGE_PNG))) {
-		return oidc_util_http_content_prep(r, (const char *)&oidc_logout_transparent_pixel,
-						   sizeof(oidc_logout_transparent_pixel),
-						   OIDC_HTTP_CONTENT_TYPE_IMAGE_PNG);
+		return oidc_http_content_prep(r, (const char *)&oidc_logout_transparent_pixel,
+					      sizeof(oidc_logout_transparent_pixel), OIDC_HTTP_CONTENT_TYPE_IMAGE_PNG);
 	}
 
 	/* standard HTTP based logout: should be called in an iframe from the OP */
@@ -334,7 +333,7 @@ static const char *const OIDC_LOGOUT_NO_REPEAT[] = {OIDC_PROTO_LOGOUT_TOKEN, NUL
 
 static int oidc_logout_backchannel_read_token(request_rec *r, const char **logout_token) {
 	apr_table_t *params = apr_table_make(r->pool, 8);
-	if (oidc_util_read_post_params_reject_dup(r, params, FALSE, NULL, OIDC_LOGOUT_NO_REPEAT) == FALSE) {
+	if (oidc_http_read_post_params_reject_dup(r, params, FALSE, NULL, OIDC_LOGOUT_NO_REPEAT) == FALSE) {
 		oidc_error(r, "could not read POST-ed parameters to the logout endpoint");
 		return HTTP_BAD_REQUEST;
 	}

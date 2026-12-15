@@ -1648,32 +1648,32 @@ START_TEST(test_util_mask_value) {
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCDebugMaskSecrets);
 
 	// masking is the default
-	ck_assert_int_eq(oidc_util_log_mask_secrets(r), TRUE);
+	ck_assert_int_eq(oidc_http_log_mask_secrets(r), TRUE);
 
 	// NULL values are represented as "(null)"
-	ck_assert_str_eq(oidc_util_mask_value(r, NULL), "(null)");
+	ck_assert_str_eq(oidc_http_log_mask_value(r, NULL), "(null)");
 
 	// values up to the prefix length are masked entirely so nothing of a short secret leaks
-	ck_assert_str_eq(oidc_util_mask_value(r, ""), "***");
-	ck_assert_str_eq(oidc_util_mask_value(r, "abc"), "***");
-	ck_assert_str_eq(oidc_util_mask_value(r, "abcd"), "***");
+	ck_assert_str_eq(oidc_http_log_mask_value(r, ""), "***");
+	ck_assert_str_eq(oidc_http_log_mask_value(r, "abc"), "***");
+	ck_assert_str_eq(oidc_http_log_mask_value(r, "abcd"), "***");
 
 	// longer values keep a 4-char prefix plus the length, for log correlation without disclosure
-	ck_assert_str_eq(oidc_util_mask_value(r, "abcde"), "abcd...(5 chars)");
-	ck_assert_str_eq(oidc_util_mask_value(r, "eyJhbGciOiJSUzI1NiJ9"), "eyJh...(20 chars)");
+	ck_assert_str_eq(oidc_http_log_mask_value(r, "abcde"), "abcd...(5 chars)");
+	ck_assert_str_eq(oidc_http_log_mask_value(r, "eyJhbGciOiJSUzI1NiJ9"), "eyJh...(20 chars)");
 
 	// OIDCDebugMaskSecrets Off hands back the value itself, which is the point of the directive
 	ck_assert_ptr_null(oidc_cmd_debug_mask_secrets_set(cmd, NULL, "Off"));
-	ck_assert_int_eq(oidc_util_log_mask_secrets(r), FALSE);
-	ck_assert_str_eq(oidc_util_mask_value(r, "eyJhbGciOiJSUzI1NiJ9"), "eyJhbGciOiJSUzI1NiJ9");
-	ck_assert_str_eq(oidc_util_mask_value(r, "abc"), "abc");
+	ck_assert_int_eq(oidc_http_log_mask_secrets(r), FALSE);
+	ck_assert_str_eq(oidc_http_log_mask_value(r, "eyJhbGciOiJSUzI1NiJ9"), "eyJhbGciOiJSUzI1NiJ9");
+	ck_assert_str_eq(oidc_http_log_mask_value(r, "abc"), "abc");
 	// ... but a NULL is still reported as such rather than dereferenced
-	ck_assert_str_eq(oidc_util_mask_value(r, NULL), "(null)");
+	ck_assert_str_eq(oidc_http_log_mask_value(r, NULL), "(null)");
 
 	// and back on again
 	ck_assert_ptr_null(oidc_cmd_debug_mask_secrets_set(cmd, NULL, "On"));
-	ck_assert_int_eq(oidc_util_log_mask_secrets(r), TRUE);
-	ck_assert_str_eq(oidc_util_mask_value(r, "eyJhbGciOiJSUzI1NiJ9"), "eyJh...(20 chars)");
+	ck_assert_int_eq(oidc_http_log_mask_secrets(r), TRUE);
+	ck_assert_str_eq(oidc_http_log_mask_value(r, "eyJhbGciOiJSUzI1NiJ9"), "eyJh...(20 chars)");
 }
 END_TEST
 
@@ -1805,8 +1805,8 @@ START_TEST(test_util_read_form_encoded_params) {
 	apr_table_t *t = apr_table_make(r->pool, 4);
 
 	char *form = "a=1&b=two%20words&c=3";
-	ck_assert_msg(oidc_util_read_form_encoded_params(r, t, form) == TRUE,
-		      "oidc_util_read_form_encoded_params returned FALSE");
+	ck_assert_msg(oidc_http_read_form_encoded_params(r, t, form) == TRUE,
+		      "oidc_http_read_form_encoded_params returned FALSE");
 
 	ck_assert_table_str(t, "a", "1");
 	ck_assert_table_str(t, "b", "two words");
@@ -1815,16 +1815,16 @@ START_TEST(test_util_read_form_encoded_params) {
 	/* arbitrary application fields keep the historical last-value-wins behaviour */
 	const char *const no_repeat[] = {OIDC_PROTO_STATE, OIDC_PROTO_CODE, NULL};
 	t = apr_table_make(r->pool, 2);
-	ck_assert_int_eq(oidc_util_read_form_encoded_params_reject_dup(r, t, "color=red&color=blue", no_repeat), TRUE);
+	ck_assert_int_eq(oidc_http_read_form_encoded_params_reject_dup(r, t, "color=red&color=blue", no_repeat), TRUE);
 	ck_assert_table_str(t, "color", "blue");
 
 	/* a selected protocol field must occur exactly once, even when the duplicate spelling is
 	 * percent-encoded (st%61te decodes to state) */
 	t = apr_table_make(r->pool, 2);
-	ck_assert_int_eq(oidc_util_read_form_encoded_params_reject_dup(r, t, "state=good&st%61te=bad", no_repeat),
+	ck_assert_int_eq(oidc_http_read_form_encoded_params_reject_dup(r, t, "state=good&st%61te=bad", no_repeat),
 			 FALSE);
 	t = apr_table_make(r->pool, 2);
-	ck_assert_int_eq(oidc_util_read_form_encoded_params_reject_dup(r, t, "code=one&code=two", no_repeat), FALSE);
+	ck_assert_int_eq(oidc_http_read_form_encoded_params_reject_dup(r, t, "code=one&code=two", no_repeat), FALSE);
 }
 END_TEST
 
@@ -1836,7 +1836,7 @@ START_TEST(test_util_read_form_encoded_params_repeated) {
 	apr_table_set(t, "z", "old");
 	apr_table_set(t, "keep", "me");
 
-	ck_assert_int_eq(oidc_util_read_form_encoded_params(r, t, "a=1&b=2&A=3&z=new&b=4&=empty&novalue"), TRUE);
+	ck_assert_int_eq(oidc_http_read_form_encoded_params(r, t, "a=1&b=2&A=3&z=new&b=4&=empty&novalue"), TRUE);
 
 	const apr_array_header_t *arr = apr_table_elts(t);
 	const apr_table_entry_t *e = (const apr_table_entry_t *)arr->elts;
@@ -1858,7 +1858,7 @@ START_TEST(test_util_read_form_encoded_params_repeated) {
 	const char *const no_repeat[] = {OIDC_PROTO_STATE, NULL};
 	t = apr_table_make(r->pool, 2);
 	apr_table_set(t, OIDC_PROTO_STATE, "first");
-	ck_assert_int_eq(oidc_util_read_form_encoded_params_reject_dup(r, t, "x=1&state=second", no_repeat), FALSE);
+	ck_assert_int_eq(oidc_http_read_form_encoded_params_reject_dup(r, t, "x=1&state=second", no_repeat), FALSE);
 	ck_assert_table_str(t, OIDC_PROTO_STATE, "first");
 }
 END_TEST
@@ -1879,7 +1879,7 @@ START_TEST(test_util_read_form_encoded_params_many) {
 	ck_assert_int_lt((int)(p - form), 1024 * 1024);
 
 	apr_time_t start = apr_time_now();
-	ck_assert_int_eq(oidc_util_read_form_encoded_params(r, t, form), TRUE);
+	ck_assert_int_eq(oidc_http_read_form_encoded_params(r, t, form), TRUE);
 	apr_time_t elapsed = apr_time_now() - start;
 
 	ck_assert_int_eq(apr_table_elts(t)->nelts, n);
@@ -1896,13 +1896,13 @@ START_TEST(test_util_read_post_params_wrong_content_type) {
 
 	r->method_number = M_GET;
 	apr_table_set(r->headers_in, "Content-Type", "application/x-www-form-urlencoded");
-	ck_assert_msg(oidc_util_read_post_params(r, t, FALSE, NULL) == FALSE,
-		      "oidc_util_read_post_params should return FALSE for non-POST method");
+	ck_assert_msg(oidc_http_read_post_params(r, t, FALSE, NULL) == FALSE,
+		      "oidc_http_read_post_params should return FALSE for non-POST method");
 
 	r->method_number = M_POST;
 	apr_table_set(r->headers_in, "Content-Type", "application/json");
-	ck_assert_msg(oidc_util_read_post_params(r, t, FALSE, NULL) == FALSE,
-		      "oidc_util_read_post_params should return FALSE for wrong content-type");
+	ck_assert_msg(oidc_http_read_post_params(r, t, FALSE, NULL) == FALSE,
+		      "oidc_http_read_post_params should return FALSE for wrong content-type");
 }
 END_TEST
 
@@ -1915,8 +1915,8 @@ START_TEST(test_util_read_post_params_oversized) {
 
 	r->remaining = (apr_size_t)(1024 * 1024 + 1);
 
-	ck_assert_msg(oidc_util_read_post_params(r, t, FALSE, NULL) == FALSE,
-		      "oidc_util_read_post_params should return FALSE for oversized POST body");
+	ck_assert_msg(oidc_http_read_post_params(r, t, FALSE, NULL) == FALSE,
+		      "oidc_http_read_post_params should return FALSE for oversized POST body");
 }
 END_TEST
 
@@ -1930,15 +1930,15 @@ START_TEST(test_util_read_post_params) {
 	r->remaining = (apr_size_t)_oidc_strlen(form);
 	r->args = apr_pstrdup(r->pool, form);
 
-	apr_byte_t rc = oidc_util_read_post_params(r, t, FALSE, NULL);
-	ck_assert_msg(rc == TRUE, "oidc_util_read_post_params returned FALSE when propagate==FALSE");
+	apr_byte_t rc = oidc_http_read_post_params(r, t, FALSE, NULL);
+	ck_assert_msg(rc == TRUE, "oidc_http_read_post_params returned FALSE when propagate==FALSE");
 
 	apr_table_t *userdata_post_params = NULL;
 	apr_pool_userdata_get((void **)&userdata_post_params, OIDC_USERDATA_POST_PARAMS_KEY, r->pool);
 	ck_assert_ptr_null(userdata_post_params);
 
-	rc = oidc_util_read_post_params(r, t, TRUE, NULL);
-	ck_assert_msg(rc == TRUE, "oidc_util_read_post_params returned FALSE when propagate==TRUE");
+	rc = oidc_http_read_post_params(r, t, TRUE, NULL);
+	ck_assert_msg(rc == TRUE, "oidc_http_read_post_params returned FALSE when propagate==TRUE");
 }
 END_TEST
 
@@ -2252,7 +2252,7 @@ START_TEST(test_util_set_trace_parent_flags) {
 	oidc_cmd_metrics_hook_data_set(oidc_test_cmd_get(OIDCMetricsData), NULL, "authn");
 
 	oidc_request_state_set(r, OIDC_REQUEST_STATE_TRACE_ID, NULL);
-	oidc_util_set_trace_parent(r, c, NULL);
+	oidc_http_hdr_set_trace_parent(r, c, NULL);
 
 	const char *tp = apr_table_get(r->headers_in, OIDC_HTTP_HDR_TRACE_PARENT);
 	ck_assert_ptr_nonnull(tp);
@@ -2275,7 +2275,7 @@ END_TEST
 
 /* the traceparent set for a span: "00-<32 hex trace-id>-<16 hex parent-id>-<2 hex flags>" */
 static const char *test_util_trace_parent(request_rec *r, const oidc_cfg_t *c, const char *span) {
-	oidc_util_set_trace_parent(r, c, span);
+	oidc_http_hdr_set_trace_parent(r, c, span);
 	const char *tp = apr_table_get(r->headers_in, OIDC_HTTP_HDR_TRACE_PARENT);
 	ck_assert_ptr_nonnull(tp);
 	ck_assert_int_eq((int)_oidc_strlen(tp), 55);

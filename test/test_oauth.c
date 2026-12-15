@@ -459,7 +459,7 @@ START_TEST(test_oauth_check_userid_redirect_uri_remove_at_cache) {
 }
 END_TEST
 
-/* prepare a POST body the way oidc_util_read_post_params expects it */
+/* prepare a POST body the way oidc_http_read_post_params expects it */
 static void e2e_post_body(request_rec *r, const char *body) {
 	r->method_number = M_POST;
 	apr_table_set(r->headers_in, "Content-Type", "application/x-www-form-urlencoded");

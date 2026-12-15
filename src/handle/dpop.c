@@ -127,7 +127,7 @@ int oidc_dpop_request(request_rec *r, const oidc_cfg_t *c) {
 	s_response = oidc_json_encode(r->pool, json, OIDC_JSON_COMPACT | OIDC_JSON_PRESERVE_ORDER);
 
 	/* return the serialized JSON response */
-	rc = oidc_util_http_send(r, s_response, _oidc_strlen(s_response), OIDC_HTTP_CONTENT_TYPE_JSON, OK);
+	rc = oidc_http_send(r, s_response, _oidc_strlen(s_response), OIDC_HTTP_CONTENT_TYPE_JSON, OK);
 
 end:
 

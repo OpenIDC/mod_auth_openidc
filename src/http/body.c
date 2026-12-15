@@ -32,8 +32,7 @@
 /*
  * sends data to the user agent
  */
-int oidc_util_http_send(request_rec *r, const char *data, size_t data_len, const char *content_type,
-			int success_rvalue) {
+int oidc_http_send(request_rec *r, const char *data, size_t data_len, const char *content_type, int success_rvalue) {
 	ap_set_content_type(r, content_type);
 	apr_bucket_brigade *bb = apr_brigade_create(r->pool, r->connection->bucket_alloc);
 	apr_bucket *b = apr_bucket_transient_create(data, data_len, r->connection->bucket_alloc);
@@ -65,7 +64,7 @@ int oidc_util_http_send(request_rec *r, const char *data, size_t data_len, const
  * called from the authentication handler:
  * prepares data to be sent to the user agent in the content handler
  */
-int oidc_util_http_content_prep(request_rec *r, const char *data, size_t data_len, const char *content_type) {
+int oidc_http_content_prep(request_rec *r, const char *data, size_t data_len, const char *content_type) {
 	/* store data, data_len and content-type in the request state, possibly deleting leftovers from a previous
 	 * request */
 	oidc_request_state_set(r, "data", NULL);
@@ -87,13 +86,13 @@ int oidc_util_http_content_prep(request_rec *r, const char *data, size_t data_le
 
 /*
  * called from the content handler:
- * sends data that was prepared in oidc_util_http_content_prep to the user agent
+ * sends data that was prepared in oidc_http_content_prep to the user agent
  */
-int oidc_util_http_content_send(request_rec *r) {
+int oidc_http_content_send(request_rec *r) {
 	const char *data = oidc_request_state_get(r, "data");
 	int data_len = _oidc_str_to_int(oidc_request_state_get(r, "data_len"), 0);
 	const char *content_type = oidc_request_state_get(r, "content_type");
-	return oidc_util_http_send(r, data, data_len, content_type, OK);
+	return oidc_http_send(r, data, data_len, content_type, OK);
 }
 
 /* the maximum size of data that we accept in a single POST value: 1MB */
@@ -196,11 +195,11 @@ static apr_byte_t oidc_util_read_form_encoded_params_impl(request_rec *r, apr_ta
 	return TRUE;
 }
 
-apr_byte_t oidc_util_read_form_encoded_params(request_rec *r, apr_table_t *table, const char *data) {
+apr_byte_t oidc_http_read_form_encoded_params(request_rec *r, apr_table_t *table, const char *data) {
 	return oidc_util_read_form_encoded_params_impl(r, table, data, NULL);
 }
 
-apr_byte_t oidc_util_read_form_encoded_params_reject_dup(request_rec *r, apr_table_t *table, const char *data,
+apr_byte_t oidc_http_read_form_encoded_params_reject_dup(request_rec *r, apr_table_t *table, const char *data,
 							 const char *const *no_repeat) {
 	return oidc_util_read_form_encoded_params_impl(r, table, data, no_repeat);
 }
@@ -254,12 +253,12 @@ end:
 	return rc;
 }
 
-apr_byte_t oidc_util_read_post_params(request_rec *r, apr_table_t *table, apr_byte_t propagate,
+apr_byte_t oidc_http_read_post_params(request_rec *r, apr_table_t *table, apr_byte_t propagate,
 				      const char *strip_param_name) {
 	return oidc_util_read_post_params_impl(r, table, propagate, strip_param_name, NULL);
 }
 
-apr_byte_t oidc_util_read_post_params_reject_dup(request_rec *r, apr_table_t *table, apr_byte_t propagate,
+apr_byte_t oidc_http_read_post_params_reject_dup(request_rec *r, apr_table_t *table, apr_byte_t propagate,
 						 const char *strip_param_name, const char *const *no_repeat) {
 	return oidc_util_read_post_params_impl(r, table, propagate, strip_param_name, no_repeat);
 }

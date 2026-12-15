@@ -106,7 +106,7 @@ int LLVMFuzzerInitialize(int *argc, char ***argv) {
 /* the value of the first "name=" parameter in a form-encoded string, form-decoded, or NULL */
 static const char *fuzz_param_get(request_rec *r, const char *params, const char *name) {
 	apr_table_t *table = apr_table_make(r->pool, 8);
-	oidc_util_read_form_encoded_params(r, table, params);
+	oidc_http_read_form_encoded_params(r, table, params);
 	return apr_table_get(table, name);
 }
 

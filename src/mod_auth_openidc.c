@@ -672,7 +672,7 @@ int oidc_check_user_id(request_rec *r) {
 		return DECLINED;
 	}
 
-	oidc_util_set_trace_parent(r, c, NULL);
+	oidc_http_hdr_set_trace_parent(r, c, NULL);
 
 	OIDC_METRICS_COUNTER_INC(r, c, OM_AUTHTYPE_MOD_AUTH_OPENIDC);
 

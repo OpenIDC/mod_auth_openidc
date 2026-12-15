@@ -75,7 +75,7 @@ const char *oidc_http_redact_body_for_log(const request_rec *r, const char *data
 	if (data == NULL)
 		return NULL;
 	/* OIDCDebugMaskSecrets Off, or no request pool to build the redacted copy in */
-	if ((r == NULL) || (oidc_util_log_mask_secrets(r) == FALSE))
+	if ((r == NULL) || (oidc_http_log_mask_secrets(r) == FALSE))
 		return data;
 	apr_pool_t *pool = r->pool;
 
@@ -197,7 +197,7 @@ const char *oidc_http_redact_json_for_log(const request_rec *r, const char *data
 	if (data == NULL)
 		return NULL;
 	/* OIDCDebugMaskSecrets Off, or no request pool to build the redacted copy in */
-	if ((r == NULL) || (oidc_util_log_mask_secrets(r) == FALSE))
+	if ((r == NULL) || (oidc_http_log_mask_secrets(r) == FALSE))
 		return data;
 	apr_pool_t *pool = r->pool;
 
@@ -221,7 +221,7 @@ const char *oidc_http_redact_json_for_log(const request_rec *r, const char *data
  * RSRC_CONF, so this is a per-virtual-host answer and cannot be relaxed from a directory or
  * location section
  */
-apr_byte_t oidc_util_log_mask_secrets(const request_rec *r) {
+apr_byte_t oidc_http_log_mask_secrets(const request_rec *r) {
 	const oidc_cfg_t *cfg = NULL;
 	if (r == NULL)
 		return TRUE;
@@ -231,12 +231,12 @@ apr_byte_t oidc_util_log_mask_secrets(const request_rec *r) {
 	return (oidc_cfg_debug_mask_secrets_get(cfg) != 0) ? TRUE : FALSE;
 }
 
-const char *oidc_util_mask_value(const request_rec *r, const char *value) {
+const char *oidc_http_log_mask_value(const request_rec *r, const char *value) {
 	apr_size_t len = 0;
 	if (value == NULL)
 		return "(null)";
 	/* OIDCDebugMaskSecrets Off: hand back the value itself, which is the whole point of it */
-	if (oidc_util_log_mask_secrets(r) == FALSE)
+	if (oidc_http_log_mask_secrets(r) == FALSE)
 		return value;
 	len = _oidc_strlen(value);
 	if (len <= OIDC_UTIL_MASK_VALUE_PREFIX_LEN)

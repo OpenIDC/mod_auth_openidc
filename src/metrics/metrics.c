@@ -1337,7 +1337,7 @@ static int oidc_metrics_handle_json(request_rec *r, const char *s_json) {
 end:
 
 	/* return the data to the caller */
-	return oidc_util_http_send(r, s_json, _oidc_strlen(s_json), OIDC_HTTP_CONTENT_TYPE_JSON, OK);
+	return oidc_http_send(r, s_json, _oidc_strlen(s_json), OIDC_HTTP_CONTENT_TYPE_JSON, OK);
 }
 
 /*
@@ -1346,7 +1346,7 @@ end:
 static int oidc_metrics_handle_internal(request_rec *r, const char *s_json) {
 	if (s_json == NULL)
 		return HTTP_NOT_FOUND;
-	return oidc_util_http_send(r, s_json, _oidc_strlen(s_json), OIDC_HTTP_CONTENT_TYPE_JSON, OK);
+	return oidc_http_send(r, s_json, _oidc_strlen(s_json), OIDC_HTTP_CONTENT_TYPE_JSON, OK);
 }
 
 #define OIDC_METRICS_SERVER_PARAM "server_name"
@@ -1440,7 +1440,7 @@ end:
 	if (json)
 		oidc_json_decref(json);
 
-	return oidc_util_http_send(r, msg, _oidc_strlen(msg), "text/plain", OK);
+	return oidc_http_send(r, msg, _oidc_strlen(msg), "text/plain", OK);
 }
 
 /*
@@ -1758,7 +1758,7 @@ static int oidc_metrics_handle_prometheus(request_rec *r, const char *s_json) {
 	oidc_json_decref(json);
 
 	const char *s_result = apr_array_pstrcat(r->pool, ctx.lines, 0);
-	return oidc_util_http_send(r, s_result, _oidc_strlen(s_result), OIDC_METRICS_PROMETHEUS_CONTENT_TYPE, OK);
+	return oidc_http_send(r, s_result, _oidc_strlen(s_result), OIDC_METRICS_PROMETHEUS_CONTENT_TYPE, OK);
 }
 
 /*

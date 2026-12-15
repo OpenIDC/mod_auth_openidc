@@ -168,7 +168,7 @@ int oidc_util_html_send(request_rec *r, const char *title, const char *html_head
 	    on_load ? apr_psprintf(r->pool, " onload=\"%s\"", oidc_util_html_escape(r->pool, on_load)) : "",
 	    html_body ? html_body : "<p></p>");
 
-	return oidc_util_http_send(r, html, _oidc_strlen(html), OIDC_HTTP_CONTENT_TYPE_TEXT_HTML, status_code);
+	return oidc_http_send(r, html, _oidc_strlen(html), OIDC_HTTP_CONTENT_TYPE_TEXT_HTML, status_code);
 }
 
 /*
@@ -278,7 +278,7 @@ int oidc_util_html_send_in_template(request_rec *r, const char *filename, char *
 		}
 		html = apr_psprintf(r->pool, *static_template_content, oidc_util_template_escape(r, arg1, arg1_esc),
 				    (arg2 != NULL) ? oidc_util_template_escape(r, arg2, arg2_esc) : "");
-		rc = oidc_util_http_content_prep(r, html, _oidc_strlen(html), OIDC_HTTP_CONTENT_TYPE_TEXT_HTML);
+		rc = oidc_http_content_prep(r, html, _oidc_strlen(html), OIDC_HTTP_CONTENT_TYPE_TEXT_HTML);
 	}
 	return rc;
 }

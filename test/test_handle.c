@@ -908,7 +908,7 @@ START_TEST(test_handle_response_authorization_post_non_post_method) {
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
-	/* M_GET is the test fixture default => oidc_util_read_post_params returns FALSE
+	/* M_GET is the test fixture default => oidc_http_read_post_params returns FALSE
 	 * => oidc_response_authorization_post rejects the malformed request */
 	r->method_number = M_GET;
 	int rc = oidc_response_authorization_post(r, c, session);
@@ -5615,7 +5615,7 @@ static char *e2e_encrypt_symmetric(request_rec *r, const char *plaintext, const 
 	return cser;
 }
 
-/* prepare a POST body the way oidc_util_read_post_params expects it */
+/* prepare a POST body the way oidc_http_read_post_params expects it */
 static void e2e_post_body(request_rec *r, const char *body) {
 	r->method_number = M_POST;
 	apr_table_set(r->headers_in, "Content-Type", "application/x-www-form-urlencoded");
@@ -6583,7 +6583,7 @@ START_TEST(test_handle_request_uri_happy_path) {
 	r->args = apr_psprintf(r->pool, "request_uri=%s", ref);
 	int rc = oidc_request_uri(r, c);
 	ck_assert_int_eq(rc, OK);
-	/* oidc_util_http_content_prep stamps r->user="" and stores the body + content-type
+	/* oidc_http_content_prep stamps r->user="" and stores the body + content-type
 	 * in the request state for the content handler to flush */
 	ck_assert_ptr_nonnull(r->user);
 	ck_assert_str_eq(r->user, "");
@@ -7497,7 +7497,7 @@ START_TEST(test_handle_content_handler_redirect_uri_http_state) {
 	request_rec *r = oidc_test_request_get();
 	r->parsed_uri.path = apr_pstrdup(r->pool, "/protected/");
 	r->args = "";
-	oidc_util_http_content_prep(r, "hi", 2, "text/plain");
+	oidc_http_content_prep(r, "hi", 2, "text/plain");
 	int rc = oidc_content_handler(r);
 	ck_assert_int_eq(rc, OK);
 }
@@ -7647,7 +7647,7 @@ START_TEST(test_handle_content_handler_http_state_non_redirect) {
 	request_rec *r = oidc_test_request_get();
 	r->parsed_uri.path = apr_pstrdup(r->pool, "/somewhere/else");
 	r->args = "";
-	oidc_util_http_content_prep(r, "x", 1, "text/plain");
+	oidc_http_content_prep(r, "x", 1, "text/plain");
 	int rc = oidc_content_handler(r);
 	ck_assert_int_eq(rc, OK);
 }

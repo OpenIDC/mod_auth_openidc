@@ -94,7 +94,7 @@ cd "$root"
 # back to the &((struct apr_bucket *)NULL)->link idiom inside APR_RING_SENTINEL.
 # UBSan's null check flags that address computation as "member access within
 # null pointer" although nothing is dereferenced, which killed every target that
-# passes a brigade (APR_BRIGADE_INSERT_TAIL in oidc_util_http_send, the
+# passes a brigade (APR_BRIGADE_INSERT_TAIL in oidc_http_send, the
 # ap_get_brigade stub) on the libfuzzer-undefined leg. With offsetof defined
 # up front APR uses the builtin and the false positive is gone.
 lto_cflags="-fno-lto"

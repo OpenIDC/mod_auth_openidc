@@ -360,7 +360,7 @@ static void oidc_http_request_pass_cookies(request_rec *r, CURL *curl, const apr
 	if (cookie_string == NULL)
 		return;
 
-	oidc_debug(r, "passing browser cookies on backend call: %s", oidc_util_mask_value(r, cookie_string));
+	oidc_debug(r, "passing browser cookies on backend call: %s", oidc_http_log_mask_value(r, cookie_string));
 	OIDC_HTTP_CURL_SETOPT(CURLOPT_COOKIE, cookie_string);
 }
 
@@ -426,7 +426,7 @@ static apr_byte_t oidc_http_request(request_rec *r, const char *url, const char 
 		   "request_timeout=%d, connect_timeout=%d, retries=%d, retry_interval=%d, outgoing_proxy=%s:%s:%d, "
 		   "pass_cookies=%pp, ssl_cert=%s, ssl_key=%s, ssl_key_pwd=%s",
 		   url, oidc_http_redact_body_for_log(r, data), content_type, basic_auth ? "****" : "null",
-		   oidc_util_mask_value(r, access_token), dpop, ssl_validate_server, http_timeout->request_timeout,
+		   oidc_http_log_mask_value(r, access_token), dpop, ssl_validate_server, http_timeout->request_timeout,
 		   http_timeout->connect_timeout, http_timeout->retries, http_timeout->retry_interval,
 		   outgoing_proxy->host_port, outgoing_proxy->username_password ? "****" : "(null)",
 		   (int)outgoing_proxy->auth_type, pass_cookies, ssl_cert, ssl_key, ssl_key_pwd ? "****" : "(null)");

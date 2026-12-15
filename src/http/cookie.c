@@ -204,7 +204,7 @@ char *oidc_http_get_cookie(request_rec *r, const char *cookieName) {
 	/* log what we've found */
 	/* in client-cookie session mode the value is the whole session credential */
 	oidc_debug(r, "returning \"%s\" = %s", cookieName,
-		   rv ? apr_psprintf(r->pool, "\"%s\"", oidc_util_mask_value(r, rv)) : "<null>");
+		   rv ? apr_psprintf(r->pool, "\"%s\"", oidc_http_log_mask_value(r, rv)) : "<null>");
 
 	return rv;
 }

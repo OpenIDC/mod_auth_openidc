@@ -135,7 +135,7 @@ static int oidc_content_handle_redirect_uri_request(request_rec *r, oidc_cfg_t *
 	if (oidc_request_state_get(r, OIDC_REQUEST_STATE_KEY_HTTP) != NULL) {
 
 		/* HTTP response has been generated and stored in the request state */
-		rc = oidc_util_http_content_send(r);
+		rc = oidc_http_content_send(r);
 
 	} else if (oidc_request_state_get(r, OIDC_REQUEST_STATE_KEY_HTML) != NULL) {
 
@@ -202,7 +202,7 @@ int oidc_content_readiness(request_rec *r) {
 	msg = apr_psprintf(r->pool, "%s\ncache: %s: %s\nprovider: metadata: %s\n", ok ? "OK" : "ERROR",
 			   oidc_cfg_cache_impl_get(cfg)->name, ok ? "ok" : "fail", s_provider);
 
-	return oidc_util_http_send(r, msg, _oidc_strlen(msg), "text/plain", ok ? OK : HTTP_SERVICE_UNAVAILABLE);
+	return oidc_http_send(r, msg, _oidc_strlen(msg), "text/plain", ok ? OK : HTTP_SERVICE_UNAVAILABLE);
 }
 
 /*
@@ -266,7 +266,7 @@ int oidc_content_handler(request_rec *r) {
 	} else if (oidc_request_state_get(r, OIDC_REQUEST_STATE_KEY_HTTP) != NULL) {
 
 		/* HTTP response has been generated and stored in the request state */
-		rc = oidc_util_http_content_send(r);
+		rc = oidc_http_content_send(r);
 
 	} else if (oidc_request_state_get(r, OIDC_REQUEST_STATE_KEY_HTML) != NULL) {
 

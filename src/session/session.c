@@ -537,7 +537,7 @@ apr_byte_t oidc_session_load(request_rec *r, oidc_session_t **zz) {
 			oidc_session_id_export(r, z);
 	}
 
-	oidc_util_set_trace_parent(r, c, z->uuid);
+	oidc_http_hdr_set_trace_parent(r, c, z->uuid);
 
 	return rc;
 }

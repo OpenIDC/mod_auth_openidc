@@ -14,7 +14,7 @@ parser, reusing the libcheck test fixture (`test/util.c`) for a ready
 | `fuzz_json`   | `oidc_json_decode_object`          | JSON decode (token / userinfo / metadata)         |
 | `fuzz_cookie` | `oidc_http_get_cookie`, `oidc_http_get_chunked_cookie`, `oidc_state_cookies_clean_expired` | raw `Cookie` request header tokenizing, chunked session-cookie reassembly (a browser-supplied chunk count) and the expired-state-cookie sweep with its `OIDCStateMaxNumberOfCookies` cap |
 | `fuzz_response_header` | `oidc_http_response_header` | raw OP response header line parsing (curl callback) |
-| `fuzz_form_params` | `oidc_util_read_form_encoded_params` | authz response / back-channel logout param parsing |
+| `fuzz_form_params` | `oidc_http_read_form_encoded_params` | authz response / back-channel logout param parsing |
 | `fuzz_metadata` | `oidc_metadata_{provider_is_valid,provider_parse,conf_parse,client_parse}` | provider/conf/client metadata field extraction (discovery responses) |
 | `fuzz_state_cookie` | `oidc_proto_state_from_cookie` | state cookie JWE decrypt + decompress + JSON decode |
 | `fuzz_jwks` | `oidc_jwks_parse_json`, `oidc_jwk_parse_json` | JWK Set / JWK parsing (jwks_uri documents): RSA/EC/oct material, x5c chains, round-trip serialization |

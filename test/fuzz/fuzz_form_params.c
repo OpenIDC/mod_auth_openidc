@@ -8,7 +8,7 @@
  *
  * Copyright (C) 2017-2026 ZmartZone Holding BV - hans.zandbelt@openidc.com
  *
- * Fuzz target for oidc_util_read_form_encoded_params(): the '&'/'='-encoded
+ * Fuzz target for oidc_http_read_form_encoded_params(): the '&'/'='-encoded
  * parameter parser used for both the front-channel authorization response
  * (query string: code, state, error, ...) and the back-channel logout
  * request body (logout_token) -- per its own comment, "the values include
@@ -23,7 +23,7 @@
  * (clang-format's include sorting would undo exactly that, hence the guard) */
 /* clang-format off */
 #include "util.h" /* test fixture */
-#include "http/http.h" /* oidc_util_read_form_encoded_params */
+#include "http/http.h" /* oidc_http_read_form_encoded_params */
 /* clang-format on */
 
 #include <apr_pools.h>
@@ -56,7 +56,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
 	/* the parser takes a NUL-terminated C string */
 	char *params = apr_pstrmemdup(pool, (const char *)data, size);
 	apr_table_t *table = apr_table_make(pool, 5);
-	oidc_util_read_form_encoded_params(&r, table, params);
+	oidc_http_read_form_encoded_params(&r, table, params);
 
 	apr_pool_destroy(pool);
 	return 0;

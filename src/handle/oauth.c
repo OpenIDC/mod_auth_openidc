@@ -248,7 +248,7 @@ static const char *const OIDC_OAUTH_NO_REPEAT[] = {OIDC_PROTO_ACCESS_TOKEN, NULL
  */
 static const char *oidc_oauth_token_from_post(request_rec *r) {
 	apr_table_t *params = apr_table_make(r->pool, 8);
-	if (oidc_util_read_post_params_reject_dup(r, params, TRUE, OIDC_PROTO_ACCESS_TOKEN, OIDC_OAUTH_NO_REPEAT) ==
+	if (oidc_http_read_post_params_reject_dup(r, params, TRUE, OIDC_PROTO_ACCESS_TOKEN, OIDC_OAUTH_NO_REPEAT) ==
 	    FALSE)
 		return NULL;
 	return apr_table_get(params, OIDC_PROTO_ACCESS_TOKEN);
@@ -259,7 +259,7 @@ static const char *oidc_oauth_token_from_post(request_rec *r) {
  */
 static const char *oidc_oauth_token_from_query(request_rec *r) {
 	apr_table_t *params = apr_table_make(r->pool, 8);
-	if (oidc_util_read_form_encoded_params_reject_dup(r, params, r->args, OIDC_OAUTH_NO_REPEAT) == FALSE)
+	if (oidc_http_read_form_encoded_params_reject_dup(r, params, r->args, OIDC_OAUTH_NO_REPEAT) == FALSE)
 		return NULL;
 	return apr_table_get(params, OIDC_PROTO_ACCESS_TOKEN);
 }
@@ -310,7 +310,7 @@ apr_byte_t oidc_oauth_get_bearer_token(request_rec *r, const char **access_token
 	}
 
 	/* log some stuff */
-	oidc_debug(r, "bearer token: %s", oidc_util_mask_value(r, *access_token));
+	oidc_debug(r, "bearer token: %s", oidc_http_log_mask_value(r, *access_token));
 	return TRUE;
 }
 
@@ -1034,7 +1034,7 @@ int oidc_oauth_check_userid(request_rec *r, oidc_cfg_t *c, const char *access_to
 							  "No bearer token found in the request");
 	}
 
-	oidc_util_set_trace_parent(r, c, access_token);
+	oidc_http_hdr_set_trace_parent(r, c, access_token);
 
 	/* validate the obtained access token against the OAuth AS validation endpoint */
 	if (oidc_oauth_validate_token(r, c, access_token, &claims, &s_token) == FALSE)

@@ -80,7 +80,7 @@ const char *oidc_http_hdr_value_for_log(const request_rec *r, const char *name, 
 	const char *claim_prefix = oidc_cfg_claim_prefix_get(c);
 	const size_t prefix_len = _oidc_strlen(OIDC_DEFAULT_HEADER_PREFIX);
 
-	if ((name == NULL) || (value == NULL) || (oidc_util_log_mask_secrets(r) == FALSE))
+	if ((name == NULL) || (value == NULL) || (oidc_http_log_mask_secrets(r) == FALSE))
 		return value;
 
 	if (oidc_http_hdr_name_in(name, _oidc_http_hdr_log_plain))
@@ -93,7 +93,7 @@ const char *oidc_http_hdr_value_for_log(const request_rec *r, const char *name, 
 			return value;
 		if (_oidc_strstr(name + prefix_len, "token") || _oidc_strstr(name + prefix_len, "jwt") ||
 		    _oidc_strstr(name + prefix_len, "userinfo"))
-			return oidc_util_mask_value(r, value);
+			return oidc_http_log_mask_value(r, value);
 	}
 
 	/* claims are logged as they were; without a prefix there is no telling them from any other header */
@@ -110,7 +110,7 @@ const char *oidc_http_hdr_value_for_log(const request_rec *r, const char *name, 
 				   oidc_http_redact_body_for_log(r, query + 1), NULL);
 	}
 
-	return oidc_util_mask_value(r, value);
+	return oidc_http_log_mask_value(r, value);
 }
 
 /*
@@ -440,7 +440,7 @@ trace-id         = 32HEXDIGLC  ; 16 bytes array identifier. All zeroes forbidden
 parent-id        = 16HEXDIGLC  ; 8 bytes array identifier. All zeroes forbidden
 trace-flags      = 2HEXDIGLC   ; 8 bit flags. Currently, only one bit is used.
  */
-void oidc_util_set_trace_parent(request_rec *r, const oidc_cfg_t *c, const char *span) {
+void oidc_http_hdr_set_trace_parent(request_rec *r, const oidc_cfg_t *c, const char *span) {
 	unsigned char trace_id[OIDC_TP_TRACE_ID_LEN];
 	unsigned char parent_id[OIDC_TP_PARENT_ID_LEN];
 	unsigned char trace_flags = 0;

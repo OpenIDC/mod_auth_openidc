@@ -82,7 +82,7 @@ int oidc_revoke_at_cache_remove(request_rec *r, oidc_cfg_t *c) {
 	char *cache_entry = NULL;
 	oidc_cache_get_access_token(r, key, &cache_entry);
 	if (cache_entry == NULL) {
-		oidc_error(r, "no cached access token found for value: %s", oidc_util_mask_value(r, access_token));
+		oidc_error(r, "no cached access token found for value: %s", oidc_http_log_mask_value(r, access_token));
 		return HTTP_NOT_FOUND;
 	}
 
