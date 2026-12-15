@@ -948,7 +948,7 @@ START_TEST(test_util_jwt) {
 	char *cser = NULL;
 	char *payload = NULL;
 
-	ck_assert_msg(oidc_crypto_passphrase_derive_keys(&passphrase) == TRUE, "result is not TRUE");
+	ck_assert_msg(oidc_cfg_passphrase_derive_keys(&passphrase) == TRUE, "result is not TRUE");
 
 	//	const char *empty = "{}";
 	//	ck_assert_msg(oidc_util_jwt_create(r, &passphrase, empty, &cser) == TRUE, "result is not TRUE");
@@ -992,7 +992,7 @@ START_TEST(test_util_jwt_bound) {
 	char *cser = NULL;
 	char *payload = NULL;
 
-	ck_assert_int_eq(oidc_crypto_passphrase_derive_keys(&passphrase), TRUE);
+	ck_assert_int_eq(oidc_cfg_passphrase_derive_keys(&passphrase), TRUE);
 
 	ck_assert_int_eq(oidc_util_jwt_create_bound(r, &passphrase, str, "s:entry1", &cser), TRUE);
 	ck_assert_int_eq(oidc_util_jwt_verify_bound(r, &passphrase, cser, "s:entry1", &payload), TRUE);
@@ -1023,7 +1023,7 @@ START_TEST(test_util_jwt_passphrase_rotation) {
 
 	/* written before the rotation: one passphrase, so no "kid" to choose by */
 	oidc_crypto_passphrase_t old = {"old-secret-0123456789012345678901", NULL};
-	ck_assert_int_eq(oidc_crypto_passphrase_derive_keys(&old), TRUE);
+	ck_assert_int_eq(oidc_cfg_passphrase_derive_keys(&old), TRUE);
 	ck_assert_int_eq(oidc_util_jwt_create(r, &old, str, &cser), TRUE);
 	ck_assert_ptr_nonnull(oidc_proto_jwt_header_peek(r, cser, NULL, NULL, &kid));
 	ck_assert_ptr_null(kid);
@@ -1031,7 +1031,7 @@ START_TEST(test_util_jwt_passphrase_rotation) {
 	/* after the rotation the old passphrase is the second one, and a payload without a "kid"
 	 * is read with it rather than with the new one */
 	oidc_crypto_passphrase_t rotated = {"new-secret-0123456789012345678901", "old-secret-0123456789012345678901"};
-	ck_assert_int_eq(oidc_crypto_passphrase_derive_keys(&rotated), TRUE);
+	ck_assert_int_eq(oidc_cfg_passphrase_derive_keys(&rotated), TRUE);
 	ck_assert_int_eq(oidc_util_jwt_verify(r, &rotated, cser, &payload), TRUE);
 	ck_assert_str_eq(payload, str);
 
@@ -1063,13 +1063,13 @@ START_TEST(test_util_jwt_without_derived_keys) {
 	char *cser = NULL;
 	char *payload = NULL;
 
-	/* a passphrase that was never run through oidc_crypto_passphrase_derive_keys */
+	/* a passphrase that was never run through oidc_cfg_passphrase_derive_keys */
 	oidc_crypto_passphrase_t raw = {"secret-0123456789012345678901234", NULL};
 	ck_assert_int_eq(oidc_util_jwt_create(r, &raw, str, &cser), FALSE);
 
 	/* the same on the read side, against a payload written with proper key material */
 	oidc_crypto_passphrase_t good = {"secret-0123456789012345678901234", NULL};
-	ck_assert_int_eq(oidc_crypto_passphrase_derive_keys(&good), TRUE);
+	ck_assert_int_eq(oidc_cfg_passphrase_derive_keys(&good), TRUE);
 	ck_assert_int_eq(oidc_util_jwt_create(r, &good, str, &cser), TRUE);
 	ck_assert_int_eq(oidc_util_jwt_verify(r, &raw, cser, &payload), FALSE);
 	ck_assert_ptr_null(payload);
@@ -1096,7 +1096,7 @@ START_TEST(test_util_jwt_without_subprocess_env) {
 	apr_table_t *saved = r->subprocess_env;
 
 	oidc_crypto_passphrase_t passphrase = {"secret-0123456789012345678901234", NULL};
-	ck_assert_int_eq(oidc_crypto_passphrase_derive_keys(&passphrase), TRUE);
+	ck_assert_int_eq(oidc_cfg_passphrase_derive_keys(&passphrase), TRUE);
 
 	r->subprocess_env = NULL;
 	apr_byte_t created = oidc_util_jwt_create(r, &passphrase, str, &cser);
@@ -1115,7 +1115,7 @@ START_TEST(test_util_jwt_payload_that_looks_compressed) {
 	oidc_crypto_passphrase_t passphrase = {"secret-0123456789012345678901234", NULL};
 	static const char *lookalikes[] = {"x ", "H,", "80", "X(", "h$", "(4"};
 
-	ck_assert_int_eq(oidc_crypto_passphrase_derive_keys(&passphrase), TRUE);
+	ck_assert_int_eq(oidc_cfg_passphrase_derive_keys(&passphrase), TRUE);
 
 	/* written without compression, which is what leaves the payload bytes on the wire as they are */
 	apr_table_set(r->subprocess_env, "OIDC_JWT_INTERNAL_NO_COMPRESS", "true");

@@ -137,7 +137,7 @@ const char *oidc_cfg_crypto_passphrase_secret2_get(const oidc_cfg_t *cfg) {
 }
 
 /* Derive finalized passphrases once, before requests use them for JWE operations. */
-apr_byte_t oidc_crypto_passphrase_derive_keys(oidc_crypto_passphrase_t *cp) {
+apr_byte_t oidc_cfg_passphrase_derive_keys(oidc_crypto_passphrase_t *cp) {
 	/* an empty (non-NULL) secret is treated as "not configured", matching
 	 * oidc_util_key_symmetric_create()'s existing behavior for a client_secret */
 	if ((cp->secret1 != NULL) && (_oidc_strlen(cp->secret1) > 0) && (cp->derived_key1_set == FALSE)) {
@@ -158,23 +158,23 @@ apr_byte_t oidc_crypto_passphrase_derive_keys(oidc_crypto_passphrase_t *cp) {
 }
 
 /*
- * thin wrapper around oidc_crypto_passphrase_derive_keys() for the passphrase embedded in a
+ * thin wrapper around oidc_cfg_passphrase_derive_keys() for the passphrase embedded in a
  * server config; see that function for details
  */
 apr_byte_t oidc_cfg_crypto_passphrase_derive_keys(oidc_cfg_t *cfg) {
-	return oidc_crypto_passphrase_derive_keys(&cfg->crypto_passphrase);
+	return oidc_cfg_passphrase_derive_keys(&cfg->crypto_passphrase);
 }
 
 /*
  * Memoize PBKDF2 output by secret across vhosts. The pool must outlive kdf_cache; a NULL cache
  * disables memoization.
  */
-apr_byte_t oidc_crypto_passphrase_derive_keys_cached(apr_pool_t *pool, apr_hash_t *kdf_cache,
-						     oidc_crypto_passphrase_t *cp) {
+apr_byte_t oidc_cfg_passphrase_derive_keys_cached(apr_pool_t *pool, apr_hash_t *kdf_cache,
+						  oidc_crypto_passphrase_t *cp) {
 	const unsigned char *cached = NULL;
 
 	if (kdf_cache == NULL)
-		return oidc_crypto_passphrase_derive_keys(cp);
+		return oidc_cfg_passphrase_derive_keys(cp);
 
 	if ((cp->secret1 != NULL) && (_oidc_strlen(cp->secret1) > 0) && (cp->derived_key1_set == FALSE)) {
 		cached = apr_hash_get(kdf_cache, cp->secret1, APR_HASH_KEY_STRING);
@@ -208,11 +208,11 @@ apr_byte_t oidc_crypto_passphrase_derive_keys_cached(apr_pool_t *pool, apr_hash_
 }
 
 /*
- * thin wrapper around oidc_crypto_passphrase_derive_keys_cached() for the passphrase embedded
+ * thin wrapper around oidc_cfg_passphrase_derive_keys_cached() for the passphrase embedded
  * in a server config; see that function for details
  */
 apr_byte_t oidc_cfg_crypto_passphrase_derive_keys_cached(apr_pool_t *pool, apr_hash_t *kdf_cache, oidc_cfg_t *cfg) {
-	return oidc_crypto_passphrase_derive_keys_cached(pool, kdf_cache, &cfg->crypto_passphrase);
+	return oidc_cfg_passphrase_derive_keys_cached(pool, kdf_cache, &cfg->crypto_passphrase);
 }
 
 static const oidc_cfg_vocabulary_t *_oidc_cfg_vocabulary = NULL;
@@ -1011,7 +1011,7 @@ oidc_cfg_t *oidc_cfg_request_view(apr_pool_t *pool, const oidc_cfg_t *c) {
 /*
  * initialize before the post config handler runs
  */
-void oidc_pre_config_init(void) {
+void oidc_cfg_pre_config_init(void) {
 #if OPENSSL_API_COMPAT < 0x10100000L
 	ERR_load_crypto_strings();
 	OpenSSL_add_all_algorithms();

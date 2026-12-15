@@ -201,7 +201,7 @@ int oidc_cfg_merged_get(const oidc_cfg_t *cfg);
 /* whether OIDCRedirectURI was inherited from the base server instead of set on this server itself */
 int oidc_cfg_redirect_uri_inherited_get(const oidc_cfg_t *cfg);
 
-void oidc_pre_config_init(void);
+void oidc_cfg_pre_config_init(void);
 
 void *oidc_cfg_server_create(apr_pool_t *pool, server_rec *s);
 void *oidc_cfg_server_merge(apr_pool_t *pool, void *BASE, void *ADD);
@@ -211,10 +211,10 @@ const char *oidc_cfg_string_list_add(apr_pool_t *pool, apr_array_header_t **list
 const char *oidc_cfg_endpoint_auth_set(apr_pool_t *pool, const oidc_cfg_t *cfg, const char *arg, char **auth,
 				       char **alg);
 void oidc_cfg_crypto_passphrase_secret1_set(oidc_cfg_t *cfg, const char *secret);
-apr_byte_t oidc_crypto_passphrase_derive_keys(oidc_crypto_passphrase_t *cp);
+apr_byte_t oidc_cfg_passphrase_derive_keys(oidc_crypto_passphrase_t *cp);
 apr_byte_t oidc_cfg_crypto_passphrase_derive_keys(oidc_cfg_t *cfg);
-apr_byte_t oidc_crypto_passphrase_derive_keys_cached(apr_pool_t *pool, apr_hash_t *kdf_cache,
-						     oidc_crypto_passphrase_t *cp);
+apr_byte_t oidc_cfg_passphrase_derive_keys_cached(apr_pool_t *pool, apr_hash_t *kdf_cache,
+						  oidc_crypto_passphrase_t *cp);
 apr_byte_t oidc_cfg_crypto_passphrase_derive_keys_cached(apr_pool_t *pool, apr_hash_t *kdf_cache, oidc_cfg_t *cfg);
 
 /*

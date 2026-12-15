@@ -1821,20 +1821,20 @@ START_TEST(test_cfg_crypto_passphrase_derive_keys_cached) {
 	/* reference: the uncached derivation for secret "s1" */
 	_oidc_memset(&cp_ref, 0, sizeof(cp_ref));
 	cp_ref.secret1 = "kdf-cache-secret-1";
-	ck_assert_int_eq(oidc_crypto_passphrase_derive_keys(&cp_ref), TRUE);
+	ck_assert_int_eq(oidc_cfg_passphrase_derive_keys(&cp_ref), TRUE);
 	ck_assert_int_eq(cp_ref.derived_key1_set, TRUE);
 
 	/* an empty (non-NULL) secret is "not configured": nothing derived, still successful */
 	_oidc_memset(&cp_miss, 0, sizeof(cp_miss));
 	cp_miss.secret1 = "";
-	ck_assert_int_eq(oidc_crypto_passphrase_derive_keys_cached(pool, kdf_cache, &cp_miss), TRUE);
+	ck_assert_int_eq(oidc_cfg_passphrase_derive_keys_cached(pool, kdf_cache, &cp_miss), TRUE);
 	ck_assert_int_eq(cp_miss.derived_key1_set, FALSE);
 	ck_assert_int_eq(apr_hash_count(kdf_cache), 0);
 
 	/* cache miss: derives the same key material as the uncached path and populates the cache */
 	_oidc_memset(&cp_miss, 0, sizeof(cp_miss));
 	cp_miss.secret1 = "kdf-cache-secret-1";
-	ck_assert_int_eq(oidc_crypto_passphrase_derive_keys_cached(pool, kdf_cache, &cp_miss), TRUE);
+	ck_assert_int_eq(oidc_cfg_passphrase_derive_keys_cached(pool, kdf_cache, &cp_miss), TRUE);
 	ck_assert_int_eq(cp_miss.derived_key1_set, TRUE);
 	ck_assert_int_eq(memcmp(cp_miss.derived_key1, cp_ref.derived_key1, OIDC_CRYPTO_PASSPHRASE_DERIVED_KEY_LEN), 0);
 	ck_assert_int_eq(apr_hash_count(kdf_cache), 1);
@@ -1847,7 +1847,7 @@ START_TEST(test_cfg_crypto_passphrase_derive_keys_cached) {
 	_oidc_memset(&cp_hit, 0, sizeof(cp_hit));
 	cp_hit.secret1 = "kdf-cache-secret-1";
 	cp_hit.secret2 = "kdf-cache-secret-1";
-	ck_assert_int_eq(oidc_crypto_passphrase_derive_keys_cached(pool, kdf_cache, &cp_hit), TRUE);
+	ck_assert_int_eq(oidc_cfg_passphrase_derive_keys_cached(pool, kdf_cache, &cp_hit), TRUE);
 	ck_assert_int_eq(cp_hit.derived_key1_set, TRUE);
 	ck_assert_int_eq(cp_hit.derived_key2_set, TRUE);
 	ck_assert_int_eq(cp_hit.derived_key1[0], 0xA5);
@@ -1857,14 +1857,14 @@ START_TEST(test_cfg_crypto_passphrase_derive_keys_cached) {
 	/* a distinct secret gets its own entry and different key material */
 	_oidc_memset(&cp_other, 0, sizeof(cp_other));
 	cp_other.secret1 = "kdf-cache-secret-2";
-	ck_assert_int_eq(oidc_crypto_passphrase_derive_keys_cached(pool, kdf_cache, &cp_other), TRUE);
+	ck_assert_int_eq(oidc_cfg_passphrase_derive_keys_cached(pool, kdf_cache, &cp_other), TRUE);
 	ck_assert_int_eq(apr_hash_count(kdf_cache), 2);
 	ck_assert_int_ne(memcmp(cp_other.derived_key1, cp_ref.derived_key1, OIDC_CRYPTO_PASSPHRASE_DERIVED_KEY_LEN), 0);
 
 	/* kdf_cache == NULL falls back to plain derivation */
 	_oidc_memset(&cp_other, 0, sizeof(cp_other));
 	cp_other.secret1 = "kdf-cache-secret-1";
-	ck_assert_int_eq(oidc_crypto_passphrase_derive_keys_cached(pool, NULL, &cp_other), TRUE);
+	ck_assert_int_eq(oidc_cfg_passphrase_derive_keys_cached(pool, NULL, &cp_other), TRUE);
 	ck_assert_int_eq(memcmp(cp_other.derived_key1, cp_ref.derived_key1, OIDC_CRYPTO_PASSPHRASE_DERIVED_KEY_LEN), 0);
 
 	/* the cfg-embedded wrappers cover the same paths for a server config; the fixture cfg

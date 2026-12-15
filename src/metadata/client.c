@@ -108,7 +108,7 @@ apr_byte_t oidc_metadata_client_register(request_rec *r, oidc_cfg_t *cfg, const 
 	oidc_json_object_set_new(data, OIDC_METADATA_REDIRECT_URIS, redirect_uris);
 
 	oidc_json_t *response_types = oidc_json_array();
-	apr_array_header_t *flows = oidc_proto_supported_flows(r->pool);
+	apr_array_header_t *flows = oidc_cfg_parse_supported_flows(r->pool);
 	for (int i = 0; i < flows->nelts; i++)
 		oidc_json_array_append_new(response_types, oidc_json_string(APR_ARRAY_IDX(flows, i, const char *)));
 	oidc_json_object_set_new(data, OIDC_METADATA_RESPONSE_TYPES, response_types);

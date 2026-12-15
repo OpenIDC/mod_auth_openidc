@@ -381,9 +381,9 @@ const char *oidc_cfg_parse_relative_or_absolute_url(apr_pool_t *pool, const char
  * check if the provided OAuth/OIDC response type is supported
  */
 const char *oidc_cfg_parse_is_valid_response_type(apr_pool_t *pool, const char *arg) {
-	if (oidc_proto_flow_is_supported(pool, arg) == FALSE) {
+	if (oidc_cfg_parse_flow_is_supported(pool, arg) == FALSE) {
 		return apr_psprintf(pool, "oidc_valid_response_type: type must be one of %s",
-				    apr_array_pstrcat(pool, oidc_proto_supported_flows(pool), OIDC_CHAR_PIPE));
+				    apr_array_pstrcat(pool, oidc_cfg_parse_supported_flows(pool), OIDC_CHAR_PIPE));
 	}
 	return NULL;
 }
@@ -831,7 +831,7 @@ const char *oidc_cfg_parse_http_timeout(apr_pool_t *pool, const char *arg1, cons
 /*
  * return the supported flows
  */
-apr_array_header_t *oidc_proto_supported_flows(apr_pool_t *pool) {
+apr_array_header_t *oidc_cfg_parse_supported_flows(apr_pool_t *pool) {
 	apr_array_header_t *result = apr_array_make(pool, 6, sizeof(const char *));
 	APR_ARRAY_PUSH(result, const char *) = OIDC_PROTO_RESPONSE_TYPE_CODE;
 	APR_ARRAY_PUSH(result, const char *) = OIDC_PROTO_RESPONSE_TYPE_IDTOKEN;
@@ -845,8 +845,8 @@ apr_array_header_t *oidc_proto_supported_flows(apr_pool_t *pool) {
 /*
  * check if a particular OpenID Connect flow is supported
  */
-apr_byte_t oidc_proto_flow_is_supported(apr_pool_t *pool, const char *flow) {
-	apr_array_header_t *flows = oidc_proto_supported_flows(pool);
+apr_byte_t oidc_cfg_parse_flow_is_supported(apr_pool_t *pool, const char *flow) {
+	apr_array_header_t *flows = oidc_cfg_parse_supported_flows(pool);
 	for (int i = 0; i < flows->nelts; i++) {
 		if (oidc_util_spaced_string_equals(pool, flow, APR_ARRAY_IDX(flows, i, const char *)))
 			return TRUE;

@@ -345,14 +345,14 @@ END_TEST
 
 START_TEST(test_proto_supported_flows_and_check) {
 	apr_pool_t *pool = oidc_test_pool_get();
-	apr_array_header_t *flows = oidc_proto_supported_flows(pool);
+	apr_array_header_t *flows = oidc_cfg_parse_supported_flows(pool);
 	ck_assert_ptr_nonnull(flows);
 	ck_assert_int_eq(flows->nelts, 6);
 
 	/* known supported flows */
-	ck_assert_int_eq(oidc_proto_flow_is_supported(pool, "code"), TRUE);
-	ck_assert_int_eq(oidc_proto_flow_is_supported(pool, "id_token token"), TRUE);
-	ck_assert_int_eq(oidc_proto_flow_is_supported(pool, "unrecognized flow"), FALSE);
+	ck_assert_int_eq(oidc_cfg_parse_flow_is_supported(pool, "code"), TRUE);
+	ck_assert_int_eq(oidc_cfg_parse_flow_is_supported(pool, "id_token token"), TRUE);
+	ck_assert_int_eq(oidc_cfg_parse_flow_is_supported(pool, "unrecognized flow"), FALSE);
 }
 END_TEST
 
@@ -1767,13 +1767,13 @@ START_TEST(test_proto_flow_unsupported) {
 	apr_pool_t *pool = oidc_test_pool_get();
 
 	/* empty string must not match */
-	ck_assert_int_eq(oidc_proto_flow_is_supported(pool, ""), FALSE);
+	ck_assert_int_eq(oidc_cfg_parse_flow_is_supported(pool, ""), FALSE);
 	/* unknown flow */
-	ck_assert_int_eq(oidc_proto_flow_is_supported(pool, "implicit"), FALSE);
+	ck_assert_int_eq(oidc_cfg_parse_flow_is_supported(pool, "implicit"), FALSE);
 	/* partial token by itself is not a supported flow on its own */
-	ck_assert_int_eq(oidc_proto_flow_is_supported(pool, "token"), FALSE);
+	ck_assert_int_eq(oidc_cfg_parse_flow_is_supported(pool, "token"), FALSE);
 	/* spaced_string_equals ignores order, so "token id_token" should match "id_token token" */
-	ck_assert_int_eq(oidc_proto_flow_is_supported(pool, "token id_token"), TRUE);
+	ck_assert_int_eq(oidc_cfg_parse_flow_is_supported(pool, "token id_token"), TRUE);
 }
 END_TEST
 
@@ -4776,17 +4776,17 @@ END_TEST
 START_TEST(test_proto_supported_flows_exhaustive) {
 	apr_pool_t *pool = oidc_test_pool_get();
 	/* every documented flow round-trips through flow_is_supported */
-	ck_assert_int_eq(oidc_proto_flow_is_supported(pool, OIDC_PROTO_RESPONSE_TYPE_CODE), TRUE);
-	ck_assert_int_eq(oidc_proto_flow_is_supported(pool, OIDC_PROTO_RESPONSE_TYPE_IDTOKEN), TRUE);
-	ck_assert_int_eq(oidc_proto_flow_is_supported(pool, OIDC_PROTO_RESPONSE_TYPE_IDTOKEN_TOKEN), TRUE);
-	ck_assert_int_eq(oidc_proto_flow_is_supported(pool, OIDC_PROTO_RESPONSE_TYPE_CODE_IDTOKEN), TRUE);
-	ck_assert_int_eq(oidc_proto_flow_is_supported(pool, OIDC_PROTO_RESPONSE_TYPE_CODE_TOKEN), TRUE);
-	ck_assert_int_eq(oidc_proto_flow_is_supported(pool, OIDC_PROTO_RESPONSE_TYPE_CODE_IDTOKEN_TOKEN), TRUE);
+	ck_assert_int_eq(oidc_cfg_parse_flow_is_supported(pool, OIDC_PROTO_RESPONSE_TYPE_CODE), TRUE);
+	ck_assert_int_eq(oidc_cfg_parse_flow_is_supported(pool, OIDC_PROTO_RESPONSE_TYPE_IDTOKEN), TRUE);
+	ck_assert_int_eq(oidc_cfg_parse_flow_is_supported(pool, OIDC_PROTO_RESPONSE_TYPE_IDTOKEN_TOKEN), TRUE);
+	ck_assert_int_eq(oidc_cfg_parse_flow_is_supported(pool, OIDC_PROTO_RESPONSE_TYPE_CODE_IDTOKEN), TRUE);
+	ck_assert_int_eq(oidc_cfg_parse_flow_is_supported(pool, OIDC_PROTO_RESPONSE_TYPE_CODE_TOKEN), TRUE);
+	ck_assert_int_eq(oidc_cfg_parse_flow_is_supported(pool, OIDC_PROTO_RESPONSE_TYPE_CODE_IDTOKEN_TOKEN), TRUE);
 	/* token-only (implicit-only) is not in the supported set */
-	ck_assert_int_eq(oidc_proto_flow_is_supported(pool, OIDC_PROTO_RESPONSE_TYPE_TOKEN), FALSE);
+	ck_assert_int_eq(oidc_cfg_parse_flow_is_supported(pool, OIDC_PROTO_RESPONSE_TYPE_TOKEN), FALSE);
 	/* spacing/order independence: spaced_string_equals normalizes whitespace order */
-	ck_assert_int_eq(oidc_proto_flow_is_supported(pool, "token id_token"), TRUE);
-	ck_assert_int_eq(oidc_proto_flow_is_supported(pool, ""), FALSE);
+	ck_assert_int_eq(oidc_cfg_parse_flow_is_supported(pool, "token id_token"), TRUE);
+	ck_assert_int_eq(oidc_cfg_parse_flow_is_supported(pool, ""), FALSE);
 }
 END_TEST
 

@@ -1034,7 +1034,7 @@ void oidc_vocabulary_register(void) {
 }
 
 static void oidc_register_hooks(apr_pool_t *pool) {
-	oidc_pre_config_init();
+	oidc_cfg_pre_config_init();
 	/* before any directive of the module can be read: Apache runs register_hooks when it loads the module */
 	oidc_vocabulary_register();
 	ap_hook_post_config(oidc_post_config, NULL, NULL, APR_HOOK_LAST);

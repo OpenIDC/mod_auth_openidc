@@ -90,7 +90,7 @@ static apr_byte_t oidc_test_key_derive_cached(const char *secret, unsigned char 
 }
 
 /*
- * test-only drop-in for oidc_cfg_crypto_passphrase_derive_keys()/oidc_crypto_passphrase_derive_keys()
+ * test-only drop-in for oidc_cfg_crypto_passphrase_derive_keys()/oidc_cfg_passphrase_derive_keys()
  * that routes the actual KDF work through the cache above; same semantics (skips a slot whose
  * *_set flag is already TRUE, treats an empty secret as "not configured").
  */
@@ -212,7 +212,7 @@ static request_rec *oidc_test_request_init(apr_pool_t *pool) {
 
 void oidc_test_setup(void) {
 	apr_initialize();
-	oidc_pre_config_init();
+	oidc_cfg_pre_config_init();
 	oidc_vocabulary_register();
 	/* reset the stubbed AuthType so a test that changed it does not leak into
 	 * the next one under CK_FORK=no */
