@@ -52,4 +52,9 @@
 int oidc_check_user_id(request_rec *r);
 int oidc_fixups(request_rec *r);
 
+/* the runtime state of the configuration of a virtual host: set up, initialized in a child, released */
+int oidc_cfg_post_config(apr_pool_t *pool, oidc_cfg_t *cfg, server_rec *s);
+void oidc_cfg_child_init(apr_pool_t *pool, const oidc_cfg_t *cfg, server_rec *s);
+void oidc_cfg_process_cleanup(oidc_cfg_t *cfg, server_rec *s);
+
 #endif /* _MOD_AUTH_OPENIDC_H_ */

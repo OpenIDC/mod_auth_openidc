@@ -188,9 +188,6 @@ void *oidc_cfg_server_create(apr_pool_t *pool, server_rec *s);
 void *oidc_cfg_server_merge(apr_pool_t *pool, void *BASE, void *ADD);
 oidc_cfg_t *oidc_cfg_request_view(apr_pool_t *pool, const oidc_cfg_t *c);
 apr_byte_t oidc_cfg_server_destroy(apr_pool_t *pool, server_rec *s, oidc_cfg_t *cfg);
-int oidc_cfg_post_config(apr_pool_t *pool, oidc_cfg_t *cfg, server_rec *s);
-void oidc_cfg_child_init(apr_pool_t *pool, const oidc_cfg_t *cfg, server_rec *s);
-void oidc_cfg_process_cleanup(oidc_cfg_t *cfg, server_rec *s);
 const char *oidc_cfg_string_list_add(apr_pool_t *pool, apr_array_header_t **list, const char *arg);
 const char *oidc_cfg_endpoint_auth_set(apr_pool_t *pool, const oidc_cfg_t *cfg, const char *arg, char **auth,
 				       char **alg);
@@ -220,7 +217,6 @@ OIDC_CFG_MEMBER_FUNCS_DECL(delete_oldest_state_cookies, int)
 OIDC_CFG_MEMBER_FUNCS_DECL(action_on_userinfo_error, oidc_on_error_action_t)
 OIDC_CFG_MEMBER_FUNCS_DECL(crypto_passphrase_secret1, const char *)
 OIDC_CFG_MEMBER_FUNCS_DECL(crypto_passphrase_secret2, const char *)
-OIDC_CFG_MEMBER_FUNCS_DECL(refresh_mutex, oidc_cache_mutex_t *)
 OIDC_CFG_MEMBER_FUNCS_DECL(store_id_token, int)
 OIDC_CFG_MEMBER_FUNCS_DECL(post_preserve_template, const char *)
 OIDC_CFG_MEMBER_FUNCS_DECL(post_restore_template, const char *)
@@ -245,6 +241,7 @@ OIDC_CFG_MEMBER_FUNCS_DECL(html_error_template, const char *)
 OIDC_CFG_MEMBER_FUNCS_DECL(provider_metadata_refresh_interval, int)
 OIDC_CFG_MEMBER_FUNCS_DECL(info_hook_data, apr_hash_t *)
 OIDC_CFG_MEMBER_FUNCS_DECL(metrics_hook_data, apr_hash_t *)
+void oidc_cfg_metrics_hook_data_clear(oidc_cfg_t *cfg);
 OIDC_CFG_MEMBER_FUNCS_DECL(metrics_path, const char *)
 OIDC_CFG_MEMBER_FUNCS_DECL(metrics_cache_storage_interval, int)
 OIDC_CFG_MEMBER_FUNCS_DECL(metrics_cache_json_max, int)

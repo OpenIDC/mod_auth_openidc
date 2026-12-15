@@ -47,6 +47,8 @@
 
 void oidc_cfg_cache_create_server_config(oidc_cfg_t *c);
 void oidc_cfg_cache_merge_server_config(oidc_cfg_t *c, const oidc_cfg_t *base, const oidc_cfg_t *add);
+oidc_cache_t *oidc_cfg_cache_impl_get(const oidc_cfg_t *cfg);
+void oidc_cfg_cache_impl_set(oidc_cfg_t *cfg, oidc_cache_t *impl);
 
 // NB: the OIDC* directive name strings live in cfg/directives.h; the custom
 //     set-routine declarations are needed here because cfg/cmds.c references

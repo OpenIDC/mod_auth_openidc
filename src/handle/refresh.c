@@ -51,6 +51,37 @@
 #include "util/util.h"
 #include "util/util_cfg.h"
 
+/*
+ * the mutex that serializes refreshing the tokens of a session: a process-wide singleton, created when the
+ * configuration of the first virtual host is post-processed
+ */
+static oidc_cache_mutex_t *_oidc_refresh_mutex = NULL;
+
+apr_byte_t oidc_refresh_mutex_post_config(server_rec *s) {
+	if (_oidc_refresh_mutex == NULL) {
+		// NB: use the process pool here as the mutex is a process-wide singleton
+		_oidc_refresh_mutex = oidc_cache_mutex_create(s->process->pool, TRUE);
+		if (oidc_cache_mutex_post_config(s->process->pool, s, _oidc_refresh_mutex, "refresh") != TRUE)
+			return FALSE;
+	}
+	return TRUE;
+}
+
+void oidc_refresh_mutex_child_init(apr_pool_t *pool, server_rec *s) {
+	if ((_oidc_refresh_mutex != NULL) && (oidc_cache_mutex_child_init(pool, s, _oidc_refresh_mutex) != APR_SUCCESS))
+		oidc_serror(s, "oidc_cache_mutex_child_init on refresh mutex failed");
+}
+
+void oidc_refresh_mutex_destroy(server_rec *s) {
+	if (_oidc_refresh_mutex != NULL) {
+		if (oidc_cache_mutex_destroy(s, _oidc_refresh_mutex) != TRUE) {
+			oidc_serror(s, "oidc_cache_mutex_destroy on refresh mutex failed");
+		}
+		// this is a singleton, make sure we call destroy only once
+		_oidc_refresh_mutex = NULL;
+	}
+}
+
 /* JSON object key for the value that holds the refresh token's refresh timestamp */
 #define OIDC_REFRESH_TIMESTAMP "ts"
 
@@ -164,7 +195,7 @@ static oidc_refresh_token_cache_result_t oidc_refresh_token_cache_get(request_re
 	char *s_json = NULL;
 	oidc_refresh_token_cache_result_t rv = OIDC_REFRESH_CACHE_ERROR;
 
-	oidc_cache_mutex_lock(r->pool, r->server, oidc_cfg_refresh_mutex_get(c));
+	oidc_cache_mutex_lock(r->pool, r->server, _oidc_refresh_mutex);
 
 	/* see if this token was already refreshed recently or is being refreshed */
 	oidc_cache_get_refresh_token(r, refresh_token, &s_json);
@@ -178,9 +209,9 @@ static oidc_refresh_token_cache_result_t oidc_refresh_token_cache_get(request_re
 	int retries = OIDC_REFRESH_LOCK_TTL * 2;
 	while ((retries-- > 0) && (s_json != NULL) && (_oidc_strcmp(s_json, OIDC_REFRESH_LOCK_VALUE) == 0)) {
 		oidc_warn(r, "existing refresh in progress, back off for 0.5s before re-trying the cache");
-		oidc_cache_mutex_unlock(r->pool, r->server, oidc_cfg_refresh_mutex_get(c));
+		oidc_cache_mutex_unlock(r->pool, r->server, _oidc_refresh_mutex);
 		apr_sleep(apr_time_from_msec(500));
-		oidc_cache_mutex_lock(r->pool, r->server, oidc_cfg_refresh_mutex_get(c));
+		oidc_cache_mutex_lock(r->pool, r->server, _oidc_refresh_mutex);
 		s_json = NULL;
 		oidc_cache_get_refresh_token(r, refresh_token, &s_json);
 	}
@@ -227,7 +258,7 @@ no_cache_found:
 
 end:
 
-	oidc_cache_mutex_unlock(r->pool, r->server, oidc_cfg_refresh_mutex_get(c));
+	oidc_cache_mutex_unlock(r->pool, r->server, _oidc_refresh_mutex);
 
 	return rv;
 }

@@ -7,9 +7,9 @@
 # The list is meant only to shrink: delete a line when its include is gone (the
 # check fails until you do), and do not add one for new code.
 
-# cfg calling the services: the cache backend names, the lifecycle of the
-# metrics, whose class names it also validates, and of the refresh mutex, the
-# proxy authentication types, and the names of the X-Forwarded-* headers
+# cfg using the services: the cache backend names and the structure of a
+# cache backend, the metrics class names, the proxy authentication types, and
+# the names of the X-Forwarded-* headers
 cfg/cache.c -> cache/cache.h
 cfg/cfg.c -> cache/cache.h
 cfg/cfg.c -> http.h

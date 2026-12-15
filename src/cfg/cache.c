@@ -103,6 +103,15 @@ const char *oidc_cmd_cache_type_set(cmd_parms *cmd, void *ptr, const char *arg) 
 
 OIDC_CFG_MEMBER_FUNCS_CACHE_BOOL(encrypt, cfg->cache.impl->encrypt_by_default)
 
+/* the cache backend: the one of OIDCCacheType, or the default that post_config sets when there is none */
+oidc_cache_t *oidc_cfg_cache_impl_get(const oidc_cfg_t *cfg) {
+	return cfg->cache.impl;
+}
+
+void oidc_cfg_cache_impl_set(oidc_cfg_t *cfg, oidc_cache_t *impl) {
+	cfg->cache.impl = impl;
+}
+
 #define OIDC_CFG_MEMBER_FUNCS_CACHE_STR_DEF(member, valid, def_val)                                                    \
 	OIDC_CFG_MEMBER_FUNC_CACHE_SET(member, valid)                                                                  \
                                                                                                                        \

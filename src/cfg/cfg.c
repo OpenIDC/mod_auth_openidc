@@ -505,6 +505,11 @@ const char *oidc_cmd_metrics_hook_data_set(cmd_parms *cmd, void *m, const char *
 
 OIDC_CFG_MEMBER_FUNC_GET(metrics_hook_data, apr_hash_t *)
 
+/* forget the metrics classes once the metrics are cleaned up, so that they are cleaned up only once */
+void oidc_cfg_metrics_hook_data_clear(oidc_cfg_t *cfg) {
+	cfg->metrics_hook_data = NULL;
+}
+
 #define OIDC_TRACE_PARENT_OFF_STR "off"
 #define OIDC_TRACE_PARENT_PROPAGATE_STR "propagate"
 #define OIDC_TRACE_PARENT_GENERATE_STR "generate"
@@ -1013,51 +1018,4 @@ int oidc_cfg_merged_get(const oidc_cfg_t *cfg) {
 
 int oidc_cfg_redirect_uri_inherited_get(const oidc_cfg_t *cfg) {
 	return cfg->redirect_uri_inherited;
-}
-
-static oidc_cache_mutex_t *_oidc_refresh_mutex = NULL;
-
-oidc_cache_mutex_t *oidc_cfg_refresh_mutex_get(const oidc_cfg_t *cfg) {
-	return _oidc_refresh_mutex;
-}
-
-int oidc_cfg_post_config(apr_pool_t *pool, oidc_cfg_t *cfg, server_rec *s) {
-	if (cfg->cache.impl == NULL)
-		cfg->cache.impl = &oidc_cache_shm;
-	if ((cfg->cache.impl->post_config != NULL) && (cfg->cache.impl->post_config(pool, s) != OK))
-		return HTTP_INTERNAL_SERVER_ERROR;
-	if (_oidc_refresh_mutex == NULL) {
-		// NB: use the process pool here as the mutex is a process-wide singleton
-		_oidc_refresh_mutex = oidc_cache_mutex_create(s->process->pool, TRUE);
-		if (oidc_cache_mutex_post_config(s->process->pool, s, _oidc_refresh_mutex, "refresh") != TRUE)
-			return HTTP_INTERNAL_SERVER_ERROR;
-	}
-	if ((cfg->metrics_hook_data != NULL) && (oidc_metrics_post_config(pool, s) != TRUE))
-		return HTTP_INTERNAL_SERVER_ERROR;
-	return OK;
-}
-
-void oidc_cfg_child_init(apr_pool_t *pool, const oidc_cfg_t *cfg, server_rec *s) {
-	if ((cfg->cache.impl->child_init != NULL) && (cfg->cache.impl->child_init(pool, s) != APR_SUCCESS))
-		oidc_serror(s, "cfg->cache->child_init failed");
-	if ((_oidc_refresh_mutex != NULL) && (oidc_cache_mutex_child_init(pool, s, _oidc_refresh_mutex) != APR_SUCCESS))
-		oidc_serror(s, "oidc_cache_mutex_child_init on refresh mutex failed");
-	if ((cfg->metrics_hook_data != NULL) && (oidc_metrics_child_init(pool, s) != APR_SUCCESS))
-		oidc_serror(s, "oidc_metrics_cache_child_init failed");
-}
-
-void oidc_cfg_process_cleanup(oidc_cfg_t *cfg, server_rec *s) {
-	if (_oidc_refresh_mutex != NULL) {
-		if (oidc_cache_mutex_destroy(s, _oidc_refresh_mutex) != TRUE) {
-			oidc_serror(s, "oidc_cache_mutex_destroy on refresh mutex failed");
-		}
-		// this is a singleton, make sure we call destroy only once
-		_oidc_refresh_mutex = NULL;
-	}
-	if (cfg->metrics_hook_data != NULL) {
-		if (oidc_metrics_cleanup(s) != APR_SUCCESS) {
-			oidc_serror(s, "oidc_metrics_cleanup failed");
-		}
-		cfg->metrics_hook_data = NULL;
-	}
 }

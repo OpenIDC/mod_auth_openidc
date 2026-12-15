@@ -47,6 +47,7 @@
  **************************************************************************/
 
 #include "mod_auth_openidc.h"
+#include "cache/cache.h"
 #include "cfg/cache.h"
 #include "cfg/check.h"
 #include "cfg/dir.h"
@@ -724,6 +725,48 @@ static void oidc_ssl_id_callback(CRYPTO_THREADID *id) {
 #endif /* OPENSSL_NO_THREADID */
 
 #endif /* defined(OPENSSL_THREADS) && APR_HAS_THREADS */
+
+/*
+ * set up what the configuration of a virtual host needs at run time: the cache backend, which defaults to shm, the
+ * mutex for refreshing tokens and the metrics
+ */
+int oidc_cfg_post_config(apr_pool_t *pool, oidc_cfg_t *cfg, server_rec *s) {
+	if (oidc_cfg_cache_impl_get(cfg) == NULL)
+		oidc_cfg_cache_impl_set(cfg, &oidc_cache_shm);
+	if ((oidc_cfg_cache_impl_get(cfg)->post_config != NULL) &&
+	    (oidc_cfg_cache_impl_get(cfg)->post_config(pool, s) != OK))
+		return HTTP_INTERNAL_SERVER_ERROR;
+	if (oidc_refresh_mutex_post_config(s) != TRUE)
+		return HTTP_INTERNAL_SERVER_ERROR;
+	if ((oidc_cfg_metrics_hook_data_get(cfg) != NULL) && (oidc_metrics_post_config(pool, s) != TRUE))
+		return HTTP_INTERNAL_SERVER_ERROR;
+	return OK;
+}
+
+/*
+ * initialize the same in a child process
+ */
+void oidc_cfg_child_init(apr_pool_t *pool, const oidc_cfg_t *cfg, server_rec *s) {
+	if ((oidc_cfg_cache_impl_get(cfg)->child_init != NULL) &&
+	    (oidc_cfg_cache_impl_get(cfg)->child_init(pool, s) != APR_SUCCESS))
+		oidc_serror(s, "cfg->cache->child_init failed");
+	oidc_refresh_mutex_child_init(pool, s);
+	if ((oidc_cfg_metrics_hook_data_get(cfg) != NULL) && (oidc_metrics_child_init(pool, s) != APR_SUCCESS))
+		oidc_serror(s, "oidc_metrics_cache_child_init failed");
+}
+
+/*
+ * release the mutex for refreshing tokens and the metrics when the process ends
+ */
+void oidc_cfg_process_cleanup(oidc_cfg_t *cfg, server_rec *s) {
+	oidc_refresh_mutex_destroy(s);
+	if (oidc_cfg_metrics_hook_data_get(cfg) != NULL) {
+		if (oidc_metrics_cleanup(s) != APR_SUCCESS) {
+			oidc_serror(s, "oidc_metrics_cleanup failed");
+		}
+		oidc_cfg_metrics_hook_data_clear(cfg);
+	}
+}
 
 /*
  * cleanup resources allocated in a process

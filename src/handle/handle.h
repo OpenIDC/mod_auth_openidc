@@ -125,6 +125,9 @@ apr_byte_t oidc_validate_redirect_url(request_rec *r, const oidc_cfg_t *c, const
 				      oidc_redirect_url_scope_t scope, char **err_str, char **err_desc);
 
 // refresh.c
+apr_byte_t oidc_refresh_mutex_post_config(server_rec *s);
+void oidc_refresh_mutex_child_init(apr_pool_t *pool, server_rec *s);
+void oidc_refresh_mutex_destroy(server_rec *s);
 apr_byte_t oidc_refresh_token_grant(request_rec *r, oidc_cfg_t *c, oidc_session_t *session,
 				    const oidc_provider_t *provider, char **new_access_token,
 				    char **new_access_token_type, char **new_id_token);
