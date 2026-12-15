@@ -1838,14 +1838,6 @@ const oidc_metrics_content_handler_t *oidc_metrics_find_handler(request_rec *r) 
 /*
  * return the metrics to the caller and flush the storage
  */
-/*
- * whether metrics are collected at all: OIDCMetricsPublish without OIDCMetricsData leaves the subsystem
- * uninitialized
- */
-apr_byte_t oidc_metrics_is_collected(void) {
-	return (_oidc_metrics_global_mutex != NULL) ? TRUE : FALSE;
-}
-
 int oidc_metrics_handle_request(request_rec *r) {
 	const char *s_json = NULL;
 	const oidc_metrics_content_handler_t *handler = NULL;

@@ -225,7 +225,8 @@ int oidc_content_handler(request_rec *r) {
 
 	if ((r->parsed_uri.path != NULL) && (oidc_cfg_metrics_path_get(c) != NULL) &&
 	    (_oidc_strcmp(r->parsed_uri.path, oidc_cfg_metrics_path_get(c)) == 0)) {
-		if ((oidc_content_is_readiness_request(r) == TRUE) && (oidc_metrics_is_collected() == TRUE))
+		/* the readiness probe works without OIDCMetricsData: it uses no metrics */
+		if (oidc_content_is_readiness_request(r) == TRUE)
 			return oidc_content_readiness(r);
 		return oidc_metrics_handle_request(r);
 	}

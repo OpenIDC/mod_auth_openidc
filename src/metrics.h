@@ -53,7 +53,6 @@ apr_byte_t oidc_metrics_post_config(apr_pool_t *pool, server_rec *s);
 apr_status_t oidc_metrics_child_init(apr_pool_t *p, server_rec *s);
 apr_status_t oidc_metrics_cleanup(server_rec *s);
 int oidc_metrics_handle_request(request_rec *r);
-apr_byte_t oidc_metrics_is_collected(void);
 
 /* the parameters of a request on the OIDCMetricsPublish path */
 #define OIDC_METRICS_FORMAT_PARAM "format"

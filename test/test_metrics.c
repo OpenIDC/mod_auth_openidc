@@ -247,10 +247,19 @@ END_TEST
 START_TEST(test_metrics_readiness_not_collected) {
 	request_rec *r = oidc_test_request_get();
 
-	/* OIDCMetricsPublish without OIDCMetricsData: the readiness probe is refused like every other request */
+	/* OIDCMetricsPublish without OIDCMetricsData: the readiness probe is answered, since it uses no metrics, and
+	 * every other request on the path is still refused */
 	ck_assert_ptr_null(oidc_cmd_metrics_path_set(oidc_test_cmd_get(OIDCMetricsPublish), NULL, "/metrics"));
 	r->parsed_uri.path = "/metrics";
 	r->args = "format=status";
+	ck_assert_int_eq(oidc_content_handler(r), OK);
+	const char *body = oidc_request_state_get(r, "sent_body");
+	ck_assert_ptr_nonnull(body);
+	ck_assert_msg(_oidc_strncmp(body, "OK\n", 3) == 0, "body starts with [%.200s]", body);
+
+	r->args = "format=status&counter=authn.request.error.url";
+	ck_assert_int_eq(oidc_content_handler(r), HTTP_NOT_FOUND);
+	r->args = "format=prometheus";
 	ck_assert_int_eq(oidc_content_handler(r), HTTP_NOT_FOUND);
 }
 END_TEST
