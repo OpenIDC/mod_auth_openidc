@@ -94,6 +94,11 @@ libauth_openidc_la_SOURCES = \
 	metrics.c \
 	oauth.c \
 	http.c \
+	http_body.c \
+	http_cookie.c \
+	http_hdr.c \
+	http_log.c \
+	http_url.c \
 	session.c \
 	metadata.c \
 	metadata/util.c \

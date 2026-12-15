@@ -21,7 +21,7 @@
 #   1 core      json, the generic helpers in util/
 #   2 jose      jose.c, jose/, util/key.c
 #   3 cfg       cfg/ (except check), util/expr
-#   4 services  http, cache/, metrics, the request-level helpers in util/
+#   4 services  http, http_*, cache/, metrics, the request-level helpers in util/
 #   5 protocol  proto/, metadata, session, state
 #   6 handlers  handle/, oauth
 #   7 module    mod_auth_openidc.c, cfg/check
@@ -101,7 +101,7 @@ layer_of() {
 	cfg/* | util/expr.[ch])
 		echo 3
 		;;
-	http.[ch] | http_int.h | cache/* | metrics.[ch] | util/appinfo.[ch] | util/html.[ch] | util/jq.[ch] | \
+	http.[ch] | http_*.[ch] | cache/* | metrics.[ch] | util/appinfo.[ch] | util/html.[ch] | util/jq.[ch] | \
 		util/jwt.[ch] | util/url.[ch])
 		echo 4
 		;;
