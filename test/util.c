@@ -292,6 +292,21 @@ oidc_cfg_t *oidc_test_cfg_get(void) {
 	return (oidc_cfg_t *)ap_get_module_config(request->server->module_config, &auth_openidc_module);
 }
 
+/*
+ * whether the fixture's cache is shm, i.e. whether the tests of shm's own bounds and layout apply. The fixture
+ * (oidc_test_request_init) always uses shm; the suites ask here rather than assume it, so that pointing the fixture
+ * at another backend changes these two functions and nothing else. Called from a suite's main() to decide what to
+ * register, before any fixture exists, so it cannot look at the configuration.
+ */
+int oidc_test_cache_is_shm(void) {
+	return TRUE;
+}
+
+/* the name of the fixture's cache backend, as the module reports it */
+const char *oidc_test_cache_name(void) {
+	return oidc_test_cfg_get()->cache.impl->name;
+}
+
 cmd_parms *oidc_test_cmd_get(const char *primitive) {
 	request_rec *r = oidc_test_request_get();
 	cmd_parms *cmd = apr_pcalloc(r->pool, sizeof(cmd_parms));

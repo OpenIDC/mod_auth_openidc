@@ -231,7 +231,8 @@ START_TEST(test_metrics_handle_request_format_status) {
 	const char *body = oidc_request_state_get(r, "sent_body");
 	ck_assert_ptr_nonnull(body);
 	ck_assert_msg(_oidc_strncmp(body, "OK\n", 3) == 0, "body starts with [%.200s]", body);
-	ck_assert_msg(_oidc_strstr(body, "cache: shm: ok") != NULL, "body starts with [%.200s]", body);
+	const char *cache_ok = apr_psprintf(r->pool, "cache: %s: ok", oidc_test_cache_name());
+	ck_assert_msg(_oidc_strstr(body, cache_ok) != NULL, "body starts with [%.200s]", body);
 	ck_assert_msg(_oidc_strstr(body, "provider: metadata: ") != NULL, "body starts with [%.200s]", body);
 
 	metrics_subsystem_teardown(r);

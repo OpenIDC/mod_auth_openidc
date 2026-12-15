@@ -873,7 +873,10 @@ int main(void) {
 	tcase_add_test(c, test_session_cookie_no_crypto_passphrase);
 	tcase_add_test(c, test_session_cookie_samesite_variants);
 	tcase_add_test(c, test_session_load_cache_fallback_to_cookie);
-	tcase_add_test(c, test_session_save_cache_fallback_to_cookie);
+	/* needs a cache that cannot store the session, which shm is through its value-size bound */
+	if (oidc_test_cache_is_shm() == TRUE) {
+		tcase_add_test(c, test_session_save_cache_fallback_to_cookie);
+	}
 	tcase_add_test(c, test_session_load_cache_value_as_cookie);
 	tcase_add_test(c, test_session_cache_corruption);
 	tcase_add_test(c, test_session_format_version);

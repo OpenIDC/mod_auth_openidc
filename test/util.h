@@ -74,6 +74,9 @@ void oidc_test_crypto_passphrase_rederive(oidc_cfg_t *cfg);
  * nothing to fetch, so only what the module refuses before it calls OpenSSL can be tested that way
  */
 int oidc_test_fips_set(int on);
+/* whether the fixture's cache is shm (decides which tests a suite registers), and the name of its backend */
+int oidc_test_cache_is_shm(void);
+const char *oidc_test_cache_name(void);
 
 /*
  * the server-lifetime hooks the module registers with httpd, recorded by the ap_hook_* stubs so a

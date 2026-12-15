@@ -2631,16 +2631,22 @@ int main(void) {
 	tcase_add_test(core, test_cache_second_passphrase_retry);
 	tcase_add_test(core, test_cache_delete_removes_previous_passphrase_entry);
 	tcase_add_test(core, test_cache_shm_eviction_and_delete);
-	tcase_add_test(core, test_cache_shm_churn_never_crosses_keys);
-	tcase_add_test(core, test_cache_shm_get_key_bounds_negative);
-	tcase_add_test(core, test_cache_shm_hash_size_and_value_boundaries);
-	tcase_add_test(core, test_cache_shm_delete_missing_from_full_cache_is_noop);
-	tcase_add_test(core, test_cache_shm_pressure_reclaims_expired_before_live);
-	tcase_add_test(core, test_cache_shm_unlink_from_bucket_list);
-	tcase_add_test(core, test_cache_shm_concurrent_shard_churn);
+	/*
+	 * these assert shm's own structure and bounds (key length, value size, eviction order, the shard layout), which
+	 * another backend does not have: register them only when the fixture's cache is shm, and add new ones here
+	 */
+	if (oidc_test_cache_is_shm() == TRUE) {
+		tcase_add_test(core, test_cache_shm_churn_never_crosses_keys);
+		tcase_add_test(core, test_cache_shm_get_key_bounds_negative);
+		tcase_add_test(core, test_cache_shm_hash_size_and_value_boundaries);
+		tcase_add_test(core, test_cache_shm_delete_missing_from_full_cache_is_noop);
+		tcase_add_test(core, test_cache_shm_pressure_reclaims_expired_before_live);
+		tcase_add_test(core, test_cache_shm_unlink_from_bucket_list);
+		tcase_add_test(core, test_cache_shm_concurrent_shard_churn);
 #if APR_HAS_FORK
-	tcase_add_test(core, test_cache_shm_multiprocess_churn);
+		tcase_add_test(core, test_cache_shm_multiprocess_churn);
 #endif
+	}
 	tcase_add_test(core, test_cache_secret1_empty_secret2_fallback);
 	tcase_add_test(core, test_cache_backend_true_null_miss);
 	tcase_add_test(core, test_cache_unencrypted_hit_and_long_key);
