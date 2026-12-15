@@ -2,6 +2,13 @@
 - answer the readiness probe, format=status without a counter on the OIDCMetricsPublish path, also when
   OIDCMetricsData is not set, so that a health check needs no metrics to be collected; other requests on that
   path still need OIDCMetricsData
+- restructure the source tree in layers, from the helpers that need nothing up to the module, where a file
+  includes the headers of its own layer and of the layers below it only, and name every exported function after
+  its directory or file: the HTTP code moves into src/http/, split by concern, jose.c, metadata.c, session.c,
+  state.c, metrics.c and oauth.c move into the directories of their layers, util/pcre_subst.c becomes
+  util/pcre.c and the JOSE functions all start with oidc_jose_; test/check_layering.sh and test/check_naming.sh
+  enforce both rules in make check; no functional change, but the log lines of a renamed function carry its new
+  name
 
 12/14/2026
 - release 2.4.20.6
