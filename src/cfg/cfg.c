@@ -232,7 +232,7 @@ const char *oidc_cmd_outgoing_proxy_set(cmd_parms *cmd, void *ptr, const char *a
 		cfg->outgoing_proxy.host_port = apr_pstrdup(cmd->pool, arg1);
 	if (arg2)
 		cfg->outgoing_proxy.username_password = apr_pstrdup(cmd->pool, arg2);
-	if ((arg3) && (_oidc_cfg_vocabulary == NULL)) {
+	if ((arg3 != NULL) && (_oidc_cfg_vocabulary == NULL)) {
 		rv = OIDC_CFG_VOCABULARY_MISSING;
 	} else if (arg3) {
 		rv = oidc_cfg_parse_is_valid_option(cmd->pool, arg3, _oidc_cfg_vocabulary->proxy_auth_options());

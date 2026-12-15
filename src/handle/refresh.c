@@ -186,11 +186,10 @@ static apr_byte_t oidc_refresh_token_cache_parse(request_rec *r, const char *s_j
 /*
  * obtain recent refresh token grant results from the cache
  */
-static oidc_refresh_token_cache_result_t oidc_refresh_token_cache_get(request_rec *r, const oidc_cfg_t *c,
-								      const char *refresh_token, char **s_access_token,
-								      char **s_token_type, int *expires_in,
-								      char **s_id_token, char **s_refresh_token,
-								      apr_time_t *ts) {
+static oidc_refresh_token_cache_result_t oidc_refresh_token_cache_get(request_rec *r, const char *refresh_token,
+								      char **s_access_token, char **s_token_type,
+								      int *expires_in, char **s_id_token,
+								      char **s_refresh_token, apr_time_t *ts) {
 
 	char *s_json = NULL;
 	oidc_refresh_token_cache_result_t rv = OIDC_REFRESH_CACHE_ERROR;
@@ -276,7 +275,7 @@ static apr_byte_t oidc_refresh_token_grant_obtain_tokens(request_rec *r, oidc_cf
 
 	/* see if it was refreshed very recently and we can re-use the results from the cache */
 	oidc_refresh_token_cache_result_t rv = oidc_refresh_token_cache_get(
-	    r, c, refresh_token, s_access_token, s_token_type, expires_in, s_id_token, s_refresh_token, ts);
+	    r, refresh_token, s_access_token, s_token_type, expires_in, s_id_token, s_refresh_token, ts);
 	if (rv == OIDC_REFRESH_CACHE_SUCCESS)
 		return TRUE;
 	if (rv == OIDC_REFRESH_CACHE_ABORT)
