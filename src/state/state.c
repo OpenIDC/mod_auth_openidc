@@ -40,7 +40,7 @@
  * @Author: Hans Zandbelt - hans.zandbelt@openidc.com
  */
 
-#include "state.h"
+#include "state/state.h"
 #include "cfg/dir.h"
 #include "http/http.h"
 #include "jose/jose.h"

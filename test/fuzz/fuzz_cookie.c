@@ -32,7 +32,7 @@
 /* clang-format off */
 #include "util.h"  /* test fixture */
 #include "http/http.h"  /* oidc_http_get_cookie, oidc_http_get_chunked_cookie */
-#include "state.h" /* oidc_state_cookies_clean_expired */
+#include "state/state.h" /* oidc_state_cookies_clean_expired */
 /* clang-format on */
 
 #include <apr_pools.h>

@@ -41,7 +41,7 @@
  */
 
 /*
- * Tests for state.c — oidc_state_cookie_name, oidc_state_browser_fingerprint
+ * Tests for state/state.c — oidc_state_cookie_name, oidc_state_browser_fingerprint
  * (XFF / UA / NONE input-header modes), and oidc_state_cookies_clean_expired
  * across the kept / undecodable / expired / delete-oldest branches.
  */
@@ -50,7 +50,7 @@
 #include "check_util.h"
 #include "mod_auth_openidc.h"
 #include "proto/proto.h"
-#include "state.h"
+#include "state/state.h"
 #include "util.h"
 #include "util/util.h"
 

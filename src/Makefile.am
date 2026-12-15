@@ -34,7 +34,7 @@ noinst_LTLIBRARIES = libauth_openidc.la
 
 libauth_openidc_la_SOURCES = \
 	mod_auth_openidc.c \
-	state.c \
+	state/state.c \
 	cfg/cfg.c \
 	cfg/check.c \
 	cfg/cache.c \
@@ -134,7 +134,7 @@ noinst_HEADERS = \
 	cfg/parse.h \
 	cfg/check.h \
 	mod_auth_openidc.h \
-	state.h \
+	state/state.h \
 	handle/handle.h \
 	proto/proto.h \
 	cache/cache.h \

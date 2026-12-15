@@ -39,7 +39,7 @@
 #include "oauth.h"
 #include "proto/proto.h"
 #include "session/session.h"
-#include "state.h"
+#include "state/state.h"
 #include "util.h"
 #include "util/html.h"
 #include "util/key.h"
