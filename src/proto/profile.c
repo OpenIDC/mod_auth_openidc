@@ -102,7 +102,7 @@ static const apr_array_header_t *oidc_profile_oidc10_id_token_aud_values(apr_poo
 }
 
 static const oidc_proto_pkce_t *oidc_profile_oidc10_pkce(const oidc_provider_t *provider) {
-	return oidc_cfg_provider_pkce_get(provider);
+	return oidc_proto_pkce_get(oidc_cfg_provider_pkce_get(provider));
 }
 
 static oidc_dpop_mode_t oidc_profile_oidc10_dpop_mode(const oidc_provider_t *provider) {

@@ -111,3 +111,14 @@ oidc_proto_pkce_t oidc_pkce_s256 = {OIDC_PKCE_METHOD_S256, oidc_proto_pkce_state
  * PKCE none
  */
 oidc_proto_pkce_t oidc_pkce_none = {OIDC_PKCE_METHOD_NONE, NULL, NULL, NULL};
+
+/*
+ * the PKCE method of a name as configured; the configuration accepts only these three, and S256 is its default
+ */
+const oidc_proto_pkce_t *oidc_proto_pkce_get(const char *method) {
+	if (_oidc_strcmp(method, OIDC_PKCE_METHOD_PLAIN) == 0)
+		return &oidc_pkce_plain;
+	if (_oidc_strcmp(method, OIDC_PKCE_METHOD_NONE) == 0)
+		return &oidc_pkce_none;
+	return &oidc_pkce_s256;
+}

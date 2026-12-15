@@ -65,6 +65,18 @@
 
 typedef oidc_json_t oidc_proto_state_t;
 
+/* a PKCE method: its name and the functions that implement it */
+typedef apr_byte_t (*oidc_proto_pkce_state)(request_rec *r, char **state);
+typedef apr_byte_t (*oidc_proto_pkce_challenge)(request_rec *r, const char *state, char **code_challenge);
+typedef apr_byte_t (*oidc_proto_pkce_verifier)(request_rec *r, const char *state, char **code_verifier);
+
+typedef struct oidc_proto_pkce_t {
+	const char *method;
+	oidc_proto_pkce_state state;
+	oidc_proto_pkce_verifier verifier;
+	oidc_proto_pkce_challenge challenge;
+} oidc_proto_pkce_t;
+
 /*
  * the audience of a client_secret_jwt/private_key_jwt client assertion
  */
@@ -167,6 +179,8 @@ apr_byte_t oidc_proto_jwt_sign_and_serialize(request_rec *r, const oidc_jwk_t *j
 extern oidc_proto_pkce_t oidc_pkce_plain;
 extern oidc_proto_pkce_t oidc_pkce_s256;
 extern oidc_proto_pkce_t oidc_pkce_none;
+/* the PKCE method of a name as configured; S256 for NULL */
+const oidc_proto_pkce_t *oidc_proto_pkce_get(const char *method);
 
 const char *oidc_proto_state_get_pkce_state(const oidc_proto_state_t *proto_state);
 void oidc_proto_state_set_pkce_state(oidc_proto_state_t *proto_state, const char *pkce_state);

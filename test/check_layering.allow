@@ -19,6 +19,3 @@ cfg/cfg.c -> metrics.h
 # structures http.h defines
 cfg/cfg_int.h -> http.h
 cfg/parse.c -> http.h
-
-# cfg validating against the flows and PKCE methods that proto implements
-cfg/provider.c -> proto/proto.h

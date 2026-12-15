@@ -43,7 +43,8 @@
 #include "cfg/provider.h"
 #include "cfg/cfg_int.h"
 #include "cfg/parse.h"
-#include "proto/proto.h"
+#include "jose.h"
+#include "names.h"
 
 /*
  * Generate the declaration, initialization, and merge logic for simple provider members.
@@ -85,7 +86,7 @@
 	PTR(char *, userinfo_encrypted_response_alg)                                                                   \
 	PTR(char *, userinfo_encrypted_response_enc)                                                                   \
 	PTR(char *, request_object)                                                                                    \
-	PTR(oidc_proto_pkce_t *, pkce)                                                                                 \
+	PTR(const char *, pkce)                                                                                        \
 	PTR(apr_array_header_t *, id_token_aud_values)                                                                 \
 	INT(int, backchannel_logout_supported)                                                                         \
 	INT(int, ssl_validate_server)                                                                                  \
@@ -326,31 +327,21 @@ OIDC_PROVIDER_MEMBER_FUNCS_STR_LIST(id_token_aud_values)
 /*
  * PKCE
  */
-#define OIDC_DEFAULT_PROVIDER_PKCE &oidc_pkce_s256
+#define OIDC_DEFAULT_PROVIDER_PKCE OIDC_PKCE_METHOD_S256
 
 const char *oidc_cfg_provider_pkce_set(apr_pool_t *pool, oidc_provider_t *provider, const char *arg) {
-	/* single source for both the valid values and the selected method */
-	static const struct {
-		const char *str;
-		oidc_proto_pkce_t *method;
-	} options[] = {{OIDC_PKCE_METHOD_PLAIN, &oidc_pkce_plain},
-		       {OIDC_PKCE_METHOD_S256, &oidc_pkce_s256},
-		       {OIDC_PKCE_METHOD_NONE, &oidc_pkce_none},
-		       {NULL, NULL}};
-	const char *strs[sizeof(options) / sizeof(options[0])];
-	int i = 0;
-	for (i = 0; options[i].str != NULL; i++) {
-		if (_oidc_strcmp(arg, options[i].str) == 0) {
-			provider->pkce = options[i].method;
+	/* store the constant, not arg, so that the method outlives the pool that arg was allocated from */
+	static const char *options[] = {OIDC_PKCE_METHOD_PLAIN, OIDC_PKCE_METHOD_S256, OIDC_PKCE_METHOD_NONE, NULL};
+	for (int i = 0; options[i] != NULL; i++) {
+		if (_oidc_strcmp(arg, options[i]) == 0) {
+			provider->pkce = options[i];
 			return NULL;
 		}
-		strs[i] = options[i].str;
 	}
-	strs[i] = NULL;
-	return oidc_cfg_parse_is_valid_option(pool, arg, strs);
+	return oidc_cfg_parse_is_valid_option(pool, arg, options);
 }
 
-OIDC_PROVIDER_MEMBER_FUNCS_TYPE_DEF(pkce, const oidc_proto_pkce_t *, OIDC_DEFAULT_PROVIDER_PKCE)
+OIDC_PROVIDER_MEMBER_FUNCS_TYPE_DEF(pkce, const char *, OIDC_DEFAULT_PROVIDER_PKCE)
 
 /*
  * DPoP

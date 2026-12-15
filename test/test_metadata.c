@@ -2392,7 +2392,7 @@ START_TEST(test_metadata_conf_parse_invalid_values) {
 			 oidc_cfg_provider_cert_bound_tokens_get(unset));
 	ck_assert_int_eq(oidc_cfg_provider_auth_request_method_get(provider),
 			 oidc_cfg_provider_auth_request_method_get(unset));
-	ck_assert_ptr_eq(oidc_cfg_provider_pkce_get(provider), oidc_cfg_provider_pkce_get(unset));
+	ck_assert_str_eq(oidc_cfg_provider_pkce_get(provider), oidc_cfg_provider_pkce_get(unset));
 	ck_assert_int_eq(oidc_cfg_provider_jwks_uri_refresh_interval_get(provider),
 			 oidc_cfg_provider_jwks_uri_refresh_interval_get(unset));
 

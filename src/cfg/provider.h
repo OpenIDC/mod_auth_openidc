@@ -46,21 +46,6 @@
 #include "cfg/cfg.h"
 #include "json.h"
 
-typedef apr_byte_t (*oidc_proto_pkce_state)(request_rec *r, char **state);
-typedef apr_byte_t (*oidc_proto_pkce_challenge)(request_rec *r, const char *state, char **code_challenge);
-typedef apr_byte_t (*oidc_proto_pkce_verifier)(request_rec *r, const char *state, char **code_verifier);
-
-typedef struct oidc_proto_pkce_t {
-	const char *method;
-	oidc_proto_pkce_state state;
-	oidc_proto_pkce_verifier verifier;
-	oidc_proto_pkce_challenge challenge;
-} oidc_proto_pkce_t;
-
-#define OIDC_PKCE_METHOD_PLAIN "plain"
-#define OIDC_PKCE_METHOD_S256 "S256"
-#define OIDC_PKCE_METHOD_NONE "none"
-
 #define OIDC_ENDPOINT_AUTH_CLIENT_SECRET_BASIC "client_secret_basic"
 #define OIDC_ENDPOINT_AUTH_CLIENT_SECRET_POST "client_secret_post"
 #define OIDC_ENDPOINT_AUTH_CLIENT_SECRET_JWT "client_secret_jwt"
@@ -253,7 +238,8 @@ OIDC_CFG_PROVIDER_MEMBER_FUNCS_INT_INT_DECL(profile, oidc_profile_t)
 OIDC_CFG_PROVIDER_MEMBER_FUNCS_INT_INT_DECL(token_endpoint_auth_aud, oidc_endpoint_auth_aud_t)
 
 // types
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_TYPE_DECL(pkce, const oidc_proto_pkce_t *)
+/* the PKCE method name: one of the OIDC_PKCE_METHOD_* values */
+OIDC_CFG_PROVIDER_MEMBER_FUNCS_TYPE_DECL(pkce, const char *)
 OIDC_CFG_PROVIDER_MEMBER_FUNCS_TYPE_DECL(jwks_uri, const oidc_jwks_uri_t *)
 
 // getters

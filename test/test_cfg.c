@@ -515,13 +515,16 @@ START_TEST(test_cmd_provider_pkce) {
 	oidc_provider_t *p = oidc_cfg_provider_get(cfg);
 
 	ck_assert_ptr_null(oidc_cmd_provider_pkce_set(cmd, NULL, OIDC_PKCE_METHOD_PLAIN));
-	ck_assert_ptr_eq(oidc_cfg_provider_pkce_get(p), &oidc_pkce_plain);
+	ck_assert_str_eq(oidc_cfg_provider_pkce_get(p), OIDC_PKCE_METHOD_PLAIN);
+	ck_assert_ptr_eq(oidc_proto_pkce_get(oidc_cfg_provider_pkce_get(p)), &oidc_pkce_plain);
 
 	ck_assert_ptr_null(oidc_cmd_provider_pkce_set(cmd, NULL, OIDC_PKCE_METHOD_S256));
-	ck_assert_ptr_eq(oidc_cfg_provider_pkce_get(p), &oidc_pkce_s256);
+	ck_assert_str_eq(oidc_cfg_provider_pkce_get(p), OIDC_PKCE_METHOD_S256);
+	ck_assert_ptr_eq(oidc_proto_pkce_get(oidc_cfg_provider_pkce_get(p)), &oidc_pkce_s256);
 
 	ck_assert_ptr_null(oidc_cmd_provider_pkce_set(cmd, NULL, OIDC_PKCE_METHOD_NONE));
-	ck_assert_ptr_eq(oidc_cfg_provider_pkce_get(p), &oidc_pkce_none);
+	ck_assert_str_eq(oidc_cfg_provider_pkce_get(p), OIDC_PKCE_METHOD_NONE);
+	ck_assert_ptr_eq(oidc_proto_pkce_get(oidc_cfg_provider_pkce_get(p)), &oidc_pkce_none);
 
 	ck_assert_ptr_nonnull(oidc_cmd_provider_pkce_set(cmd, NULL, "totally_bogus"));
 }
