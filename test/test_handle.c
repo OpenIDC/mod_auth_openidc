@@ -4165,7 +4165,7 @@ START_TEST(test_handle_legacy_check_cookie_domain) {
 	oidc_session_set_cookie_domain(r, session, "ab001sb161djbn.xyz.com");
 	apr_table_set(r->headers_in, "Host", "ab001SB161djbn.xyz.com");
 
-	ck_assert_int_eq(oidc_check_cookie_domain(r, c, session), TRUE);
+	ck_assert_int_eq(oidc_session_check_cookie_domain(r, c, session), TRUE);
 	ck_assert_int_eq(oidc_request_check_cookie_domain(r, c, "https://WWW.example.com/protected/index.html"), TRUE);
 
 	c->cookie_domain = ".XYZ.com";
@@ -4410,7 +4410,7 @@ START_TEST(test_handle_mod_log_session_expires) {
 
 	/* exercises the rfc822-date + debug-log path; no observable side effect
 	 * other than not crashing on a far-future expiry */
-	oidc_log_session_expires(r, "test", apr_time_now() + apr_time_from_sec(900));
+	oidc_session_log_expires(r, "test", apr_time_now() + apr_time_from_sec(900));
 }
 END_TEST
 
@@ -4422,17 +4422,17 @@ START_TEST(test_handle_mod_check_cookie_domain_mismatch) {
 
 	/* session cookie issued for another host must be rejected */
 	oidc_session_set_cookie_domain(r, session, "other-host.example.com");
-	ck_assert_int_eq(oidc_check_cookie_domain(r, c, session), FALSE);
+	ck_assert_int_eq(oidc_session_check_cookie_domain(r, c, session), FALSE);
 
 	/* as must one issued for a host that differs from the current one only by whitespace */
 	oidc_session_set_cookie_domain(r, session, "www.exam ple.com");
-	ck_assert_int_eq(oidc_check_cookie_domain(r, c, session), FALSE);
+	ck_assert_int_eq(oidc_session_check_cookie_domain(r, c, session), FALSE);
 	oidc_session_set_cookie_domain(r, session, "WWW.Example.COM");
-	ck_assert_int_eq(oidc_check_cookie_domain(r, c, session), TRUE);
+	ck_assert_int_eq(oidc_session_check_cookie_domain(r, c, session), TRUE);
 
 	/* and a NULL session cookie domain must also fail (the OR-clause guard) */
 	oidc_session_set_cookie_domain(r, session, NULL);
-	ck_assert_int_eq(oidc_check_cookie_domain(r, c, session), FALSE);
+	ck_assert_int_eq(oidc_session_check_cookie_domain(r, c, session), FALSE);
 
 	oidc_session_free(r, session);
 }
@@ -4593,7 +4593,7 @@ START_TEST(test_handle_mod_check_cookie_domain_configured) {
 	oidc_session_load(r, &session);
 	/* a session cookie issued for the explicitly configured domain is accepted */
 	oidc_session_set_cookie_domain(r, session, "example.com");
-	ck_assert_int_eq(oidc_check_cookie_domain(r, c, session), TRUE);
+	ck_assert_int_eq(oidc_session_check_cookie_domain(r, c, session), TRUE);
 	oidc_session_free(r, session);
 }
 END_TEST
@@ -6826,7 +6826,7 @@ static void existing_session_seed(request_rec *r, oidc_session_t *session, apr_b
 	session->remote_user = apr_pstrdup(r->pool, "alice");
 	if (with_issuer)
 		oidc_session_set_issuer(r, session, "https://idp.example.com");
-	/* must match the current host so oidc_check_cookie_domain passes */
+	/* must match the current host so oidc_session_check_cookie_domain passes */
 	oidc_session_set_cookie_domain(r, session, "www.example.com");
 	/* keep the session within its maximum duration */
 	oidc_session_set_session_expires(r, session, apr_time_now() + apr_time_from_sec(3600));

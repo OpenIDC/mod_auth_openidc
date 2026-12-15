@@ -310,7 +310,7 @@ void oidc_pass_session_tokens(request_rec *r, const oidc_cfg_t *cfg, oidc_sessio
 	}
 
 	/* log message about session expiry */
-	oidc_log_session_expires(r, "session inactivity timeout", session->expiry);
+	oidc_session_log_expires(r, "session inactivity timeout", session->expiry);
 }
 
 /*

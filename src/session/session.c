@@ -1035,7 +1035,7 @@ const char *oidc_session_get_path_scope(request_rec *r, const oidc_session_t *z)
 }
 
 /* Reject session cookies issued for another host sharing the cache or encryption key. */
-apr_byte_t oidc_check_cookie_domain(request_rec *r, const oidc_cfg_t *cfg, const oidc_session_t *session) {
+apr_byte_t oidc_session_check_cookie_domain(request_rec *r, const oidc_cfg_t *cfg, const oidc_session_t *session) {
 	const char *c_cookie_domain = oidc_cfg_cookie_domain_get(cfg)
 					  ? oidc_cfg_cookie_domain_get(cfg)
 					  : oidc_util_url_cur_host(r, oidc_cfg_x_forwarded_headers_get(cfg));
@@ -1054,7 +1054,7 @@ apr_byte_t oidc_check_cookie_domain(request_rec *r, const oidc_cfg_t *cfg, const
 /*
  * log message about max session duration
  */
-void oidc_log_session_expires(request_rec *r, const char *msg, apr_time_t session_expires) {
+void oidc_session_log_expires(request_rec *r, const char *msg, apr_time_t session_expires) {
 	char buf[APR_RFC822_DATE_LEN + 1];
 	apr_rfc822_date(buf, session_expires);
 	oidc_debug(r, "%s: %s (in %" APR_TIME_T_FMT " secs from now)", msg, buf,

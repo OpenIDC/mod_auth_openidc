@@ -313,7 +313,7 @@ apr_byte_t oidc_response_save_in_session(request_rec *r, const oidc_cfg_t *c, oi
 		   oidc_cfg_provider_session_max_duration_get(provider), session_expires);
 
 	/* log message about max session duration */
-	oidc_log_session_expires(r, "session max lifetime", session_expires);
+	oidc_session_log_expires(r, "session max lifetime", session_expires);
 
 	/* store the domain for which this session is valid */
 	oidc_session_set_cookie_domain(r, session,

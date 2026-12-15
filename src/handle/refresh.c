@@ -383,7 +383,7 @@ static void oidc_refresh_token_grant_apply_id_token(request_rec *r, oidc_cfg_t *
 		oidc_session_set_session_expires(r, session, session_expires);
 
 		/* log message about the updated max session duration */
-		oidc_log_session_expires(r, "session max lifetime", session_expires);
+		oidc_session_log_expires(r, "session max lifetime", session_expires);
 	}
 
 	/* see if we need to return it as a parameter */
@@ -508,7 +508,7 @@ int oidc_refresh_token_request(request_rec *r, oidc_cfg_t *c, oidc_session_t *se
 	 * this handler is passed the session as it was loaded from the cookie, so apply what a request to the
 	 * application is checked for: the session was created for this host and has not reached its maximum duration
 	 */
-	if (oidc_check_cookie_domain(r, c, session) == FALSE) {
+	if (oidc_session_check_cookie_domain(r, c, session) == FALSE) {
 		error_code = "cookie_domain_mismatch";
 		goto end;
 	}

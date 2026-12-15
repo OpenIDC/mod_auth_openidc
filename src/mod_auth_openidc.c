@@ -137,7 +137,7 @@ static apr_byte_t oidc_check_max_session_duration(request_rec *r, oidc_cfg_t *cf
 	}
 
 	/* log message about max session duration */
-	oidc_log_session_expires(r, "session max lifetime", session_expires);
+	oidc_session_log_expires(r, "session max lifetime", session_expires);
 
 	*rc = OK;
 
@@ -236,7 +236,7 @@ static int oidc_handle_existing_session(request_rec *r, oidc_cfg_t *cfg, oidc_se
 	oidc_appinfo_encoding_t encoding = oidc_cfg_dir_pass_info_encoding_get(r);
 
 	/* verify current cookie domain against issued cookie domain */
-	if (oidc_check_cookie_domain(r, cfg, session) == FALSE) {
+	if (oidc_session_check_cookie_domain(r, cfg, session) == FALSE) {
 		*needs_save = FALSE;
 		OIDC_METRICS_COUNTER_INC(r, cfg, OM_SESSION_ERROR_COOKIE_DOMAIN);
 		return HTTP_UNAUTHORIZED;
