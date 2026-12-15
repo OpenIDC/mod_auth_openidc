@@ -42,9 +42,9 @@
 
 #include "cache/cache.h"
 #include "handle/handle.h"
+#include "handle/oauth.h"
 #include "http/http.h"
 #include "names.h"
-#include "oauth.h"
 #include "util/url.h"
 
 int oidc_revoke_session(request_rec *r, const oidc_cfg_t *c) {

@@ -30,18 +30,18 @@
 #include "cfg/oauth.h"
 #include "check_util.h"
 #include "handle/handle.h"
+#include "handle/oauth.h"
 #include "http/http.h"
 #include "http_server.h"
 #include "metrics/metrics.h"
 #include "mod_auth_openidc.h"
-#include "oauth.h"
 #include "proto/proto.h"
 #include "util.h"
 #include "util/key.h"
 #include "util/request_state.h"
 #include "util/util.h"
 
-/* oauth.c exports this as non-static but has no header declaration; the
+/* handle/oauth.c exports this as non-static but has no header declaration; the
  * metadata-retrieve tests below drive the helper directly to cover the
  * HTTP + JSON-decode branches */
 extern apr_byte_t oidc_oauth_metadata_provider_retrieve(request_rec *r, oidc_cfg_t *cfg, const char *issuer,

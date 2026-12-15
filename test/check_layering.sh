@@ -23,7 +23,7 @@
 #   3 cfg       cfg/ (except check), util/expr
 #   4 services  http/, cache/, metrics, the request-level helpers in util/
 #   5 protocol  proto/, metadata, session, state
-#   6 handlers  handle/, oauth
+#   6 handlers  handle/
 #   7 module    mod_auth_openidc.c, cfg/check
 #
 # Nothing in the compiler enforces that: an include that points upward makes the
@@ -108,7 +108,7 @@ layer_of() {
 	proto/* | metadata/* | session/* | state/*)
 		echo 5
 		;;
-	handle/* | oauth.[ch])
+	handle/*)
 		echo 6
 		;;
 	mod_auth_openidc.[ch])

@@ -92,7 +92,7 @@ libauth_openidc_la_SOURCES = \
 	util/url.c \
 	util/util.c \
 	metrics/metrics.c \
-	oauth.c \
+	handle/oauth.c \
 	http/body.c \
 	http/client.c \
 	http/cookie.c \
@@ -149,7 +149,7 @@ noinst_HEADERS = \
 	util/url.h \
 	util/request_state.h \
 	util/pcre_subst.h \
-	oauth.h \
+	handle/oauth.h \
 	metadata/metadata.h \
 	metadata/internal.h \
 	session/session.h \
