@@ -86,8 +86,10 @@ const char *oidc_http_hdr_value_for_log(const request_rec *r, const char *name, 
 		return value;
 
 	/* the tokens and what is derived from them are passed under the fixed prefix, which may be the claim
-	 * prefix as well */
-	if (oidc_util_strnenvcmp(name, OIDC_DEFAULT_HEADER_PREFIX, (int)prefix_len) == 0) {
+	 * prefix as well; the length check is implied by the comparison, but states for gcc's analyzer, which
+	 * cannot see into oidc_util_strnenvcmp, that name + prefix_len is within name */
+	if ((_oidc_strlen(name) >= prefix_len) &&
+	    (oidc_util_strnenvcmp(name, OIDC_DEFAULT_HEADER_PREFIX, (int)prefix_len) == 0)) {
 		if (oidc_http_hdr_name_in(name + prefix_len, _oidc_http_hdr_log_plain_info))
 			return value;
 		if (_oidc_strstr(name + prefix_len, "token") || _oidc_strstr(name + prefix_len, "jwt") ||
