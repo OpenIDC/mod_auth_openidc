@@ -684,3 +684,39 @@ int oidc_jose_hash_length(const char *alg) {
 	int len = 0;
 	return _oidc_jose_alg_to_sha2(alg, &digest, &len) ? len : 0;
 }
+
+/*
+ * return the compact-encoded JWT header contents
+ */
+char *oidc_proto_jwt_header_peek(request_rec *r, const char *compact_encoded_jwt, char **alg, char **enc, char **kid) {
+	const char *input = NULL;
+	char *result = NULL;
+	const char *p = _oidc_strstr(compact_encoded_jwt ? compact_encoded_jwt : "", ".");
+	if (p == NULL) {
+		oidc_warn(r, "could not parse first element separated by \".\" from input");
+		return NULL;
+	}
+	input = apr_pstrmemdup(r->pool, compact_encoded_jwt, _oidc_strlen(compact_encoded_jwt) - _oidc_strlen(p));
+	if (oidc_util_base64url_decode(r->pool, &result, input) <= 0) {
+		oidc_warn(r, "oidc_base64url_decode returned an error");
+		return NULL;
+	}
+	/* Parse when kid alone is requested; otherwise a present key ID would be reported as absent. */
+	if ((alg != NULL) || (enc != NULL) || (kid != NULL)) {
+		oidc_json_t *json = NULL;
+		oidc_json_decode_object(r, result, &json);
+		if (json) {
+			if (alg)
+				*alg = apr_pstrdup(
+				    r->pool, oidc_json_string_value(oidc_json_object_get(json, OIDC_JOSE_HDR_ALG)));
+			if (enc)
+				*enc = apr_pstrdup(
+				    r->pool, oidc_json_string_value(oidc_json_object_get(json, OIDC_JOSE_HDR_ENC)));
+			if (kid)
+				*kid = apr_pstrdup(
+				    r->pool, oidc_json_string_value(oidc_json_object_get(json, OIDC_JOSE_HDR_KID)));
+		}
+		oidc_json_decref(json);
+	}
+	return result;
+}

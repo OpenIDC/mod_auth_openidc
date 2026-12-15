@@ -40,7 +40,7 @@
  * @Author: Hans Zandbelt - hans.zandbelt@openidc.com
  */
 
-#include "proto/proto.h"
+#include "jose.h"
 #include "util/util.h"
 #include "util/util_cfg.h"
 

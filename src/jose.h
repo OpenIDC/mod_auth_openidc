@@ -341,4 +341,7 @@ unsigned int oidc_alg2keysize(const char *alg);
 apr_byte_t oidc_jwk_pem_bio_to_jwk(apr_pool_t *pool, BIO *input, const char *kid, oidc_jwk_t **jwk,
 				   apr_byte_t is_private_key, oidc_jose_error_t *err);
 
+/* the decoded header of a compact-serialized JWT, and the alg, enc and kid values from it when asked for */
+char *oidc_proto_jwt_header_peek(request_rec *r, const char *jwt, char **alg, char **enc, char **kid);
+
 #endif /* _MOD_AUTH_OPENIDC_JOSE_H_ */

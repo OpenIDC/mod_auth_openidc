@@ -31,9 +31,6 @@ util/util.c -> util/util_cfg.h
 cfg/parse.c -> proto/proto.h
 cfg/provider.c -> proto/proto.h
 
-# util/jwt.c calling the JOSE header parser in proto
-util/jwt.c -> proto/proto.h
-
 # util/util.c: the form and parameter helpers that use the request header
 # getters and URL decoding of http, and the constant-time compare that hashes
 util/util.c -> http.h
