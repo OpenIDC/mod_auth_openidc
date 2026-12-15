@@ -112,7 +112,7 @@ OIDC_CFG_OAUTH_MEMBER_FUNC_GET_DECL(introspection_token_expiry_claim_format,
 OIDC_CFG_OAUTH_MEMBER_FUNC_GET_DECL(introspection_token_expiry_claim_required,
 				    oidc_oauth_introspection_token_expiry_claim_required_t)
 
-// needed in metadata.c
+// needed in metadata/metadata.c
 OIDC_CFG_OAUTH_MEMBER_FUNC_SET_DECL(introspection_endpoint_url)
 OIDC_CFG_OAUTH_MEMBER_FUNC_SET_DECL(verify_jwks_uri)
 OIDC_CFG_OAUTH_MEMBER_FUNC_SET_DECL(introspection_endpoint_auth)

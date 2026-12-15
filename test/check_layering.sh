@@ -105,7 +105,7 @@ layer_of() {
 		util/jwt.[ch] | util/url.[ch])
 		echo 4
 		;;
-	proto/* | metadata.[ch] | metadata/* | session.[ch] | state.[ch])
+	proto/* | metadata/* | session.[ch] | state.[ch])
 		echo 5
 		;;
 	handle/* | oauth.[ch])

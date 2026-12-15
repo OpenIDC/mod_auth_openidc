@@ -32,7 +32,7 @@
 #include "cfg/parse.h"
 #include "cfg/provider.h"
 #include "jose/jose.h"
-#include "metadata.h"
+#include "metadata/metadata.h"
 #include "proto/proto.h"
 
 #include "json.h"
@@ -215,7 +215,7 @@ const char *oidc_metadata_client_file_path(request_rec *r, const char *issuer);
 const char *oidc_metadata_conf_path(request_rec *r, const char *issuer);
 
 /*
- * cross-domain entry points used only by the metadata.c orchestrator
+ * cross-domain entry points used only by the metadata/metadata.c orchestrator
  */
 apr_byte_t oidc_metadata_conf_get(request_rec *r, const char *issuer, oidc_json_t **j_conf);
 apr_byte_t oidc_metadata_client_get(request_rec *r, oidc_cfg_t *cfg, const char *issuer,

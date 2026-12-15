@@ -47,7 +47,7 @@
 #include "cfg/dir.h"
 #include "handle/handle.h"
 #include "http/http.h"
-#include "metadata.h"
+#include "metadata/metadata.h"
 #include "mod_auth_openidc.h"
 #include "proto/proto.h"
 #include "session.h"

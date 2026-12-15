@@ -43,7 +43,7 @@
 #include "cache/cache.h"
 #include "handle/handle.h"
 #include "http/http.h"
-#include "metadata.h"
+#include "metadata/metadata.h"
 #include "names.h"
 #include "proto/proto.h"
 #include "util/url.h"

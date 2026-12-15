@@ -27,7 +27,7 @@
 /* clang-format off */
 #include "util.h"      /* test fixture */
 #include "json.h"
-#include "metadata.h"
+#include "metadata/metadata.h"
 #include "util/util.h" /* oidc_json_decode_object */
 /* clang-format on */
 

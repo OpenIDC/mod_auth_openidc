@@ -40,7 +40,7 @@
  * @Author: Hans Zandbelt - hans.zandbelt@openidc.com
  */
 
-#include "metadata.h"
+#include "metadata/metadata.h"
 #include "proto/proto.h"
 #include "util/util.h"
 

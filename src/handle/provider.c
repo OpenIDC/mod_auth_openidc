@@ -24,7 +24,7 @@
 
 #include "cache/cache.h"
 #include "handle/handle.h"
-#include "metadata.h"
+#include "metadata/metadata.h"
 
 /*
  * check if s_json is valid provider metadata

@@ -228,7 +228,7 @@ OIDC_CFG_PROVIDER_MEMBER_FUNCS_TYPE_DECL(dpop_mode, oidc_dpop_mode_t, const char
 void oidc_cfg_provider_dpop_mode_int_set(oidc_provider_t *provider, oidc_dpop_mode_t arg);
 OIDC_CFG_PROVIDER_MEMBER_FUNCS_INT_INT_DECL(cert_bound_tokens, oidc_cert_bound_tokens_t)
 
-// for metadata.c
+// for metadata/metadata.c
 /* not configurable: set from "dpop_signing_alg_values_supported" in the provider metadata */
 void oidc_cfg_provider_dpop_supported_int_set(oidc_provider_t *provider, int arg);
 int oidc_cfg_provider_dpop_supported_get(const oidc_provider_t *provider);

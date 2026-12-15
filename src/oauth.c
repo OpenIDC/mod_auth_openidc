@@ -47,7 +47,7 @@
 #include "cfg/parse.h"
 #include "handle/handle.h"
 #include "http/http.h"
-#include "metadata.h"
+#include "metadata/metadata.h"
 #include "metrics.h"
 #include "proto/proto.h"
 #include "util/appinfo.h"

@@ -44,7 +44,7 @@
 #include "cfg/dir.h"
 #include "cfg/parse.h"
 #include "http/http.h"
-#include "metadata.h"
+#include "metadata/metadata.h"
 #include "metrics.h"
 #include "util/util.h"
 
