@@ -66,7 +66,7 @@ static uint8_t *oidc_jwe_decrypt_by_kid(apr_pool_t *pool, cjose_jwe_t *jwe, apr_
 
 	/* make sure the key type is compatible with the algorithm, just as the no-kid path does, rather than
 	 * relying solely on cjose to reject a mismatch (defense in depth against key/algorithm confusion) */
-	if (jwk->kty != oidc_alg2kty(alg)) {
+	if (jwk->kty != oidc_jose_alg2kty(alg)) {
 		oidc_jose_error(err, "key type of key with kid \"%s\" does not match the JWE \"alg\" header \"%s\"",
 				kid, alg);
 		return NULL;
@@ -98,7 +98,7 @@ static uint8_t *oidc_jwe_decrypt_any(apr_pool_t *pool, cjose_jwe_t *jwe, apr_has
 	for (apr_hash_index_t *hi = apr_hash_first(pool, keys); hi; hi = apr_hash_next(hi)) {
 		apr_hash_this(hi, NULL, NULL, (void **)&jwk);
 
-		if (jwk->kty != oidc_alg2kty(alg))
+		if (jwk->kty != oidc_jose_alg2kty(alg))
 			continue;
 		if ((jwk->use) && (_oidc_strcmp(jwk->use, OIDC_JOSE_JWK_ENC_STR) != 0))
 			continue;
@@ -128,7 +128,7 @@ static uint8_t *oidc_jwe_decrypt_any(apr_pool_t *pool, cjose_jwe_t *jwe, apr_has
  * configured and are announced, "dir", which this module uses for the state that it encrypts itself, and
  * RSA-OAEP-256, which a key can be published for and that is decrypted when cjose implements it
  *
- * NB: this is not left to cjose or to oidc_alg2kty, which maps any "alg" that starts with "RS" to an RSA key:
+ * NB: this is not left to cjose or to oidc_jose_alg2kty, which maps any "alg" that starts with "RS" to an RSA key:
  * the "alg" is chosen by the sender of a JWE, who need not be the Provider, and releases of cjose before
  * 0.6.2.3 implement RSA PKCS #1 v1.5 key encryption ("RSA1_5"); support for that was removed because a private
  * key operation that reveals, e.g. by the time that it takes, whether the padding of its input is valid lets
@@ -256,8 +256,8 @@ static void oidc_jwe_import_error(apr_pool_t *pool, const char *input, const cha
  * decrypt a JSON Web Token; unless the import must succeed, input that is not a JWE is passed on as it is, but
  * input in the form of a JWE that cannot be imported is an error, as it cannot be a signed JWT either
  */
-apr_byte_t oidc_jwe_decrypt(apr_pool_t *pool, const char *input_json, apr_hash_t *keys, char **plaintext,
-			    int *plaintext_len, oidc_jose_error_t *err, apr_byte_t import_must_succeed) {
+apr_byte_t oidc_jose_jwe_decrypt(apr_pool_t *pool, const char *input_json, apr_hash_t *keys, char **plaintext,
+				 int *plaintext_len, oidc_jose_error_t *err, apr_byte_t import_must_succeed) {
 	cjose_err cjose_err;
 	cjose_jwe_t *jwe = cjose_jwe_import(input_json, _oidc_strlen(input_json), &cjose_err);
 	if ((jwe != NULL) && (oidc_jwe_gcm_tag_is_valid(jwe, input_json, err) == FALSE)) {
@@ -289,19 +289,19 @@ apr_byte_t oidc_jwe_decrypt(apr_pool_t *pool, const char *input_json, apr_hash_t
 /*
  * encrypt a JWT
  */
-apr_byte_t oidc_jwt_encrypt(apr_pool_t *pool, oidc_jwt_t *jwe, const oidc_jwk_t *jwk, const char *payload,
-			    int payload_len, char **serialized, oidc_jose_error_t *err) {
+apr_byte_t oidc_jose_jwt_encrypt(apr_pool_t *pool, oidc_jwt_t *jwe, const oidc_jwk_t *jwk, const char *payload,
+				 int payload_len, char **serialized, oidc_jose_error_t *err) {
 
 	cjose_header_t *hdr = (cjose_header_t *)jwe->header.value.json;
 
 	if (jwe->header.alg)
-		oidc_jwt_hdr_set(jwe, CJOSE_HDR_ALG, jwe->header.alg);
+		oidc_jose_jwt_hdr_set(jwe, CJOSE_HDR_ALG, jwe->header.alg);
 	if (jwe->header.kid)
-		oidc_jwt_hdr_set(jwe, CJOSE_HDR_KID, jwe->header.kid);
+		oidc_jose_jwt_hdr_set(jwe, CJOSE_HDR_KID, jwe->header.kid);
 	if (jwe->header.enc)
-		oidc_jwt_hdr_set(jwe, CJOSE_HDR_ENC, jwe->header.enc);
+		oidc_jose_jwt_hdr_set(jwe, CJOSE_HDR_ENC, jwe->header.enc);
 	if (jwe->header.cty)
-		oidc_jwt_hdr_set(jwe, CJOSE_HDR_CTY, jwe->header.cty);
+		oidc_jose_jwt_hdr_set(jwe, CJOSE_HDR_CTY, jwe->header.cty);
 
 	cjose_err cjose_err;
 	cjose_jwe_t *cjose_jwe =

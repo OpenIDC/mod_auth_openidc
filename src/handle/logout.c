@@ -356,19 +356,19 @@ static int oidc_logout_backchannel_parse_jwt(request_rec *r, oidc_cfg_t *cfg, co
 	 * The issuer is unknown before decryption. Size the client-secret-derived key from the JOSE
 	 * header and try it alongside the RP private keys.
 	 */
-	oidc_proto_jwt_header_peek(r, logout_token, &alg, NULL, NULL);
+	oidc_jose_jwt_header_peek(r, logout_token, &alg, NULL, NULL);
 	oidc_util_key_symmetric_create(r, oidc_cfg_provider_client_secret_get(oidc_cfg_provider_get(cfg)),
-				       oidc_alg2keysize(alg), OIDC_JOSE_ALG_SHA256, TRUE, &jwk);
+				       oidc_jose_alg2keysize(alg), OIDC_JOSE_ALG_SHA256, TRUE, &jwk);
 
-	if (oidc_jwt_parse(r->pool, logout_token, jwt,
-			   oidc_util_key_symmetric_merge(r->pool, oidc_cfg_private_keys_get(cfg), jwk), FALSE,
-			   &err) == FALSE) {
-		oidc_error(r, "oidc_jwt_parse failed: %s", oidc_jose_e2s(r->pool, err));
-		oidc_jwk_destroy(jwk);
+	if (oidc_jose_jwt_parse(r->pool, logout_token, jwt,
+				oidc_util_key_symmetric_merge(r->pool, oidc_cfg_private_keys_get(cfg), jwk), FALSE,
+				&err) == FALSE) {
+		oidc_error(r, "oidc_jose_jwt_parse failed: %s", oidc_jose_e2s(r->pool, err));
+		oidc_jose_jwk_destroy(jwk);
 		return HTTP_BAD_REQUEST;
 	}
 
-	oidc_jwk_destroy(jwk);
+	oidc_jose_jwk_destroy(jwk);
 
 	if (((*jwt)->header.alg == NULL) || (_oidc_strcmp((*jwt)->header.alg, "none") == 0)) {
 		oidc_error(r, "logout token is not signed");
@@ -549,9 +549,9 @@ out:
 	}
 
 	if (jwk != NULL)
-		oidc_jwk_destroy(jwk);
+		oidc_jose_jwk_destroy(jwk);
 	if (jwt != NULL)
-		oidc_jwt_destroy(jwt);
+		oidc_jose_jwt_destroy(jwt);
 
 	oidc_http_set_no_cache_headers(r);
 

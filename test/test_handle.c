@@ -737,7 +737,7 @@ START_TEST(test_handle_response_save_in_session_minimal) {
 	oidc_session_load(r, &session);
 
 	/* construct a minimal id_token with the fields oidc_response_save_in_session needs */
-	oidc_jwt_t *jwt = oidc_jwt_new(r->pool, TRUE, TRUE);
+	oidc_jwt_t *jwt = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
 	jwt->payload.sub = apr_pstrdup(r->pool, "alice");
 	jwt->payload.exp = apr_time_sec(apr_time_now()) + 3600;
 
@@ -757,7 +757,7 @@ START_TEST(test_handle_response_save_in_session_minimal) {
 	ck_assert_ptr_nonnull(session->sub);
 	ck_assert_msg(_oidc_strstr(session->sub, "alice@") != NULL, "sub index should embed sub");
 
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 	oidc_session_free(r, session);
 }
 END_TEST
@@ -769,7 +769,7 @@ START_TEST(test_handle_response_save_in_session_with_userinfo) {
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
-	oidc_jwt_t *jwt = oidc_jwt_new(r->pool, TRUE, TRUE);
+	oidc_jwt_t *jwt = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
 	jwt->payload.sub = apr_pstrdup(r->pool, "alice");
 	jwt->payload.exp = apr_time_sec(apr_time_now()) + 3600;
 	/* embed a sid claim into the id_token payload */
@@ -791,7 +791,7 @@ START_TEST(test_handle_response_save_in_session_with_userinfo) {
 	ck_assert_msg(_oidc_strstr(session->sid, "session-id-xyz@") != NULL, "sid should embed the claim");
 
 	oidc_json_decref(userinfo);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 	oidc_session_free(r, session);
 }
 END_TEST
@@ -803,7 +803,7 @@ START_TEST(test_handle_response_save_in_session_sub_index) {
 	const char *iss = oidc_cfg_provider_issuer_get(provider);
 
 	/* an id_token carrying a distinct "sid" and "sub" */
-	oidc_jwt_t *jwt = oidc_jwt_new(r->pool, TRUE, TRUE);
+	oidc_jwt_t *jwt = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
 	jwt->payload.sub = apr_pstrdup(r->pool, "alice");
 	jwt->payload.exp = apr_time_sec(apr_time_now()) + 3600;
 	oidc_json_object_set_new(jwt->payload.value.json, "sid", oidc_json_string("real-sid"));
@@ -838,12 +838,12 @@ START_TEST(test_handle_response_save_in_session_sub_index) {
 	oidc_cache_get_sid(r, oidc_response_make_sid_iss_unique(r, "alice", iss), &by_sid);
 	ck_assert_ptr_null(by_sid);
 	oidc_session_free(r, s2);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 
 	/* an id_token without "sid": indexed by "sub" only, never in the sid section, with or without
 	 * back-channel logout */
 	ck_assert_ptr_null(oidc_cfg_provider_backchannel_logout_supported_set(r->pool, provider, 0));
-	jwt = oidc_jwt_new(r->pool, TRUE, TRUE);
+	jwt = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
 	jwt->payload.sub = apr_pstrdup(r->pool, "carol");
 	jwt->payload.exp = apr_time_sec(apr_time_now()) + 3600;
 	oidc_session_t *s3 = NULL;
@@ -862,7 +862,7 @@ START_TEST(test_handle_response_save_in_session_sub_index) {
 	ck_assert_ptr_null(by_sid);
 	oidc_session_free(r, s3);
 
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 }
 END_TEST
 
@@ -1017,7 +1017,7 @@ static char *e2e_sign_idtoken_hs256(request_rec *r, const char *issuer, const ch
 	ck_assert_int_eq(oidc_util_key_symmetric_create(r, secret, 0, NULL, TRUE, &jwk), TRUE);
 	ck_assert_ptr_nonnull(jwk);
 
-	oidc_jwt_t *jwt = oidc_jwt_new(pool, TRUE, TRUE);
+	oidc_jwt_t *jwt = oidc_jose_jwt_new(pool, TRUE, TRUE);
 	jwt->header.alg = apr_pstrdup(pool, "HS256");
 	oidc_json_object_set_new(jwt->payload.value.json, "iss", oidc_json_string(issuer));
 	oidc_json_object_set_new(jwt->payload.value.json, "aud", oidc_json_string(client_id));
@@ -1032,11 +1032,11 @@ static char *e2e_sign_idtoken_hs256(request_rec *r, const char *issuer, const ch
 	jwt->payload.iat = now;
 	jwt->payload.exp = now + 600;
 
-	ck_assert_int_eq(oidc_jwt_sign(pool, jwt, jwk, FALSE, &err), TRUE);
+	ck_assert_int_eq(oidc_jose_jwt_sign(pool, jwt, jwk, FALSE, &err), TRUE);
 	char *cser = oidc_jose_jwt_serialize(pool, jwt, &err);
 	ck_assert_ptr_nonnull(cser);
-	oidc_jwk_destroy(jwk);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwk_destroy(jwk);
+	oidc_jose_jwt_destroy(jwt);
 	return cser;
 }
 
@@ -1216,7 +1216,7 @@ START_TEST(test_handle_refresh_grant_id_token_unsigned) {
 	oidc_session_load(r, &session);
 
 	oidc_jose_error_t err;
-	oidc_jwt_t *jwt = oidc_jwt_new(r->pool, TRUE, TRUE);
+	oidc_jwt_t *jwt = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
 	jwt->header.alg = apr_pstrdup(r->pool, "none");
 	apr_time_t now = apr_time_sec(apr_time_now());
 	oidc_json_object_set_new(jwt->payload.value.json, "iss", oidc_json_string("https://idp.example.com"));
@@ -1226,7 +1226,7 @@ START_TEST(test_handle_refresh_grant_id_token_unsigned) {
 	oidc_json_object_set_new(jwt->payload.value.json, "exp", oidc_json_integer(now + 600));
 	char *id_token = oidc_jose_jwt_serialize(r->pool, jwt, &err);
 	ck_assert_ptr_nonnull(id_token);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 
 	e2e_refresh_cache_seed(r, session, "RT-IDT-NONE", id_token);
 
@@ -1722,7 +1722,7 @@ static char *e2e_sign_hybrid_idtoken_handle(request_rec *r, const char *secret, 
 	oidc_jwk_t *jwk = NULL;
 	ck_assert_int_eq(oidc_util_key_symmetric_create(r, secret, 0, NULL, TRUE, &jwk), TRUE);
 
-	oidc_jwt_t *jwt = oidc_jwt_new(r->pool, TRUE, TRUE);
+	oidc_jwt_t *jwt = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
 	jwt->header.alg = apr_pstrdup(r->pool, "HS256");
 	apr_time_t now = apr_time_sec(apr_time_now());
 	oidc_json_object_set_new(jwt->payload.value.json, "iss", oidc_json_string("https://idp.example.com"));
@@ -1742,11 +1742,11 @@ static char *e2e_sign_hybrid_idtoken_handle(request_rec *r, const char *secret, 
 	jwt->payload.iat = now;
 	jwt->payload.exp = now + 600;
 
-	ck_assert_int_eq(oidc_jwt_sign(r->pool, jwt, jwk, FALSE, &err), TRUE);
+	ck_assert_int_eq(oidc_jose_jwt_sign(r->pool, jwt, jwk, FALSE, &err), TRUE);
 	char *cser = oidc_jose_jwt_serialize(r->pool, jwt, &err);
 	ck_assert_ptr_nonnull(cser);
-	oidc_jwk_destroy(jwk);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwk_destroy(jwk);
+	oidc_jose_jwt_destroy(jwt);
 	return cser;
 }
 
@@ -2298,7 +2298,7 @@ START_TEST(test_handle_response_save_in_session_session_mgmt) {
 	oidc_cfg_provider_check_session_iframe_set(r->pool, provider, "https://idp.example.com/check_session");
 	ck_assert_ptr_null(oidc_cmd_cookie_domain_set(oidc_test_cmd_get(OIDCCookieDomain), NULL, "www.example.com"));
 
-	oidc_jwt_t *jwt = oidc_jwt_new(r->pool, TRUE, TRUE);
+	oidc_jwt_t *jwt = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
 	jwt->payload.sub = apr_pstrdup(r->pool, "alice");
 	jwt->payload.exp = apr_time_sec(apr_time_now()) + 3600;
 
@@ -2309,7 +2309,7 @@ START_TEST(test_handle_response_save_in_session_session_mgmt) {
 	ck_assert_str_eq(oidc_session_get_session_state(r, session), "the-session-state");
 	ck_assert_str_eq(oidc_session_get_cookie_domain(r, session), "www.example.com");
 
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 	oidc_session_free(r, session);
 }
 END_TEST
@@ -2326,7 +2326,7 @@ START_TEST(test_handle_response_save_in_session_no_session_state) {
 	oidc_cfg_provider_check_session_iframe_set(r->pool, provider, "https://idp.example.com/check_session");
 	oidc_cfg_provider_session_max_duration_set(r->pool, provider, 0);
 
-	oidc_jwt_t *jwt = oidc_jwt_new(r->pool, TRUE, TRUE);
+	oidc_jwt_t *jwt = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
 	jwt->payload.sub = apr_pstrdup(r->pool, "alice");
 	jwt->payload.exp = apr_time_sec(apr_time_now()) + 3600;
 
@@ -2336,7 +2336,7 @@ START_TEST(test_handle_response_save_in_session_no_session_state) {
 	ck_assert_int_eq(rc, TRUE);
 	ck_assert_str_eq(session->remote_user, "alice");
 
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 	oidc_session_free(r, session);
 }
 END_TEST
@@ -3124,7 +3124,7 @@ START_TEST(test_handle_dpop_returns_proof) {
 	ck_assert_int_eq(oidc_dpop_request(r, c), OK);
 	const char *proof = e2e_dpop_response_proof(r);
 	char *alg = NULL;
-	ck_assert_ptr_nonnull(oidc_proto_jwt_header_peek(r, proof, &alg, NULL, NULL));
+	ck_assert_ptr_nonnull(oidc_jose_jwt_header_peek(r, proof, &alg, NULL, NULL));
 	/* PS256 rather than RS256: RFC 9449 prefers the PSS variants for DPoP proofs */
 	ck_assert_str_eq(alg, "PS256");
 	ck_assert_str_eq(e2e_dpop_proof_htm(r, proof), "GET");
@@ -3270,10 +3270,10 @@ START_TEST(test_handle_userinfo_pass_as_signed_jwt_with_private_keys) {
 	ck_assert_ptr_nonnull(dot2);
 
 	/* confirm it was signed with the configured RSA key; parse the header via
-	 * oidc_proto_jwt_header_peek rather than substring-matching the serialized JSON,
+	 * oidc_jose_jwt_header_peek rather than substring-matching the serialized JSON,
 	 * whose whitespace (e.g. the space after the colon) differs across cjose versions */
 	char *alg = NULL, *kid = NULL;
-	ck_assert_ptr_nonnull(oidc_proto_jwt_header_peek(r, hdr, &alg, NULL, &kid));
+	ck_assert_ptr_nonnull(oidc_jose_jwt_header_peek(r, hdr, &alg, NULL, &kid));
 	ck_assert_str_eq(alg, "RS256");
 	ck_assert_str_eq(kid, "rsa-1");
 
@@ -5285,10 +5285,10 @@ START_TEST(test_handle_jwks_request_never_publishes_private_key) {
 	oidc_json_t *json = NULL;
 
 	/* OIDCPublicKeyFiles does not accept a private key, so put one in the list of keys directly */
-	ck_assert_int_eq(oidc_jwk_parse_pem_private_key(r->pool, "rsa-priv",
-							apr_psprintf(r->pool, "%s/private.pem", oidc_test_srcdir()),
-							&jwk, &err),
-			 TRUE);
+	ck_assert_int_eq(
+	    oidc_jose_jwk_parse_pem_private_key(
+		r->pool, "rsa-priv", apr_psprintf(r->pool, "%s/private.pem", oidc_test_srcdir()), &jwk, &err),
+	    TRUE);
 	APR_ARRAY_PUSH(c->public_keys, const oidc_jwk_t *) = jwk;
 
 	ck_assert_int_eq(oidc_jwks_request(r, c), OK);
@@ -5310,7 +5310,7 @@ START_TEST(test_handle_jwks_request_never_publishes_private_key) {
 
 	oidc_json_decref(json);
 	apr_array_pop(c->public_keys);
-	oidc_jwk_destroy(jwk);
+	oidc_jose_jwk_destroy(jwk);
 }
 END_TEST
 
@@ -5556,7 +5556,7 @@ static char *e2e_sign_backchannel_logout_jwt_ex(request_rec *r, const char *iss,
 	ck_assert_int_eq(oidc_util_key_symmetric_create(r, secret, 0, NULL, TRUE, &jwk), TRUE);
 	ck_assert_ptr_nonnull(jwk);
 
-	oidc_jwt_t *jwt = oidc_jwt_new(pool, TRUE, TRUE);
+	oidc_jwt_t *jwt = oidc_jose_jwt_new(pool, TRUE, TRUE);
 	jwt->header.alg = apr_pstrdup(pool, "HS256");
 	oidc_json_object_set_new(jwt->payload.value.json, "iss", oidc_json_string(iss));
 	oidc_json_object_set_new(jwt->payload.value.json, "aud", oidc_json_string(aud));
@@ -5579,11 +5579,11 @@ static char *e2e_sign_backchannel_logout_jwt_ex(request_rec *r, const char *iss,
 	if (with_iat)
 		jwt->payload.iat = now;
 
-	ck_assert_int_eq(oidc_jwt_sign(pool, jwt, jwk, FALSE, &err), TRUE);
+	ck_assert_int_eq(oidc_jose_jwt_sign(pool, jwt, jwk, FALSE, &err), TRUE);
 	char *cser = oidc_jose_jwt_serialize(pool, jwt, &err);
 	ck_assert_ptr_nonnull(cser);
-	oidc_jwk_destroy(jwk);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwk_destroy(jwk);
+	oidc_jose_jwt_destroy(jwt);
 	return cser;
 }
 
@@ -5599,19 +5599,20 @@ static char *e2e_encrypt_symmetric(request_rec *r, const char *plaintext, const 
 	apr_pool_t *pool = r->pool;
 	oidc_jose_error_t err;
 	oidc_jwk_t *jwk = NULL;
-	ck_assert_int_eq(
-	    oidc_util_key_symmetric_create(r, secret, oidc_alg2keysize("A256KW"), OIDC_JOSE_ALG_SHA256, TRUE, &jwk),
-	    TRUE);
+	ck_assert_int_eq(oidc_util_key_symmetric_create(r, secret, oidc_jose_alg2keysize("A256KW"),
+							OIDC_JOSE_ALG_SHA256, TRUE, &jwk),
+			 TRUE);
 	ck_assert_ptr_nonnull(jwk);
 
-	oidc_jwt_t *jwe = oidc_jwt_new(pool, TRUE, TRUE);
+	oidc_jwt_t *jwe = oidc_jose_jwt_new(pool, TRUE, TRUE);
 	jwe->header.alg = apr_pstrdup(pool, "A256KW");
 	jwe->header.enc = apr_pstrdup(pool, "A256GCM");
 	char *cser = NULL;
-	ck_assert_int_eq(oidc_jwt_encrypt(pool, jwe, jwk, plaintext, (int)_oidc_strlen(plaintext), &cser, &err), TRUE);
+	ck_assert_int_eq(oidc_jose_jwt_encrypt(pool, jwe, jwk, plaintext, (int)_oidc_strlen(plaintext), &cser, &err),
+			 TRUE);
 	ck_assert_ptr_nonnull(cser);
-	oidc_jwk_destroy(jwk);
-	oidc_jwt_destroy(jwe);
+	oidc_jose_jwk_destroy(jwk);
+	oidc_jose_jwt_destroy(jwe);
 	return cser;
 }
 
@@ -5802,7 +5803,7 @@ END_TEST
 /* log "sub" in with an id_token that carries "sid" (none when NULL) and return the stored session */
 static oidc_session_t *e2e_login_session(request_rec *r, oidc_cfg_t *c, oidc_provider_t *provider, const char *sub,
 					 const char *sid) {
-	oidc_jwt_t *jwt = oidc_jwt_new(r->pool, TRUE, TRUE);
+	oidc_jwt_t *jwt = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
 	jwt->payload.sub = apr_pstrdup(r->pool, sub);
 	jwt->payload.exp = apr_time_sec(apr_time_now()) + 3600;
 	if (sid != NULL)
@@ -5813,7 +5814,7 @@ static oidc_session_t *e2e_login_session(request_rec *r, oidc_cfg_t *c, oidc_pro
 						       "Bearer", 600, NULL, "openid", NULL, "st",
 						       "https://www.example.com/protected/", NULL),
 			 TRUE);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 	return session;
 }
 
@@ -6484,7 +6485,7 @@ START_TEST(test_handle_logout_backchannel_events_wrong_member) {
 	oidc_jose_error_t err;
 	oidc_jwk_t *jwk = NULL;
 	ck_assert_int_eq(oidc_util_key_symmetric_create(r, secret, 0, NULL, TRUE, &jwk), TRUE);
-	oidc_jwt_t *jwt = oidc_jwt_new(pool, TRUE, TRUE);
+	oidc_jwt_t *jwt = oidc_jose_jwt_new(pool, TRUE, TRUE);
 	jwt->header.alg = apr_pstrdup(pool, "HS256");
 	oidc_json_object_set_new(jwt->payload.value.json, "iss", oidc_json_string("https://idp.example.com"));
 	oidc_json_object_set_new(jwt->payload.value.json, "aud", oidc_json_string("client_id"));
@@ -6498,11 +6499,11 @@ START_TEST(test_handle_logout_backchannel_events_wrong_member) {
 	jwt->payload.iss = apr_pstrdup(pool, "https://idp.example.com");
 	jwt->payload.sub = apr_pstrdup(pool, "alice");
 	jwt->payload.iat = now;
-	ck_assert_int_eq(oidc_jwt_sign(pool, jwt, jwk, FALSE, &err), TRUE);
+	ck_assert_int_eq(oidc_jose_jwt_sign(pool, jwt, jwk, FALSE, &err), TRUE);
 	char *logout_jwt = oidc_jose_jwt_serialize(pool, jwt, &err);
 	ck_assert_ptr_nonnull(logout_jwt);
-	oidc_jwk_destroy(jwk);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwk_destroy(jwk);
+	oidc_jose_jwt_destroy(jwt);
 
 	char *body = apr_psprintf(r->pool, "logout_token=%s", oidc_http_url_encode(r, logout_jwt));
 	e2e_post_body(r, body);

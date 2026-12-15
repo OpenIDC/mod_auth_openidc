@@ -129,7 +129,7 @@ static void oidc_metadata_conf_parse_profile(request_rec *r, oidc_cfg_t *cfg, co
  * per-request provider built by oidc_metadata_get() is never oidc_cfg_provider_destroy'd
  */
 static apr_status_t oidc_metadata_conf_jwk_list_cleanup(void *data) {
-	oidc_jwk_list_destroy((apr_array_header_t *)data);
+	oidc_jose_jwk_list_destroy((apr_array_header_t *)data);
 	return APR_SUCCESS;
 }
 

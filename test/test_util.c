@@ -1025,7 +1025,7 @@ START_TEST(test_util_jwt_passphrase_rotation) {
 	oidc_crypto_passphrase_t old = {"old-secret-0123456789012345678901", NULL};
 	ck_assert_int_eq(oidc_cfg_passphrase_derive_keys(&old), TRUE);
 	ck_assert_int_eq(oidc_util_jwt_create(r, &old, str, &cser), TRUE);
-	ck_assert_ptr_nonnull(oidc_proto_jwt_header_peek(r, cser, NULL, NULL, &kid));
+	ck_assert_ptr_nonnull(oidc_jose_jwt_header_peek(r, cser, NULL, NULL, &kid));
 	ck_assert_ptr_null(kid);
 
 	/* after the rotation the old passphrase is the second one, and a payload without a "kid"
@@ -1039,7 +1039,7 @@ START_TEST(test_util_jwt_passphrase_rotation) {
 	cser = NULL;
 	ck_assert_int_eq(oidc_util_jwt_create(r, &rotated, str, &cser), TRUE);
 	kid = NULL;
-	ck_assert_ptr_nonnull(oidc_proto_jwt_header_peek(r, cser, NULL, NULL, &kid));
+	ck_assert_ptr_nonnull(oidc_jose_jwt_header_peek(r, cser, NULL, NULL, &kid));
 	ck_assert_str_eq(kid, "1");
 	payload = NULL;
 	ck_assert_int_eq(oidc_util_jwt_verify(r, &rotated, cser, &payload), TRUE);
@@ -1157,13 +1157,13 @@ START_TEST(test_util_key) {
 		      "result is not TRUE");
 	ck_assert_ptr_nonnull(jwk);
 	ck_assert_ptr_null(jwk->kid);
-	oidc_jwk_destroy(jwk);
+	oidc_jose_jwk_destroy(jwk);
 
 	ck_assert_msg(oidc_util_key_symmetric_create(r, "mylongerthansixteensecret", 16, NULL, FALSE, &jwk) == TRUE,
 		      "result is not TRUE");
 	ck_assert_ptr_nonnull(jwk);
 	ck_assert_ptr_null(jwk->kid);
-	oidc_jwk_destroy(jwk);
+	oidc_jose_jwk_destroy(jwk);
 
 	ck_assert_msg(oidc_util_key_symmetric_create(r, "mysecret", 0, "SHA256", TRUE, &jwk) == TRUE,
 		      "result is not TRUE");
@@ -1222,7 +1222,7 @@ START_TEST(test_util_key) {
 	ck_assert_ptr_eq(oidc_util_key_list_first(arr2, OIDC_JOSE_JWK_KTY_OCT, "sig"), jwk3);
 	ck_assert_ptr_null(oidc_util_key_list_first(arr2, OIDC_JOSE_JWK_KTY_RSA, "enc"));
 
-	oidc_jwk_list_destroy_hash(hash3);
+	oidc_jose_jwk_list_destroy_hash(hash3);
 }
 END_TEST
 
@@ -1257,8 +1257,8 @@ START_TEST(test_util_key_sets_hash_merge_precedence) {
 	ck_assert_int_eq(apr_hash_count(merged), 1);
 	ck_assert_ptr_eq(apr_hash_get(merged, "shared-kid", APR_HASH_KEY_STRING), jwk2);
 
-	oidc_jwk_destroy(jwk1);
-	oidc_jwk_destroy(jwk2);
+	oidc_jose_jwk_destroy(jwk1);
+	oidc_jose_jwk_destroy(jwk2);
 }
 END_TEST
 
@@ -1601,8 +1601,8 @@ START_TEST(test_util_hex_and_hash) {
 	ck_assert_str_eq(hex, "0012345678"
 			      "9abcdef0ff");
 
-	ck_assert_msg(oidc_util_hash_string_and_base64url_encode(r, "SHA256", "test", &out) == TRUE,
-		      "oidc_util_hash_string_and_base64url_encode failed");
+	ck_assert_msg(oidc_jose_hash_string_and_base64url_encode(r, "SHA256", "test", &out) == TRUE,
+		      "oidc_jose_hash_string_and_base64url_encode failed");
 	ck_assert_ptr_nonnull(out);
 }
 END_TEST

@@ -497,7 +497,7 @@ static const char *oidc_cfg_parse_key_value(apr_pool_t *pool, const char *enc, c
 /*
  * the JOSE "alg" names the key tuple prefix may carry (RFC 7518 and registered successors),
  * matched in full: a kid or filename segment that merely resembles one ("RSbank", "key") must
- * not pass, which rules out oidc_alg2kty()'s two-character matching here
+ * not pass, which rules out oidc_jose_alg2kty()'s two-character matching here
  */
 static apr_byte_t oidc_cfg_parse_key_alg_is_known(const char *alg) {
 	static const char *known[] = {"RS256",	   "RS384",    "RS512",	       "PS256",	       "PS384",
@@ -672,8 +672,8 @@ const char *oidc_cfg_parse_passphrase(apr_pool_t *pool, const char *arg, char **
 static const char *oidc_cfg_parse_pem_key(apr_pool_t *pool, apr_byte_t is_private, const char *kid, const char *fname,
 					  oidc_jwk_t **jwk) {
 	oidc_jose_error_t err;
-	apr_byte_t rv = is_private ? oidc_jwk_parse_pem_private_key(pool, kid, fname, jwk, &err)
-				   : oidc_jwk_parse_pem_public_key(pool, kid, fname, jwk, &err);
+	apr_byte_t rv = is_private ? oidc_jose_jwk_parse_pem_private_key(pool, kid, fname, jwk, &err)
+				   : oidc_jose_jwk_parse_pem_public_key(pool, kid, fname, jwk, &err);
 	if (rv == FALSE)
 		return apr_psprintf(pool, "oidc_jwk_parse_pem_%s_key failed for (kid=%s) \"%s\": %s",
 				    is_private ? "private" : "public", kid ? kid : "", fname, oidc_jose_e2s(pool, err));
@@ -685,7 +685,7 @@ static const char *oidc_cfg_parse_pem_key(apr_pool_t *pool, apr_byte_t is_privat
  */
 static const char *oidc_cfg_parse_key_alg_check(apr_pool_t *pool, const char *alg, const oidc_jwk_t *jwk,
 						const char *fname) {
-	int kty = oidc_alg2kty(alg);
+	int kty = oidc_jose_alg2kty(alg);
 	/* e.g. the ECDH-ES algorithms, which are among the names that the prefix may carry, without cjose >= 0.8.0 */
 	if (kty < 0)
 		return apr_psprintf(pool, "algorithm \"%s\" is not supported (cjose %s)", alg, oidc_jose_version());
@@ -732,7 +732,7 @@ static const char *oidc_cfg_parse_key_files(apr_pool_t *pool, const char *arg, a
 			return rv;
 		/* keep a pool copy of the derived kid; the probe JWK itself is re-parsed per algorithm below */
 		base_kid = apr_pstrdup(pool, jwk->kid);
-		oidc_jwk_destroy(jwk);
+		oidc_jose_jwk_destroy(jwk);
 		jwk = NULL;
 	}
 
@@ -754,7 +754,7 @@ static const char *oidc_cfg_parse_key_files(apr_pool_t *pool, const char *arg, a
 		if (a != NULL) {
 			rv = oidc_cfg_parse_key_alg_check(pool, a, jwk, fname);
 			if (rv != NULL) {
-				oidc_jwk_destroy(jwk);
+				oidc_jose_jwk_destroy(jwk);
 				return rv;
 			}
 			jwk->alg = apr_pstrdup(pool, a);

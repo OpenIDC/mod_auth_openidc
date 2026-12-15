@@ -203,19 +203,19 @@ static apr_byte_t oidc_proto_request_object_encryption_jwk_by_type(request_rec *
 			continue;
 		}
 
-		if (oidc_jwk_parse_json(r->pool, elem, &key, &err) == FALSE) {
-			oidc_warn(r, "oidc_jwk_parse_json failed: %s", oidc_jose_e2s(r->pool, err));
+		if (oidc_jose_jwk_parse_json(r->pool, elem, &key, &err) == FALSE) {
+			oidc_warn(r, "oidc_jose_jwk_parse_json failed: %s", oidc_jose_e2s(r->pool, err));
 			continue;
 		}
 
 		if (key_type == key->kty) {
-			oidc_jwk_to_json(r->pool, key, &jwk_json, &err);
+			oidc_jose_jwk_to_json(r->pool, key, &jwk_json, &err);
 			oidc_debug(r, "found matching encryption key type for key: %s", jwk_json);
 			*jwk = key;
 			break;
 		}
 
-		oidc_jwk_destroy(key);
+		oidc_jose_jwk_destroy(key);
 	}
 
 	/* no need anymore for the parsed oidc_json_t contents, release the it */
@@ -267,7 +267,7 @@ static oidc_jwk_t *oidc_proto_request_object_signing_jwk_get(request_rec *r, con
 							     const struct oidc_provider_t *provider,
 							     oidc_jwt_t *request_object, int *jwk_needs_destroy) {
 	oidc_jwk_t *sjwk = NULL;
-	int kty = oidc_jwt_alg2kty(request_object);
+	int kty = oidc_jose_jwt_alg2kty(request_object);
 
 	*jwk_needs_destroy = 0;
 
@@ -312,12 +312,12 @@ static apr_byte_t oidc_proto_request_object_sign(request_rec *r, const oidc_cfg_
 	if (sjwk == NULL)
 		return FALSE;
 
-	apr_byte_t rv = oidc_jwt_sign(r->pool, request_object, sjwk, FALSE, &err);
+	apr_byte_t rv = oidc_jose_jwt_sign(r->pool, request_object, sjwk, FALSE, &err);
 	if (rv == FALSE)
 		oidc_error(r, "signing Request Object failed: %s", oidc_jose_e2s(r->pool, err));
 
 	if (jwk_needs_destroy)
-		oidc_jwk_destroy(sjwk);
+		oidc_jose_jwk_destroy(sjwk);
 
 	return rv;
 }
@@ -333,14 +333,15 @@ static oidc_jwk_t *oidc_proto_request_object_encryption_jwk_get(request_rec *r, 
 								const oidc_jwt_t *jwe, const char *signing_alg) {
 	oidc_jwk_t *ejwk = NULL;
 
-	switch (oidc_jwt_alg2kty(jwe)) {
+	switch (oidc_jose_jwt_alg2kty(jwe)) {
 	case OIDC_JOSE_JWK_KTY_RSA:
 	case OIDC_JOSE_JWK_KTY_EC:
-		oidc_proto_request_object_encryption_jwk_by_type(r, cfg, provider, oidc_jwt_alg2kty(jwe), &ejwk);
+		oidc_proto_request_object_encryption_jwk_by_type(r, cfg, provider, oidc_jose_jwt_alg2kty(jwe), &ejwk);
 		break;
 	case OIDC_JOSE_JWK_KTY_OCT:
 		oidc_util_key_symmetric_create(r, oidc_cfg_provider_client_secret_get(provider),
-					       oidc_alg2keysize(jwe->header.alg), OIDC_JOSE_ALG_SHA256, FALSE, &ejwk);
+					       oidc_jose_alg2keysize(jwe->header.alg), OIDC_JOSE_ALG_SHA256, FALSE,
+					       &ejwk);
 		break;
 	default:
 		oidc_error(r, "unsupported encryption algorithm, no key type for algorithm: %s", signing_alg);
@@ -371,12 +372,12 @@ static char *oidc_proto_request_object_encrypt(request_rec *r, oidc_cfg_t *cfg, 
 	/* NB: encrypt exactly the serialized bytes, without the trailing NUL: a JWE
 	 * plaintext that is a Nested JWT must be the bare compact JWS, or the OP's
 	 * base64url decode of the inner signature segment trips over the stray byte */
-	if (oidc_jwt_encrypt(r->pool, jwe, ejwk, cser, (int)_oidc_strlen(cser), &serialized, &err) == FALSE) {
+	if (oidc_jose_jwt_encrypt(r->pool, jwe, ejwk, cser, (int)_oidc_strlen(cser), &serialized, &err) == FALSE) {
 		oidc_error(r, "encrypting JWT failed: %s", oidc_jose_e2s(r->pool, err));
 		serialized = NULL;
 	}
 
-	oidc_jwk_destroy(ejwk);
+	oidc_jose_jwk_destroy(ejwk);
 
 	return serialized;
 }
@@ -394,7 +395,7 @@ static char *oidc_proto_request_object_create(request_rec *r, oidc_cfg_t *cfg, c
 	oidc_debug(r, "enter");
 
 	/* create the request object value */
-	oidc_jwt_t *request_object = oidc_jwt_new(r->pool, TRUE, TRUE);
+	oidc_jwt_t *request_object = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
 
 	/* set basic values: iss, aud, iat, nbf, exp and merge static config */
 	oidc_proto_request_object_claims_set(r, provider, request_object_config, request_object, ttl);
@@ -417,7 +418,7 @@ static char *oidc_proto_request_object_create(request_rec *r, oidc_cfg_t *cfg, c
 	    (oidc_proto_request_object_sign(r, cfg, provider, request_object) == FALSE))
 		goto out;
 
-	jwe = oidc_jwt_new(r->pool, TRUE, FALSE);
+	jwe = oidc_jose_jwt_new(r->pool, TRUE, FALSE);
 	if (jwe == NULL) {
 		oidc_error(r, "creating JWE failed");
 		goto out;
@@ -440,12 +441,12 @@ static char *oidc_proto_request_object_create(request_rec *r, oidc_cfg_t *cfg, c
 
 out:
 
-	oidc_jwt_destroy(request_object);
-	oidc_jwt_destroy(jwe);
+	oidc_jose_jwt_destroy(request_object);
+	oidc_jose_jwt_destroy(jwe);
 
 	if (serialized_request_object != NULL) {
 		oidc_debug(r, "serialized request object JWT header = \"%s\"",
-			   oidc_proto_jwt_header_peek(r, serialized_request_object, NULL, NULL, NULL));
+			   oidc_jose_jwt_header_peek(r, serialized_request_object, NULL, NULL, NULL));
 		oidc_debug(r, "serialized request object = \"%s\"", serialized_request_object);
 	}
 

@@ -110,12 +110,12 @@ apr_byte_t oidc_proto_dpop_create(request_rec *r, const oidc_cfg_t *cfg, const c
 		goto end;
 
 	oidc_json_object_set_new(jwt->header.value.json, OIDC_CLAIM_TYP, oidc_json_string(OIDC_PROTO_DPOP_JWT_TYP));
-	if (oidc_jwk_to_public_json(r->pool, jwk, &s_jwk, &err) == FALSE) {
-		oidc_error(r, "oidc_jwk_to_public_json failed: %s", oidc_jose_e2s(r->pool, err));
+	if (oidc_jose_jwk_to_public_json(r->pool, jwk, &s_jwk, &err) == FALSE) {
+		oidc_error(r, "oidc_jose_jwk_to_public_json failed: %s", oidc_jose_e2s(r->pool, err));
 		goto end;
 	}
-	if (oidc_jwt_hdr_set_json(jwt, OIDC_CLAIM_JWK, s_jwk, &err) == FALSE) {
-		oidc_error(r, "oidc_jwt_hdr_set_json failed: %s", oidc_jose_e2s(r->pool, err));
+	if (oidc_jose_jwt_hdr_set_json(jwt, OIDC_CLAIM_JWK, s_jwk, &err) == FALSE) {
+		oidc_error(r, "oidc_jose_jwt_hdr_set_json failed: %s", oidc_jose_e2s(r->pool, err));
 		goto end;
 	}
 
@@ -145,7 +145,7 @@ apr_byte_t oidc_proto_dpop_create(request_rec *r, const oidc_cfg_t *cfg, const c
 end:
 
 	if (jwt)
-		oidc_jwt_destroy(jwt);
+		oidc_jose_jwt_destroy(jwt);
 
 	return rv;
 }

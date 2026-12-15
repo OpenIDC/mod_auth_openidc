@@ -45,7 +45,7 @@
 #include "cfg/oauth.h"        /* oidc_cmd_oauth_verify_shared_keys_set, ... */
 #include "cfg/provider.h"     /* oidc_cfg_provider_client_secret_set */
 #include "http/http.h"             /* oidc_http_url_encode / _decode */
-#include "jose/jose.h"             /* oidc_jwt_new, oidc_jwt_sign, oidc_jwk_destroy, ... */
+#include "jose/jose.h"             /* oidc_jose_jwt_new, oidc_jose_jwt_sign, oidc_jose_jwk_destroy, ... */
 #include "mod_auth_openidc.h" /* auth_openidc_module */
 #include "handle/oauth.h"            /* oidc_oauth_get_bearer_token, oidc_oauth_check_userid */
 #include "util/key.h"         /* oidc_util_key_symmetric_create */
@@ -79,7 +79,7 @@ static apr_hash_t *g_shared_keys = NULL;
 
 static void fuzz_shared_keys_destroy(void) {
 	if (g_shared_keys != NULL)
-		oidc_jwk_list_destroy_hash(g_shared_keys);
+		oidc_jose_jwk_list_destroy_hash(g_shared_keys);
 	g_shared_keys = NULL;
 	for (int i = 0; i < FUZZ_MAX_SHARED_KEYS; i++)
 		g_cjose_keys[i] = NULL;
@@ -162,13 +162,13 @@ static const char *fuzz_maybe_sign(request_rec *r, const char *value) {
 		oidc_json_decref(payload);
 		return value;
 	}
-	oidc_jwt_t *jwt = oidc_jwt_new(r->pool, TRUE, FALSE);
+	oidc_jwt_t *jwt = oidc_jose_jwt_new(r->pool, TRUE, FALSE);
 	jwt->header.alg = apr_pstrdup(r->pool, "HS256");
 	jwt->payload.value.json = payload;
-	if (oidc_jwt_sign(r->pool, jwt, jwk, FALSE, &err) == TRUE)
+	if (oidc_jose_jwt_sign(r->pool, jwt, jwk, FALSE, &err) == TRUE)
 		cser = oidc_jose_jwt_serialize(r->pool, jwt, &err);
-	oidc_jwk_destroy(jwk);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwk_destroy(jwk);
+	oidc_jose_jwt_destroy(jwt);
 
 	return cser ? cser : value;
 }

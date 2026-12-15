@@ -172,7 +172,7 @@ int verify(int argc, char **argv, apr_pool_t *pool) {
 	oidc_json_t *json = json_loads(s_jwk, 0, &json_error);
 
 	oidc_jose_error_t oidc_err;
-	oidc_jwk_t *jwk = oidc_jwk_parse(pool, json, &oidc_err);
+	oidc_jwk_t *jwk = oidc_jose_jwk_parse(pool, json, &oidc_err);
 	if (jwk == NULL) {
 		fprintf(stderr, "could not import JWK: %s [file: %s, function: %s, line: %d]\n", oidc_err.text,
 			oidc_err.source, oidc_err.function, oidc_err.line);
@@ -196,7 +196,7 @@ int verify(int argc, char **argv, apr_pool_t *pool) {
 	fprintf(stdout, "%s", plaintext);
 
 	cjose_jws_release(jws);
-	oidc_jwk_destroy(jwk);
+	oidc_jose_jwk_destroy(jwk);
 	oidc_json_decref(json);
 
 	return 0;
@@ -220,7 +220,7 @@ int decrypt(int argc, char **argv, apr_pool_t *pool) {
 	oidc_json_t *json = json_loads(s_jwk, 0, &json_error);
 
 	oidc_jose_error_t oidc_err;
-	oidc_jwk_t *jwk = oidc_jwk_parse(pool, json, &oidc_err);
+	oidc_jwk_t *jwk = oidc_jose_jwk_parse(pool, json, &oidc_err);
 	if (jwk == NULL) {
 		fprintf(stderr, "could not import JWK: %s [file: %s, function: %s, line: %d]\n", oidc_err.text,
 			oidc_err.source, oidc_err.function, oidc_err.line);
@@ -230,14 +230,14 @@ int decrypt(int argc, char **argv, apr_pool_t *pool) {
 	apr_hash_set(keys, jwk->kid ? jwk->kid : "dummy", APR_HASH_KEY_STRING, jwk);
 
 	char *plaintext = NULL;
-	if (oidc_jwe_decrypt(pool, s_jwt, keys, &plaintext, NULL, &oidc_err, TRUE) == FALSE) {
-		fprintf(stderr, "oidc_jwe_decrypt failed: %s [file: %s, function: %s, line: %d]\n", oidc_err.text,
+	if (oidc_jose_jwe_decrypt(pool, s_jwt, keys, &plaintext, NULL, &oidc_err, TRUE) == FALSE) {
+		fprintf(stderr, "oidc_jose_jwe_decrypt failed: %s [file: %s, function: %s, line: %d]\n", oidc_err.text,
 			oidc_err.source, oidc_err.function, oidc_err.line);
 		return -1;
 	}
 
 	fprintf(stdout, "%s", plaintext);
-	oidc_jwk_destroy(jwk);
+	oidc_jose_jwk_destroy(jwk);
 	oidc_json_decref(json);
 
 	return 0;
@@ -254,26 +254,26 @@ int key2jwk(int argc, char **argv, apr_pool_t *pool) {
 	int is_private_key = (argc > 3);
 
 	if (is_private_key) {
-		if (oidc_jwk_parse_pem_private_key(pool, NULL, argv[2], &jwk, &err) == FALSE) {
-			fprintf(stderr, "oidc_jwk_parse_pem_private_key failed: %s", oidc_jose_e2s(pool, err));
+		if (oidc_jose_jwk_parse_pem_private_key(pool, NULL, argv[2], &jwk, &err) == FALSE) {
+			fprintf(stderr, "oidc_jose_jwk_parse_pem_private_key failed: %s", oidc_jose_e2s(pool, err));
 			return -1;
 		}
 	} else {
-		if (oidc_jwk_parse_pem_public_key(pool, NULL, argv[2], &jwk, &err) == FALSE) {
-			fprintf(stderr, "oidc_jwk_parse_pem_public_key failed: %s", oidc_jose_e2s(pool, err));
+		if (oidc_jose_jwk_parse_pem_public_key(pool, NULL, argv[2], &jwk, &err) == FALSE) {
+			fprintf(stderr, "oidc_jose_jwk_parse_pem_public_key failed: %s", oidc_jose_e2s(pool, err));
 			return -1;
 		}
 	}
 
 	char *s_json = NULL;
-	if (oidc_jwk_to_json(pool, jwk, &s_json, &err) == FALSE) {
-		fprintf(stderr, "oidc_jwk_to_json failed: %s", oidc_jose_e2s(pool, err));
+	if (oidc_jose_jwk_to_json(pool, jwk, &s_json, &err) == FALSE) {
+		fprintf(stderr, "oidc_jose_jwk_to_json failed: %s", oidc_jose_e2s(pool, err));
 		return -1;
 	}
 
 	fprintf(stdout, "%s", s_json);
 
-	oidc_jwk_destroy(jwk);
+	oidc_jose_jwk_destroy(jwk);
 
 	return 0;
 }
@@ -294,8 +294,8 @@ int enckey(int argc, char **argv, apr_pool_t *pool) {
 
 	oidc_jose_error_t err;
 	char *s_json = NULL;
-	if (oidc_jwk_to_json(pool, jwk, &s_json, &err) == FALSE) {
-		fprintf(stderr, "oidc_jwk_to_json failed");
+	if (oidc_jose_jwk_to_json(pool, jwk, &s_json, &err) == FALSE) {
+		fprintf(stderr, "oidc_jose_jwk_to_json failed");
 		return -1;
 	}
 
@@ -336,8 +336,8 @@ int hash_base64url(int argc, char **argv, apr_pool_t *pool) {
 			return -1;
 		}
 	} else {
-		if (oidc_util_hash_string_and_base64url_encode(r, algo, argv[2], &output) == FALSE) {
-			fprintf(stderr, "oidc_util_hash_string_and_base64url_encode failed");
+		if (oidc_jose_hash_string_and_base64url_encode(r, algo, argv[2], &output) == FALSE) {
+			fprintf(stderr, "oidc_jose_hash_string_and_base64url_encode failed");
 			return -1;
 		}
 	}

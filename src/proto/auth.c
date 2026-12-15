@@ -92,7 +92,7 @@ static apr_byte_t oidc_proto_endpoint_client_secret_post(request_rec *r, const c
 static apr_byte_t oidc_proto_jwt_create(request_rec *r, const char *client_id, oidc_proto_endpoint_auth_aud_t audience,
 					oidc_jwt_t **out) {
 
-	*out = oidc_jwt_new(r->pool, TRUE, TRUE);
+	*out = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
 	oidc_jwt_t *jwt = *out;
 
 	/* RFC 10070 section 4: type the assertion explicitly, but only when its audience is the issuer identifier;
@@ -147,11 +147,11 @@ static apr_byte_t oidc_proto_endpoint_auth_client_secret_jwt(request_rec *r, con
 	if (oidc_proto_jwt_create(r, client_id, audience, &jwt) == FALSE)
 		return FALSE;
 
-	oidc_jwk_t *jwk = oidc_jwk_create_symmetric_key(r->pool, NULL, (const unsigned char *)client_secret,
-							(unsigned int)_oidc_strlen(client_secret), FALSE, &err);
+	oidc_jwk_t *jwk = oidc_jose_jwk_create_symmetric_key(r->pool, NULL, (const unsigned char *)client_secret,
+							     (unsigned int)_oidc_strlen(client_secret), FALSE, &err);
 	if (jwk == NULL) {
 		oidc_error(r, "parsing of client secret into JWK failed: %s", oidc_jose_e2s(r->pool, err));
-		oidc_jwt_destroy(jwt);
+		oidc_jose_jwt_destroy(jwt);
 		return FALSE;
 	}
 
@@ -159,8 +159,8 @@ static apr_byte_t oidc_proto_endpoint_auth_client_secret_jwt(request_rec *r, con
 
 	oidc_proto_jwt_sign_and_add(r, params, jwt, jwk);
 
-	oidc_jwt_destroy(jwt);
-	oidc_jwk_destroy(jwk);
+	oidc_jose_jwt_destroy(jwt);
+	oidc_jose_jwk_destroy(jwk);
 
 	return TRUE;
 }
@@ -244,7 +244,7 @@ static apr_byte_t oidc_proto_endpoint_auth_private_key_jwt(request_rec *r, const
 		// oidc_proto_jwt_sign_and_add will fail later if no corresponding key was configured
 		alg = token_endpoint_auth_alg;
 	} else {
-		alg = oidc_jwk_default_jws_alg(jwk);
+		alg = oidc_jose_jwk_default_jws_alg(jwk);
 		if (alg == NULL) {
 			oidc_error(
 			    r, "no valid signing key (RSA or Elliptic Curve) could be found in " OIDCPrivateKeyFiles);
@@ -261,7 +261,7 @@ static apr_byte_t oidc_proto_endpoint_auth_private_key_jwt(request_rec *r, const
 end:
 
 	if (jwt)
-		oidc_jwt_destroy(jwt);
+		oidc_jose_jwt_destroy(jwt);
 
 	return rv;
 }

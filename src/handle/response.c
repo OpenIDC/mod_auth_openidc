@@ -473,7 +473,7 @@ static apr_byte_t oidc_response_flows(request_rec *r, oidc_cfg_t *c, const oidc_
 	}
 
 	if ((rc == FALSE) && (*jwt != NULL)) {
-		oidc_jwt_destroy(*jwt);
+		oidc_jose_jwt_destroy(*jwt);
 		*jwt = NULL;
 	}
 
@@ -723,7 +723,7 @@ end:
 	if (proto_state)
 		oidc_proto_state_destroy(proto_state);
 	if (id_token)
-		oidc_jwt_destroy(id_token);
+		oidc_jose_jwt_destroy(id_token);
 	if (userinfo_claims)
 		oidc_json_decref(userinfo_claims);
 

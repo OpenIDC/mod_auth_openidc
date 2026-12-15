@@ -318,8 +318,8 @@ void oidc_metadata_get_jwks(request_rec *r, const oidc_json_t *json, apr_array_h
 
 		elem = oidc_json_array_get(keys, i);
 
-		if (oidc_jwk_parse_json(r->pool, elem, &jwk, &err) == FALSE) {
-			oidc_warn(r, "oidc_jwk_parse_json failed: %s", oidc_jose_e2s(r->pool, err));
+		if (oidc_jose_jwk_parse_json(r->pool, elem, &jwk, &err) == FALSE) {
+			oidc_warn(r, "oidc_jose_jwk_parse_json failed: %s", oidc_jose_e2s(r->pool, err));
 			continue;
 		}
 

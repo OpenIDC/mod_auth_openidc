@@ -221,7 +221,7 @@ apr_byte_t oidc_proto_jwt_verify(request_rec *r, oidc_cfg_t *cfg, oidc_jwt_t *jw
 			      "performed against statically configured keys");
 		/* the JWKs URI was provided, but let's see if it makes sense to pull down keys, i.e. if it is an
 		 * asymmetric signature */
-	} else if (oidc_jwt_alg2kty(jwt) == OIDC_JOSE_JWK_KTY_OCT) {
+	} else if (oidc_jose_jwt_alg2kty(jwt) == OIDC_JOSE_JWK_KTY_OCT) {
 		oidc_debug(r,
 			   "\"%s\" is set, but the JWT has a symmetric signature so we won't pull/use keys from there",
 			   (jwks_uri->signed_uri != NULL) ? "signed_jwks_uri" : "jwks_uri");
@@ -231,13 +231,13 @@ apr_byte_t oidc_proto_jwt_verify(request_rec *r, oidc_cfg_t *cfg, oidc_jwt_t *jw
 		force_refresh = FALSE;
 		if (oidc_proto_jwks_uri_keys(r, cfg, jwt, jwks_uri, ssl_validate_server, dynamic_keys,
 					     &force_refresh) == FALSE) {
-			oidc_jwk_list_destroy_hash(dynamic_keys);
+			oidc_jose_jwk_list_destroy_hash(dynamic_keys);
 			return FALSE;
 		}
 	}
 
 	/* do the actual JWS verification with the locally and remotely provided key material */
-	rv = oidc_jwt_verify(r->pool, jwt, oidc_proto_jwt_verify_keys_merge(r, static_keys, dynamic_keys), &err);
+	rv = oidc_jose_jwt_verify(r->pool, jwt, oidc_proto_jwt_verify_keys_merge(r, static_keys, dynamic_keys), &err);
 
 	/*
 	 * if no kid was provided we may have used stale keys from the cache, so we'll refresh it -- but
@@ -251,21 +251,21 @@ apr_byte_t oidc_proto_jwt_verify(request_rec *r, oidc_cfg_t *cfg, oidc_jwt_t *jw
 		    oidc_jose_e2s(r->pool, err));
 		force_refresh = TRUE;
 		/* destroy the list to avoid memory leaks when keys with the same kid are retrieved */
-		oidc_jwk_list_destroy_hash(dynamic_keys);
+		oidc_jose_jwk_list_destroy_hash(dynamic_keys);
 		oidc_proto_jwks_uri_keys(r, cfg, jwt, jwks_uri, ssl_validate_server, dynamic_keys, &force_refresh);
-		rv =
-		    oidc_jwt_verify(r->pool, jwt, oidc_proto_jwt_verify_keys_merge(r, static_keys, dynamic_keys), &err);
+		rv = oidc_jose_jwt_verify(r->pool, jwt, oidc_proto_jwt_verify_keys_merge(r, static_keys, dynamic_keys),
+					  &err);
 	}
 
 	if (rv == FALSE) {
 		oidc_error(r, "JWT signature verification failed: %s", oidc_jose_e2s(r->pool, err));
-		oidc_jwk_list_destroy_hash(dynamic_keys);
+		oidc_jose_jwk_list_destroy_hash(dynamic_keys);
 		return FALSE;
 	}
 
 	oidc_debug(r, "JWT signature verification with algorithm \"%s\" was successful", jwt->header.alg);
 
-	oidc_jwk_list_destroy_hash(dynamic_keys);
+	oidc_jose_jwk_list_destroy_hash(dynamic_keys);
 	return TRUE;
 }
 
@@ -276,7 +276,7 @@ apr_byte_t oidc_proto_jwt_verify(request_rec *r, oidc_cfg_t *cfg, oidc_jwt_t *jw
 const char *oidc_proto_jwt_alg_for_key(const oidc_jwk_t *jwk, apr_byte_t use_psa_for_rsa) {
 	if ((jwk != NULL) && (jwk->kty == OIDC_JOSE_JWK_KTY_RSA) && (use_psa_for_rsa == TRUE))
 		return OIDC_JOSE_HDR_ALG_PS256;
-	return oidc_jwk_default_jws_alg(jwk);
+	return oidc_jose_jwk_default_jws_alg(jwk);
 }
 
 apr_byte_t oidc_proto_jwt_create_from_first_pkey(request_rec *r, const oidc_cfg_t *cfg, oidc_jwk_t **jwk,
@@ -291,7 +291,7 @@ apr_byte_t oidc_proto_jwt_create_from_first_pkey(request_rec *r, const oidc_cfg_
 		goto end;
 	}
 
-	*jwt = oidc_jwt_new(r->pool, TRUE, TRUE);
+	*jwt = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
 	if (*jwt == NULL)
 		goto end;
 
@@ -316,8 +316,8 @@ apr_byte_t oidc_proto_jwt_sign_and_serialize(request_rec *r, const oidc_jwk_t *j
 	apr_byte_t rv = FALSE;
 	oidc_jose_error_t err;
 
-	if (oidc_jwt_sign(r->pool, jwt, jwk, FALSE, &err) == FALSE) {
-		oidc_error(r, "oidc_jwt_sign failed: %s", oidc_jose_e2s(r->pool, err));
+	if (oidc_jose_jwt_sign(r->pool, jwt, jwk, FALSE, &err) == FALSE) {
+		oidc_error(r, "oidc_jose_jwt_sign failed: %s", oidc_jose_e2s(r->pool, err));
 		goto end;
 	}
 

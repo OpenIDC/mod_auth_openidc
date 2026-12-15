@@ -403,14 +403,14 @@ apr_byte_t oidc_proto_idtoken_parse(request_rec *r, oidc_cfg_t *cfg, const oidc_
 	char *alg = NULL;
 	/* NB: not as an argument of the debug call below: those are only evaluated when debug logging is on, and
 	 * the "alg" sets the size of the key that is derived from the client secret to decrypt the id_token with */
-	const char *header = oidc_proto_jwt_header_peek(r, id_token, &alg, NULL, NULL);
+	const char *header = oidc_jose_jwt_header_peek(r, id_token, &alg, NULL, NULL);
 	oidc_debug(r, "enter: id_token header=%s", header);
 	apr_hash_t *decryption_keys = NULL;
 
 	char buf[APR_RFC822_DATE_LEN + 1];
 	oidc_jose_error_t err;
 	oidc_jwk_t *jwk = NULL;
-	if (oidc_util_key_symmetric_create(r, oidc_cfg_provider_client_secret_get(provider), oidc_alg2keysize(alg),
+	if (oidc_util_key_symmetric_create(r, oidc_cfg_provider_client_secret_get(provider), oidc_jose_alg2keysize(alg),
 					   OIDC_JOSE_ALG_SHA256, TRUE, &jwk) == FALSE)
 		return FALSE;
 
@@ -419,16 +419,16 @@ apr_byte_t oidc_proto_idtoken_parse(request_rec *r, oidc_cfg_t *cfg, const oidc_
 		decryption_keys =
 		    oidc_util_key_sets_merge(r->pool, decryption_keys, oidc_cfg_provider_client_keys_get(provider));
 
-	if (oidc_jwt_parse(r->pool, id_token, jwt, decryption_keys, FALSE, &err) == FALSE) {
-		oidc_error(r, "oidc_jwt_parse failed: %s", oidc_jose_e2s(r->pool, err));
+	if (oidc_jose_jwt_parse(r->pool, id_token, jwt, decryption_keys, FALSE, &err) == FALSE) {
+		oidc_error(r, "oidc_jose_jwt_parse failed: %s", oidc_jose_e2s(r->pool, err));
 		OIDC_METRICS_ERROR_REASON(r, "parse");
-		oidc_jwt_destroy(*jwt);
+		oidc_jose_jwt_destroy(*jwt);
 		*jwt = NULL;
-		oidc_jwk_destroy(jwk);
+		oidc_jose_jwk_destroy(jwk);
 		return FALSE;
 	}
 
-	oidc_jwk_destroy(jwk);
+	oidc_jose_jwk_destroy(jwk);
 	oidc_debug(r, "successfully parsed (and possibly decrypted) JWT with header=%s, and payload=%s",
 		   (*jwt)->header.value.str, (*jwt)->payload.value.str);
 
@@ -446,7 +446,7 @@ apr_byte_t oidc_proto_idtoken_parse(request_rec *r, oidc_cfg_t *cfg, const oidc_
 		jwk = NULL;
 		if (oidc_util_key_symmetric_create(r, oidc_cfg_provider_client_secret_get(provider), 0, NULL, TRUE,
 						   &jwk) == FALSE) {
-			oidc_jwt_destroy(*jwt);
+			oidc_jose_jwt_destroy(*jwt);
 			*jwt = NULL;
 			return FALSE;
 		}
@@ -459,18 +459,18 @@ apr_byte_t oidc_proto_idtoken_parse(request_rec *r, oidc_cfg_t *cfg, const oidc_
 
 			oidc_error(r, "id_token signature could not be validated, aborting");
 			OIDC_METRICS_ERROR_REASON(r, "signature");
-			oidc_jwt_destroy(*jwt);
+			oidc_jose_jwt_destroy(*jwt);
 			*jwt = NULL;
-			oidc_jwk_destroy(jwk);
+			oidc_jose_jwk_destroy(jwk);
 			return FALSE;
 		}
-		oidc_jwk_destroy(jwk);
+		oidc_jose_jwk_destroy(jwk);
 	}
 
 	/* this is where the meat is */
 	if (oidc_proto_validate_idtoken(r, cfg, provider, *jwt, nonce) == FALSE) {
 		oidc_error(r, "id_token payload could not be validated, aborting");
-		oidc_jwt_destroy(*jwt);
+		oidc_jose_jwt_destroy(*jwt);
 		*jwt = NULL;
 		return FALSE;
 	}

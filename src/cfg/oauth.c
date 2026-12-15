@@ -341,9 +341,9 @@ static const char *oidc_cmd_oauth_shared_keys_add(cmd_parms *cmd, const char *ar
 	if (rv != NULL)
 		return rv;
 
-	jwk = oidc_jwk_create_symmetric_key(cmd->pool, kid, (const unsigned char *)secret, key_len, TRUE, &err);
+	jwk = oidc_jose_jwk_create_symmetric_key(cmd->pool, kid, (const unsigned char *)secret, key_len, TRUE, &err);
 	if (jwk == NULL) {
-		return apr_psprintf(cmd->pool, "oidc_jwk_create_symmetric_key failed for (kid=%s) \"%s\": %s", kid,
+		return apr_psprintf(cmd->pool, "oidc_jose_jwk_create_symmetric_key failed for (kid=%s) \"%s\": %s", kid,
 				    secret, oidc_jose_e2s(cmd->pool, err));
 	}
 
@@ -404,7 +404,7 @@ void oidc_cfg_oauth_merge(apr_pool_t *pool, oidc_oauth_t *dst, const oidc_oauth_
 		dst->introspection_endpoint_auth_alg = add->introspection_endpoint_auth_alg;
 
 	dst->verify_public_keys =
-	    oidc_jwk_list_copy(pool, _oidc_cfg_merge_ptr(add->verify_public_keys, base->verify_public_keys));
+	    oidc_jose_jwk_list_copy(pool, _oidc_cfg_merge_ptr(add->verify_public_keys, base->verify_public_keys));
 
 	if (add->introspection_token_expiry_claim_name != NULL) {
 		dst->introspection_token_expiry_claim_name = add->introspection_token_expiry_claim_name;
@@ -426,10 +426,10 @@ void oidc_cfg_oauth_merge(apr_pool_t *pool, oidc_oauth_t *dst, const oidc_oauth_
 void oidc_cfg_oauth_destroy(oidc_oauth_t *o) {
 	if (o == NULL)
 		return;
-	oidc_jwk_list_destroy(o->verify_public_keys);
+	oidc_jose_jwk_list_destroy(o->verify_public_keys);
 	o->verify_public_keys = NULL;
-	oidc_jwk_list_destroy_hash(o->verify_shared_keys);
+	oidc_jose_jwk_list_destroy_hash(o->verify_shared_keys);
 	o->verify_shared_keys = NULL;
-	oidc_jwk_list_destroy_hash(o->decrypt_shared_keys);
+	oidc_jose_jwk_list_destroy_hash(o->decrypt_shared_keys);
 	o->decrypt_shared_keys = NULL;
 }

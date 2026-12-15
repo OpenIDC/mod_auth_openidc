@@ -273,7 +273,7 @@ START_TEST(test_cmd_oauth_verify_shared_keys) {
 	ck_assert_str_eq(jwk->use, "enc");
 	ck_assert_str_eq(jwk->kid, "mykid");
 
-	oidc_jwk_list_destroy_hash(keys);
+	oidc_jose_jwk_list_destroy_hash(keys);
 }
 END_TEST
 
@@ -307,7 +307,7 @@ START_TEST(test_cmd_oauth_decrypt_shared_keys) {
 	ck_assert_str_eq(jwk->use, "enc");
 	ck_assert_str_eq(jwk->kid, "mykid");
 
-	oidc_jwk_list_destroy_hash(keys);
+	oidc_jose_jwk_list_destroy_hash(keys);
 }
 END_TEST
 
@@ -944,7 +944,7 @@ START_TEST(test_cfg_parse_public_key_files) {
 	/* file does not exist */
 	ck_assert_ptr_nonnull(oidc_cfg_parse_public_key_files(pool, "rsa-x#/nonexistent.pem", &keys));
 
-	oidc_jwk_list_destroy(keys);
+	oidc_jose_jwk_list_destroy(keys);
 }
 END_TEST
 
@@ -964,9 +964,9 @@ START_TEST(test_cfg_parse_key_files_alg) {
 	ck_assert_str_eq(jwk->alg, "RSA-OAEP");
 	ck_assert_str_eq(jwk->kid, "rsa-1");
 	/* the "alg" must be published in the JWK JSON so an OP can select the key */
-	ck_assert_int_eq(oidc_jwk_to_json(pool, jwk, &s_json, &err), TRUE);
+	ck_assert_int_eq(oidc_jose_jwk_to_json(pool, jwk, &s_json, &err), TRUE);
 	ck_assert_ptr_nonnull(_oidc_strstr(s_json, "\"alg\":\"RSA-OAEP\""));
-	oidc_jwk_list_destroy(keys);
+	oidc_jose_jwk_list_destroy(keys);
 
 	/* a "+"-separated list duplicates the same key once per algorithm under distinct, alg-derived kids */
 	keys = NULL;
@@ -977,7 +977,7 @@ START_TEST(test_cfg_parse_key_files_alg) {
 	ck_assert_str_eq(APR_ARRAY_IDX(keys, 0, oidc_jwk_t *)->alg, "RSA-OAEP");
 	ck_assert_str_eq(APR_ARRAY_IDX(keys, 1, oidc_jwk_t *)->kid, "k-RSA-OAEP-256");
 	ck_assert_str_eq(APR_ARRAY_IDX(keys, 1, oidc_jwk_t *)->alg, "RSA-OAEP-256");
-	oidc_jwk_list_destroy(keys);
+	oidc_jose_jwk_list_destroy(keys);
 
 	/* the matching private keys fan out under the SAME kids so a JWE referencing them can be decrypted */
 	apr_array_header_t *priv = NULL;
@@ -986,7 +986,7 @@ START_TEST(test_cfg_parse_key_files_alg) {
 	ck_assert_int_eq(priv->nelts, 2);
 	ck_assert_str_eq(APR_ARRAY_IDX(priv, 0, oidc_jwk_t *)->kid, "k-RSA-OAEP");
 	ck_assert_str_eq(APR_ARRAY_IDX(priv, 1, oidc_jwk_t *)->kid, "k-RSA-OAEP-256");
-	oidc_jwk_list_destroy(priv);
+	oidc_jose_jwk_list_destroy(priv);
 
 	/* without an explicit kid the duplicates get the auto-derived base kid, suffixed per algorithm, and
 	 * the public and private sides derive the same base kid from the (matching) key material */
@@ -1000,14 +1000,14 @@ START_TEST(test_cfg_parse_key_files_alg) {
 	ck_assert_int_eq(priv->nelts, 2);
 	ck_assert_str_eq(APR_ARRAY_IDX(keys, 0, oidc_jwk_t *)->kid, APR_ARRAY_IDX(priv, 0, oidc_jwk_t *)->kid);
 	ck_assert_str_eq(APR_ARRAY_IDX(keys, 1, oidc_jwk_t *)->kid, APR_ARRAY_IDX(priv, 1, oidc_jwk_t *)->kid);
-	oidc_jwk_list_destroy(keys);
-	oidc_jwk_list_destroy(priv);
+	oidc_jose_jwk_list_destroy(keys);
+	oidc_jose_jwk_list_destroy(priv);
 
 	/* an algorithm incompatible with the key type is rejected at config time */
 	keys = NULL;
 	ck_assert_ptr_nonnull(
 	    oidc_cfg_parse_public_key_files(pool, apr_psprintf(pool, "enc:ES256@%s/public.pem", dir), &keys));
-	oidc_jwk_list_destroy(keys);
+	oidc_jose_jwk_list_destroy(keys);
 
 	/* a kid that itself contains '@' is data, not an algorithm list: "key" names no algorithm,
 	 * so the tuple must parse as it did before the "<alg>@" prefix syntax existed */
@@ -1017,9 +1017,9 @@ START_TEST(test_cfg_parse_key_files_alg) {
 	ck_assert_int_eq(keys->nelts, 1);
 	ck_assert_str_eq(APR_ARRAY_IDX(keys, 0, oidc_jwk_t *)->kid, "key@example.org");
 	ck_assert_ptr_null(APR_ARRAY_IDX(keys, 0, oidc_jwk_t *)->alg);
-	oidc_jwk_list_destroy(keys);
+	oidc_jose_jwk_list_destroy(keys);
 
-	/* a kid whose pre-'@' segment merely resembles an algorithm ("RSbank" passes oidc_alg2kty's
+	/* a kid whose pre-'@' segment merely resembles an algorithm ("RSbank" passes oidc_jose_alg2kty's
 	 * two-character match) must not be swallowed silently either */
 	keys = NULL;
 	ck_assert_ptr_null(
@@ -1027,14 +1027,14 @@ START_TEST(test_cfg_parse_key_files_alg) {
 	ck_assert_int_eq(keys->nelts, 1);
 	ck_assert_str_eq(APR_ARRAY_IDX(keys, 0, oidc_jwk_t *)->kid, "RSbank@2024");
 	ck_assert_ptr_null(APR_ARRAY_IDX(keys, 0, oidc_jwk_t *)->alg);
-	oidc_jwk_list_destroy(keys);
+	oidc_jose_jwk_list_destroy(keys);
 
 	/* an AES Key Wrap algorithm that does not follow "ECDH-ES" is an algorithm of its own, for a symmetric
 	 * key, which a key file does not hold */
 	keys = NULL;
 	ck_assert_ptr_nonnull(
 	    oidc_cfg_parse_public_key_files(pool, apr_psprintf(pool, "enc:RSA-OAEP+A256KW@%s/public.pem", dir), &keys));
-	oidc_jwk_list_destroy(keys);
+	oidc_jose_jwk_list_destroy(keys);
 }
 END_TEST
 
@@ -1051,12 +1051,12 @@ START_TEST(test_cfg_parse_key_files_alg_ecdh_es) {
 	apr_array_header_t *keys = NULL;
 	const char *arg = apr_psprintf(pool, "enc:ECDH-ES+A256KW@ec-1#%s/ecpriv.key", dir);
 
-	if (oidc_alg2kty("ECDH-ES+A256KW") != OIDC_JOSE_JWK_KTY_EC) {
+	if (oidc_jose_alg2kty("ECDH-ES+A256KW") != OIDC_JOSE_JWK_KTY_EC) {
 		/* refused when the configuration is read, and for what it is: the key is of the right type */
 		const char *rv = oidc_cfg_parse_private_key_files(pool, arg, &keys);
 		ck_assert_ptr_nonnull(rv);
 		ck_assert_msg(_oidc_strstr(rv, "is not supported (cjose ") != NULL, "%s", rv);
-		oidc_jwk_list_destroy(keys);
+		oidc_jose_jwk_list_destroy(keys);
 		return;
 	}
 
@@ -1067,9 +1067,9 @@ START_TEST(test_cfg_parse_key_files_alg_ecdh_es) {
 	ck_assert_str_eq(jwk->use, OIDC_JOSE_JWK_ENC_STR);
 	ck_assert_str_eq(jwk->alg, "ECDH-ES+A256KW");
 	ck_assert_str_eq(jwk->kid, "ec-1");
-	ck_assert_int_eq(oidc_jwk_to_json(pool, jwk, &s_json, &err), TRUE);
+	ck_assert_int_eq(oidc_jose_jwk_to_json(pool, jwk, &s_json, &err), TRUE);
 	ck_assert_ptr_nonnull(_oidc_strstr(s_json, "\"alg\":\"ECDH-ES+A256KW\""));
-	oidc_jwk_list_destroy(keys);
+	oidc_jose_jwk_list_destroy(keys);
 
 	/* and so is the public key, which is what the provider gets to see */
 	keys = NULL;
@@ -1077,10 +1077,10 @@ START_TEST(test_cfg_parse_key_files_alg_ecdh_es) {
 	ck_assert_ptr_null(oidc_cfg_parse_public_key_files(pool, arg, &keys));
 	ck_assert_int_eq(keys->nelts, 1);
 	ck_assert_str_eq(APR_ARRAY_IDX(keys, 0, oidc_jwk_t *)->kid, "ec-1");
-	ck_assert_int_eq(oidc_jwk_to_json(pool, APR_ARRAY_IDX(keys, 0, oidc_jwk_t *), &s_json, &err), TRUE);
+	ck_assert_int_eq(oidc_jose_jwk_to_json(pool, APR_ARRAY_IDX(keys, 0, oidc_jwk_t *), &s_json, &err), TRUE);
 	ck_assert_ptr_nonnull(_oidc_strstr(s_json, "\"alg\":\"ECDH-ES+A256KW\""));
 	ck_assert_ptr_nonnull(_oidc_strstr(s_json, "\"use\":\"enc\""));
-	oidc_jwk_list_destroy(keys);
+	oidc_jose_jwk_list_destroy(keys);
 
 	/* in a list, next to direct ECDH-ES and to another Key Wrap variant */
 	keys = NULL;
@@ -1093,7 +1093,7 @@ START_TEST(test_cfg_parse_key_files_alg_ecdh_es) {
 	ck_assert_str_eq(APR_ARRAY_IDX(keys, 1, oidc_jwk_t *)->kid, "ec-ECDH-ES+A128KW");
 	ck_assert_str_eq(APR_ARRAY_IDX(keys, 2, oidc_jwk_t *)->alg, "ECDH-ES+A256KW");
 	ck_assert_str_eq(APR_ARRAY_IDX(keys, 2, oidc_jwk_t *)->kid, "ec-ECDH-ES+A256KW");
-	oidc_jwk_list_destroy(keys);
+	oidc_jose_jwk_list_destroy(keys);
 
 	/* it takes an EC key */
 	keys = NULL;
@@ -1101,7 +1101,7 @@ START_TEST(test_cfg_parse_key_files_alg_ecdh_es) {
 	    oidc_cfg_parse_private_key_files(pool, apr_psprintf(pool, "enc:ECDH-ES+A256KW@%s/private.pem", dir), &keys);
 	ck_assert_ptr_nonnull(rv);
 	ck_assert_msg(_oidc_strstr(rv, "is not compatible with the key type") != NULL, "%s", rv);
-	oidc_jwk_list_destroy(keys);
+	oidc_jose_jwk_list_destroy(keys);
 }
 END_TEST
 

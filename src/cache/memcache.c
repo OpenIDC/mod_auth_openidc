@@ -273,8 +273,8 @@ static char *oidc_cache_memcache_get_key(request_rec *r, const char *section, co
 	/* hash the key so it always satisfies memcached's key constraints (<= 250 bytes, no whitespace or
 	 * control characters), independent of the (possibly attacker-supplied) key contents and of whether
 	 * OIDCCacheEncrypt is enabled */
-	if (oidc_util_hash_string_and_base64url_encode(r, OIDC_JOSE_ALG_SHA256, section_key, &hashed) == FALSE) {
-		oidc_error(r, "oidc_util_hash_string_and_base64url_encode returned an error");
+	if (oidc_jose_hash_string_and_base64url_encode(r, OIDC_JOSE_ALG_SHA256, section_key, &hashed) == FALSE) {
+		oidc_error(r, "oidc_jose_hash_string_and_base64url_encode returned an error");
 		return NULL;
 	}
 	return hashed;

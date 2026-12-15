@@ -56,14 +56,14 @@
 /*
  * set a header value in a JWT
  */
-void oidc_jwt_hdr_set(oidc_jwt_t *jwt, const char *key, const char *value) {
+void oidc_jose_jwt_hdr_set(oidc_jwt_t *jwt, const char *key, const char *value) {
 	json_object_set_new(jwt->header.value.json, key, json_string(value));
 }
 
 /*
  * create a new JWT
  */
-oidc_jwt_t *oidc_jwt_new(apr_pool_t *pool, int create_header, int create_payload) {
+oidc_jwt_t *oidc_jose_jwt_new(apr_pool_t *pool, int create_header, int create_payload) {
 	oidc_jwt_t *jwt = apr_pcalloc(pool, sizeof(oidc_jwt_t));
 	if (create_header) {
 		jwt->header.value.json = json_object();
@@ -77,7 +77,7 @@ oidc_jwt_t *oidc_jwt_new(apr_pool_t *pool, int create_header, int create_payload
 /*
  * get a header value from a JWT
  */
-const char *oidc_jwt_hdr_get(oidc_jwt_t *jwt, const char *key) {
+const char *oidc_jose_jwt_hdr_get(oidc_jwt_t *jwt, const char *key) {
 	cjose_err cjose_err;
 	cjose_header_t *hdr = cjose_jws_get_protected(jwt->cjose_jws);
 	return hdr ? cjose_header_get(hdr, key, &cjose_err) : NULL;
@@ -86,7 +86,7 @@ const char *oidc_jwt_hdr_get(oidc_jwt_t *jwt, const char *key) {
 /*
  * set a JWT header member to a raw (pre-serialized) JSON value
  */
-apr_byte_t oidc_jwt_hdr_set_json(oidc_jwt_t *jwt, const char *key, const char *raw_json, oidc_jose_error_t *err) {
+apr_byte_t oidc_jose_jwt_hdr_set_json(oidc_jwt_t *jwt, const char *key, const char *raw_json, oidc_jose_error_t *err) {
 	json_error_t json_error;
 	json_t *value = json_loads(raw_json, 0, &json_error);
 	if (value == NULL) {
@@ -148,7 +148,7 @@ char *oidc_jose_jwt_serialize(apr_pool_t *pool, oidc_jwt_t *jwt, oidc_jose_error
 /*
  * return the key type for an algorithm
  */
-int oidc_alg2kty(const char *alg) {
+int oidc_jose_alg2kty(const char *alg) {
 	if (_oidc_strcmp(alg, CJOSE_HDR_ALG_DIR) == 0)
 		return CJOSE_JWK_KTY_OCT;
 	if (_oidc_strncmp(alg, "RS", 2) == 0)
@@ -177,14 +177,14 @@ int oidc_alg2kty(const char *alg) {
 /*
  * return the key type of a JWT
  */
-int oidc_jwt_alg2kty(const oidc_jwt_t *jwt) {
-	return oidc_alg2kty(jwt->header.alg);
+int oidc_jose_jwt_alg2kty(const oidc_jwt_t *jwt) {
+	return oidc_jose_alg2kty(jwt->header.alg);
 }
 
 /*
  * return the key size for an algorithm
  */
-unsigned int oidc_alg2keysize(const char *alg) {
+unsigned int oidc_jose_alg2keysize(const char *alg) {
 
 	if (alg == NULL)
 		return 0;
@@ -255,16 +255,16 @@ static apr_byte_t oidc_jose_parse_payload(apr_pool_t *pool, const char *s_payloa
 /*
  * parse and (optionally) decrypt a JSON Web Token
  */
-apr_byte_t oidc_jwt_parse(apr_pool_t *pool, const char *input_json, oidc_jwt_t **j_jwt, apr_hash_t *keys,
-			  apr_byte_t compress, oidc_jose_error_t *err) {
+apr_byte_t oidc_jose_jwt_parse(apr_pool_t *pool, const char *input_json, oidc_jwt_t **j_jwt, apr_hash_t *keys,
+			       apr_byte_t compress, oidc_jose_error_t *err) {
 
 	cjose_err cjose_err;
 	char *s_json = NULL;
 
-	if (oidc_jwe_decrypt(pool, input_json, keys, &s_json, NULL, err, FALSE) == FALSE)
+	if (oidc_jose_jwe_decrypt(pool, input_json, keys, &s_json, NULL, err, FALSE) == FALSE)
 		return FALSE;
 
-	*j_jwt = oidc_jwt_new(pool, FALSE, FALSE);
+	*j_jwt = oidc_jose_jwt_new(pool, FALSE, FALSE);
 	if (*j_jwt == NULL)
 		return FALSE;
 	oidc_jwt_t *jwt = *j_jwt;
@@ -272,7 +272,7 @@ apr_byte_t oidc_jwt_parse(apr_pool_t *pool, const char *input_json, oidc_jwt_t *
 	jwt->cjose_jws = cjose_jws_import(s_json, _oidc_strlen(s_json), &cjose_err);
 	if (jwt->cjose_jws == NULL) {
 		oidc_jose_error(err, "cjose_jws_import failed: %s", oidc_cjose_e2s(pool, cjose_err));
-		oidc_jwt_destroy(jwt);
+		oidc_jose_jwt_destroy(jwt);
 		*j_jwt = NULL;
 		return FALSE;
 	}
@@ -289,7 +289,7 @@ apr_byte_t oidc_jwt_parse(apr_pool_t *pool, const char *input_json, oidc_jwt_t *
 	uint8_t *plaintext = NULL;
 	size_t plaintext_len = 0;
 	if (cjose_jws_get_plaintext(jwt->cjose_jws, &plaintext, &plaintext_len, &cjose_err) == FALSE) {
-		oidc_jwt_destroy(jwt);
+		oidc_jose_jwt_destroy(jwt);
 		*j_jwt = NULL;
 		oidc_jose_error(err, "cjose_jws_get_plaintext failed: %s", oidc_cjose_e2s(pool, cjose_err));
 		return FALSE;
@@ -300,7 +300,7 @@ apr_byte_t oidc_jwt_parse(apr_pool_t *pool, const char *input_json, oidc_jwt_t *
 		int payload_len = 0;
 		if (oidc_jose_uncompress(pool, (char *)plaintext, (int)plaintext_len, &payload, &payload_len, err) ==
 		    FALSE) {
-			oidc_jwt_destroy(jwt);
+			oidc_jose_jwt_destroy(jwt);
 			*j_jwt = NULL;
 			return FALSE;
 		}
@@ -309,7 +309,7 @@ apr_byte_t oidc_jwt_parse(apr_pool_t *pool, const char *input_json, oidc_jwt_t *
 	}
 
 	if (oidc_jose_parse_payload(pool, (const char *)plaintext, plaintext_len, &jwt->payload, err) == FALSE) {
-		oidc_jwt_destroy(jwt);
+		oidc_jose_jwt_destroy(jwt);
 		*j_jwt = NULL;
 		return FALSE;
 	}
@@ -320,7 +320,7 @@ apr_byte_t oidc_jwt_parse(apr_pool_t *pool, const char *input_json, oidc_jwt_t *
 /*
  * destroy resources allocated for JWT
  */
-void oidc_jwt_destroy(oidc_jwt_t *jwt) {
+void oidc_jose_jwt_destroy(oidc_jwt_t *jwt) {
 	if (jwt) {
 		if (jwt->header.value.json) {
 			json_decref(jwt->header.value.json);
@@ -342,19 +342,19 @@ void oidc_jwt_destroy(oidc_jwt_t *jwt) {
 /*
  * sign a JWT
  */
-apr_byte_t oidc_jwt_sign(apr_pool_t *pool, oidc_jwt_t *jwt, const oidc_jwk_t *jwk, apr_byte_t compress,
-			 oidc_jose_error_t *err) {
+apr_byte_t oidc_jose_jwt_sign(apr_pool_t *pool, oidc_jwt_t *jwt, const oidc_jwk_t *jwk, apr_byte_t compress,
+			      oidc_jose_error_t *err) {
 
 	cjose_header_t *hdr = (cjose_header_t *)jwt->header.value.json;
 
 	if (jwt->header.alg)
-		oidc_jwt_hdr_set(jwt, CJOSE_HDR_ALG, jwt->header.alg);
+		oidc_jose_jwt_hdr_set(jwt, CJOSE_HDR_ALG, jwt->header.alg);
 	if (jwt->header.kid)
-		oidc_jwt_hdr_set(jwt, CJOSE_HDR_KID, jwt->header.kid);
+		oidc_jose_jwt_hdr_set(jwt, CJOSE_HDR_KID, jwt->header.kid);
 	if (jwt->header.enc)
-		oidc_jwt_hdr_set(jwt, CJOSE_HDR_ENC, jwt->header.enc);
+		oidc_jose_jwt_hdr_set(jwt, CJOSE_HDR_ENC, jwt->header.enc);
 	if (jwt->header.x5t)
-		oidc_jwt_hdr_set(jwt, OIDC_JOSE_JWK_X5T_STR, jwt->header.x5t);
+		oidc_jose_jwt_hdr_set(jwt, OIDC_JOSE_JWK_X5T_STR, jwt->header.x5t);
 
 	if (jwt->cjose_jws)
 		cjose_jws_release(jwt->cjose_jws);
@@ -414,7 +414,7 @@ static apr_byte_t oidc_jwt_verify_any(apr_pool_t *pool, oidc_jwt_t *jwt, apr_has
 
 	for (apr_hash_index_t *hi = apr_hash_first(pool, keys); hi; hi = apr_hash_next(hi)) {
 		apr_hash_this(hi, NULL, NULL, (void **)&jwk);
-		if (jwk->kty == oidc_jwt_alg2kty(jwt))
+		if (jwk->kty == oidc_jose_jwt_alg2kty(jwt))
 			rc = oidc_jwt_verify_with_key(pool, jwt, jwk, err);
 		if ((rc == TRUE) || (jwt->cjose_jws == NULL))
 			break;
@@ -432,7 +432,7 @@ static apr_byte_t oidc_jwt_verify_any(apr_pool_t *pool, oidc_jwt_t *jwt, apr_has
 	return rc;
 }
 
-apr_byte_t oidc_jwt_verify(apr_pool_t *pool, oidc_jwt_t *jwt, apr_hash_t *keys, oidc_jose_error_t *err) {
+apr_byte_t oidc_jose_jwt_verify(apr_pool_t *pool, oidc_jwt_t *jwt, apr_hash_t *keys, oidc_jose_error_t *err) {
 
 	if (jwt->header.kid == NULL)
 		return oidc_jwt_verify_any(pool, jwt, keys, err);
@@ -445,7 +445,7 @@ apr_byte_t oidc_jwt_verify(apr_pool_t *pool, oidc_jwt_t *jwt, apr_hash_t *keys, 
 
 	/* make sure the key type is compatible with the algorithm, just as the no-kid path does, rather than
 	 * relying solely on cjose to reject a mismatch (defense in depth against key/algorithm confusion) */
-	if (jwk->kty != oidc_jwt_alg2kty(jwt)) {
+	if (jwk->kty != oidc_jose_jwt_alg2kty(jwt)) {
 		oidc_jose_error(err, "key type of key with kid \"%s\" does not match the JWT \"alg\" header \"%s\"",
 				jwt->header.kid, jwt->header.alg);
 		return FALSE;

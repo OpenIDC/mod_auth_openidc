@@ -86,7 +86,7 @@ START_TEST(test_proto_validate_access_token) {
 	const char *access_token = "jHkWEdUXMU1BwAsC4vtUsZwnNvTIxEl0z9K3vx5KF0Y";
 	ck_assert_int_eq(oidc_proto_idtoken_validate_access_token(r, NULL, jwt, "id_token token", access_token), TRUE);
 
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 }
 END_TEST
 
@@ -114,7 +114,7 @@ START_TEST(test_proto_validate_code) {
 	const char *code = "Qcb0Orv1zh30vL1MPRsbm-diHiMwcLyZvn1arpZv-Jxf_11jnpEX3Tgfvk";
 	ck_assert_int_eq(oidc_proto_idtoken_validate_code(r, NULL, jwt, "code id_token", code), TRUE);
 
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 }
 END_TEST
 
@@ -225,7 +225,7 @@ START_TEST(test_proto_validate_nonce) {
 
 	ck_assert_int_eq(oidc_proto_idtoken_validate_nonce(r, c, oidc_cfg_provider_get(c), nonce, jwt), TRUE);
 	ck_assert_int_eq(oidc_proto_idtoken_validate_nonce(r, c, oidc_cfg_provider_get(c), nonce, jwt), FALSE);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 }
 END_TEST
 
@@ -250,7 +250,7 @@ START_TEST(test_proto_validate_nonce_cache_errors_fail_open) {
 	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_cache_t *old_impl = (oidc_cache_t *)c->cache.impl;
-	oidc_jwt_t *jwt = oidc_jwt_new(r->pool, TRUE, TRUE);
+	oidc_jwt_t *jwt = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
 
 	oidc_json_object_set_new(jwt->payload.value.json, OIDC_CLAIM_NONCE, oidc_json_string("cache-error-nonce"));
 	c->cache.impl = &e2e_replay_cache;
@@ -265,7 +265,7 @@ START_TEST(test_proto_validate_nonce_cache_errors_fail_open) {
 
 	c->cache.impl = old_impl;
 	e2e_replay_cache_failure_mode = 0;
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 }
 END_TEST
 
@@ -321,12 +321,13 @@ START_TEST(test_proto_validate_jwt) {
 	ck_assert_int_eq(oidc_util_key_symmetric_create(r, s_secret, 0, NULL, TRUE, &jwk), TRUE);
 	ck_assert_ptr_nonnull(jwk);
 
-	ck_assert_int_eq(oidc_jwt_verify(r->pool, jwt, oidc_util_key_symmetric_merge(r->pool, NULL, jwk), &err), TRUE);
+	ck_assert_int_eq(oidc_jose_jwt_verify(r->pool, jwt, oidc_util_key_symmetric_merge(r->pool, NULL, jwk), &err),
+			 TRUE);
 
 	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, s_issuer, TRUE, TRUE, 10), TRUE);
 
-	oidc_jwk_destroy(jwk);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwk_destroy(jwk);
+	oidc_jose_jwt_destroy(jwt);
 }
 END_TEST
 
@@ -1008,10 +1009,10 @@ START_TEST(test_proto_token_endpoint_auth_private_key_jwt_with_rsa_key) {
 	ck_assert_ptr_nonnull(assertion);
 	ck_assert_table_str(params, OIDC_PROTO_CLIENT_ASSERTION_TYPE, OIDC_PROTO_CLIENT_ASSERTION_TYPE_JWT_BEARER);
 
-	/* confirm alg=RS256 + kid=rsa-1 by parsing the header (oidc_proto_jwt_header_peek)
+	/* confirm alg=RS256 + kid=rsa-1 by parsing the header (oidc_jose_jwt_header_peek)
 	 * rather than substring-matching the serialized JSON, whose whitespace varies by cjose version */
 	char *alg = NULL, *kid = NULL;
-	ck_assert_ptr_nonnull(oidc_proto_jwt_header_peek(r, assertion, &alg, NULL, &kid));
+	ck_assert_ptr_nonnull(oidc_jose_jwt_header_peek(r, assertion, &alg, NULL, &kid));
 	ck_assert_str_eq(alg, "RS256");
 	ck_assert_str_eq(kid, "rsa-1");
 }
@@ -1039,7 +1040,7 @@ START_TEST(test_proto_token_endpoint_auth_private_key_jwt_explicit_alg) {
 	const char *assertion = apr_table_get(params, OIDC_PROTO_CLIENT_ASSERTION);
 	ck_assert_ptr_nonnull(assertion);
 	char *alg = NULL;
-	ck_assert_ptr_nonnull(oidc_proto_jwt_header_peek(r, assertion, &alg, NULL, NULL));
+	ck_assert_ptr_nonnull(oidc_jose_jwt_header_peek(r, assertion, &alg, NULL, NULL));
 	ck_assert_str_eq(alg, "RS384");
 }
 END_TEST
@@ -1088,14 +1089,14 @@ START_TEST(test_proto_profile_token_endpoint_auth_alg) {
 	ck_assert_ptr_nonnull(assertion);
 	ck_assert_str_eq(oidc_test_jwt_part_str_get(pool, assertion, 0, "alg"), "PS256");
 	oidc_jwt_t *jwt = NULL;
-	ck_assert_msg(oidc_jwt_parse(pool, assertion, &jwt, NULL, FALSE, &err) == TRUE, "oidc_jwt_parse failed: %s",
-		      oidc_jose_e2s(pool, err));
+	ck_assert_msg(oidc_jose_jwt_parse(pool, assertion, &jwt, NULL, FALSE, &err) == TRUE,
+		      "oidc_jose_jwt_parse failed: %s", oidc_jose_e2s(pool, err));
 	oidc_jwk_t *rsa = APR_ARRAY_IDX(oidc_cfg_private_keys_get(cfg), 0, oidc_jwk_t *);
 	apr_hash_t *keys = apr_hash_make(pool);
 	apr_hash_set(keys, rsa->kid, APR_HASH_KEY_STRING, rsa);
-	ck_assert_msg(oidc_jwt_verify(pool, jwt, keys, &err) == TRUE, "oidc_jwt_verify failed: %s",
+	ck_assert_msg(oidc_jose_jwt_verify(pool, jwt, keys, &err) == TRUE, "oidc_jose_jwt_verify failed: %s",
 		      oidc_jose_e2s(pool, err));
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 
 	/* a configured algorithm is used as-is, even one FAPI 2.0 does not permit */
 	oidc_provider_t *configured = oidc_cfg_provider_create(pool);
@@ -1106,17 +1107,17 @@ START_TEST(test_proto_profile_token_endpoint_auth_alg) {
 	/* an Elliptic Curve key keeps the algorithm of its curve: ES512 for the P-521 test key, which no permitted
 	 * algorithm can be used with */
 	oidc_jwk_t *ec = NULL;
-	ck_assert_msg(
-	    oidc_jwk_parse_pem_private_key(pool, "ec-1", apr_psprintf(pool, "%s/ecpriv.key", dir), &ec, &err) == TRUE,
-	    "could not load EC key: %s", oidc_jose_e2s(pool, err));
-	oidc_jwk_list_destroy(cfg->private_keys);
+	ck_assert_msg(oidc_jose_jwk_parse_pem_private_key(pool, "ec-1", apr_psprintf(pool, "%s/ecpriv.key", dir), &ec,
+							  &err) == TRUE,
+		      "could not load EC key: %s", oidc_jose_e2s(pool, err));
+	oidc_jose_jwk_list_destroy(cfg->private_keys);
 	cfg->private_keys = apr_array_make(pool, 1, sizeof(oidc_jwk_t *));
 	APR_ARRAY_PUSH(cfg->private_keys, oidc_jwk_t *) = ec;
 	ck_assert_str_eq(oidc_proto_profile_token_endpoint_auth_alg_get(cfg, provider), "ES512");
 	ck_assert_int_eq(oidc_proto_profile_jws_alg_permitted(pool, provider, "ES512"), FALSE);
 
 	/* without a signing key there is nothing to derive the algorithm from */
-	oidc_jwk_list_destroy(cfg->private_keys);
+	oidc_jose_jwk_list_destroy(cfg->private_keys);
 	cfg->private_keys = NULL;
 	ck_assert_ptr_null(oidc_proto_profile_token_endpoint_auth_alg_get(cfg, provider));
 }
@@ -1132,7 +1133,7 @@ START_TEST(test_proto_token_endpoint_auth_private_key_jwt_client_keys) {
 	oidc_jose_error_t err;
 	oidc_jwk_t *jwk = NULL;
 	char *priv_path = apr_psprintf(r->pool, "%s/private.pem", dir);
-	ck_assert_msg(oidc_jwk_parse_pem_private_key(r->pool, "client-1", priv_path, &jwk, &err) == TRUE,
+	ck_assert_msg(oidc_jose_jwk_parse_pem_private_key(r->pool, "client-1", priv_path, &jwk, &err) == TRUE,
 		      "parse private pem failed");
 
 	apr_array_header_t *client_keys = apr_array_make(r->pool, 1, sizeof(oidc_jwk_t *));
@@ -1148,10 +1149,10 @@ START_TEST(test_proto_token_endpoint_auth_private_key_jwt_client_keys) {
 	const char *assertion = apr_table_get(params, OIDC_PROTO_CLIENT_ASSERTION);
 	ck_assert_ptr_nonnull(assertion);
 	char *kid = NULL;
-	ck_assert_ptr_nonnull(oidc_proto_jwt_header_peek(r, assertion, NULL, NULL, &kid));
+	ck_assert_ptr_nonnull(oidc_jose_jwt_header_peek(r, assertion, NULL, NULL, &kid));
 	ck_assert_str_eq(kid, "client-1");
 
-	oidc_jwk_destroy(jwk);
+	oidc_jose_jwk_destroy(jwk);
 }
 END_TEST
 
@@ -1173,7 +1174,7 @@ START_TEST(test_proto_token_endpoint_auth_client_secret_jwt_empty_secret) {
 END_TEST
 
 /* a client_keys entry that isn't RSA/EC (e.g. an OCT key, which oidc_util_key_list_first still
- * matches since it has no "use" set) is picked, but oidc_jwk_default_jws_alg has no default alg
+ * matches since it has no "use" set) is picked, but oidc_jose_jwk_default_jws_alg has no default alg
  * for it, so private_key_jwt without an explicit token_endpoint_auth_alg must fail */
 START_TEST(test_proto_token_endpoint_auth_private_key_jwt_unsupported_key_type) {
 	request_rec *r = oidc_test_request_get();
@@ -1183,7 +1184,7 @@ START_TEST(test_proto_token_endpoint_auth_private_key_jwt_unsupported_key_type) 
 	unsigned char key[16];
 	for (int i = 0; i < 16; i++)
 		key[i] = (unsigned char)(i + 1);
-	oidc_jwk_t *sym = oidc_jwk_create_symmetric_key(r->pool, "sym-1", key, 16, TRUE, &err);
+	oidc_jwk_t *sym = oidc_jose_jwk_create_symmetric_key(r->pool, "sym-1", key, 16, TRUE, &err);
 	ck_assert_ptr_nonnull(sym);
 
 	apr_array_header_t *client_keys = apr_array_make(r->pool, 1, sizeof(oidc_jwk_t *));
@@ -1198,7 +1199,7 @@ START_TEST(test_proto_token_endpoint_auth_private_key_jwt_unsupported_key_type) 
 			 FALSE);
 	ck_assert_table_unset(params, OIDC_PROTO_CLIENT_ASSERTION);
 
-	oidc_jwk_destroy(sym);
+	oidc_jose_jwk_destroy(sym);
 }
 END_TEST
 
@@ -1289,84 +1290,84 @@ START_TEST(test_proto_jwt_validate_edge_cases) {
 	oidc_jwt_t *jwt = NULL;
 
 	/* missing iss with required iss must fail */
-	jwt = oidc_jwt_new(pool, TRUE, TRUE);
+	jwt = oidc_jose_jwt_new(pool, TRUE, TRUE);
 	jwt->payload.iss = NULL;
 	jwt->payload.iat = now;
 	jwt->payload.exp = now + 60;
 	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, "https://expected.example.com", TRUE, TRUE, 10), FALSE);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 
 	/* iss mismatch must fail */
-	jwt = oidc_jwt_new(pool, TRUE, TRUE);
+	jwt = oidc_jose_jwt_new(pool, TRUE, TRUE);
 	jwt->payload.iss = apr_pstrdup(pool, "https://other.example.com");
 	jwt->payload.iat = now;
 	jwt->payload.exp = now + 60;
 	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, "https://expected.example.com", TRUE, TRUE, 10), FALSE);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 
 	/* iss==NULL on input means no issuer check; a valid window passes */
-	jwt = oidc_jwt_new(pool, TRUE, TRUE);
+	jwt = oidc_jose_jwt_new(pool, TRUE, TRUE);
 	jwt->payload.iss = apr_pstrdup(pool, "https://any.example.com");
 	jwt->payload.iat = now;
 	jwt->payload.exp = now + 60;
 	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, NULL, TRUE, TRUE, 10), TRUE);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 
 	/* expired JWT must fail */
-	jwt = oidc_jwt_new(pool, TRUE, TRUE);
+	jwt = oidc_jose_jwt_new(pool, TRUE, TRUE);
 	jwt->payload.iss = apr_pstrdup(pool, "https://idp.example.com");
 	jwt->payload.iat = now - 7200;
 	jwt->payload.exp = now - 3600;
 	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, "https://idp.example.com", TRUE, TRUE, 10), FALSE);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 
 	/* missing exp with exp mandatory must fail */
-	jwt = oidc_jwt_new(pool, TRUE, TRUE);
+	jwt = oidc_jose_jwt_new(pool, TRUE, TRUE);
 	jwt->payload.iss = apr_pstrdup(pool, "https://idp.example.com");
 	jwt->payload.iat = now;
 	jwt->payload.exp = OIDC_JWT_CLAIM_TIME_EMPTY;
 	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, "https://idp.example.com", TRUE, TRUE, 10), FALSE);
 	/* same JWT, but with exp not mandatory: passes */
 	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, "https://idp.example.com", FALSE, TRUE, 10), TRUE);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 
 	/* iat in the far future must fail */
-	jwt = oidc_jwt_new(pool, TRUE, TRUE);
+	jwt = oidc_jose_jwt_new(pool, TRUE, TRUE);
 	jwt->payload.iss = apr_pstrdup(pool, "https://idp.example.com");
 	jwt->payload.iat = now + 3600;
 	jwt->payload.exp = now + 7200;
 	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, "https://idp.example.com", TRUE, TRUE, 10), FALSE);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 
 	/* missing iat with iat mandatory must fail */
-	jwt = oidc_jwt_new(pool, TRUE, TRUE);
+	jwt = oidc_jose_jwt_new(pool, TRUE, TRUE);
 	jwt->payload.iss = apr_pstrdup(pool, "https://idp.example.com");
 	jwt->payload.iat = OIDC_JWT_CLAIM_TIME_EMPTY;
 	jwt->payload.exp = now + 60;
 	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, "https://idp.example.com", TRUE, TRUE, 10), FALSE);
 	/* iat not mandatory: passes */
 	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, "https://idp.example.com", TRUE, FALSE, 10), TRUE);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 
 	/* negative slack disables the iat window check */
-	jwt = oidc_jwt_new(pool, TRUE, TRUE);
+	jwt = oidc_jose_jwt_new(pool, TRUE, TRUE);
 	jwt->payload.iss = apr_pstrdup(pool, "https://idp.example.com");
 	jwt->payload.iat = now - 1000000;
 	jwt->payload.exp = now + 60;
 	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, "https://idp.example.com", TRUE, TRUE, -1), TRUE);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 
 	/* iat older than the slack window (with a still-valid exp) must fail */
-	jwt = oidc_jwt_new(pool, TRUE, TRUE);
+	jwt = oidc_jose_jwt_new(pool, TRUE, TRUE);
 	jwt->payload.iss = apr_pstrdup(pool, "https://idp.example.com");
 	jwt->payload.iat = now - 7200;
 	jwt->payload.exp = now + 3600;
 	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, "https://idp.example.com", TRUE, TRUE, 10), FALSE);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 
 	/* a JSON NumericDate can exceed every integer type: validation must compare it without an
 	 * out-of-range cast, and later conversion sites clamp it through oidc_util_apr_time_from_sec */
-	jwt = oidc_jwt_new(pool, TRUE, TRUE);
+	jwt = oidc_jose_jwt_new(pool, TRUE, TRUE);
 	jwt->payload.iss = apr_pstrdup(pool, "https://idp.example.com");
 	jwt->payload.iat = now;
 	jwt->payload.exp = 1e300;
@@ -1376,7 +1377,7 @@ START_TEST(test_proto_jwt_validate_edge_cases) {
 	jwt->payload.exp = 1e300;
 	jwt->payload.iat = 1e300;
 	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, "https://idp.example.com", TRUE, TRUE, 10), FALSE);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 }
 END_TEST
 
@@ -1389,7 +1390,7 @@ static char *proto_sign_idtoken_hs256(request_rec *r, const char *sub, const cha
 	ck_assert_int_eq(oidc_util_key_symmetric_create(r, secret, 0, NULL, TRUE, &jwk), TRUE);
 	ck_assert_ptr_nonnull(jwk);
 
-	oidc_jwt_t *jwt = oidc_jwt_new(pool, TRUE, TRUE);
+	oidc_jwt_t *jwt = oidc_jose_jwt_new(pool, TRUE, TRUE);
 	jwt->header.alg = apr_pstrdup(pool, "HS256");
 	apr_time_t now = apr_time_sec(apr_time_now());
 	oidc_json_object_set_new(jwt->payload.value.json, "iss", oidc_json_string("https://idp.example.com"));
@@ -1404,11 +1405,11 @@ static char *proto_sign_idtoken_hs256(request_rec *r, const char *sub, const cha
 	jwt->payload.iat = now;
 	jwt->payload.exp = now + 600;
 
-	ck_assert_int_eq(oidc_jwt_sign(pool, jwt, jwk, FALSE, &err), TRUE);
+	ck_assert_int_eq(oidc_jose_jwt_sign(pool, jwt, jwk, FALSE, &err), TRUE);
 	char *cser = oidc_jose_jwt_serialize(pool, jwt, &err);
 	ck_assert_ptr_nonnull(cser);
-	oidc_jwk_destroy(jwk);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwk_destroy(jwk);
+	oidc_jose_jwt_destroy(jwt);
 	return cser;
 }
 
@@ -1418,7 +1419,7 @@ static char *proto_unsigned_idtoken(request_rec *r, const char *sub, const char 
 	apr_pool_t *pool = r->pool;
 	oidc_jose_error_t err;
 
-	oidc_jwt_t *jwt = oidc_jwt_new(pool, TRUE, TRUE);
+	oidc_jwt_t *jwt = oidc_jose_jwt_new(pool, TRUE, TRUE);
 	jwt->header.alg = apr_pstrdup(pool, "none");
 	apr_time_t now = apr_time_sec(apr_time_now());
 	oidc_json_object_set_new(jwt->payload.value.json, "iss", oidc_json_string("https://idp.example.com"));
@@ -1432,7 +1433,7 @@ static char *proto_unsigned_idtoken(request_rec *r, const char *sub, const char 
 
 	char *cser = oidc_jose_jwt_serialize(pool, jwt, &err);
 	ck_assert_ptr_nonnull(cser);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 	return cser;
 }
 
@@ -1457,16 +1458,16 @@ START_TEST(test_proto_idtoken_parse_symmetric_encryption_without_debug_logging) 
 		const char *id_token = proto_unsigned_idtoken(r, "alice", NULL);
 
 		/* encrypted the way an OP does it: with the leftmost bits of the SHA-256 hash of the client secret */
-		ck_assert_int_eq(oidc_util_key_symmetric_create(r, secret, oidc_alg2keysize(algs[i]),
+		ck_assert_int_eq(oidc_util_key_symmetric_create(r, secret, oidc_jose_alg2keysize(algs[i]),
 								OIDC_JOSE_ALG_SHA256, TRUE, &jwk),
 				 TRUE);
-		oidc_jwt_t *jwe = oidc_jwt_new(r->pool, TRUE, TRUE);
+		oidc_jwt_t *jwe = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
 		jwe->header.alg = apr_pstrdup(r->pool, algs[i]);
 		jwe->header.enc = apr_pstrdup(r->pool, "A256GCM");
 		ck_assert_int_eq(
-		    oidc_jwt_encrypt(r->pool, jwe, jwk, id_token, (int)_oidc_strlen(id_token), &cser, &err), TRUE);
-		oidc_jwk_destroy(jwk);
-		oidc_jwt_destroy(jwe);
+		    oidc_jose_jwt_encrypt(r->pool, jwe, jwk, id_token, (int)_oidc_strlen(id_token), &cser, &err), TRUE);
+		oidc_jose_jwk_destroy(jwk);
+		oidc_jose_jwt_destroy(jwe);
 
 		r->server->log.level = APLOG_INFO;
 		apr_byte_t rc = oidc_proto_idtoken_parse(r, c, provider, cser, NULL, &jwt, TRUE);
@@ -1474,7 +1475,7 @@ START_TEST(test_proto_idtoken_parse_symmetric_encryption_without_debug_logging) 
 
 		ck_assert_msg(rc == TRUE, "%s encrypted id_token was not accepted without debug logging", algs[i]);
 		ck_assert_str_eq(jwt->payload.sub, "alice");
-		oidc_jwt_destroy(jwt);
+		oidc_jose_jwt_destroy(jwt);
 	}
 }
 END_TEST
@@ -1495,7 +1496,7 @@ START_TEST(test_proto_idtoken_parse_alg_none) {
 	ck_assert_int_eq(oidc_proto_idtoken_parse(r, c, provider, s, NULL, &jwt, TRUE), TRUE);
 	ck_assert_ptr_nonnull(jwt);
 	ck_assert_str_eq(jwt->payload.sub, "alice");
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 	jwt = NULL;
 
 	/* ... and equally when the operator (or the OP's client registration) has pinned "none", which
@@ -1505,7 +1506,7 @@ START_TEST(test_proto_idtoken_parse_alg_none) {
 	ck_assert_int_eq(oidc_proto_idtoken_parse(r, c, provider, s, NULL, &jwt, TRUE), TRUE);
 	ck_assert_ptr_nonnull(jwt);
 	ck_assert_str_eq(jwt->payload.sub, "alice");
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 	jwt = NULL;
 
 	/* a pinned algorithm other than "none" overrides the exception: the unsigned token is rejected */
@@ -1561,7 +1562,7 @@ START_TEST(test_proto_idtoken_parse_error_paths) {
 	ck_assert_int_eq(oidc_proto_idtoken_parse(r, c, provider, s, "good-nonce", &jwt, TRUE), TRUE);
 	ck_assert_ptr_nonnull(jwt);
 	ck_assert_str_eq(jwt->payload.sub, "alice");
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 }
 END_TEST
 
@@ -1599,8 +1600,8 @@ START_TEST(test_proto_jwt_verify_no_kid_retry_needs_jwks_uri) {
 	ck_assert_int_eq(
 	    oidc_proto_jwt_verify(r, c, jwt, &jwks_uri, 1, oidc_util_key_symmetric_merge(r->pool, NULL, jwk), NULL),
 	    FALSE);
-	oidc_jwt_destroy(jwt);
-	oidc_jwk_destroy(jwk);
+	oidc_jose_jwt_destroy(jwt);
+	oidc_jose_jwk_destroy(jwk);
 
 	/* and with no JWKs URI configured at all the failure stands without any fetch attempt either */
 	_oidc_memset(&jwks_uri, 0, sizeof(jwks_uri));
@@ -1610,8 +1611,8 @@ START_TEST(test_proto_jwt_verify_no_kid_retry_needs_jwks_uri) {
 	ck_assert_int_eq(
 	    oidc_proto_jwt_verify(r, c, jwt, &jwks_uri, 1, oidc_util_key_symmetric_merge(r->pool, NULL, jwk), NULL),
 	    FALSE);
-	oidc_jwt_destroy(jwt);
-	oidc_jwk_destroy(jwk);
+	oidc_jose_jwt_destroy(jwt);
+	oidc_jose_jwk_destroy(jwk);
 
 	/* the two requests the mock server serves are these deliberate ones, not a JWKs fetch by the verifier
 	 * (which would have taken the first slot and left the second of these refused) */
@@ -1640,21 +1641,21 @@ START_TEST(test_proto_jwt_verify_paths) {
 	_oidc_memset(&jwks_uri, 0, sizeof(jwks_uri));
 
 	/* an explicitly configured algorithm must match the JWT header algorithm */
-	jwt = oidc_jwt_new(r->pool, TRUE, TRUE);
+	jwt = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
 	jwt->header.alg = apr_pstrdup(r->pool, "HS256");
 	ck_assert_int_eq(oidc_proto_jwt_verify(r, c, jwt, &jwks_uri, 1, NULL, "RS256"), FALSE);
 
 	/* without a configured algorithm an unset/none JWT algorithm is refused outright */
 	jwt->header.alg = NULL;
 	ck_assert_int_eq(oidc_proto_jwt_verify(r, c, jwt, &jwks_uri, 1, NULL, NULL), FALSE);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 
 	/* a JWKs URI that cannot be retrieved fails the verification of an asymmetric signature */
-	jwt = oidc_jwt_new(r->pool, TRUE, TRUE);
+	jwt = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
 	jwt->header.alg = apr_pstrdup(r->pool, "RS256");
 	jwks_uri.uri = "http://127.0.0.1:1/jwks";
 	ck_assert_int_eq(oidc_proto_jwt_verify(r, c, jwt, &jwks_uri, 1, NULL, NULL), FALSE);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 
 	/* verify a real HS256 signature against the merged symmetric key, without any JWKs URI
 	 * (static keys only) and with a JWKs URI set (skipped for a symmetric signature) */
@@ -1671,21 +1672,21 @@ START_TEST(test_proto_jwt_verify_paths) {
 	ck_assert_int_eq(
 	    oidc_proto_jwt_verify(r, c, jwt, &jwks_uri, 1, oidc_util_key_symmetric_merge(r->pool, NULL, jwk), NULL),
 	    TRUE);
-	oidc_jwt_destroy(jwt);
-	oidc_jwk_destroy(jwk);
+	oidc_jose_jwt_destroy(jwt);
+	oidc_jose_jwk_destroy(jwk);
 
 	/* the first-segment of the compact serialization must be valid base64url */
-	ck_assert_ptr_null(oidc_proto_jwt_header_peek(r, "!!!.x.y", NULL, NULL, NULL));
+	ck_assert_ptr_null(oidc_jose_jwt_header_peek(r, "!!!.x.y", NULL, NULL, NULL));
 
 	/* signing with a key that does not match the algorithm fails sign-and-serialize */
-	jwt = oidc_jwt_new(r->pool, TRUE, TRUE);
+	jwt = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
 	jwt->header.alg = apr_pstrdup(r->pool, "RS256");
 	jwk = NULL;
 	ck_assert_int_eq(oidc_util_key_symmetric_create(r, secret, 0, NULL, TRUE, &jwk), TRUE);
 	char *cser = NULL;
 	ck_assert_int_eq(oidc_proto_jwt_sign_and_serialize(r, jwk, jwt, &cser), FALSE);
-	oidc_jwt_destroy(jwt);
-	oidc_jwk_destroy(jwk);
+	oidc_jose_jwt_destroy(jwt);
+	oidc_jose_jwk_destroy(jwk);
 }
 END_TEST
 
@@ -1695,31 +1696,31 @@ START_TEST(test_proto_validate_hash_error_paths) {
 
 	/* an at_hash that does not match the access token hash must fail; "YWJjZA" decodes
 	 * to 4 bytes which cannot equal the SHA-256 half-length of 16 */
-	jwt = oidc_jwt_new(r->pool, TRUE, TRUE);
+	jwt = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
 	jwt->header.alg = apr_pstrdup(r->pool, "RS256");
 	oidc_json_object_set_new(jwt->payload.value.json, "at_hash", oidc_json_string("YWJjZA"));
 	ck_assert_int_eq(oidc_proto_idtoken_validate_access_token(r, NULL, jwt, "id_token token", "an-access-token"),
 			 FALSE);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 
 	/* an at_hash that is not valid base64url must fail */
-	jwt = oidc_jwt_new(r->pool, TRUE, TRUE);
+	jwt = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
 	jwt->header.alg = apr_pstrdup(r->pool, "RS256");
 	oidc_json_object_set_new(jwt->payload.value.json, "at_hash", oidc_json_string("!!!"));
 	ck_assert_int_eq(oidc_proto_idtoken_validate_access_token(r, NULL, jwt, "id_token token", "an-access-token"),
 			 FALSE);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 
 	/* a hash-string failure surfaces when the JWT algorithm is unknown */
-	jwt = oidc_jwt_new(r->pool, TRUE, TRUE);
+	jwt = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
 	jwt->header.alg = apr_pstrdup(r->pool, "XX999");
 	oidc_json_object_set_new(jwt->payload.value.json, "at_hash", oidc_json_string("YWJjZA"));
 	ck_assert_int_eq(oidc_proto_idtoken_validate_access_token(r, NULL, jwt, "id_token token", "an-access-token"),
 			 FALSE);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 
 	/* a missing at_hash fails for flows that require it but passes for the code flow */
-	jwt = oidc_jwt_new(r->pool, TRUE, TRUE);
+	jwt = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
 	jwt->header.alg = apr_pstrdup(r->pool, "RS256");
 	ck_assert_int_eq(oidc_proto_idtoken_validate_access_token(r, NULL, jwt, "id_token token", "an-access-token"),
 			 FALSE);
@@ -1727,7 +1728,7 @@ START_TEST(test_proto_validate_hash_error_paths) {
 
 	/* a missing c_hash fails for flows that require it */
 	ck_assert_int_eq(oidc_proto_idtoken_validate_code(r, NULL, jwt, "code id_token", "a-code"), FALSE);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 }
 END_TEST
 
@@ -1854,14 +1855,14 @@ START_TEST(test_proto_dpop_create_ec_key_alg) {
 	ck_assert_str_eq(oidc_test_jwt_part_str_get(r->pool, dpop, 0, "alg"), "ES512");
 
 	oidc_jwt_t *jwt = NULL;
-	ck_assert_msg(oidc_jwt_parse(r->pool, dpop, &jwt, NULL, FALSE, &err) == TRUE, "oidc_jwt_parse failed: %s",
-		      oidc_jose_e2s(r->pool, err));
+	ck_assert_msg(oidc_jose_jwt_parse(r->pool, dpop, &jwt, NULL, FALSE, &err) == TRUE,
+		      "oidc_jose_jwt_parse failed: %s", oidc_jose_e2s(r->pool, err));
 	oidc_jwk_t *ec = APR_ARRAY_IDX(oidc_cfg_private_keys_get(c), 0, oidc_jwk_t *);
 	apr_hash_t *keys = apr_hash_make(r->pool);
 	apr_hash_set(keys, ec->kid, APR_HASH_KEY_STRING, ec);
-	ck_assert_msg(oidc_jwt_verify(r->pool, jwt, keys, &err) == TRUE, "oidc_jwt_verify failed: %s",
+	ck_assert_msg(oidc_jose_jwt_verify(r->pool, jwt, keys, &err) == TRUE, "oidc_jose_jwt_verify failed: %s",
 		      oidc_jose_e2s(r->pool, err));
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 
 	/* the startup check derives the same algorithm */
 	ck_assert_str_eq(oidc_proto_dpop_signing_alg(c), "ES512");
@@ -1875,13 +1876,13 @@ START_TEST(test_proto_jwt_alg_for_key) {
 	oidc_jwk_t *rsa = NULL;
 	oidc_jwk_t *ec = NULL;
 
-	ck_assert_msg(oidc_jwk_parse_pem_private_key(r->pool, "rsa-1",
-						     apr_psprintf(r->pool, "%s/private.pem", oidc_test_srcdir()), &rsa,
-						     &err) == TRUE,
+	ck_assert_msg(oidc_jose_jwk_parse_pem_private_key(r->pool, "rsa-1",
+							  apr_psprintf(r->pool, "%s/private.pem", oidc_test_srcdir()),
+							  &rsa, &err) == TRUE,
 		      "could not load RSA key: %s", oidc_jose_e2s(r->pool, err));
-	ck_assert_msg(oidc_jwk_parse_pem_private_key(r->pool, "ec-1",
-						     apr_psprintf(r->pool, "%s/ecpriv.key", oidc_test_srcdir()), &ec,
-						     &err) == TRUE,
+	ck_assert_msg(oidc_jose_jwk_parse_pem_private_key(r->pool, "ec-1",
+							  apr_psprintf(r->pool, "%s/ecpriv.key", oidc_test_srcdir()),
+							  &ec, &err) == TRUE,
 		      "could not load EC key: %s", oidc_jose_e2s(r->pool, err));
 
 	ck_assert_str_eq(oidc_proto_jwt_alg_for_key(rsa, FALSE), "RS256");
@@ -1890,8 +1891,8 @@ START_TEST(test_proto_jwt_alg_for_key) {
 	ck_assert_str_eq(oidc_proto_jwt_alg_for_key(ec, TRUE), "ES512");
 	ck_assert_ptr_null(oidc_proto_jwt_alg_for_key(NULL, TRUE));
 
-	oidc_jwk_destroy(rsa);
-	oidc_jwk_destroy(ec);
+	oidc_jose_jwk_destroy(rsa);
+	oidc_jose_jwk_destroy(ec);
 }
 END_TEST
 
@@ -1905,7 +1906,7 @@ START_TEST(test_proto_jwt_header_peek) {
 	/* a minimal valid JWT-shaped string: only the first segment is decoded */
 	/* header: {"alg":"RS256","kid":"1e9gdk7"} */
 	const char *jwt = "eyJraWQiOiIxZTlnZGs3IiwiYWxnIjoiUlMyNTYifQ.payload.sig";
-	hdr = oidc_proto_jwt_header_peek(r, jwt, &alg, &enc, &kid);
+	hdr = oidc_jose_jwt_header_peek(r, jwt, &alg, &enc, &kid);
 	ck_assert_ptr_nonnull(hdr);
 	ck_assert_ptr_nonnull(alg);
 	ck_assert_str_eq(alg, "RS256");
@@ -1916,11 +1917,11 @@ START_TEST(test_proto_jwt_header_peek) {
 
 	/* NULL input must be tolerated (treated as empty) and return NULL */
 	alg = NULL;
-	hdr = oidc_proto_jwt_header_peek(r, NULL, &alg, NULL, NULL);
+	hdr = oidc_jose_jwt_header_peek(r, NULL, &alg, NULL, NULL);
 	ck_assert_ptr_null(hdr);
 
 	/* no separator: returns NULL */
-	hdr = oidc_proto_jwt_header_peek(r, "not.a.jwt-but-has-dots", &alg, NULL, NULL);
+	hdr = oidc_jose_jwt_header_peek(r, "not.a.jwt-but-has-dots", &alg, NULL, NULL);
 	/* "not.a.jwt-but-has-dots" has dots, but only the first segment is the part before the first dot;
 	 * "not" is not a valid base64url-decoded JSON object so alg should not be populated */
 	if (hdr != NULL) {
@@ -1930,7 +1931,7 @@ START_TEST(test_proto_jwt_header_peek) {
 	}
 
 	/* no '.' at all returns NULL */
-	hdr = oidc_proto_jwt_header_peek(r, "no-dot-here", NULL, NULL, NULL);
+	hdr = oidc_jose_jwt_header_peek(r, "no-dot-here", NULL, NULL, NULL);
 	ck_assert_ptr_null(hdr);
 }
 END_TEST
@@ -2643,7 +2644,7 @@ static char *e2e_sign_hybrid_idtoken(request_rec *r, const char *secret, const c
 	oidc_jwk_t *jwk = NULL;
 	ck_assert_int_eq(oidc_util_key_symmetric_create(r, secret, 0, NULL, TRUE, &jwk), TRUE);
 
-	oidc_jwt_t *jwt = oidc_jwt_new(r->pool, TRUE, TRUE);
+	oidc_jwt_t *jwt = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
 	jwt->header.alg = apr_pstrdup(r->pool, "HS256");
 	apr_time_t now = apr_time_sec(apr_time_now());
 	oidc_json_object_set_new(jwt->payload.value.json, "iss", oidc_json_string("https://idp.example.com"));
@@ -2663,11 +2664,11 @@ static char *e2e_sign_hybrid_idtoken(request_rec *r, const char *secret, const c
 	jwt->payload.iat = now;
 	jwt->payload.exp = now + 600;
 
-	ck_assert_int_eq(oidc_jwt_sign(r->pool, jwt, jwk, FALSE, &err), TRUE);
+	ck_assert_int_eq(oidc_jose_jwt_sign(r->pool, jwt, jwk, FALSE, &err), TRUE);
 	char *cser = oidc_jose_jwt_serialize(r->pool, jwt, &err);
 	ck_assert_ptr_nonnull(cser);
-	oidc_jwk_destroy(jwk);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwk_destroy(jwk);
+	oidc_jose_jwt_destroy(jwt);
 	return cser;
 }
 
@@ -2717,7 +2718,7 @@ START_TEST(test_proto_response_code_idtoken_happy) {
 
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 	oidc_proto_state_destroy(ps);
 }
 END_TEST
@@ -2777,7 +2778,7 @@ START_TEST(test_proto_response_code_iss_required) {
 	ck_assert_int_eq(oidc_test_http_server_request_count(srv), 1);
 	ck_assert_ptr_nonnull(_oidc_strstr(oidc_test_http_server_wait(srv)->body, "code=code-with-iss"));
 	oidc_test_http_server_stop(srv);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 	oidc_proto_state_destroy(ps);
 }
 END_TEST
@@ -2819,7 +2820,7 @@ START_TEST(test_proto_response_code_missing_token_type) {
 
 	ck_assert_int_eq(oidc_test_http_server_request_count(srv), 2);
 	oidc_test_http_server_stop(srv);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 	oidc_proto_state_destroy(ps);
 }
 END_TEST
@@ -2849,7 +2850,7 @@ START_TEST(test_proto_response_idtoken_unexpected_code) {
 	ck_assert_int_eq(oidc_proto_response_idtoken(r, c, ps, provider, params, "fragment", &jwt), TRUE);
 	ck_assert_ptr_nonnull(jwt);
 
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 	oidc_proto_state_destroy(ps);
 }
 END_TEST
@@ -2889,7 +2890,7 @@ START_TEST(test_proto_response_code_token_happy) {
 
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 	oidc_proto_state_destroy(ps);
 }
 END_TEST
@@ -2957,7 +2958,7 @@ START_TEST(test_proto_response_code_idtoken_token_happy) {
 
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 	oidc_proto_state_destroy(ps);
 }
 END_TEST
@@ -2983,7 +2984,7 @@ START_TEST(test_proto_response_idtoken_token_happy) {
 	ck_assert_int_eq(oidc_proto_response_idtoken_token(r, c, ps, provider, params, "fragment", &jwt), TRUE);
 	ck_assert_ptr_nonnull(jwt);
 
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 	oidc_proto_state_destroy(ps);
 }
 END_TEST
@@ -3276,14 +3277,14 @@ static char *e2e_sign_userinfo_jwt(request_rec *r, const char *secret) {
 	oidc_jose_error_t err;
 	oidc_jwk_t *jwk = NULL;
 	ck_assert_int_eq(oidc_util_key_symmetric_create(r, secret, 0, NULL, TRUE, &jwk), TRUE);
-	oidc_jwt_t *jwt = oidc_jwt_new(r->pool, TRUE, TRUE);
+	oidc_jwt_t *jwt = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
 	jwt->header.alg = apr_pstrdup(r->pool, "HS256");
 	oidc_json_object_set_new(jwt->payload.value.json, "sub", oidc_json_string("alice"));
-	ck_assert_int_eq(oidc_jwt_sign(r->pool, jwt, jwk, FALSE, &err), TRUE);
+	ck_assert_int_eq(oidc_jose_jwt_sign(r->pool, jwt, jwk, FALSE, &err), TRUE);
 	char *cser = oidc_jose_jwt_serialize(r->pool, jwt, &err);
 	ck_assert_ptr_nonnull(cser);
-	oidc_jwk_destroy(jwk);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwk_destroy(jwk);
+	oidc_jose_jwt_destroy(jwt);
 	return cser;
 }
 
@@ -3413,18 +3414,18 @@ START_TEST(test_proto_userinfo_response_encrypted_jwt) {
 	/* wrap the signed JWT in a symmetric JWE the same way the module derives its key */
 	oidc_jose_error_t err;
 	oidc_jwk_t *jwk = NULL;
-	ck_assert_int_eq(
-	    oidc_util_key_symmetric_create(r, secret, oidc_alg2keysize("A256KW"), OIDC_JOSE_ALG_SHA256, TRUE, &jwk),
-	    TRUE);
-	oidc_jwt_t *jwe = oidc_jwt_new(r->pool, TRUE, TRUE);
+	ck_assert_int_eq(oidc_util_key_symmetric_create(r, secret, oidc_jose_alg2keysize("A256KW"),
+							OIDC_JOSE_ALG_SHA256, TRUE, &jwk),
+			 TRUE);
+	oidc_jwt_t *jwe = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
 	jwe->header.alg = apr_pstrdup(r->pool, "A256KW");
 	jwe->header.enc = apr_pstrdup(r->pool, "A256GCM");
 	char *plaintext = e2e_sign_userinfo_jwt(r, secret);
 	char *cser = NULL;
-	ck_assert_int_eq(oidc_jwt_encrypt(r->pool, jwe, jwk, plaintext, (int)_oidc_strlen(plaintext), &cser, &err),
+	ck_assert_int_eq(oidc_jose_jwt_encrypt(r->pool, jwe, jwk, plaintext, (int)_oidc_strlen(plaintext), &cser, &err),
 			 TRUE);
-	oidc_jwk_destroy(jwk);
-	oidc_jwt_destroy(jwe);
+	oidc_jose_jwk_destroy(jwk);
+	oidc_jose_jwt_destroy(jwe);
 
 	oidc_test_http_response_t resp = {.status_code = 200, .content_type = "application/jwt", .body = cser};
 	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
@@ -3756,7 +3757,7 @@ END_TEST
 /* build a JWT shell with header.alg + header.kid set so oidc_proto_jwks_uri_keys
  * has enough metadata to pick a key from the JWKS response */
 static oidc_jwt_t *e2e_make_jwt_for_kid(apr_pool_t *pool, const char *alg, const char *kid) {
-	oidc_jwt_t *jwt = oidc_jwt_new(pool, TRUE, TRUE);
+	oidc_jwt_t *jwt = oidc_jose_jwt_new(pool, TRUE, TRUE);
 	jwt->header.alg = apr_pstrdup(pool, alg);
 	if (kid != NULL)
 		jwt->header.kid = apr_pstrdup(pool, kid);
@@ -4003,7 +4004,7 @@ START_TEST(test_proto_request_auth_with_request_object_encrypted_rsa) {
 	ck_assert_ptr_null(oidc_cmd_private_keys_set(cmd, NULL, apr_psprintf(r->pool, "rsa-enc#%s/private.pem", dir)));
 	oidc_jwk_t *priv = APR_ARRAY_IDX(oidc_cfg_private_keys_get(c), 0, oidc_jwk_t *);
 	char *s_pub = NULL;
-	ck_assert_int_eq(oidc_jwk_to_public_json(r->pool, priv, &s_pub, &err), TRUE);
+	ck_assert_int_eq(oidc_jose_jwk_to_public_json(r->pool, priv, &s_pub, &err), TRUE);
 	oidc_json_t *j_pub = NULL;
 	ck_assert_int_eq(oidc_json_decode_object(r, s_pub, &j_pub), TRUE);
 	oidc_json_object_set_new(j_pub, "use", oidc_json_string("enc"));
@@ -4354,8 +4355,8 @@ START_TEST(test_proto_jwks_uri_keys_kid_match) {
 
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
-	oidc_jwt_destroy(jwt);
-	oidc_jwk_list_destroy_hash(keys);
+	oidc_jose_jwt_destroy(jwt);
+	oidc_jose_jwk_list_destroy_hash(keys);
 }
 END_TEST
 
@@ -4394,9 +4395,9 @@ START_TEST(test_proto_jwks_uri_keys_selection_cached) {
 	 * parsed out of it and owned exactly like the first pass's result - destroyed the same way */
 	ck_assert_ptr_nonnull(apr_hash_get(cached, "k1", APR_HASH_KEY_STRING));
 
-	oidc_jwt_destroy(jwt);
-	oidc_jwk_list_destroy_hash(keys);
-	oidc_jwk_list_destroy_hash(cached);
+	oidc_jose_jwt_destroy(jwt);
+	oidc_jose_jwk_list_destroy_hash(keys);
+	oidc_jose_jwk_list_destroy_hash(cached);
 }
 END_TEST
 
@@ -4428,8 +4429,8 @@ START_TEST(test_proto_jwks_uri_keys_no_kid_include_matching_kty) {
 
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
-	oidc_jwt_destroy(jwt);
-	oidc_jwk_list_destroy_hash(keys);
+	oidc_jose_jwt_destroy(jwt);
+	oidc_jose_jwk_list_destroy_hash(keys);
 }
 END_TEST
 
@@ -4456,7 +4457,7 @@ START_TEST(test_proto_jwks_uri_keys_no_match_after_refresh) {
 
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 }
 END_TEST
 
@@ -4488,8 +4489,8 @@ START_TEST(test_proto_jwks_uri_keys_rollover_refresh) {
 	ck_assert_ptr_nonnull(apr_hash_get(keys, "k1", APR_HASH_KEY_STRING));
 	/* a cold cache is a fresh download, reported as such */
 	ck_assert_int_eq(force_refresh, TRUE);
-	oidc_jwt_destroy(jwt);
-	oidc_jwk_list_destroy_hash(keys);
+	oidc_jose_jwt_destroy(jwt);
+	oidc_jose_jwk_list_destroy_hash(keys);
 
 	/* in a later request the OP has rolled over to k2, which the cached JWKs do not have: they are refreshed
 	 * well before their refresh interval is up, and k2 is found in the new set */
@@ -4503,8 +4504,8 @@ START_TEST(test_proto_jwks_uri_keys_rollover_refresh) {
 
 	ck_assert_int_eq(oidc_test_http_server_request_count(srv), 2);
 	oidc_test_http_server_stop(srv);
-	oidc_jwt_destroy(jwt);
-	oidc_jwk_list_destroy_hash(keys);
+	oidc_jose_jwt_destroy(jwt);
+	oidc_jose_jwk_list_destroy_hash(keys);
 }
 END_TEST
 
@@ -4513,11 +4514,11 @@ static const char *e2e_rsa_public_jwk_json(request_rec *r, apr_byte_t altered) {
 	oidc_jose_error_t err;
 	oidc_jwk_t *jwk = NULL;
 	char *s_json = NULL;
-	ck_assert_int_eq(oidc_jwk_parse_pem_public_key(
+	ck_assert_int_eq(oidc_jose_jwk_parse_pem_public_key(
 			     r->pool, NULL, apr_psprintf(r->pool, "%s/public.pem", oidc_test_srcdir()), &jwk, &err),
 			 TRUE);
-	ck_assert_int_eq(oidc_jwk_to_json(r->pool, jwk, &s_json, &err), TRUE);
-	oidc_jwk_destroy(jwk);
+	ck_assert_int_eq(oidc_jose_jwk_to_json(r->pool, jwk, &s_json, &err), TRUE);
+	oidc_jose_jwk_destroy(jwk);
 	if (altered) {
 		char *n = strstr(s_json, "\"n\":\"");
 		ck_assert_ptr_nonnull(n);
@@ -4531,17 +4532,17 @@ static const char *e2e_rsa_public_jwk_json(request_rec *r, apr_byte_t altered) {
 static oidc_jwt_t *e2e_rs256_jwt_without_kid(request_rec *r) {
 	oidc_jose_error_t err;
 	oidc_jwk_t *jwk = NULL;
-	ck_assert_int_eq(oidc_jwk_parse_pem_private_key(
+	ck_assert_int_eq(oidc_jose_jwk_parse_pem_private_key(
 			     r->pool, NULL, apr_psprintf(r->pool, "%s/private.pem", oidc_test_srcdir()), &jwk, &err),
 			 TRUE);
-	oidc_jwt_t *jwt = oidc_jwt_new(r->pool, TRUE, TRUE);
+	oidc_jwt_t *jwt = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
 	jwt->header.alg = apr_pstrdup(r->pool, "RS256");
 	oidc_json_object_set_new(jwt->payload.value.json, "sub", oidc_json_string("alice"));
-	ck_assert_int_eq(oidc_jwt_sign(r->pool, jwt, jwk, FALSE, &err), TRUE);
+	ck_assert_int_eq(oidc_jose_jwt_sign(r->pool, jwt, jwk, FALSE, &err), TRUE);
 	char *cser = oidc_jose_jwt_serialize(r->pool, jwt, &err);
 	ck_assert_ptr_nonnull(cser);
-	oidc_jwk_destroy(jwk);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwk_destroy(jwk);
+	oidc_jose_jwt_destroy(jwt);
 
 	jwt = NULL;
 	ck_assert_jwt_parses(r->pool, cser, jwt, NULL, err);
@@ -4577,7 +4578,7 @@ START_TEST(test_proto_jwt_verify_no_kid_rollover_refresh) {
 	ck_assert_int_eq(oidc_test_http_server_request_count(srv), 2);
 
 	oidc_test_http_server_stop(srv);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 }
 END_TEST
 
@@ -4597,7 +4598,7 @@ START_TEST(test_proto_jwks_uri_keys_http_failure) {
 	/* nothing listening => oidc_metadata_jwks_get returns no JSON => FALSE */
 	ck_assert_int_eq(oidc_proto_jwks_uri_keys(r, c, jwt, &uri, 0, keys, &force_refresh), FALSE);
 
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 }
 END_TEST
 
@@ -4626,8 +4627,8 @@ START_TEST(test_proto_jwks_uri_keys_no_kid_no_kid_field) {
 
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
-	oidc_jwt_destroy(jwt);
-	oidc_jwk_list_destroy_hash(keys);
+	oidc_jose_jwt_destroy(jwt);
+	oidc_jose_jwk_list_destroy_hash(keys);
 }
 END_TEST
 
@@ -4662,8 +4663,8 @@ START_TEST(test_proto_jwks_uri_keys_repeated_kid) {
 
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
-	oidc_jwt_destroy(jwt);
-	oidc_jwk_list_destroy_hash(keys);
+	oidc_jose_jwt_destroy(jwt);
+	oidc_jose_jwk_list_destroy_hash(keys);
 }
 END_TEST
 
@@ -4694,8 +4695,8 @@ START_TEST(test_proto_jwks_uri_keys_malformed_entry_skipped) {
 
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
-	oidc_jwt_destroy(jwt);
-	oidc_jwk_list_destroy_hash(keys);
+	oidc_jose_jwt_destroy(jwt);
+	oidc_jose_jwk_list_destroy_hash(keys);
 }
 END_TEST
 
@@ -4724,7 +4725,7 @@ START_TEST(test_proto_jwks_uri_keys_kty_mismatch) {
 
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 }
 END_TEST
 
@@ -4751,11 +4752,11 @@ START_TEST(test_proto_jwks_uri_keys_x5t_match) {
 	unsigned char sign_key[32];
 	for (int i = 0; i < 32; i++)
 		sign_key[i] = (unsigned char)(i + 1);
-	oidc_jwk_t *sign_jwk = oidc_jwk_create_symmetric_key(r->pool, NULL, sign_key, 32, FALSE, &sign_err);
+	oidc_jwk_t *sign_jwk = oidc_jose_jwk_create_symmetric_key(r->pool, NULL, sign_key, 32, FALSE, &sign_err);
 	ck_assert_ptr_nonnull(sign_jwk);
-	ck_assert_msg(oidc_jwt_sign(r->pool, jwt, sign_jwk, FALSE, &sign_err) == TRUE, "oidc_jwt_sign failed: %s",
-		      oidc_jose_e2s(r->pool, sign_err));
-	oidc_jwk_destroy(sign_jwk);
+	ck_assert_msg(oidc_jose_jwt_sign(r->pool, jwt, sign_jwk, FALSE, &sign_err) == TRUE,
+		      "oidc_jose_jwt_sign failed: %s", oidc_jose_e2s(r->pool, sign_err));
+	oidc_jose_jwk_destroy(sign_jwk);
 
 	apr_hash_t *keys = apr_hash_make(r->pool);
 	apr_byte_t force_refresh = TRUE;
@@ -4768,8 +4769,8 @@ START_TEST(test_proto_jwks_uri_keys_x5t_match) {
 	/* the "thumb-1" hash key is oidc_proto_jwks_key_apply's x5t pointer, which points into jwt's
 	 * own protected header (owned by jwt->cjose_jws) -- the hash must be torn down before the jwt
 	 * that backs its key, not after */
-	oidc_jwk_list_destroy_hash(keys);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwk_list_destroy_hash(keys);
+	oidc_jose_jwt_destroy(jwt);
 }
 END_TEST
 
@@ -4976,13 +4977,13 @@ static char *e2e_sign_jwt_hs256_payload(request_rec *r, const char *secret, oidc
 	oidc_jose_error_t err;
 	oidc_jwk_t *jwk = NULL;
 	ck_assert_int_eq(oidc_util_key_symmetric_create(r, secret, 0, NULL, TRUE, &jwk), TRUE);
-	oidc_jwt_t *jwt = oidc_jwt_new(r->pool, TRUE, TRUE);
+	oidc_jwt_t *jwt = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
 	jwt->header.alg = apr_pstrdup(r->pool, "HS256");
 	json_object_update(jwt->payload.value.json, payload);
-	ck_assert_int_eq(oidc_jwt_sign(r->pool, jwt, jwk, FALSE, &err), TRUE);
+	ck_assert_int_eq(oidc_jose_jwt_sign(r->pool, jwt, jwk, FALSE, &err), TRUE);
 	char *cser = oidc_jose_jwt_serialize(r->pool, jwt, &err);
-	oidc_jwk_destroy(jwk);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwk_destroy(jwk);
+	oidc_jose_jwt_destroy(jwt);
 	return cser;
 }
 

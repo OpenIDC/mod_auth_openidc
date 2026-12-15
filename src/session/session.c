@@ -484,7 +484,7 @@ const char *oidc_session_id_fingerprint(request_rec *r, const char *uuid) {
 	char *hash = NULL;
 	if (uuid == NULL)
 		return NULL;
-	if ((oidc_util_hash_string_and_base64url_encode(r, OIDC_JOSE_ALG_SHA256, uuid, &hash) == FALSE) ||
+	if ((oidc_jose_hash_string_and_base64url_encode(r, OIDC_JOSE_ALG_SHA256, uuid, &hash) == FALSE) ||
 	    (hash == NULL))
 		/* never fall back to the identifier itself */
 		return "***";

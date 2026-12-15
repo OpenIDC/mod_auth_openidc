@@ -33,7 +33,7 @@
 #include "cfg/parse.h"     /* oidc_cfg_parse_is_valid_url */
 #include "http/http.h"          /* oidc_http_url_encode, ... */
 #include "http/internal.h"      /* oidc_http_redact_body_for_log / _json_for_log */
-#include "jose/jose.h"          /* oidc_proto_jwt_header_peek */
+#include "jose/jose.h"          /* oidc_jose_jwt_header_peek */
 #include "state/state.h"         /* oidc_state_browser_fingerprint */
 #include "util/html.h"     /* oidc_util_html_escape, oidc_util_html_javascript_escape */
 #include "util/util.h"     /* oidc_util_strcasestr, oidc_util_issuer_match, ... */
@@ -103,8 +103,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
 	char *alg = NULL;
 	char *enc = NULL;
 	char *kid = NULL;
-	oidc_proto_jwt_header_peek(&r, s, NULL, NULL, &kid);
-	oidc_proto_jwt_header_peek(&r, s, &alg, &enc, &kid);
+	oidc_jose_jwt_header_peek(&r, s, NULL, NULL, &kid);
+	oidc_jose_jwt_header_peek(&r, s, &alg, &enc, &kid);
 
 	/* the state fingerprint over the forwarded-for and user-agent headers, and the Accept check */
 	apr_table_set(r.headers_in, "X-Forwarded-For", s);

@@ -14,7 +14,7 @@
  * "[<use>:][<alg>[+<alg>...]@][<kid>#]<filename>" record, and the named file is
  * then read as PEM and converted to a JWK. Key files are administrator-supplied,
  * so this is not an attack surface in the way the JWKS parser is; it is here
- * because the PEM/X.509-to-JWK conversion (oidc_jwk_pem_bio_to_jwk, shared with
+ * because the PEM/X.509-to-JWK conversion (oidc_jose_jwk_pem_bio_to_jwk, shared with
  * the certificate-chain handling) and the record tokenizer are the two pieces of
  * cfg/parse.c that handle free-form bytes, and a broken parse there fails at
  * startup with a message rather than by corrupting memory.
@@ -31,7 +31,7 @@
 /* clang-format off */
 #include "util.h"        /* test fixture */
 #include "cfg/parse.h"   /* oidc_cfg_parse_key_record */
-#include "jose/jose.h"        /* oidc_jwk_pem_bio_to_jwk */
+#include "jose/jose.h"        /* oidc_jose_jwk_pem_bio_to_jwk */
 /* clang-format on */
 
 #include <apr_pools.h>
@@ -57,13 +57,13 @@ static void fuzz_pem(apr_pool_t *pool, const uint8_t *data, size_t size, apr_byt
 		return;
 	oidc_jwk_t *jwk = NULL;
 	oidc_jose_error_t err;
-	if ((oidc_jwk_pem_bio_to_jwk(pool, bio, "fuzz", &jwk, is_private, &err) == TRUE) && (jwk != NULL)) {
+	if ((oidc_jose_jwk_pem_bio_to_jwk(pool, bio, "fuzz", &jwk, is_private, &err) == TRUE) && (jwk != NULL)) {
 		char *s_json = NULL;
-		oidc_jwk_to_json(pool, jwk, &s_json, &err);
-		oidc_jwk_to_public_json(pool, jwk, &s_json, &err);
-		oidc_jwk_default_jws_alg(jwk);
+		oidc_jose_jwk_to_json(pool, jwk, &s_json, &err);
+		oidc_jose_jwk_to_public_json(pool, jwk, &s_json, &err);
+		oidc_jose_jwk_default_jws_alg(jwk);
 		/* the JWK wraps cjose/OpenSSL objects allocated outside the pool */
-		oidc_jwk_destroy(jwk);
+		oidc_jose_jwk_destroy(jwk);
 	}
 	BIO_free(bio);
 }

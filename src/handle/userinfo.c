@@ -360,7 +360,7 @@ static apr_byte_t oidc_userinfo_create_signed_jwt(request_rec *r, oidc_cfg_t *cf
 end:
 
 	if (jwt)
-		oidc_jwt_destroy(jwt);
+		oidc_jose_jwt_destroy(jwt);
 
 	return rv;
 }

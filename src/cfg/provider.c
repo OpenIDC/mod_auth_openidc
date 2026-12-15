@@ -626,10 +626,10 @@ const char *oidc_cfg_provider_signed_jwks_uri_keys_set(apr_pool_t *pool, oidc_pr
 	if (json == NULL)
 		goto end;
 
-	if (oidc_is_jwk(json)) {
+	if (oidc_jose_is_jwk(json)) {
 		oidc_jwk_t *jwk = NULL;
-		if (oidc_jwk_parse_json(pool, json, &jwk, &err) != TRUE) {
-			rv = apr_psprintf(pool, "oidc_jwk_parse_json failed for the specified JWK: %s",
+		if (oidc_jose_jwk_parse_json(pool, json, &jwk, &err) != TRUE) {
+			rv = apr_psprintf(pool, "oidc_jose_jwk_parse_json failed for the specified JWK: %s",
 					  oidc_jose_e2s(pool, err));
 			goto end;
 		}
@@ -638,9 +638,9 @@ const char *oidc_cfg_provider_signed_jwks_uri_keys_set(apr_pool_t *pool, oidc_pr
 		goto end;
 	}
 
-	if (oidc_is_jwks(json)) {
-		if (oidc_jwks_parse_json(pool, json, &provider->jwks_uri.jwk_list, &err) != TRUE)
-			rv = apr_psprintf(pool, "oidc_jwks_parse_json failed for the specified JWKs: %s",
+	if (oidc_jose_is_jwks(json)) {
+		if (oidc_jose_jwks_parse_json(pool, json, &provider->jwks_uri.jwk_list, &err) != TRUE)
+			rv = apr_psprintf(pool, "oidc_jose_jwks_parse_json failed for the specified JWKs: %s",
 					  oidc_jose_e2s(pool, err));
 		goto end;
 	}
@@ -651,7 +651,7 @@ end:
 
 	/* Copy default verification keys so every provider owns and can release its JWK list. */
 	if ((json == NULL) || (rv != NULL))
-		provider->jwks_uri.jwk_list = oidc_jwk_list_copy(pool, def_val);
+		provider->jwks_uri.jwk_list = oidc_jose_jwk_list_copy(pool, def_val);
 
 	return rv;
 }
@@ -801,10 +801,10 @@ void oidc_cfg_provider_merge(apr_pool_t *pool, oidc_provider_t *dst, const oidc_
 	    _oidc_cfg_merge_pos_int(add->jwks_uri.refresh_interval, base->jwks_uri.refresh_interval);
 	dst->jwks_uri.signed_uri = _oidc_cfg_merge_ptr(add->jwks_uri.signed_uri, base->jwks_uri.signed_uri);
 	dst->jwks_uri.jwk_list =
-	    oidc_jwk_list_copy(pool, _oidc_cfg_merge_ptr(add->jwks_uri.jwk_list, base->jwks_uri.jwk_list));
+	    oidc_jose_jwk_list_copy(pool, _oidc_cfg_merge_ptr(add->jwks_uri.jwk_list, base->jwks_uri.jwk_list));
 	dst->verify_public_keys =
-	    oidc_jwk_list_copy(pool, _oidc_cfg_merge_ptr(add->verify_public_keys, base->verify_public_keys));
-	dst->client_keys = oidc_jwk_list_copy(pool, _oidc_cfg_merge_ptr(add->client_keys, base->client_keys));
+	    oidc_jose_jwk_list_copy(pool, _oidc_cfg_merge_ptr(add->verify_public_keys, base->verify_public_keys));
+	dst->client_keys = oidc_jose_jwk_list_copy(pool, _oidc_cfg_merge_ptr(add->client_keys, base->client_keys));
 }
 
 oidc_provider_t *oidc_cfg_provider_create(apr_pool_t *pool) {
@@ -822,10 +822,10 @@ oidc_provider_t *oidc_cfg_provider_copy(apr_pool_t *pool, const oidc_provider_t 
 void oidc_cfg_provider_destroy(oidc_provider_t *provider) {
 	if (provider == NULL)
 		return;
-	oidc_jwk_list_destroy(provider->jwks_uri.jwk_list);
+	oidc_jose_jwk_list_destroy(provider->jwks_uri.jwk_list);
 	provider->jwks_uri.jwk_list = NULL;
-	oidc_jwk_list_destroy(provider->verify_public_keys);
+	oidc_jose_jwk_list_destroy(provider->verify_public_keys);
 	provider->verify_public_keys = NULL;
-	oidc_jwk_list_destroy(provider->client_keys);
+	oidc_jose_jwk_list_destroy(provider->client_keys);
 	provider->client_keys = NULL;
 }

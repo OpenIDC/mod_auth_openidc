@@ -144,7 +144,7 @@ static const char *oidc_profile_oidc10_token_endpoint_auth(const oidc_cfg_t *cfg
 
 static const char *oidc_profile_oidc10_token_endpoint_auth_alg(const oidc_cfg_t *cfg, const oidc_provider_t *provider) {
 	// NULL makes oidc_proto_token_endpoint_auth derive the algorithm from the signing key, i.e. RS256 for an
-	// RSA key (see oidc_jwk_default_jws_alg)
+	// RSA key (see oidc_jose_jwk_default_jws_alg)
 	return oidc_cfg_provider_token_endpoint_auth_alg_get(provider);
 }
 

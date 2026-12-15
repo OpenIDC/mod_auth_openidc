@@ -809,9 +809,9 @@ apr_byte_t oidc_cfg_server_destroy(apr_pool_t *pool, server_rec *s, oidc_cfg_t *
 	cfg->provider = NULL;
 	oidc_cfg_oauth_destroy(cfg->oauth);
 	cfg->oauth = NULL;
-	oidc_jwk_list_destroy(cfg->public_keys);
+	oidc_jose_jwk_list_destroy(cfg->public_keys);
 	cfg->public_keys = NULL;
-	oidc_jwk_list_destroy(cfg->private_keys);
+	oidc_jose_jwk_list_destroy(cfg->private_keys);
 	cfg->private_keys = NULL;
 	return TRUE;
 }
@@ -973,8 +973,8 @@ void *oidc_cfg_server_merge(apr_pool_t *pool, void *BASE, void *ADD) {
 	oidc_cfg_cache_merge_server_config(c, base, add);
 
 	OIDC_SVR_CFG_SIMPLE_MEMBERS(OIDC_SVR_M_MERGE_PTR, OIDC_SVR_M_MERGE_INT)
-	c->public_keys = oidc_jwk_list_copy(pool, _oidc_cfg_merge_ptr(add->public_keys, base->public_keys));
-	c->private_keys = oidc_jwk_list_copy(pool, _oidc_cfg_merge_ptr(add->private_keys, base->private_keys));
+	c->public_keys = oidc_jose_jwk_list_copy(pool, _oidc_cfg_merge_ptr(add->public_keys, base->public_keys));
+	c->private_keys = oidc_jose_jwk_list_copy(pool, _oidc_cfg_merge_ptr(add->private_keys, base->private_keys));
 
 	_oidc_cfg_merge_http_timeout(&c->http_timeout_long, &add->http_timeout_long, &base->http_timeout_long);
 	_oidc_cfg_merge_http_timeout(&c->http_timeout_short, &add->http_timeout_short, &base->http_timeout_short);

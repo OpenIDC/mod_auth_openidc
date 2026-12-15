@@ -688,7 +688,7 @@ int oidc_jose_hash_length(const char *alg) {
 /*
  * return the compact-encoded JWT header contents
  */
-char *oidc_proto_jwt_header_peek(request_rec *r, const char *compact_encoded_jwt, char **alg, char **enc, char **kid) {
+char *oidc_jose_jwt_header_peek(request_rec *r, const char *compact_encoded_jwt, char **alg, char **enc, char **kid) {
 	const char *input = NULL;
 	char *result = NULL;
 	const char *p = _oidc_strstr(compact_encoded_jwt ? compact_encoded_jwt : "", ".");
@@ -724,7 +724,7 @@ char *oidc_proto_jwt_header_peek(request_rec *r, const char *compact_encoded_jwt
 /*
  * openssl hash and base64 encode
  */
-apr_byte_t oidc_util_hash_string_and_base64url_encode(request_rec *r, const char *openssl_hash_algo, const char *input,
+apr_byte_t oidc_jose_hash_string_and_base64url_encode(request_rec *r, const char *openssl_hash_algo, const char *input,
 						      char **output) {
 	oidc_jose_error_t err;
 	unsigned char *hashed = NULL;

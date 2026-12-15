@@ -8,7 +8,7 @@
  *
  * Copyright (C) 2017-2026 ZmartZone Holding BV - hans.zandbelt@openidc.com
  *
- * Fuzz target for oidc_jwt_parse() + oidc_jwt_verify(): parsing of
+ * Fuzz target for oidc_jose_jwt_parse() + oidc_jose_jwt_verify(): parsing of
  * attacker-controlled compact JWT/JWS/JWE serializations, followed by
  * signature verification against a fixed key set. The key set is the one the
  * unit tests carry for their RFC vectors, so the seeds in corpus/jwt that are
@@ -76,7 +76,7 @@ static void *g_cjose_keys[FUZZ_JWT_MAX_KEYS];
 
 static void fuzz_jwt_keys_destroy(void) {
 	if (g_keys != NULL)
-		oidc_jwk_list_destroy_hash(g_keys);
+		oidc_jose_jwk_list_destroy_hash(g_keys);
 	g_keys = NULL;
 	for (int i = 0; i < FUZZ_JWT_MAX_KEYS; i++)
 		g_cjose_keys[i] = NULL;
@@ -140,7 +140,7 @@ int LLVMFuzzerInitialize(int *argc, char ***argv) {
 			oidc_jwk_t *jwk = NULL;
 			oidc_jose_error_t err;
 			if ((oidc_json_decode_object(r, fuzz_jwt_keys[i].json, &json) == TRUE) && (json != NULL)) {
-				if ((oidc_jwk_parse_json(pool, json, &jwk, &err) == TRUE) && (jwk != NULL)) {
+				if ((oidc_jose_jwk_parse_json(pool, json, &jwk, &err) == TRUE) && (jwk != NULL)) {
 					apr_hash_set(g_keys, fuzz_jwt_keys[i].name, APR_HASH_KEY_STRING, jwk);
 					g_cjose_keys[i] = jwk->cjose_jwk;
 				}
@@ -165,12 +165,12 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
 	oidc_jose_error_t err;
 
 	/* parse (and decrypt, when the input is a JWE for one of the keys) ... */
-	if ((oidc_jwt_parse(pool, s, &jwt, g_keys, FALSE, &err) == TRUE) && (jwt != NULL)) {
+	if ((oidc_jose_jwt_parse(pool, s, &jwt, g_keys, FALSE, &err) == TRUE) && (jwt != NULL)) {
 		/* ... then verify the signature against the key set, and run the claim
 		 * accessors and the serializer over the parsed token either way */
-		oidc_jwt_verify(pool, jwt, g_keys, &err);
-		oidc_jwt_hdr_get(jwt, "typ");
-		oidc_jwt_hdr_get(jwt, "cty");
+		oidc_jose_jwt_verify(pool, jwt, g_keys, &err);
+		oidc_jose_jwt_hdr_get(jwt, "typ");
+		oidc_jose_jwt_hdr_get(jwt, "cty");
 		char *value = NULL;
 		oidc_jose_get_string(pool, jwt->payload.value.json, "aud", FALSE, &value, &err);
 		oidc_jose_get_string(pool, jwt->payload.value.json, "nonce", FALSE, &value, &err);
@@ -180,7 +180,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
 	}
 	/* a JWT wraps cjose/OpenSSL objects allocated outside the pool */
 	if (jwt != NULL)
-		oidc_jwt_destroy(jwt);
+		oidc_jose_jwt_destroy(jwt);
 
 	apr_pool_destroy(pool);
 	return 0;

@@ -228,7 +228,7 @@ END_TEST
 /* the storage key name of an encrypted cache entry, as oidc_cache_get_key() derives it */
 static char *test_cache_encrypted_key(request_rec *r, const oidc_cfg_t *cfg, const char *key) {
 	char *s_key = NULL;
-	ck_assert_int_eq(oidc_util_hash_string_and_base64url_encode(
+	ck_assert_int_eq(oidc_jose_hash_string_and_base64url_encode(
 			     r, OIDC_JOSE_ALG_SHA256,
 			     apr_psprintf(r->pool, "%s:%s", oidc_cfg_crypto_passphrase_secret1_get(cfg), key), &s_key),
 			 TRUE);
@@ -2441,7 +2441,7 @@ START_TEST(test_cache_memcache_get_hit) {
 	/* the section/key are combined and hashed into the lookup key */
 	char *expected_key = NULL;
 	ck_assert_int_eq(
-	    oidc_util_hash_string_and_base64url_encode(r, "sha256", OIDC_CACHE_SECTION_SESSION ":k1", &expected_key),
+	    oidc_jose_hash_string_and_base64url_encode(r, "sha256", OIDC_CACHE_SECTION_SESSION ":k1", &expected_key),
 	    TRUE);
 	ck_assert_str_eq(memcache_mock.last_key, expected_key);
 
@@ -2529,7 +2529,7 @@ START_TEST(test_cache_memcache_set_value) {
 	/* the section/key are combined and hashed into the lookup key */
 	char *expected_key = NULL;
 	ck_assert_int_eq(
-	    oidc_util_hash_string_and_base64url_encode(r, "sha256", OIDC_CACHE_SECTION_SESSION ":k", &expected_key),
+	    oidc_jose_hash_string_and_base64url_encode(r, "sha256", OIDC_CACHE_SECTION_SESSION ":k", &expected_key),
 	    TRUE);
 	ck_assert_str_eq(memcache_mock.last_key, expected_key);
 

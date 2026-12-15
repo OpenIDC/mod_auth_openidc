@@ -53,13 +53,13 @@ static void oidc_proto_jwks_key_include_any(request_rec *r, oidc_jwk_t *jwk, con
 	const char *use = oidc_json_string_value(oidc_json_object_get(elem, OIDC_JOSE_JWK_USE_STR));
 	if ((use != NULL) && (_oidc_strcmp(use, OIDC_JOSE_JWK_SIG_STR) != 0)) {
 		oidc_debug(r, "skipping key because of non-matching \"%s\": \"%s\"", OIDC_JOSE_JWK_USE_STR, use);
-		oidc_jwk_destroy(jwk);
+		oidc_jose_jwk_destroy(jwk);
 		return;
 	}
 
 	char *jwk_json = NULL;
 	oidc_jose_error_t err;
-	oidc_jwk_to_json(r->pool, jwk, &jwk_json, &err);
+	oidc_jose_jwk_to_json(r->pool, jwk, &jwk_json, &err);
 	oidc_debug(r, "no kid/x5t to match, include matching key type: %s", jwk_json);
 	// a key without a "kid" gets its position as the name: nothing is ever removed from the list
 	const char *name = (jwk->kid != NULL) ? jwk->kid : apr_psprintf(r->pool, "%d", apr_hash_count(result));
@@ -68,7 +68,7 @@ static void oidc_proto_jwks_key_include_any(request_rec *r, oidc_jwk_t *jwk, con
 	oidc_jwk_t *replaced = apr_hash_get(result, name, APR_HASH_KEY_STRING);
 	if (replaced != NULL) {
 		apr_hash_set(result, name, APR_HASH_KEY_STRING, NULL);
-		oidc_jwk_destroy(replaced);
+		oidc_jose_jwk_destroy(replaced);
 	}
 	apr_hash_set(result, name, APR_HASH_KEY_STRING, jwk);
 }
@@ -84,17 +84,17 @@ static apr_byte_t oidc_proto_jwks_key_apply(request_rec *r, oidc_jwt_t *jwt, con
 	char *jwk_json = NULL;
 	char *s_x5t = NULL;
 
-	if (oidc_jwk_parse_json(r->pool, elem, &jwk, &err) == FALSE) {
-		oidc_warn(r, "oidc_jwk_parse_json failed: %s", oidc_jose_e2s(r->pool, err));
+	if (oidc_jose_jwk_parse_json(r->pool, elem, &jwk, &err) == FALSE) {
+		oidc_warn(r, "oidc_jose_jwk_parse_json failed: %s", oidc_jose_e2s(r->pool, err));
 		return FALSE;
 	}
 
 	/* skip keys whose type does not match the JWT algorithm */
-	if (oidc_jwt_alg2kty(jwt) != jwk->kty) {
+	if (oidc_jose_jwt_alg2kty(jwt) != jwk->kty) {
 		oidc_debug(r,
 			   "skipping non matching kty=%d for kid=%s because it doesn't match requested kty=%d, kid=%s",
-			   jwk->kty, jwk->kid, oidc_jwt_alg2kty(jwt), jwt->header.kid);
-		oidc_jwk_destroy(jwk);
+			   jwk->kty, jwk->kid, oidc_jose_jwt_alg2kty(jwt), jwt->header.kid);
+		oidc_jose_jwk_destroy(jwk);
 		return FALSE;
 	}
 
@@ -106,7 +106,7 @@ static apr_byte_t oidc_proto_jwks_key_apply(request_rec *r, oidc_jwt_t *jwt, con
 
 	/* compare the requested kid against the current element */
 	if ((jwt->header.kid != NULL) && (jwk->kid != NULL) && (_oidc_strcmp(jwt->header.kid, jwk->kid) == 0)) {
-		oidc_jwk_to_json(r->pool, jwk, &jwk_json, &err);
+		oidc_jose_jwk_to_json(r->pool, jwk, &jwk_json, &err);
 		oidc_debug(r, "found matching kid: \"%s\" for jwk: %s", jwt->header.kid, jwk_json);
 		apr_hash_set(result, jwt->header.kid, APR_HASH_KEY_STRING, jwk);
 		return TRUE;
@@ -115,14 +115,14 @@ static apr_byte_t oidc_proto_jwks_key_apply(request_rec *r, oidc_jwt_t *jwt, con
 	/* compare the requested thumbprint against the current element */
 	oidc_json_object_get_string(r->pool, elem, OIDC_JOSE_JWK_X5T_STR, &s_x5t, NULL);
 	if ((s_x5t != NULL) && (x5t != NULL) && (_oidc_strcmp(x5t, s_x5t) == 0)) {
-		oidc_jwk_to_json(r->pool, jwk, &jwk_json, &err);
+		oidc_jose_jwk_to_json(r->pool, jwk, &jwk_json, &err);
 		oidc_debug(r, "found matching %s: \"%s\" for jwk: %s", OIDC_JOSE_JWK_X5T_STR, x5t, jwk_json);
 		apr_hash_set(result, x5t, APR_HASH_KEY_STRING, jwk);
 		return TRUE;
 	}
 
 	/* the right key type but no matching kid/x5t */
-	oidc_jwk_destroy(jwk);
+	oidc_jose_jwk_destroy(jwk);
 	return FALSE;
 }
 
@@ -133,7 +133,7 @@ static apr_byte_t oidc_proto_jwks_key_get(request_rec *r, oidc_jwt_t *jwt, const
 					  apr_hash_t *result) {
 
 	/* get the (optional) thumbprint for comparison */
-	const char *x5t = oidc_jwt_hdr_get(jwt, OIDC_JOSE_JWK_X5T_STR);
+	const char *x5t = oidc_jose_jwt_hdr_get(jwt, OIDC_JOSE_JWK_X5T_STR);
 	oidc_debug(r, "search for kid \"%s\" or thumbprint x5t \"%s\"", jwt->header.kid, x5t);
 
 	/* get the "keys" JSON array from the JWKs object */

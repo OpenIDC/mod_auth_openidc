@@ -80,8 +80,8 @@ static apr_byte_t oidc_proto_pkce_state_s256(request_rec *r, char **state) {
  * PCKE "s256" code_challenge
  */
 static apr_byte_t oidc_proto_pkce_challenge_s256(request_rec *r, const char *state, char **code_challenge) {
-	if (oidc_util_hash_string_and_base64url_encode(r, OIDC_JOSE_ALG_SHA256, state, code_challenge) == FALSE) {
-		oidc_error(r, "oidc_util_hash_string_and_base64url_encode returned an error for the code verifier");
+	if (oidc_jose_hash_string_and_base64url_encode(r, OIDC_JOSE_ALG_SHA256, state, code_challenge) == FALSE) {
+		oidc_error(r, "oidc_jose_hash_string_and_base64url_encode returned an error for the code verifier");
 		return FALSE;
 	}
 	return TRUE;

@@ -126,9 +126,9 @@ const char *oidc_util_jq_filter(request_rec *r, const oidc_json_t *json, const c
 
 	ttl = oidc_jq_filter_cache_ttl(r);
 	if (ttl > 0) {
-		if (oidc_util_hash_string_and_base64url_encode(
+		if (oidc_jose_hash_string_and_base64url_encode(
 			r, OIDC_JOSE_ALG_SHA256, apr_pstrcat(r->pool, input, filter, NULL), &key) == FALSE) {
-			oidc_error(r, "oidc_util_hash_string_and_base64url_encode returned an error");
+			oidc_error(r, "oidc_jose_hash_string_and_base64url_encode returned an error");
 			goto end;
 		}
 		oidc_cache_get_jq_filter(r, key, &value);

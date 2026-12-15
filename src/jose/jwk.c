@@ -182,7 +182,7 @@ static oidc_jwk_t *oidc_jwk_from_cjose(apr_pool_t *pool, cjose_jwk_t *cjose_jwk,
 /*
  * parse a JSON string to a JWK struct
  */
-oidc_jwk_t *oidc_jwk_parse(apr_pool_t *pool, const json_t *json, oidc_jose_error_t *err) {
+oidc_jwk_t *oidc_jose_jwk_parse(apr_pool_t *pool, const json_t *json, oidc_jose_error_t *err) {
 	oidc_jwk_t *result = NULL;
 	cjose_jwk_t *cjose_jwk = NULL;
 	cjose_err cjose_err;
@@ -245,7 +245,7 @@ end:
 /*
  * copy a JWK by converting oidc_jwk_t to JSON and parsing it back
  */
-oidc_jwk_t *oidc_jwk_copy(apr_pool_t *pool, const oidc_jwk_t *src) {
+oidc_jwk_t *oidc_jose_jwk_copy(apr_pool_t *pool, const oidc_jwk_t *src) {
 	cjose_err err;
 	oidc_jwk_t *dst = oidc_jwk_new(pool);
 	dst->cjose_jwk = cjose_jwk_retain(src->cjose_jwk, &err);
@@ -267,7 +267,7 @@ oidc_jwk_t *oidc_jwk_copy(apr_pool_t *pool, const oidc_jwk_t *src) {
 /*
  * destroy resources allocated for a JWK struct
  */
-void oidc_jwk_destroy(oidc_jwk_t *jwk) {
+void oidc_jose_jwk_destroy(oidc_jwk_t *jwk) {
 	if (jwk && jwk->cjose_jwk) {
 		cjose_jwk_release(jwk->cjose_jwk);
 		jwk->cjose_jwk = NULL;
@@ -277,7 +277,7 @@ void oidc_jwk_destroy(oidc_jwk_t *jwk) {
 /*
  * destroy a list of JWKs structs
  */
-void oidc_jwk_list_destroy_hash(apr_hash_t *keys) {
+void oidc_jose_jwk_list_destroy_hash(apr_hash_t *keys) {
 	const void *key = NULL;
 	apr_ssize_t klen = 0;
 	if (keys == NULL)
@@ -285,7 +285,7 @@ void oidc_jwk_list_destroy_hash(apr_hash_t *keys) {
 	for (apr_hash_index_t *hi = apr_hash_first(NULL, keys); hi; hi = apr_hash_next(hi)) {
 		oidc_jwk_t *jwk = NULL;
 		apr_hash_this(hi, &key, &klen, (void **)&jwk);
-		oidc_jwk_destroy(jwk);
+		oidc_jose_jwk_destroy(jwk);
 		apr_hash_set(keys, key, klen, NULL);
 	}
 }
@@ -293,7 +293,7 @@ void oidc_jwk_list_destroy_hash(apr_hash_t *keys) {
 /*
  * copy a list (array) of JWKs
  */
-apr_array_header_t *oidc_jwk_list_copy(apr_pool_t *pool, apr_array_header_t *src) {
+apr_array_header_t *oidc_jose_jwk_list_copy(apr_pool_t *pool, apr_array_header_t *src) {
 	apr_array_header_t *dst = NULL;
 
 	if (src == NULL)
@@ -301,7 +301,7 @@ apr_array_header_t *oidc_jwk_list_copy(apr_pool_t *pool, apr_array_header_t *src
 
 	dst = apr_array_make(pool, src->nelts, sizeof(const oidc_jwk_t *));
 	for (int i = 0; i < src->nelts; i++)
-		APR_ARRAY_PUSH(dst, oidc_jwk_t *) = oidc_jwk_copy(pool, APR_ARRAY_IDX(src, i, const oidc_jwk_t *));
+		APR_ARRAY_PUSH(dst, oidc_jwk_t *) = oidc_jose_jwk_copy(pool, APR_ARRAY_IDX(src, i, const oidc_jwk_t *));
 
 	return dst;
 }
@@ -309,28 +309,28 @@ apr_array_header_t *oidc_jwk_list_copy(apr_pool_t *pool, apr_array_header_t *src
 /*
  * destroy a list (array) of JWKs
  */
-void oidc_jwk_list_destroy(apr_array_header_t *keys_list) {
+void oidc_jose_jwk_list_destroy(apr_array_header_t *keys_list) {
 	if (keys_list == NULL)
 		return;
 	oidc_jwk_t **jwk = NULL;
 	while ((jwk = apr_array_pop(keys_list))) {
-		oidc_jwk_destroy(*jwk);
+		oidc_jose_jwk_destroy(*jwk);
 	}
 }
 
 /*
  * parse a JSON object in to a JWK struct
  */
-apr_byte_t oidc_jwk_parse_json(apr_pool_t *pool, const json_t *json, oidc_jwk_t **jwk, oidc_jose_error_t *err) {
-	*jwk = oidc_jwk_parse(pool, json, err);
+apr_byte_t oidc_jose_jwk_parse_json(apr_pool_t *pool, const json_t *json, oidc_jwk_t **jwk, oidc_jose_error_t *err) {
+	*jwk = oidc_jose_jwk_parse(pool, json, err);
 	return (*jwk != NULL);
 }
 
 /*
  * parse a set of JWKs into a list (array) of JWK structs
  */
-apr_byte_t oidc_jwks_parse_json(apr_pool_t *pool, const json_t *json, apr_array_header_t **jwk_list,
-				oidc_jose_error_t *err) {
+apr_byte_t oidc_jose_jwks_parse_json(apr_pool_t *pool, const json_t *json, apr_array_header_t **jwk_list,
+				     oidc_jose_error_t *err) {
 	const json_t *keys = json_object_get(json, OIDC_JOSE_JWKS_KEYS_STR);
 	if ((keys == NULL) || (!json_is_array(keys))) {
 		oidc_jose_error(err, "JWKS did not contain \"" OIDC_JOSE_JWKS_KEYS_STR "\" array");
@@ -342,10 +342,10 @@ apr_byte_t oidc_jwks_parse_json(apr_pool_t *pool, const json_t *json, apr_array_
 		if (elem == NULL)
 			continue;
 		oidc_jwk_t *jwk;
-		if (oidc_jwk_parse_json(pool, elem, &jwk, err) != TRUE) {
+		if (oidc_jose_jwk_parse_json(pool, elem, &jwk, err) != TRUE) {
 			/* the keys parsed so far wrap non-pooled cjose/OpenSSL objects: release them rather
 			 * than hand the caller a half-built list it has no reason to clean up after a failure */
-			oidc_jwk_list_destroy(*jwk_list);
+			oidc_jose_jwk_list_destroy(*jwk_list);
 			*jwk_list = NULL;
 			return FALSE;
 		}
@@ -357,7 +357,7 @@ apr_byte_t oidc_jwks_parse_json(apr_pool_t *pool, const json_t *json, apr_array_
 /*
  * check if a JSON object is a JWK
  */
-apr_byte_t oidc_is_jwk(const json_t *json) {
+apr_byte_t oidc_jose_is_jwk(const json_t *json) {
 	const json_t *kty = json_object_get(json, OIDC_JOSE_JWK_KTY_STR);
 	if ((kty == NULL) || (!json_is_string(kty))) {
 		return FALSE;
@@ -368,7 +368,7 @@ apr_byte_t oidc_is_jwk(const json_t *json) {
 /*
  * check if a JSON object is a set JWKs
  */
-apr_byte_t oidc_is_jwks(const json_t *json) {
+apr_byte_t oidc_jose_is_jwks(const json_t *json) {
 	const json_t *keys = json_object_get(json, OIDC_JOSE_JWKS_KEYS_STR);
 	if ((keys == NULL) || (!json_is_array(keys))) {
 		return FALSE;
@@ -396,13 +396,14 @@ static apr_byte_t oidc_jwk_to_json_impl(apr_pool_t *pool, const oidc_jwk_t *jwk,
 	// get the JWK string representation from cjose
 	s_cjose = cjose_jwk_to_json(jwk->cjose_jwk, with_private ? true : false, &err);
 	if (s_cjose == NULL) {
-		oidc_jose_error(oidc_err, "oidc_jwk_to_json: cjose_jwk_to_json failed: %s", oidc_cjose_e2s(pool, err));
+		oidc_jose_error(oidc_err, "oidc_jose_jwk_to_json: cjose_jwk_to_json failed: %s",
+				oidc_cjose_e2s(pool, err));
 		goto end;
 	}
 
 	json = json_loads(s_cjose, 0, &json_error);
 	if (json == NULL) {
-		oidc_jose_error(oidc_err, "oidc_jwk_to_json: json_loads failed");
+		oidc_jose_error(oidc_err, "oidc_jose_jwk_to_json: json_loads failed");
 		goto end;
 	}
 
@@ -447,23 +448,24 @@ end:
 /*
  * convert a JWK struct to a JSON string, including the private key material if the key holds any
  */
-apr_byte_t oidc_jwk_to_json(apr_pool_t *pool, const oidc_jwk_t *jwk, char **s_json, oidc_jose_error_t *err) {
+apr_byte_t oidc_jose_jwk_to_json(apr_pool_t *pool, const oidc_jwk_t *jwk, char **s_json, oidc_jose_error_t *err) {
 	return oidc_jwk_to_json_impl(pool, jwk, TRUE, s_json, err);
 }
 
 /*
- * convert a JWK struct to the JSON string that represents it in a published JWK Set: as oidc_jwk_to_json, i.e.
+ * convert a JWK struct to the JSON string that represents it in a published JWK Set: as oidc_jose_jwk_to_json, i.e.
  * with "use", "alg" and the certificate members, but never with private key material, whatever the key holds
  */
-apr_byte_t oidc_jwk_to_jwks_json(apr_pool_t *pool, const oidc_jwk_t *jwk, char **s_json, oidc_jose_error_t *err) {
+apr_byte_t oidc_jose_jwk_to_jwks_json(apr_pool_t *pool, const oidc_jwk_t *jwk, char **s_json, oidc_jose_error_t *err) {
 	return oidc_jwk_to_json_impl(pool, jwk, FALSE, s_json, err);
 }
 
 /*
- * convert the public part of a JWK struct to a (pool-allocated) JSON string; unlike oidc_jwk_to_json this
+ * convert the public part of a JWK struct to a (pool-allocated) JSON string; unlike oidc_jose_jwk_to_json this
  * excludes private key material, which is required when publishing a key (e.g. the DPoP confirmation header)
  */
-apr_byte_t oidc_jwk_to_public_json(apr_pool_t *pool, const oidc_jwk_t *jwk, char **s_json, oidc_jose_error_t *err) {
+apr_byte_t oidc_jose_jwk_to_public_json(apr_pool_t *pool, const oidc_jwk_t *jwk, char **s_json,
+					oidc_jose_error_t *err) {
 	cjose_err cjose_err;
 	char *s_cjose = NULL;
 
@@ -485,7 +487,7 @@ apr_byte_t oidc_jwk_to_public_json(apr_pool_t *pool, const oidc_jwk_t *jwk, char
  * derive the default JWS signing algorithm for a key (RSA -> RS256; EC -> ES256/384/512 per curve);
  * returns NULL when the key type/curve is unsupported
  */
-const char *oidc_jwk_default_jws_alg(const oidc_jwk_t *jwk) {
+const char *oidc_jose_jwk_default_jws_alg(const oidc_jwk_t *jwk) {
 	if (jwk == NULL)
 		return NULL;
 	if (jwk->kty == OIDC_JOSE_JWK_KTY_RSA)
@@ -531,8 +533,8 @@ static apr_byte_t oidc_jwk_set_or_generate_kid(apr_pool_t *pool, cjose_jwk_t *cj
 /*
  * create an "oct" symmetric JWK
  */
-oidc_jwk_t *oidc_jwk_create_symmetric_key(apr_pool_t *pool, const char *skid, const unsigned char *key,
-					  unsigned int key_len, apr_byte_t set_kid, oidc_jose_error_t *err) {
+oidc_jwk_t *oidc_jose_jwk_create_symmetric_key(apr_pool_t *pool, const char *skid, const unsigned char *key,
+					       unsigned int key_len, apr_byte_t set_kid, oidc_jose_error_t *err) {
 
 	cjose_err cjose_err;
 	cjose_jwk_t *cjose_jwk = cjose_jwk_create_oct_spec(key, key_len, &cjose_err);
@@ -891,8 +893,8 @@ static apr_byte_t oidc_jwk_pkey_to_jwk(apr_pool_t *pool, const EVP_PKEY *pkey, o
 	}
 }
 
-apr_byte_t oidc_jwk_pem_bio_to_jwk(apr_pool_t *pool, BIO *input, const char *kid, oidc_jwk_t **oidc_jwk,
-				   apr_byte_t is_private_key, oidc_jose_error_t *err) {
+apr_byte_t oidc_jose_jwk_pem_bio_to_jwk(apr_pool_t *pool, BIO *input, const char *kid, oidc_jwk_t **oidc_jwk,
+					apr_byte_t is_private_key, oidc_jose_error_t *err) {
 	cjose_err cjose_err;
 	X509 *x509 = NULL;
 	EVP_PKEY *pkey = NULL;
@@ -950,7 +952,7 @@ static apr_byte_t oidc_jwk_parse_pem_key(apr_pool_t *pool, apr_byte_t is_private
 		goto end;
 	}
 
-	if (oidc_jwk_pem_bio_to_jwk(pool, input, kid, jwk, is_private_key, err) == FALSE)
+	if (oidc_jose_jwk_pem_bio_to_jwk(pool, input, kid, jwk, is_private_key, err) == FALSE)
 		goto end;
 
 	rv = TRUE;
@@ -1040,7 +1042,7 @@ static apr_byte_t _oidc_jwk_parse_x5c(apr_pool_t *pool, const json_t *json, cjos
 
 	/* do the actual parsing */
 
-	rv = oidc_jwk_pem_bio_to_jwk(pool, input, kid, &oidc_jwk, FALSE, err);
+	rv = oidc_jose_jwk_pem_bio_to_jwk(pool, input, kid, &oidc_jwk, FALSE, err);
 	*jwk = oidc_jwk->cjose_jwk;
 
 	BIO_free(input);
@@ -1051,15 +1053,15 @@ static apr_byte_t _oidc_jwk_parse_x5c(apr_pool_t *pool, const json_t *json, cjos
 /*
  * parse a PEM formatted private key to a JWK
  */
-apr_byte_t oidc_jwk_parse_pem_private_key(apr_pool_t *pool, const char *kid, const char *filename, oidc_jwk_t **jwk,
-					  oidc_jose_error_t *err) {
+apr_byte_t oidc_jose_jwk_parse_pem_private_key(apr_pool_t *pool, const char *kid, const char *filename,
+					       oidc_jwk_t **jwk, oidc_jose_error_t *err) {
 	return oidc_jwk_parse_pem_key(pool, TRUE, kid, filename, jwk, err);
 }
 
 /*
  * parse a PEM formatted public key file to a JWK
  */
-apr_byte_t oidc_jwk_parse_pem_public_key(apr_pool_t *pool, const char *kid, const char *filename, oidc_jwk_t **jwk,
-					 oidc_jose_error_t *err) {
+apr_byte_t oidc_jose_jwk_parse_pem_public_key(apr_pool_t *pool, const char *kid, const char *filename, oidc_jwk_t **jwk,
+					      oidc_jose_error_t *err) {
 	return oidc_jwk_parse_pem_key(pool, FALSE, kid, filename, jwk, err);
 }

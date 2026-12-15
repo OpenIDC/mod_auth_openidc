@@ -365,7 +365,7 @@ static void oidc_refresh_token_grant_apply_id_token(request_rec *r, oidc_cfg_t *
 	}
 
 	if (oidc_refresh_token_grant_id_token_sub_match(r, session, id_token_jwt) == FALSE) {
-		oidc_jwt_destroy(id_token_jwt);
+		oidc_jose_jwt_destroy(id_token_jwt);
 		return;
 	}
 
@@ -390,7 +390,7 @@ static void oidc_refresh_token_grant_apply_id_token(request_rec *r, oidc_cfg_t *
 	if (new_id_token != NULL)
 		*new_id_token = s_id_token;
 
-	oidc_jwt_destroy(id_token_jwt);
+	oidc_jose_jwt_destroy(id_token_jwt);
 }
 
 /*

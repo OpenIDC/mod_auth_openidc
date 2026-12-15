@@ -401,7 +401,7 @@ static apr_byte_t oidc_oauth_cache_key_add_jwks(request_rec *r, const oidc_cfg_t
 	char *s_json = NULL;
 
 	for (int i = 0; (public_keys != NULL) && (i < public_keys->nelts); i++) {
-		if (oidc_jwk_to_json(r->pool, APR_ARRAY_IDX(public_keys, i, const oidc_jwk_t *), &s_json, &err) ==
+		if (oidc_jose_jwk_to_json(r->pool, APR_ARRAY_IDX(public_keys, i, const oidc_jwk_t *), &s_json, &err) ==
 		    FALSE)
 			goto error;
 		APR_ARRAY_PUSH(keys, const char *) = s_json;
@@ -411,7 +411,7 @@ static apr_byte_t oidc_oauth_cache_key_add_jwks(request_rec *r, const oidc_cfg_t
 	     hi = apr_hash_next(hi)) {
 		void *jwk = NULL;
 		apr_hash_this(hi, NULL, NULL, &jwk);
-		if (oidc_jwk_to_json(r->pool, (const oidc_jwk_t *)jwk, &s_json, &err) == FALSE)
+		if (oidc_jose_jwk_to_json(r->pool, (const oidc_jwk_t *)jwk, &s_json, &err) == FALSE)
 			goto error;
 		APR_ARRAY_PUSH(keys, const char *) = s_json;
 	}
@@ -421,7 +421,7 @@ static apr_byte_t oidc_oauth_cache_key_add_jwks(request_rec *r, const oidc_cfg_t
 	return TRUE;
 
 error:
-	oidc_error(r, "oidc_jwk_to_json failed: %s", oidc_jose_e2s(r->pool, err));
+	oidc_error(r, "oidc_jose_jwk_to_json failed: %s", oidc_jose_e2s(r->pool, err));
 	return FALSE;
 }
 
@@ -446,7 +446,7 @@ const char *oidc_oauth_cache_key(request_rec *r, const oidc_cfg_t *c, const char
 			return NULL;
 	}
 
-	if (oidc_util_hash_string_and_base64url_encode(r, OIDC_JOSE_ALG_SHA256, apr_array_pstrcat(r->pool, parts, '\n'),
+	if (oidc_jose_hash_string_and_base64url_encode(r, OIDC_JOSE_ALG_SHA256, apr_array_pstrcat(r->pool, parts, '\n'),
 						       &binding) == FALSE)
 		return NULL;
 
@@ -800,7 +800,7 @@ static apr_byte_t oidc_oauth_validate_jwt_access_token(request_rec *r, oidc_cfg_
 						       oidc_json_t **token, char **response) {
 
 	oidc_debug(r, "enter: JWT access_token header=%s",
-		   oidc_proto_jwt_header_peek(r, access_token, NULL, NULL, NULL));
+		   oidc_jose_jwt_header_peek(r, access_token, NULL, NULL, NULL));
 
 	oidc_jose_error_t err;
 	oidc_jwk_t *jwk = NULL;
@@ -833,14 +833,14 @@ static apr_byte_t oidc_oauth_validate_jwt_access_token(request_rec *r, oidc_cfg_
 	}
 
 	oidc_jwt_t *jwt = NULL;
-	if (oidc_jwt_parse(r->pool, access_token, &jwt, decrypt_keys, FALSE, &err) == FALSE) {
+	if (oidc_jose_jwt_parse(r->pool, access_token, &jwt, decrypt_keys, FALSE, &err) == FALSE) {
 		oidc_error(r, "could not parse JWT from access_token: %s", oidc_jose_e2s(r->pool, err));
 		OIDC_METRICS_ERROR_REASON(r, "parse");
-		oidc_jwk_destroy(jwk);
+		oidc_jose_jwk_destroy(jwk);
 		return FALSE;
 	}
 
-	oidc_jwk_destroy(jwk);
+	oidc_jose_jwk_destroy(jwk);
 	oidc_debug(r, "successfully parsed JWT with header: %s", jwt->header.value.str);
 
 	/*
@@ -849,7 +849,7 @@ static apr_byte_t oidc_oauth_validate_jwt_access_token(request_rec *r, oidc_cfg_
 	 */
 	if (oidc_proto_jwt_validate(r, jwt, NULL, TRUE, FALSE, -1) == FALSE) {
 		/* NB: oidc_proto_jwt_validate recorded the specific exp/iat error reason */
-		oidc_jwt_destroy(jwt);
+		oidc_jose_jwt_destroy(jwt);
 		return FALSE;
 	}
 
@@ -870,7 +870,7 @@ static apr_byte_t oidc_oauth_validate_jwt_access_token(request_rec *r, oidc_cfg_
 				  NULL) == FALSE) {
 		oidc_error(r, "JWT access token signature could not be validated, aborting");
 		OIDC_METRICS_ERROR_REASON(r, "signature");
-		oidc_jwt_destroy(jwt);
+		oidc_jose_jwt_destroy(jwt);
 		return FALSE;
 	}
 
@@ -878,7 +878,7 @@ static apr_byte_t oidc_oauth_validate_jwt_access_token(request_rec *r, oidc_cfg_
 
 	/* the signature is authentic: now check that the token was actually meant for us */
 	if (oidc_oauth_validate_jwt_claims(r, c, jwt->payload.value.json) == FALSE) {
-		oidc_jwt_destroy(jwt);
+		oidc_jose_jwt_destroy(jwt);
 		return FALSE;
 	}
 
@@ -893,7 +893,7 @@ static apr_byte_t oidc_oauth_validate_jwt_access_token(request_rec *r, oidc_cfg_
 	*token = oidc_json_copy(jwt->payload.value.json);
 	*response = jwt->payload.value.str;
 
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwt_destroy(jwt);
 
 	return TRUE;
 }

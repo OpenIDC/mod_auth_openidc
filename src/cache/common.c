@@ -298,8 +298,8 @@ char *oidc_cache_section_key(apr_pool_t *pool, const char *section, const char *
  */
 static inline char *oidc_cache_get_hashed_key(request_rec *r, const char *key) {
 	char *output = NULL;
-	if (oidc_util_hash_string_and_base64url_encode(r, OIDC_JOSE_ALG_SHA256, key, &output) == FALSE) {
-		oidc_error(r, "oidc_util_hash_string_and_base64url_encode returned an error");
+	if (oidc_jose_hash_string_and_base64url_encode(r, OIDC_JOSE_ALG_SHA256, key, &output) == FALSE) {
+		oidc_error(r, "oidc_jose_hash_string_and_base64url_encode returned an error");
 		return NULL;
 	}
 	return output;

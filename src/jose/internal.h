@@ -74,9 +74,9 @@ void _oidc_jose_error_set(oidc_jose_error_t *error, const char *source, const in
 			  const char *fmt, ...);
 
 /* return the key type for an algorithm */
-/* oidc_alg2kty() is declared in the public jose/jose.h */
+/* oidc_jose_alg2kty() is declared in the public jose/jose.h */
 
-/* oidc_jwt_hdr_set() is declared in the public jose/jose.h */
+/* oidc_jose_jwt_hdr_set() is declared in the public jose/jose.h */
 
 /* whether the cjose version in use is deprecated */
 apr_byte_t oidc_jose_version_deprecated(apr_pool_t *pool);

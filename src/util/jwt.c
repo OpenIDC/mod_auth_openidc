@@ -78,10 +78,10 @@ static apr_byte_t oidc_util_jwt_key_from_derived(request_rec *r, const unsigned 
 		oidc_error(r, "no derived key material available for the configured passphrase");
 		return FALSE;
 	}
-	*jwk = oidc_jwk_create_symmetric_key(r->pool, NULL, derived_key, OIDC_CRYPTO_PASSPHRASE_DERIVED_KEY_LEN, FALSE,
-					     &err);
+	*jwk = oidc_jose_jwk_create_symmetric_key(r->pool, NULL, derived_key, OIDC_CRYPTO_PASSPHRASE_DERIVED_KEY_LEN,
+						  FALSE, &err);
 	if (*jwk == NULL) {
-		oidc_error(r, "oidc_jwk_create_symmetric_key failed: %s", oidc_jose_e2s(r->pool, err));
+		oidc_error(r, "oidc_jose_jwk_create_symmetric_key failed: %s", oidc_jose_e2s(r->pool, err));
 		return FALSE;
 	}
 	return TRUE;
@@ -128,7 +128,7 @@ static apr_byte_t oidc_util_jwt_create_impl(request_rec *r, const oidc_crypto_pa
 		cser_len = (int)_oidc_strlen(s_payload);
 	}
 
-	jwe = oidc_jwt_new(r->pool, TRUE, FALSE);
+	jwe = oidc_jose_jwt_new(r->pool, TRUE, FALSE);
 	if (jwe == NULL) {
 		oidc_error(r, "creating JWE failed");
 		goto end;
@@ -139,9 +139,9 @@ static apr_byte_t oidc_util_jwt_create_impl(request_rec *r, const oidc_crypto_pa
 	if (passphrase->secret2 != NULL)
 		jwe->header.kid = apr_pstrdup(r->pool, "1");
 	if (binding != NULL)
-		oidc_jwt_hdr_set(jwe, OIDC_UTIL_JWT_HDR_BINDING, binding);
+		oidc_jose_jwt_hdr_set(jwe, OIDC_UTIL_JWT_HDR_BINDING, binding);
 
-	if (oidc_jwt_encrypt(r->pool, jwe, jwk, cser, cser_len, compact_encoded_jwt, &err) == FALSE) {
+	if (oidc_jose_jwt_encrypt(r->pool, jwe, jwk, cser, cser_len, compact_encoded_jwt, &err) == FALSE) {
 		oidc_error(r, "encrypting JWT failed: %s", oidc_jose_e2s(r->pool, err));
 		goto end;
 	}
@@ -151,9 +151,9 @@ static apr_byte_t oidc_util_jwt_create_impl(request_rec *r, const oidc_crypto_pa
 end:
 
 	if (jwe != NULL)
-		oidc_jwt_destroy(jwe);
+		oidc_jose_jwt_destroy(jwe);
 	if (jwk != NULL)
-		oidc_jwk_destroy(jwk);
+		oidc_jose_jwk_destroy(jwk);
 
 	return rv;
 }
@@ -218,7 +218,7 @@ static apr_byte_t oidc_util_jwt_verify_impl(request_rec *r, const oidc_crypto_pa
 	char *enc = NULL;
 	char *kid = NULL;
 
-	const char *s_header = oidc_proto_jwt_header_peek(r, compact_encoded_jwt, &alg, &enc, &kid);
+	const char *s_header = oidc_jose_jwt_header_peek(r, compact_encoded_jwt, &alg, &enc, &kid);
 	if ((_oidc_strcmp(alg, OIDC_JOSE_HDR_ALG_DIR) != 0) || (_oidc_strcmp(enc, OIDC_JOSE_HDR_ENC_A256GCM) != 0)) {
 		oidc_error(r, "corrupted JWE header, alg=\"%s\" enc=\"%s\"", alg, enc);
 		goto end;
@@ -238,7 +238,8 @@ static apr_byte_t oidc_util_jwt_verify_impl(request_rec *r, const oidc_crypto_pa
 	apr_hash_set(keys, "1", APR_HASH_KEY_STRING, jwk);
 
 	/* Require JWE import so a matching header cannot make unauthenticated input pass verification. */
-	if (oidc_jwe_decrypt(r->pool, compact_encoded_jwt, keys, &plaintext, &plaintext_len, &err, TRUE) == FALSE) {
+	if (oidc_jose_jwe_decrypt(r->pool, compact_encoded_jwt, keys, &plaintext, &plaintext_len, &err, TRUE) ==
+	    FALSE) {
 		oidc_error(r, "decrypting JWE failed: %s", oidc_jose_e2s(r->pool, err));
 		goto end;
 	}
@@ -260,7 +261,7 @@ static apr_byte_t oidc_util_jwt_verify_impl(request_rec *r, const oidc_crypto_pa
 end:
 
 	if (jwk != NULL)
-		oidc_jwk_destroy(jwk);
+		oidc_jose_jwk_destroy(jwk);
 
 	return rv;
 }

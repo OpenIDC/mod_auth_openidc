@@ -178,28 +178,28 @@ static apr_byte_t oidc_metadata_jwks_retrieve_and_cache(request_rec *r, oidc_cfg
 			}
 		}
 
-		if (oidc_jwt_parse(r->pool, response, &jwt, keys, FALSE, &err) == FALSE) {
+		if (oidc_jose_jwt_parse(r->pool, response, &jwt, keys, FALSE, &err) == FALSE) {
 			oidc_error(r, "parsing JWT failed: %s", oidc_jose_e2s(r->pool, err));
 			return FALSE;
 		}
 
 		oidc_debug(r, "successfully parsed JWT returned from \"signed_jwks_uri\" endpoint");
 
-		if (oidc_jwt_verify(r->pool, jwt, keys, &err) == FALSE) {
+		if (oidc_jose_jwt_verify(r->pool, jwt, keys, &err) == FALSE) {
 			oidc_error(r, "verifying JWT failed: %s", oidc_jose_e2s(r->pool, err));
-			oidc_jwt_destroy(jwt);
+			oidc_jose_jwt_destroy(jwt);
 			return FALSE;
 		}
 
 		if (oidc_proto_jwt_validate(r, jwt, NULL, FALSE, FALSE, -1) == FALSE) {
-			oidc_jwt_destroy(jwt);
+			oidc_jose_jwt_destroy(jwt);
 			return FALSE;
 		}
 
 		oidc_debug(r, "successfully verified and validated JWKs JWT");
 
 		response = jwt->payload.value.str;
-		oidc_jwt_destroy(jwt);
+		oidc_jose_jwt_destroy(jwt);
 	}
 
 	/* decode and see if it is not an error response somehow */

@@ -15,8 +15,8 @@
  * handles the JWKs a client_secret-less client publishes for its own keys.
  *
  * The decoded JSON is routed the way the module routes it: a "keys" array is
- * parsed as a set (oidc_jwks_parse_json), a bare "kty" object as a single key
- * (oidc_jwk_parse_json). That covers the per-kty material parsing in
+ * parsed as a set (oidc_jose_jwks_parse_json), a bare "kty" object as a single key
+ * (oidc_jose_jwk_parse_json). That covers the per-kty material parsing in
  * jose/jwk.c -- RSA n/e/d, EC crv/x/y, oct k, the optional x5c certificate
  * chain and x5t thumbprints -- and the re-serialization and default-alg
  * helpers are run over every key that parsed, so the round trip is stressed
@@ -56,13 +56,13 @@ int LLVMFuzzerInitialize(int *argc, char ***argv) {
 static void fuzz_jwk_use(apr_pool_t *pool, const oidc_jwk_t *jwk) {
 	char *s_json = NULL;
 	oidc_jose_error_t err;
-	oidc_jwk_to_json(pool, jwk, &s_json, &err);
-	oidc_jwk_to_public_json(pool, jwk, &s_json, &err);
-	oidc_jwk_default_jws_alg(jwk);
+	oidc_jose_jwk_to_json(pool, jwk, &s_json, &err);
+	oidc_jose_jwk_to_public_json(pool, jwk, &s_json, &err);
+	oidc_jose_jwk_default_jws_alg(jwk);
 	/* a copy duplicates the OpenSSL key material outside the pool; destroy it the same way */
-	oidc_jwk_t *copy = oidc_jwk_copy(pool, jwk);
+	oidc_jwk_t *copy = oidc_jose_jwk_copy(pool, jwk);
 	if (copy != NULL)
-		oidc_jwk_destroy(copy);
+		oidc_jose_jwk_destroy(copy);
 }
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
@@ -79,20 +79,20 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
 	oidc_json_t *json = NULL;
 	if ((oidc_json_decode_object(&r, s, &json) == TRUE) && (json != NULL)) {
 		oidc_jose_error_t err;
-		if (oidc_is_jwks(json) == TRUE) {
+		if (oidc_jose_is_jwks(json) == TRUE) {
 			apr_array_header_t *jwk_list = NULL;
-			apr_byte_t ok = oidc_jwks_parse_json(pool, json, &jwk_list, &err);
+			apr_byte_t ok = oidc_jose_jwks_parse_json(pool, json, &jwk_list, &err);
 			if ((ok == TRUE) && (jwk_list != NULL))
 				for (int i = 0; i < jwk_list->nelts; i++)
 					fuzz_jwk_use(pool, APR_ARRAY_IDX(jwk_list, i, const oidc_jwk_t *));
 			/* the keys wrap cjose/OpenSSL objects allocated outside the pool */
 			if (jwk_list != NULL)
-				oidc_jwk_list_destroy(jwk_list);
-		} else if (oidc_is_jwk(json) == TRUE) {
+				oidc_jose_jwk_list_destroy(jwk_list);
+		} else if (oidc_jose_is_jwk(json) == TRUE) {
 			oidc_jwk_t *jwk = NULL;
-			if ((oidc_jwk_parse_json(pool, json, &jwk, &err) == TRUE) && (jwk != NULL)) {
+			if ((oidc_jose_jwk_parse_json(pool, json, &jwk, &err) == TRUE) && (jwk != NULL)) {
 				fuzz_jwk_use(pool, jwk);
-				oidc_jwk_destroy(jwk);
+				oidc_jose_jwk_destroy(jwk);
 			}
 		}
 		oidc_json_decref(json); /* jansson value is refcounted, not pooled */

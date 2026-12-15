@@ -61,7 +61,7 @@
  * OpenSSL version must therefore be known before they are defined */
 #include <openssl/opensslv.h>
 
-/* opaque forward declaration of the OpenSSL BIO type used in the oidc_jwk_pem_bio_to_jwk() prototype below */
+/* opaque forward declaration of the OpenSSL BIO type used in the oidc_jose_jwk_pem_bio_to_jwk() prototype below */
 typedef struct bio_st BIO;
 
 #ifndef APR_ARRAY_IDX
@@ -217,45 +217,47 @@ struct oidc_jwk_t {
 };
 
 /* decrypt a JWT */
-apr_byte_t oidc_jwe_decrypt(apr_pool_t *pool, const char *input_json, apr_hash_t *keys, char **plaintext,
-			    int *plaintext_len, oidc_jose_error_t *err, apr_byte_t import_must_succeed);
+apr_byte_t oidc_jose_jwe_decrypt(apr_pool_t *pool, const char *input_json, apr_hash_t *keys, char **plaintext,
+				 int *plaintext_len, oidc_jose_error_t *err, apr_byte_t import_must_succeed);
 /* parse a JSON string (JWK) to a JWK struct */
-oidc_jwk_t *oidc_jwk_parse(apr_pool_t *pool, const oidc_json_t *json, oidc_jose_error_t *err);
-oidc_jwk_t *oidc_jwk_copy(apr_pool_t *pool, const oidc_jwk_t *jwk);
+oidc_jwk_t *oidc_jose_jwk_parse(apr_pool_t *pool, const oidc_json_t *json, oidc_jose_error_t *err);
+oidc_jwk_t *oidc_jose_jwk_copy(apr_pool_t *pool, const oidc_jwk_t *jwk);
 /* parse a JSON object (JWK) in to a JWK struct */
-apr_byte_t oidc_jwk_parse_json(apr_pool_t *pool, const oidc_json_t *json, oidc_jwk_t **jwk, oidc_jose_error_t *err);
+apr_byte_t oidc_jose_jwk_parse_json(apr_pool_t *pool, const oidc_json_t *json, oidc_jwk_t **jwk,
+				    oidc_jose_error_t *err);
 /* parse a JSON object (JWKS) to a list of JWK structs */
-apr_byte_t oidc_jwks_parse_json(apr_pool_t *pool, const oidc_json_t *json, apr_array_header_t **jwk_list,
-				oidc_jose_error_t *err);
+apr_byte_t oidc_jose_jwks_parse_json(apr_pool_t *pool, const oidc_json_t *json, apr_array_header_t **jwk_list,
+				     oidc_jose_error_t *err);
 /* test if JSON object looks like JWK */
-apr_byte_t oidc_is_jwk(const oidc_json_t *json);
+apr_byte_t oidc_jose_is_jwk(const oidc_json_t *json);
 /* test if JSON object looks like JWKS */
-apr_byte_t oidc_is_jwks(const oidc_json_t *json);
+apr_byte_t oidc_jose_is_jwks(const oidc_json_t *json);
 /* convert a JWK struct to a JSON string, including the private key material if the key holds any */
-apr_byte_t oidc_jwk_to_json(apr_pool_t *pool, const oidc_jwk_t *jwk, char **s_json, oidc_jose_error_t *err);
-/* convert a JWK struct to its JSON string in a published JWK Set: as oidc_jwk_to_json, without private key material */
-apr_byte_t oidc_jwk_to_jwks_json(apr_pool_t *pool, const oidc_jwk_t *jwk, char **s_json, oidc_jose_error_t *err);
+apr_byte_t oidc_jose_jwk_to_json(apr_pool_t *pool, const oidc_jwk_t *jwk, char **s_json, oidc_jose_error_t *err);
+/* convert a JWK struct to its JSON string in a published JWK Set: as oidc_jose_jwk_to_json, without private key
+ * material */
+apr_byte_t oidc_jose_jwk_to_jwks_json(apr_pool_t *pool, const oidc_jwk_t *jwk, char **s_json, oidc_jose_error_t *err);
 /* convert the PUBLIC part of a JWK struct to a JSON string (excludes private key material) */
-apr_byte_t oidc_jwk_to_public_json(apr_pool_t *pool, const oidc_jwk_t *jwk, char **s_json, oidc_jose_error_t *err);
+apr_byte_t oidc_jose_jwk_to_public_json(apr_pool_t *pool, const oidc_jwk_t *jwk, char **s_json, oidc_jose_error_t *err);
 /* derive the default JWS signing algorithm for a key (RS256 for RSA; ES256/384/512 per EC curve); NULL if unsupported
  */
-const char *oidc_jwk_default_jws_alg(const oidc_jwk_t *jwk);
+const char *oidc_jose_jwk_default_jws_alg(const oidc_jwk_t *jwk);
 /* destroy resources allocated for a JWK struct */
-void oidc_jwk_destroy(oidc_jwk_t *jwk);
+void oidc_jose_jwk_destroy(oidc_jwk_t *jwk);
 /* destroy a list of JWKs structs */
-void oidc_jwk_list_destroy_hash(apr_hash_t *key);
-apr_array_header_t *oidc_jwk_list_copy(apr_pool_t *pool, apr_array_header_t *src);
-void oidc_jwk_list_destroy(apr_array_header_t *keys_list);
+void oidc_jose_jwk_list_destroy_hash(apr_hash_t *key);
+apr_array_header_t *oidc_jose_jwk_list_copy(apr_pool_t *pool, apr_array_header_t *src);
+void oidc_jose_jwk_list_destroy(apr_array_header_t *keys_list);
 /* create an "oct" symmetric JWK */
-oidc_jwk_t *oidc_jwk_create_symmetric_key(apr_pool_t *pool, const char *kid, const unsigned char *key,
-					  unsigned int key_len, apr_byte_t set_kid, oidc_jose_error_t *err);
+oidc_jwk_t *oidc_jose_jwk_create_symmetric_key(apr_pool_t *pool, const char *kid, const unsigned char *key,
+					       unsigned int key_len, apr_byte_t set_kid, oidc_jose_error_t *err);
 
 /* parse an X.509 PEM formatted certificate file with a public key to a JWK struct */
-apr_byte_t oidc_jwk_parse_pem_public_key(apr_pool_t *pool, const char *kid, const char *filename, oidc_jwk_t **jwk,
-					 oidc_jose_error_t *err);
+apr_byte_t oidc_jose_jwk_parse_pem_public_key(apr_pool_t *pool, const char *kid, const char *filename, oidc_jwk_t **jwk,
+					      oidc_jose_error_t *err);
 /* parse an X.509 PEM formatted private key file to a JWK */
-apr_byte_t oidc_jwk_parse_pem_private_key(apr_pool_t *pool, const char *kid, const char *filename, oidc_jwk_t **jwk,
-					  oidc_jose_error_t *err);
+apr_byte_t oidc_jose_jwk_parse_pem_private_key(apr_pool_t *pool, const char *kid, const char *filename,
+					       oidc_jwk_t **jwk, oidc_jose_error_t *err);
 
 /*
  * JSON Web Token handling
@@ -307,45 +309,45 @@ typedef struct oidc_jwt_t {
 } oidc_jwt_t;
 
 /* parse a string into a JSON Web Token struct and (optionally) decrypt it */
-apr_byte_t oidc_jwt_parse(apr_pool_t *pool, const char *s_json, oidc_jwt_t **j_jwt, apr_hash_t *keys,
-			  apr_byte_t compress, oidc_jose_error_t *err);
+apr_byte_t oidc_jose_jwt_parse(apr_pool_t *pool, const char *s_json, oidc_jwt_t **j_jwt, apr_hash_t *keys,
+			       apr_byte_t compress, oidc_jose_error_t *err);
 /* sign a JWT with a JWK */
-apr_byte_t oidc_jwt_sign(apr_pool_t *pool, oidc_jwt_t *jwt, const oidc_jwk_t *jwk, apr_byte_t compress,
-			 oidc_jose_error_t *err);
+apr_byte_t oidc_jose_jwt_sign(apr_pool_t *pool, oidc_jwt_t *jwt, const oidc_jwk_t *jwk, apr_byte_t compress,
+			      oidc_jose_error_t *err);
 /* verify a JWT a key in a list of JWKs */
-apr_byte_t oidc_jwt_verify(apr_pool_t *pool, oidc_jwt_t *jwt, apr_hash_t *keys, oidc_jose_error_t *err);
+apr_byte_t oidc_jose_jwt_verify(apr_pool_t *pool, oidc_jwt_t *jwt, apr_hash_t *keys, oidc_jose_error_t *err);
 /* perform compact serialization on a JWT and return the resulting string */
 char *oidc_jose_jwt_serialize(apr_pool_t *pool, oidc_jwt_t *jwt, oidc_jose_error_t *err);
 /* encrypt JWT */
-apr_byte_t oidc_jwt_encrypt(apr_pool_t *pool, oidc_jwt_t *jwe, const oidc_jwk_t *jwk, const char *payload,
-			    int payload_len, char **serialized, oidc_jose_error_t *err);
+apr_byte_t oidc_jose_jwt_encrypt(apr_pool_t *pool, oidc_jwt_t *jwe, const oidc_jwk_t *jwk, const char *payload,
+				 int payload_len, char **serialized, oidc_jose_error_t *err);
 
 /* create a new JWT */
-oidc_jwt_t *oidc_jwt_new(apr_pool_t *pool, int create_header, int create_payload);
+oidc_jwt_t *oidc_jose_jwt_new(apr_pool_t *pool, int create_header, int create_payload);
 /* destroy resources allocated for JWT */
-void oidc_jwt_destroy(oidc_jwt_t *);
+void oidc_jose_jwt_destroy(oidc_jwt_t *);
 
 /* get a header value from a JWT */
-const char *oidc_jwt_hdr_get(oidc_jwt_t *jwt, const char *key);
+const char *oidc_jose_jwt_hdr_get(oidc_jwt_t *jwt, const char *key);
 /* set a JWT header member to a string value */
-void oidc_jwt_hdr_set(oidc_jwt_t *jwt, const char *key, const char *value);
+void oidc_jose_jwt_hdr_set(oidc_jwt_t *jwt, const char *key, const char *value);
 /* set a JWT header member to a raw (pre-serialized) JSON value */
-apr_byte_t oidc_jwt_hdr_set_json(oidc_jwt_t *jwt, const char *key, const char *raw_json, oidc_jose_error_t *err);
+apr_byte_t oidc_jose_jwt_hdr_set_json(oidc_jwt_t *jwt, const char *key, const char *raw_json, oidc_jose_error_t *err);
 /* return the key type of a JWT */
-int oidc_jwt_alg2kty(const oidc_jwt_t *jwt);
+int oidc_jose_jwt_alg2kty(const oidc_jwt_t *jwt);
 /* return the key type (cjose kty) that the provided JWA algorithm name requires, or -1 if unknown */
-int oidc_alg2kty(const char *alg);
+int oidc_jose_alg2kty(const char *alg);
 /* return the key size for an algorithm */
-unsigned int oidc_alg2keysize(const char *alg);
+unsigned int oidc_jose_alg2keysize(const char *alg);
 
-apr_byte_t oidc_jwk_pem_bio_to_jwk(apr_pool_t *pool, BIO *input, const char *kid, oidc_jwk_t **jwk,
-				   apr_byte_t is_private_key, oidc_jose_error_t *err);
+apr_byte_t oidc_jose_jwk_pem_bio_to_jwk(apr_pool_t *pool, BIO *input, const char *kid, oidc_jwk_t **jwk,
+					apr_byte_t is_private_key, oidc_jose_error_t *err);
 
 /* the decoded header of a compact-serialized JWT, and the alg, enc and kid values from it when asked for */
-char *oidc_proto_jwt_header_peek(request_rec *r, const char *jwt, char **alg, char **enc, char **kid);
+char *oidc_jose_jwt_header_peek(request_rec *r, const char *jwt, char **alg, char **enc, char **kid);
 
 /* hash a string with an OpenSSL digest and base64url-encode the result */
-apr_byte_t oidc_util_hash_string_and_base64url_encode(request_rec *r, const char *openssl_hash_algo, const char *input,
+apr_byte_t oidc_jose_hash_string_and_base64url_encode(request_rec *r, const char *openssl_hash_algo, const char *input,
 						      char **output);
 
 #endif /* _MOD_AUTH_OPENIDC_JOSE_H_ */

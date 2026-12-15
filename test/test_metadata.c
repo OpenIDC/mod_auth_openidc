@@ -1017,17 +1017,17 @@ static char *signed_jwks_make_jwt(request_rec *r, const char *secret) {
 	oidc_jwk_t *jwk = NULL;
 	ck_assert_int_eq(oidc_util_key_symmetric_create(r, secret, 0, NULL, FALSE, &jwk), TRUE);
 
-	oidc_jwt_t *jwt = oidc_jwt_new(r->pool, TRUE, TRUE);
+	oidc_jwt_t *jwt = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
 	jwt->header.alg = apr_pstrdup(r->pool, "HS256");
 	oidc_json_object_set_new(
 	    jwt->payload.value.json, "keys",
 	    json_loads("[{\"kty\":\"oct\",\"kid\":\"k1\",\"k\":\"AAECAwQFBgcICQoLDA0ODw\"}]", 0, NULL));
 
-	ck_assert_int_eq(oidc_jwt_sign(r->pool, jwt, jwk, FALSE, &err), TRUE);
+	ck_assert_int_eq(oidc_jose_jwt_sign(r->pool, jwt, jwk, FALSE, &err), TRUE);
 	char *cser = oidc_jose_jwt_serialize(r->pool, jwt, &err);
 	ck_assert_ptr_nonnull(cser);
-	oidc_jwk_destroy(jwk);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwk_destroy(jwk);
+	oidc_jose_jwt_destroy(jwt);
 	return cser;
 }
 
@@ -1048,7 +1048,7 @@ static apr_array_header_t *signed_jwks_make_verifier_list(request_rec *r, const 
 
 static void signed_jwks_destroy_verifier_list(apr_array_header_t *jwk_list) {
 	for (int i = 0; i < jwk_list->nelts; i++)
-		oidc_jwk_destroy(APR_ARRAY_IDX(jwk_list, i, oidc_jwk_t *));
+		oidc_jose_jwk_destroy(APR_ARRAY_IDX(jwk_list, i, oidc_jwk_t *));
 }
 
 START_TEST(test_metadata_jwks_get_signed_happy) {

@@ -452,7 +452,7 @@ START_TEST(test_session_load_cache_value_as_cookie) {
 	ck_assert_int_eq(oidc_session_save(r, z, OIDC_SESSION_SAVE_NEW), TRUE);
 
 	char *s_key = NULL;
-	ck_assert_int_eq(oidc_util_hash_string_and_base64url_encode(
+	ck_assert_int_eq(oidc_jose_hash_string_and_base64url_encode(
 			     r, OIDC_JOSE_ALG_SHA256,
 			     apr_psprintf(r->pool, "%s:%s", oidc_cfg_crypto_passphrase_secret1_get(c), z->uuid),
 			     &s_key),

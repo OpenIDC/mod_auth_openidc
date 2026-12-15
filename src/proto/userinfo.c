@@ -61,7 +61,7 @@ static apr_byte_t oidc_proto_userinfo_response_jwt_parse(request_rec *r, oidc_cf
 	oidc_jwt_t *jwt = NULL;
 	char *alg = NULL;
 	char *payload = NULL;
-	char *s_jwt_hdr = oidc_proto_jwt_header_peek(r, *response, &alg, NULL, NULL);
+	char *s_jwt_hdr = oidc_jose_jwt_header_peek(r, *response, &alg, NULL, NULL);
 
 	if (s_jwt_hdr == NULL) {
 		oidc_error(r, "no JSON/JWT could be parsed from the userinfo endpoint response");
@@ -75,15 +75,15 @@ static apr_byte_t oidc_proto_userinfo_response_jwt_parse(request_rec *r, oidc_cf
 		   oidc_cfg_provider_userinfo_encrypted_response_alg_get(provider),
 		   oidc_cfg_provider_userinfo_encrypted_response_enc_get(provider));
 
-	if (oidc_util_key_symmetric_create(r, oidc_cfg_provider_client_secret_get(provider), oidc_alg2keysize(alg),
+	if (oidc_util_key_symmetric_create(r, oidc_cfg_provider_client_secret_get(provider), oidc_jose_alg2keysize(alg),
 					   OIDC_JOSE_ALG_SHA256, TRUE, &jwk) == FALSE)
 		goto end;
 
 	if (oidc_cfg_provider_userinfo_encrypted_response_alg_get(provider) != NULL) {
-		if (oidc_jwe_decrypt(r->pool, *response,
-				     oidc_util_key_symmetric_merge(r->pool, oidc_cfg_private_keys_get(cfg), jwk),
-				     &payload, NULL, &err, TRUE) == FALSE) {
-			oidc_error(r, "oidc_jwe_decrypt failed: %s", oidc_jose_e2s(r->pool, err));
+		if (oidc_jose_jwe_decrypt(r->pool, *response,
+					  oidc_util_key_symmetric_merge(r->pool, oidc_cfg_private_keys_get(cfg), jwk),
+					  &payload, NULL, &err, TRUE) == FALSE) {
+			oidc_error(r, "oidc_jose_jwe_decrypt failed: %s", oidc_jose_e2s(r->pool, err));
 			goto end;
 		}
 		oidc_debug(r, "successfully decrypted JWE returned from userinfo endpoint: %s", payload);
@@ -96,17 +96,17 @@ static apr_byte_t oidc_proto_userinfo_response_jwt_parse(request_rec *r, oidc_cf
 		goto end;
 	}
 
-	if (oidc_jwt_parse(r->pool, *response, &jwt,
-			   oidc_util_key_symmetric_merge(r->pool, oidc_cfg_private_keys_get(cfg), jwk), FALSE,
-			   &err) == FALSE) {
-		oidc_error(r, "oidc_jwt_parse failed: %s", oidc_jose_e2s(r->pool, err));
+	if (oidc_jose_jwt_parse(r->pool, *response, &jwt,
+				oidc_util_key_symmetric_merge(r->pool, oidc_cfg_private_keys_get(cfg), jwk), FALSE,
+				&err) == FALSE) {
+		oidc_error(r, "oidc_jose_jwt_parse failed: %s", oidc_jose_e2s(r->pool, err));
 		goto end;
 	}
 	oidc_debug(r, "successfully parsed JWT with header=%s, and payload=%s", jwt->header.value.str,
 		   jwt->payload.value.str);
 
 	// discard the encryption key and load the signing key
-	oidc_jwk_destroy(jwk);
+	oidc_jose_jwk_destroy(jwk);
 	jwk = NULL;
 
 	if (oidc_util_key_symmetric_create(r, oidc_cfg_provider_client_secret_get(provider), 0, NULL, TRUE, &jwk) ==
@@ -132,9 +132,9 @@ static apr_byte_t oidc_proto_userinfo_response_jwt_parse(request_rec *r, oidc_cf
 end:
 
 	if (jwt)
-		oidc_jwt_destroy(jwt);
+		oidc_jose_jwt_destroy(jwt);
 	if (jwk)
-		oidc_jwk_destroy(jwk);
+		oidc_jose_jwk_destroy(jwk);
 
 	return rv;
 }

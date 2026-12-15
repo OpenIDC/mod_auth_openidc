@@ -147,14 +147,14 @@ static char *fuzz_sign(request_rec *r, oidc_json_t *payload) {
 		return NULL;
 	}
 
-	oidc_jwt_t *jwt = oidc_jwt_new(r->pool, TRUE, FALSE);
+	oidc_jwt_t *jwt = oidc_jose_jwt_new(r->pool, TRUE, FALSE);
 	jwt->header.alg = apr_pstrdup(r->pool, "HS256");
 	jwt->payload.value.json = payload;
-	if (oidc_jwt_sign(r->pool, jwt, jwk, FALSE, &err) == TRUE)
+	if (oidc_jose_jwt_sign(r->pool, jwt, jwk, FALSE, &err) == TRUE)
 		cser = oidc_jose_jwt_serialize(r->pool, jwt, &err);
 
-	oidc_jwk_destroy(jwk);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwk_destroy(jwk);
+	oidc_jose_jwt_destroy(jwt);
 
 	return cser;
 }

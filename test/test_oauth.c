@@ -488,7 +488,7 @@ static char *e2e_sign_jwt_access_token_hs256(request_rec *r, const char *secret,
 	oidc_jose_error_t err;
 	oidc_jwk_t *jwk = NULL;
 	ck_assert_int_eq(oidc_util_key_symmetric_create(r, secret, 0, NULL, FALSE, &jwk), TRUE);
-	oidc_jwt_t *jwt = oidc_jwt_new(r->pool, TRUE, TRUE);
+	oidc_jwt_t *jwt = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
 	jwt->header.alg = apr_pstrdup(r->pool, "HS256");
 	apr_time_t now = apr_time_sec(apr_time_now());
 	oidc_json_object_set_new(jwt->payload.value.json, "sub", oidc_json_string("alice"));
@@ -497,11 +497,11 @@ static char *e2e_sign_jwt_access_token_hs256(request_rec *r, const char *secret,
 	jwt->payload.sub = apr_pstrdup(r->pool, "alice");
 	jwt->payload.iat = now;
 	jwt->payload.exp = now + exp_offset_secs;
-	ck_assert_int_eq(oidc_jwt_sign(r->pool, jwt, jwk, FALSE, &err), TRUE);
+	ck_assert_int_eq(oidc_jose_jwt_sign(r->pool, jwt, jwk, FALSE, &err), TRUE);
 	char *cser = oidc_jose_jwt_serialize(r->pool, jwt, &err);
 	ck_assert_ptr_nonnull(cser);
-	oidc_jwk_destroy(jwk);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwk_destroy(jwk);
+	oidc_jose_jwt_destroy(jwt);
 	return cser;
 }
 
@@ -601,7 +601,7 @@ static char *e2e_sign_jwt_access_token_claims(request_rec *r, const char *secret
 	oidc_jose_error_t err;
 	oidc_jwk_t *jwk = NULL;
 	ck_assert_int_eq(oidc_util_key_symmetric_create(r, secret, 0, NULL, FALSE, &jwk), TRUE);
-	oidc_jwt_t *jwt = oidc_jwt_new(r->pool, TRUE, TRUE);
+	oidc_jwt_t *jwt = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
 	jwt->header.alg = apr_pstrdup(r->pool, "HS256");
 	apr_time_t now = apr_time_sec(apr_time_now());
 	oidc_json_object_set_new(jwt->payload.value.json, "sub", oidc_json_string("alice"));
@@ -615,11 +615,11 @@ static char *e2e_sign_jwt_access_token_claims(request_rec *r, const char *secret
 	jwt->payload.sub = apr_pstrdup(r->pool, "alice");
 	jwt->payload.iat = now;
 	jwt->payload.exp = now + exp_offset_secs;
-	ck_assert_int_eq(oidc_jwt_sign(r->pool, jwt, jwk, FALSE, &err), TRUE);
+	ck_assert_int_eq(oidc_jose_jwt_sign(r->pool, jwt, jwk, FALSE, &err), TRUE);
 	char *cser = oidc_jose_jwt_serialize(r->pool, jwt, &err);
 	ck_assert_ptr_nonnull(cser);
-	oidc_jwk_destroy(jwk);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwk_destroy(jwk);
+	oidc_jose_jwt_destroy(jwt);
 	return cser;
 }
 
@@ -632,7 +632,7 @@ static char *e2e_sign_jwt_access_token_real_exp(request_rec *r, const char *secr
 	apr_time_t now = apr_time_sec(apr_time_now());
 
 	ck_assert_int_eq(oidc_util_key_symmetric_create(r, secret, 0, NULL, FALSE, &jwk), TRUE);
-	oidc_jwt_t *jwt = oidc_jwt_new(r->pool, TRUE, TRUE);
+	oidc_jwt_t *jwt = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
 	jwt->header.alg = apr_pstrdup(r->pool, "HS256");
 
 	/* the JSON parser only yields a real for a literal that carries a fraction, so parse one in */
@@ -649,13 +649,13 @@ static char *e2e_sign_jwt_access_token_real_exp(request_rec *r, const char *secr
 	jwt->payload.sub = apr_pstrdup(r->pool, "alice");
 	jwt->payload.iat = now;
 	jwt->payload.exp = now + exp_offset_secs;
-	ck_assert_int_eq(oidc_jwt_sign(r->pool, jwt, jwk, FALSE, &err), TRUE);
+	ck_assert_int_eq(oidc_jose_jwt_sign(r->pool, jwt, jwk, FALSE, &err), TRUE);
 	char *cser = oidc_jose_jwt_serialize(r->pool, jwt, &err);
 	ck_assert_ptr_nonnull(cser);
 
 	oidc_json_decref(payload);
-	oidc_jwk_destroy(jwk);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwk_destroy(jwk);
+	oidc_jose_jwt_destroy(jwt);
 	return cser;
 }
 
@@ -1067,21 +1067,22 @@ START_TEST(test_oauth_check_userid_jwt_encrypted_decrypt_shared_keys) {
 	/* wrap the signed JWT in a dir/A256GCM JWE encrypted with the dedicated decryption key */
 	char *signed_jwt = e2e_sign_jwt_access_token_hs256(r, secret, 300);
 	ck_assert_int_eq(oidc_util_key_symmetric_create(r, enc_secret, 0, NULL, FALSE, &jwk), TRUE);
-	oidc_jwt_t *jwe = oidc_jwt_new(r->pool, TRUE, FALSE);
+	oidc_jwt_t *jwe = oidc_jose_jwt_new(r->pool, TRUE, FALSE);
 	jwe->header.alg = apr_pstrdup(r->pool, OIDC_JOSE_HDR_ALG_DIR);
 	jwe->header.enc = apr_pstrdup(r->pool, OIDC_JOSE_HDR_ENC_A256GCM);
 	ck_assert_int_eq(
-	    oidc_jwt_encrypt(r->pool, jwe, jwk, signed_jwt, (int)_oidc_strlen(signed_jwt), &access_token, &err), TRUE);
+	    oidc_jose_jwt_encrypt(r->pool, jwe, jwk, signed_jwt, (int)_oidc_strlen(signed_jwt), &access_token, &err),
+	    TRUE);
 	ck_assert_ptr_nonnull(access_token);
-	oidc_jwk_destroy(jwk);
-	oidc_jwt_destroy(jwe);
+	oidc_jose_jwk_destroy(jwk);
+	oidc_jose_jwt_destroy(jwe);
 
 	int rc = oidc_oauth_check_userid(r, c, access_token);
 	ck_assert_int_eq(rc, OK);
 	ck_assert_ptr_nonnull(r->user);
 	ck_assert_str_eq(r->user, "alice");
 
-	oidc_jwk_list_destroy_hash(oidc_cfg_oauth_decrypt_shared_keys_get(c));
+	oidc_jose_jwk_list_destroy_hash(oidc_cfg_oauth_decrypt_shared_keys_get(c));
 }
 END_TEST
 
@@ -1617,7 +1618,7 @@ START_TEST(test_oauth_check_userid_jwt_aud_wrong_type) {
 	    oidc_cmd_oauth_verify_aud_values_set(oidc_test_cmd_get(OIDCOAuthVerifyAudience), NULL, "expected-aud"));
 
 	ck_assert_int_eq(oidc_util_key_symmetric_create(r, secret, 0, NULL, FALSE, &jwk), TRUE);
-	oidc_jwt_t *jwt = oidc_jwt_new(r->pool, TRUE, TRUE);
+	oidc_jwt_t *jwt = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
 	jwt->header.alg = apr_pstrdup(r->pool, "HS256");
 	apr_time_t now = apr_time_sec(apr_time_now());
 	oidc_json_object_set_new(jwt->payload.value.json, "sub", oidc_json_string("alice"));
@@ -1627,10 +1628,10 @@ START_TEST(test_oauth_check_userid_jwt_aud_wrong_type) {
 	jwt->payload.sub = apr_pstrdup(r->pool, "alice");
 	jwt->payload.iat = now;
 	jwt->payload.exp = now + 300;
-	ck_assert_int_eq(oidc_jwt_sign(r->pool, jwt, jwk, FALSE, &err), TRUE);
+	ck_assert_int_eq(oidc_jose_jwt_sign(r->pool, jwt, jwk, FALSE, &err), TRUE);
 	char *access_token = oidc_jose_jwt_serialize(r->pool, jwt, &err);
-	oidc_jwk_destroy(jwk);
-	oidc_jwt_destroy(jwt);
+	oidc_jose_jwk_destroy(jwk);
+	oidc_jose_jwt_destroy(jwt);
 
 	ck_assert_int_eq(oidc_oauth_check_userid(r, c, access_token), HTTP_UNAUTHORIZED);
 }
