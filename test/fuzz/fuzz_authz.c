@@ -53,13 +53,10 @@
 #include "cfg/dir.h"            /* oidc_cfg_dir_config_create, oidc_cmd_dir_unautz_action_set, ... */
 #include "cfg/directives.h"     /* OIDCUnAutzAction, OIDCUnAuthAction */
 #include "handle/handle.h"      /* oidc_authz_24_checker_claim */
-#include "mod_auth_openidc.h"   /* auth_openidc_module */
 #include "util/request_state.h" /* oidc_request_state_set, oidc_request_state_json_set_new */
-#include "util/util.h"          /* oidc_json_decode_object */
 /* clang-format on */
 
 #include <apr_pools.h>
-#include <apr_strings.h>
 #include <apr_tables.h>
 #include <string.h>
 

@@ -29,11 +29,9 @@
 #include "cfg/dir.h"          /* oidc_cmd_dir_preserve_post_set */
 #include "cfg/directives.h"   /* OIDCPreservePost */
 #include "handle/handle.h"    /* oidc_response_post_preserve_javascript */
-#include "mod_auth_openidc.h" /* auth_openidc_module */
 /* clang-format on */
 
 #include <apr_pools.h>
-#include <apr_strings.h>
 #include <apr_tables.h>
 #include <string.h>
 

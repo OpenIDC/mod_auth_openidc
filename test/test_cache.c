@@ -45,13 +45,10 @@
 #include "cache/shm.h"
 #include "cfg/cache.h"
 #include "cfg/cfg_int.h"
-#include "cfg/provider.h"
 #include "check_util.h"
 #include "jose/jose.h"
-#include "mod_auth_openidc.h"
 #include "util.h"
 #include "util/jwt.h"
-#include "util/util.h"
 #include <apr_thread_proc.h>
 #include <limits.h>
 #include <signal.h>

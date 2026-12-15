@@ -40,7 +40,6 @@
 /* clang-format on */
 
 #include <apr_pools.h>
-#include <apr_strings.h>
 #include <apr_tables.h>
 
 static int g_ready = 0;

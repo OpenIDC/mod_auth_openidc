@@ -45,7 +45,6 @@
 #include "jose/jose.h"
 #include "util.h"
 
-#include "util/util.h"
 #include <cjose/cjose.h> /* this JOSE-layer test exercises the cjose API directly (no longer pulled in via jose/jose.h) */
 #include <jansson.h> /* this test builds JSON fixtures with the backend API directly (no longer pulled in via jose/jose.h) */
 #include <openssl/bio.h> /* this test reads PEM fixtures through a BIO (cjose >= 0.8.0 no longer pulls it in) */

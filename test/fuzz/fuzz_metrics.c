@@ -57,7 +57,6 @@
 /* clang-format on */
 
 #include <apr_pools.h>
-#include <apr_strings.h>
 #include <apr_tables.h>
 #include <stdio.h>
 #include <stdlib.h>

@@ -45,7 +45,6 @@
 #include "util.h"      /* test fixture */
 #include "json.h"
 #include "jose/jose.h"
-#include "util/util.h" /* oidc_json_decode_object */
 /* clang-format on */
 
 #include <apr_hash.h>

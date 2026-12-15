@@ -33,11 +33,9 @@
 #include "http_server.h"
 #include "metadata/internal.h"
 #include "metadata/metadata.h"
-#include "mod_auth_openidc.h"
 #include "proto/proto.h"
 #include "util.h"
 #include "util/key.h"
-#include "util/util.h"
 
 #include <apr_file_io.h>
 #include <apr_strings.h>

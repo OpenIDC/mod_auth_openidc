@@ -30,10 +30,8 @@
 #include "check_util.h"
 #include "handle/handle.h"
 #include "metrics/metrics.h"
-#include "mod_auth_openidc.h"
 #include "util.h"
 #include "util/request_state.h"
-#include "util/util.h"
 
 /*
  * Tests for oidc_metrics_is_valid_classname — pure validation against the

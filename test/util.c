@@ -45,12 +45,8 @@
 #include "cache/cache.h"
 #include "cfg/cfg_int.h"
 #include "cfg/dir.h"
-#include "handle/handle.h"
 #include "http/http.h"
-#include "metadata/metadata.h"
 #include "mod_auth_openidc.h"
-#include "proto/proto.h"
-#include "session/session.h"
 #include "util/key.h"
 #include "util/util.h"
 #include <apr_env.h>

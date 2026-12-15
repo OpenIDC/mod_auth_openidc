@@ -41,10 +41,8 @@
  *
  **************************************************************************/
 
-#include "cfg/cache.h"
 #include "cfg/cfg_int.h"
 #include "cfg/dir.h"
-#include "cfg/provider.h"
 #include "check_util.h"
 #include "http/http.h"
 #include "http/internal.h"

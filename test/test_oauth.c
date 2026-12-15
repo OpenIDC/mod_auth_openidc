@@ -31,15 +31,11 @@
 #include "check_util.h"
 #include "handle/handle.h"
 #include "handle/oauth.h"
-#include "http/http.h"
 #include "http_server.h"
 #include "metrics/metrics.h"
-#include "mod_auth_openidc.h"
-#include "proto/proto.h"
 #include "util.h"
 #include "util/key.h"
 #include "util/request_state.h"
-#include "util/util.h"
 
 /* handle/oauth.c exports this as non-static but has no header declaration; the
  * metadata-retrieve tests below drive the helper directly to cover the

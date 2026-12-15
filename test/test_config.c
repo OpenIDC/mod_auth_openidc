@@ -41,13 +41,10 @@
 
 #include "cfg/cfg_int.h"
 #include "cfg/check.h"
-#include "cfg/dir.h"
 #include "check_util.h"
 #include "http/http.h"
-#include "mod_auth_openidc.h"
 #include "util.h"
 #include "util/request_state.h"
-#include "util/util.h"
 #include <mod_auth.h>
 
 /* one passphrase for all of them: oidc_config_ensure_crypto_passphrase runs a ~210,000-iteration

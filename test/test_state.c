@@ -46,13 +46,10 @@
  * across the kept / undecodable / expired / delete-oldest branches.
  */
 
-#include "cfg/cfg_int.h"
 #include "check_util.h"
-#include "mod_auth_openidc.h"
 #include "proto/proto.h"
 #include "state/state.h"
 #include "util.h"
-#include "util/util.h"
 
 /* build a single state cookie value with `ts_offset` seconds applied to the
  * timestamp (negative => already expired) — returns the serialized cookie

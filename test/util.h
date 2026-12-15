@@ -47,7 +47,6 @@
 #include <apr_pools.h>
 #include <httpd.h>
 #include <stdbool.h>
-#include <stdlib.h>
 
 #include "cfg/cfg.h"
 

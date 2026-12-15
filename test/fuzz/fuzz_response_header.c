@@ -25,13 +25,11 @@
  * (clang-format's include sorting would undo exactly that, hence the guard) */
 /* clang-format off */
 #include "util.h"     /* test fixture */
-#include "http/http.h"     /* oidc_http_response_header */
 #include "http/internal.h" /* oidc_curl_resp_hdr_ctx_t */
 /* clang-format on */
 
 #include <apr_hash.h>
 #include <apr_pools.h>
-#include <apr_strings.h>
 
 static int g_ready = 0;
 

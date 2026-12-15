@@ -50,7 +50,6 @@
 #include "handle/handle.h"
 #include "http/http.h"
 #include "http_server.h"
-#include "mod_auth_openidc.h"
 #include "proto/proto.h"
 #include "util.h"
 #include "util/key.h"

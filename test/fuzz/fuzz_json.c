@@ -14,8 +14,7 @@
  */
 
 #include "fuzz.h"
-#include "util.h"      /* test fixture */
-#include "util/util.h" /* oidc_json_decode_object */
+#include "util.h" /* test fixture */
 
 #include "json.h"
 #include <apr_pools.h>

@@ -42,20 +42,14 @@
  *
  **************************************************************************/
 
-#include "cfg/cfg.h"
-#include "cfg/cfg_int.h"
-#include "cfg/dir.h"
-#include "cfg/provider.h"
 #include "jose/jose.h"
 #include "session/session.h"
 #include "util.h"
 #include "util/key.h"
-#include "util/util.h"
 
 #include <apr_base64.h>
 #include <cjose/cjose.h> /* this CLI utility uses the cjose API directly (no longer pulled in via jose/jose.h) */
 #include <jansson.h> /* this test builds JSON fixtures with the backend API directly (no longer pulled in via jose/jose.h) */
-#include <openssl/pem.h>
 
 int usage(int argc, char **argv, const char *msg) {
 	fprintf(stderr, "Usage: %s %s\n", argv[0],
