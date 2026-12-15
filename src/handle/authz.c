@@ -46,7 +46,7 @@
 #include "handle/handle.h"
 #include "http/http.h"
 #include "http_protocol.h"
-#include "metrics.h"
+#include "metrics/metrics.h"
 #include "proto/proto.h"
 #include "util/html.h"
 #include "util/jq.h"

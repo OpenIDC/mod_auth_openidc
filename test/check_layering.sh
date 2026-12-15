@@ -101,7 +101,7 @@ layer_of() {
 	cfg/* | util/expr.[ch])
 		echo 3
 		;;
-	http/* | cache/* | metrics.[ch] | util/appinfo.[ch] | util/html.[ch] | util/jq.[ch] | \
+	http/* | cache/* | metrics/* | util/appinfo.[ch] | util/html.[ch] | util/jq.[ch] | \
 		util/jwt.[ch] | util/url.[ch])
 		echo 4
 		;;

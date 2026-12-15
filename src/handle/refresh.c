@@ -45,7 +45,7 @@
 #include "cache/cache.h"
 #include "handle/handle.h"
 #include "http/http.h"
-#include "metrics.h"
+#include "metrics/metrics.h"
 #include "proto/proto.h"
 #include "session/session.h"
 #include "util/url.h"

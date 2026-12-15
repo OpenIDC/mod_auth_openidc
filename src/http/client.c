@@ -55,7 +55,7 @@
 #include "const.h"
 #include "http/http.h"
 #include "http/internal.h"
-#include "metrics.h"
+#include "metrics/metrics.h"
 #include "names.h"
 #include "util/util.h"
 

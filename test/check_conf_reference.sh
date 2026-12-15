@@ -24,7 +24,7 @@
 # Three checks, all mechanical:
 #  1. every directive macro in src/cfg/directives.h is documented
 #  2. every documented directive resolves to a real macro (no leftovers)
-#  3. the OIDCMetricsData class list matches the OM_CLASS_* set in src/metrics.c
+#  3. the OIDCMetricsData class list matches the OM_CLASS_* set in src/metrics/metrics.c
 #
 # Check 3 is deliberately specific rather than general: mapping an arbitrary
 # "[a|b|c]" syntax line back to the oidc_cfg_option_t array its parser uses is
@@ -57,7 +57,7 @@ find_input() {
 
 directives=$(find_input src/cfg/directives.h)
 conf=$(find_input auth_openidc.conf)
-metrics=$(find_input src/metrics.c)
+metrics=$(find_input src/metrics/metrics.c)
 
 tmp_defined=$(mktemp)
 tmp_documented=$(mktemp)

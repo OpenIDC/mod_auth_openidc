@@ -51,7 +51,7 @@
 #include "http/http.h"
 #include "cache/cache.h"
 #include "cfg/cfg_int.h"
-#include "metrics.h"
+#include "metrics/metrics.h"
 #include <limits.h>
 #include <apr_atomic.h>
 #include <apr_shm.h>

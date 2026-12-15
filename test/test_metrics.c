@@ -29,7 +29,7 @@
 #include "cfg/directives.h"
 #include "check_util.h"
 #include "handle/handle.h"
-#include "metrics.h"
+#include "metrics/metrics.h"
 #include "mod_auth_openidc.h"
 #include "util.h"
 #include "util/request_state.h"
@@ -85,7 +85,7 @@ START_TEST(test_metrics_is_valid_classname_unknown) {
 }
 END_TEST
 
-/* the timings enum and the metrics.c info table are maintained by hand: pin the
+/* the timings enum and the metrics/metrics.c info table are maintained by hand: pin the
  * index correspondence for the entries added for the provider JWKs/PAR calls */
 START_TEST(test_metrics_timing_table_order) {
 	ck_assert_str_eq(_oidc_metrics_timings_info[OM_PROVIDER_METADATA].metric_name, "metadata");

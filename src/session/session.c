@@ -46,7 +46,7 @@
 #include "cfg/dir.h"
 #include "http/http.h"
 #include "jose/jose.h"
-#include "metrics.h"
+#include "metrics/metrics.h"
 #include "util/expr.h"
 #include "util/jq.h"
 #include "util/jwt.h"

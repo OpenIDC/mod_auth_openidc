@@ -47,7 +47,7 @@
 #include "cache/cache.h"
 #include "cfg/cache.h"
 #include "cfg/cfg_int.h"
-#include "metrics.h"
+#include "metrics/metrics.h"
 #include "util/util.h"
 #include <apr_general.h>
 #include <apr_shm.h>

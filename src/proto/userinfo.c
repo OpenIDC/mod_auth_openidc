@@ -42,7 +42,7 @@
 
 #include "cfg/dir.h"
 #include "http/http.h"
-#include "metrics.h"
+#include "metrics/metrics.h"
 #include "names.h"
 #include "proto/proto.h"
 #include "util/key.h"

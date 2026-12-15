@@ -43,7 +43,7 @@
 #include "cfg/dir.h"
 #include "http/http.h"
 #include "metadata/metadata.h"
-#include "metrics.h"
+#include "metrics/metrics.h"
 #include "proto/proto.h"
 #include "util/html.h"
 #include "util/util.h"

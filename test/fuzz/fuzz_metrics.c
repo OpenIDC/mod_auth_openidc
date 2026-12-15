@@ -8,7 +8,7 @@
  *
  * Copyright (C) 2017-2026 ZmartZone Holding BV - hans.zandbelt@openidc.com
  *
- * Fuzz target for the metrics subsystem (src/metrics.c). What the module
+ * Fuzz target for the metrics subsystem (src/metrics/metrics.c). What the module
  * records about a request is partly chosen by others: the claim.id_token and
  * claim.userinfo counters (OIDCMetricsData claim.id_token.<name>) are keyed by
  * claim name and labelled with the claim value, i.e. data the provider issues
@@ -38,7 +38,7 @@
  * module only ever passes an enum value. Other lines are ignored. Whatever is
  * left unflushed at the end is flushed before the rendering.
  *
- * Why metrics.c is #included rather than linked: the flush
+ * Why metrics/metrics.c is #included rather than linked: the flush
  * (oidc_metrics_store) and the shared-memory accessors are static, and in the
  * module only the background thread that oidc_metrics_child_init starts calls
  * them -- asynchronously, on a timer, which a fuzz target cannot use. Compiling
@@ -53,7 +53,7 @@
 /* util.h first: see the include-order note in fuzz_metadata.c */
 /* clang-format off */
 #include "util.h"              /* test fixture */
-#include "../../src/metrics.c" /* the code under test, statics included: see above */
+#include "../../src/metrics/metrics.c" /* the code under test, statics included: see above */
 /* clang-format on */
 
 #include <apr_pools.h>

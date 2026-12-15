@@ -721,7 +721,7 @@ OIDC_CFG_MEMBER_FUNCS_STR_DEF(claim_delimiter, NULL, OIDC_DEFAULT_CLAIM_DELIMITE
 OIDC_CFG_MEMBER_FUNCS_STR_DEF(metrics_path, NULL, NULL)
 
 /* metrics flush interval (ms) and shm JSON size (bytes): the getters return
- * OIDC_CONFIG_POS_INT_UNSET when the directive is absent so metrics.c can fall
+ * OIDC_CONFIG_POS_INT_UNSET when the directive is absent so metrics/metrics.c can fall
  * back to the legacy environment variables and built-in defaults */
 #define OIDC_METRICS_CACHE_STORAGE_INTERVAL_DIR_MIN 100
 #define OIDC_METRICS_CACHE_STORAGE_INTERVAL_DIR_MAX 3600000

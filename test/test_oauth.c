@@ -32,7 +32,7 @@
 #include "handle/handle.h"
 #include "http/http.h"
 #include "http_server.h"
-#include "metrics.h"
+#include "metrics/metrics.h"
 #include "mod_auth_openidc.h"
 #include "oauth.h"
 #include "proto/proto.h"

@@ -40,7 +40,7 @@
  * @Author: Hans Zandbelt - hans.zandbelt@openidc.com
  */
 
-#include "metrics.h"
+#include "metrics/metrics.h"
 #include "proto/proto.h"
 #include "util/url.h"
 #include "util/util.h"

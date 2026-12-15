@@ -46,7 +46,7 @@
 #include "cache/redis.h"
 #include "cache/cache.h"
 #include "cfg/cfg_int.h"
-#include "metrics.h"
+#include "metrics/metrics.h"
 
 #define REDIS_CONNECT_TIMEOUT_DEFAULT 5
 #define REDIS_TIMEOUT_DEFAULT 5

@@ -44,7 +44,7 @@
 #include "cfg/cache.h"
 #include "handle/handle.h"
 #include "http/http.h"
-#include "metrics.h"
+#include "metrics/metrics.h"
 #include "util/html.h"
 #include "util/request_state.h"
 #include "util/url.h"

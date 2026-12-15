@@ -54,7 +54,7 @@
 #include "cfg/oauth.h"
 #include "handle/handle.h"
 #include "http/http.h"
-#include "metrics.h"
+#include "metrics/metrics.h"
 #include "oauth.h"
 #include "proto/proto.h"
 #include "util/appinfo.h"
