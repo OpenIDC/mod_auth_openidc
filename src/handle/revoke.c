@@ -41,7 +41,7 @@
  */
 
 #include "handle/handle.h"
-#include "mod_auth_openidc.h"
+#include "names.h"
 #include "oauth.h"
 #include "util/util_cfg.h"
 

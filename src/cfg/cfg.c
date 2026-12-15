@@ -48,8 +48,6 @@
 #include "cfg/provider.h"
 #include "jose.h"
 #include "metrics.h"
-#include "proto/proto.h"
-#include "session.h"
 #include "util/util.h"
 #include "util/util_cfg.h"
 

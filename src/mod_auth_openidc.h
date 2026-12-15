@@ -46,6 +46,7 @@
 
 #include "cfg/cfg.h"
 #include "cfg/provider.h"
+#include "names.h"
 #include "session.h"
 
 #define OIDC_AUTH_TYPE_OPENID_CONNECT "openid-connect"
@@ -54,9 +55,6 @@
 
 /* parameter name of the original method in the discovery response */
 #define OIDC_DISC_RM_PARAM "method"
-
-/* default prefix for information passed in HTTP headers */
-#define OIDC_DEFAULT_HEADER_PREFIX "OIDC_"
 
 /* the (global) key for the mod_auth_openidc related state that is stored in the request userdata context */
 #define OIDC_USERDATA_SESSION "mod_auth_openidc_session"
@@ -69,61 +67,9 @@ typedef enum {
 /* defines for how long provider metadata will be cached */
 #define OIDC_CACHE_PROVIDER_METADATA_EXPIRY_DEFAULT 86400
 
-/* define the parameter value for the "logout" request that indicates a GET-style logout call from the OP */
-#define OIDC_GET_STYLE_LOGOUT_PARAM_VALUE "get"
-#define OIDC_IMG_STYLE_LOGOUT_PARAM_VALUE "img"
-#define OIDC_BACKCHANNEL_STYLE_LOGOUT_PARAM_VALUE "backchannel"
-
 /* http methods */
 #define OIDC_METHOD_GET "get"
 #define OIDC_METHOD_FORM_POST "form_post"
-
-#define OIDC_REDIRECT_URI_REQUEST_INFO "info"
-#define OIDC_REDIRECT_URI_REQUEST_DPOP "dpop"
-#define OIDC_REDIRECT_URI_REQUEST_LOGOUT "logout"
-#define OIDC_REDIRECT_URI_REQUEST_JWKS "jwks"
-#define OIDC_REDIRECT_URI_REQUEST_SESSION "session"
-#define OIDC_REDIRECT_URI_REQUEST_REFRESH "refresh"
-#define OIDC_REDIRECT_URI_REQUEST_REMOVE_AT_CACHE "remove_at_cache"
-#define OIDC_REDIRECT_URI_REQUEST_REVOKE_SESSION "revoke_session"
-#define OIDC_REDIRECT_URI_REQUEST_REQUEST_URI "request_uri"
-#define OIDC_REDIRECT_URI_REQUEST_SID "sid"
-#define OIDC_REDIRECT_URI_REQUEST_ISS "iss"
-
-#define OIDC_INFO_PARAM_EXTEND_SESSION "extend_session"
-
-#define OIDC_CLAIM_ISS "iss"
-#define OIDC_CLAIM_AUD "aud"
-#define OIDC_CLAIM_AZP "azp"
-#define OIDC_CLAIM_SUB "sub"
-#define OIDC_CLAIM_JTI "jti"
-#define OIDC_CLAIM_EXP "exp"
-#define OIDC_CLAIM_IAT "iat"
-#define OIDC_CLAIM_NBF "nbf"
-#define OIDC_CLAIM_NONCE "nonce"
-#define OIDC_CLAIM_AT_HASH "at_hash"
-#define OIDC_CLAIM_C_HASH "c_hash"
-#define OIDC_CLAIM_RFP "rfp"
-#define OIDC_CLAIM_TARGET_LINK_URI "target_link_uri"
-#define OIDC_CLAIM_SID "sid"
-#define OIDC_CLAIM_EVENTS "events"
-#define OIDC_CLAIM_TYP "typ"
-#define OIDC_CLAIM_JWK "jwk"
-#define OIDC_CLAIM_HTM "htm"
-#define OIDC_CLAIM_HTU "htu"
-#define OIDC_CLAIM_ATH "ath"
-#define OIDC_CLAIM_SCOPE "scope"
-
-#define OIDC_APP_INFO_REFRESH_TOKEN "refresh_token"
-#define OIDC_APP_INFO_SCOPE "scope"
-#define OIDC_APP_INFO_ACCESS_TOKEN "access_token"
-#define OIDC_APP_INFO_ACCESS_TOKEN_TYPE "access_token_type"
-#define OIDC_APP_INFO_ACCESS_TOKEN_EXP "access_token_expires"
-#define OIDC_APP_INFO_ID_TOKEN "id_token"
-#define OIDC_APP_INFO_ID_TOKEN_PAYLOAD "id_token_payload"
-#define OIDC_APP_INFO_USERINFO_JSON "userinfo_json"
-#define OIDC_APP_INFO_USERINFO_JWT "userinfo_jwt"
-#define OIDC_APP_INFO_SIGNED_JWT "signed_jwt"
 
 int oidc_check_user_id(request_rec *r);
 int oidc_fixups(request_rec *r);

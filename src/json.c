@@ -55,7 +55,7 @@
 #include "const.h"
 
 #include "json.h"
-#include "proto/proto.h"
+#include "names.h"
 #include "util/util.h"
 
 /*

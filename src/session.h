@@ -55,11 +55,6 @@ typedef struct {
 	char *sub; /* secondary "sub"-based logout index, only set when the OP supports back-channel logout */
 } oidc_session_t;
 
-/* value that indicates to use server-side cache based session tracking */
-#define OIDC_SESSION_TYPE_SERVER_CACHE 0
-/* value that indicates to use client cookie based session tracking */
-#define OIDC_SESSION_TYPE_CLIENT_COOKIE 1
-
 apr_byte_t oidc_session_load(request_rec *r, oidc_session_t **z);
 typedef enum {
 	OIDC_SESSION_SAVE_UPDATE = 0, /* update an existing session */

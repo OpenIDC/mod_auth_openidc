@@ -56,8 +56,7 @@
 #include "http.h"
 #include "http_int.h"
 #include "metrics.h"
-#include "mod_auth_openidc.h"
-#include "proto/proto.h"
+#include "names.h"
 #include "util/util.h"
 #include "util/util_cfg.h"
 

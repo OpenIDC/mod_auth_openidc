@@ -17,7 +17,7 @@
 # The code in src/ is meant to form layers, each of which uses only itself and
 # the layers below it:
 #
-#   0 base      const.h and the generated config.h
+#   0 base      const.h, names.h and the generated config.h
 #   1 core      json, the generic helpers in util/
 #   2 jose      jose.c, jose/, util/key.c
 #   3 cfg       cfg/ (except check), util/expr.c
@@ -84,7 +84,7 @@ fi
 # the layer of a file, by its path relative to src/; the first match wins
 layer_of() {
 	case $1 in
-	const.h | config.h)
+	const.h | config.h | names.h)
 		echo 0
 		;;
 	json.[ch] | util/base64.c | util/file.c | util/pcre_subst.[ch] | util/random.c | util/request_state.[ch] | \

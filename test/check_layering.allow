@@ -7,27 +7,6 @@
 # The list is meant only to shrink: delete a line when its include is gone (the
 # check fails until you do), and do not add one for new code.
 
-# for string constants only: claim, parameter and request names, and the
-# session type values, defined in the header of a higher layer
-cfg/cfg.c -> session.h
-cfg/oauth.c -> proto/proto.h
-handle/dpop.c -> mod_auth_openidc.h
-handle/request_uri.c -> mod_auth_openidc.h
-handle/revoke.c -> mod_auth_openidc.h
-http.c -> mod_auth_openidc.h
-http.c -> proto/proto.h
-json.c -> proto/proto.h
-metadata/client.c -> mod_auth_openidc.h
-proto/auth.c -> mod_auth_openidc.h
-proto/dpop.c -> mod_auth_openidc.h
-proto/id_token.c -> mod_auth_openidc.h
-proto/jwt.c -> mod_auth_openidc.h
-proto/request_object.c -> mod_auth_openidc.h
-proto/userinfo.c -> mod_auth_openidc.h
-
-# for nothing
-cfg/cfg.c -> proto/proto.h
-
 # for types that the header uses by pointer only
 cfg/cfg.h -> cache/cache.h
 cfg/cfg.h -> http.h

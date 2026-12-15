@@ -44,7 +44,7 @@
 #include "cfg/cfg_int.h"
 #include "cfg/parse.h"
 #include "jose.h"
-#include "proto/proto.h"
+#include "names.h"
 
 /*
  * Generate the declaration, initialization, and merge logic for simple OAuth members. Members

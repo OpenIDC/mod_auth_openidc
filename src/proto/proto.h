@@ -46,39 +46,7 @@
 #include "cfg/parse.h"
 #include "cfg/provider.h"
 #include "jose.h"
-
-#define OIDC_PROTO_ISS "iss"
-#define OIDC_PROTO_CODE "code"
-#define OIDC_PROTO_CLIENT_ID "client_id"
-#define OIDC_PROTO_CLIENT_SECRET "client_secret"
-#define OIDC_PROTO_CLIENT_ASSERTION "client_assertion"
-#define OIDC_PROTO_CLIENT_ASSERTION_TYPE "client_assertion_type"
-#define OIDC_PROTO_ACCESS_TOKEN "access_token"
-#define OIDC_PROTO_ID_TOKEN "id_token"
-#define OIDC_PROTO_STATE "state"
-#define OIDC_PROTO_GRANT_TYPE "grant_type"
-#define OIDC_PROTO_REDIRECT_URI "redirect_uri"
-#define OIDC_PROTO_CODE_VERIFIER "code_verifier"
-#define OIDC_PROTO_CODE_CHALLENGE "code_challenge"
-#define OIDC_PROTO_CODE_CHALLENGE_METHOD "code_challenge_method"
-#define OIDC_PROTO_SCOPE "scope"
-#define OIDC_PROTO_REFRESH_TOKEN "refresh_token"
-#define OIDC_PROTO_TOKEN_TYPE "token_type"
-#define OIDC_PROTO_TOKEN_TYPE_HINT "token_type_hint"
-#define OIDC_PROTO_TOKEN "token"
-#define OIDC_PROTO_EXPIRES_IN "expires_in"
-#define OIDC_PROTO_RESPONSE_TYPE "response_type"
-#define OIDC_PROTO_RESPONSE_MODE "response_mode"
-#define OIDC_PROTO_NONCE "nonce"
-#define OIDC_PROTO_PROMPT "prompt"
-#define OIDC_PROTO_LOGIN_HINT "login_hint"
-#define OIDC_PROTO_ID_TOKEN_HINT "id_token_hint"
-#define OIDC_PROTO_DISPLAY "display"
-#define OIDC_PROTO_UI_LOCALES "ui_locales"
-#define OIDC_PROTO_ACR_VALUES "acr_values"
-#define OIDC_PROTO_CLAIMS_LOCALES "claims_locales"
-#define OIDC_PROTO_REQUEST_URI "request_uri"
-#define OIDC_PROTO_REQUEST_OBJECT "request"
+#include "names.h"
 
 /*
  * keys in the OIDCRequestObject JSON configuration value; parsed in proto/request.c and
@@ -94,49 +62,6 @@
 #define OIDC_REQUEST_OBJECT_CRYPTO_SIGN_ALG "sign_alg"
 #define OIDC_REQUEST_OBJECT_CRYPTO_CRYPT_ALG "crypt_alg"
 #define OIDC_REQUEST_OBJECT_CRYPTO_CRYPT_ENC "crypt_enc"
-#define OIDC_PROTO_SESSION_STATE "session_state"
-#define OIDC_PROTO_ACTIVE "active"
-#define OIDC_PROTO_LOGOUT_TOKEN "logout_token"
-
-#define OIDC_PROTO_RESPONSE_TYPE_CODE "code"
-#define OIDC_PROTO_RESPONSE_TYPE_IDTOKEN "id_token"
-#define OIDC_PROTO_RESPONSE_TYPE_IDTOKEN_TOKEN "id_token token"
-#define OIDC_PROTO_RESPONSE_TYPE_CODE_IDTOKEN "code id_token"
-#define OIDC_PROTO_RESPONSE_TYPE_CODE_TOKEN "code token"
-#define OIDC_PROTO_RESPONSE_TYPE_CODE_IDTOKEN_TOKEN "code id_token token"
-#define OIDC_PROTO_RESPONSE_TYPE_TOKEN "token"
-
-#define OIDC_PROTO_RESPONSE_MODE_QUERY "query"
-#define OIDC_PROTO_RESPONSE_MODE_FRAGMENT "fragment"
-#define OIDC_PROTO_RESPONSE_MODE_FORM_POST "form_post"
-
-#define OIDC_PROTO_SCOPE_OPENID "openid"
-#define OIDC_PROTO_PROMPT_NONE "none"
-#define OIDC_PROTO_ERROR "error"
-#define OIDC_PROTO_ERROR_DESCRIPTION "error_description"
-#define OIDC_PROTO_REALM "realm"
-
-#define OIDC_PROTO_ERR_INVALID_TOKEN "invalid_token"
-#define OIDC_PROTO_ERR_INVALID_REQUEST "invalid_request"
-
-#define OIDC_PROTO_GRANT_TYPE_AUTHZ_CODE "authorization_code"
-#define OIDC_PROTO_GRANT_TYPE_REFRESH_TOKEN "refresh_token"
-
-#define OIDC_PROTO_CLIENT_ASSERTION_TYPE_JWT_BEARER "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
-/* RFC 10070 section 4: the explicit "typ" of a client authentication JWT */
-#define OIDC_PROTO_CLIENT_ASSERTION_JWT_TYP "client-authentication+jwt"
-
-#define OIDC_PROTO_CLIENT_SECRET_BASIC "client_secret_basic"
-#define OIDC_PROTO_CLIENT_SECRET_POST "client_secret_post"
-#define OIDC_PROTO_CLIENT_SECRET_JWT "client_secret_jwt"
-#define OIDC_PROTO_PRIVATE_KEY_JWT "private_key_jwt"
-#define OIDC_PROTO_BEARER_ACCESS_TOKEN "bearer_access_token"
-#define OIDC_PROTO_ENDPOINT_AUTH_NONE "none"
-
-#define OIDC_PROTO_BEARER "Bearer"
-#define OIDC_PROTO_BASIC "Basic"
-#define OIDC_PROTO_DPOP "DPoP"
-#define OIDC_PROTO_DPOP_USE_NONCE "use_dpop_nonce"
 
 typedef oidc_json_t oidc_proto_state_t;
 
@@ -237,10 +162,6 @@ apr_byte_t oidc_proto_jwt_create_from_first_pkey(request_rec *r, const oidc_cfg_
 apr_byte_t oidc_proto_jwt_sign_and_serialize(request_rec *r, const oidc_jwk_t *jwk, oidc_jwt_t *jwt, char **cser);
 
 // pkce.c
-#define OIDC_PKCE_METHOD_PLAIN "plain"
-#define OIDC_PKCE_METHOD_S256 "S256"
-#define OIDC_PKCE_METHOD_NONE "none"
-
 /* code verifier length */
 #define OIDC_PROTO_CODE_VERIFIER_LENGTH 32
 

@@ -42,7 +42,7 @@
 
 #include "handle/handle.h"
 #include "metadata.h"
-#include "mod_auth_openidc.h"
+#include "names.h"
 #include "proto/proto.h"
 #include "util/util.h"
 
