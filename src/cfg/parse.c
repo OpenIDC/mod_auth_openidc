@@ -43,7 +43,6 @@
 #include "cfg/parse.h"
 #include "cfg/dir.h"
 #include "const.h"
-#include "http.h"
 #include "jose.h"
 #include "names.h"
 #include "util/util.h"

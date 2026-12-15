@@ -59,7 +59,7 @@ typedef struct oidc_provider_t oidc_provider_t;
 typedef struct oidc_cache_t oidc_cache_t;
 typedef struct oidc_cache_mutex_t oidc_cache_mutex_t;
 
-/* http.h */
+/* cfg/cfg.h */
 typedef struct oidc_http_timeout_t oidc_http_timeout_t;
 typedef struct oidc_http_outgoing_proxy_t oidc_http_outgoing_proxy_t;
 

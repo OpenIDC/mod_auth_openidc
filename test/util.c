@@ -46,6 +46,7 @@
 #include "cfg/cfg_int.h"
 #include "cfg/dir.h"
 #include "handle/handle.h"
+#include "http.h"
 #include "metadata.h"
 #include "proto/proto.h"
 #include "session.h"

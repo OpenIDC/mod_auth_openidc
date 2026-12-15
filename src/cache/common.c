@@ -50,6 +50,7 @@
 #include "cache/cache.h"
 #include "cfg/cache.h"
 #include "cfg/cfg_int.h"
+#include "http.h"
 #include "jose.h"
 #include "metrics.h"
 #include "util/util.h"

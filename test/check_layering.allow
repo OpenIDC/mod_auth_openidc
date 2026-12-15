@@ -14,8 +14,3 @@ cfg/cache.c -> cache/cache.h
 cfg/cfg.c -> cache/cache.h
 cfg/cfg.c -> http.h
 cfg/cfg.c -> metrics.h
-
-# cfg storing and parsing the HTTP timeouts and the outgoing proxy, whose
-# structures http.h defines
-cfg/cfg_int.h -> http.h
-cfg/parse.c -> http.h

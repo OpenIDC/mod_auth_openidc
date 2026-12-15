@@ -158,6 +158,21 @@ typedef enum { OIDC_ON_ERROR_502 = 0, OIDC_ON_ERROR_LOGOUT = 1, OIDC_ON_ERROR_AU
 #define OIDC_AUTH_TYPE_OPENID_OAUTH20 "oauth20"
 #define OIDC_AUTH_TYPE_OPENID_BOTH "auth-openidc"
 
+/* the timeouts and retries of the outgoing HTTP calls of one kind, as configured */
+struct oidc_http_timeout_t {
+	int request_timeout; // in seconds
+	int connect_timeout; // in seconds
+	int retries;
+	int retry_interval; // in milliseconds
+};
+
+/* the proxy for outgoing HTTP calls, as configured; auth_type is the CURLAUTH_* value of the configured name */
+struct oidc_http_outgoing_proxy_t {
+	const char *host_port;
+	const char *username_password;
+	unsigned long auth_type;
+};
+
 #define OIDC_CFG_OPTIONS_SIZE(options) ((int)(sizeof(options) / sizeof(oidc_cfg_option_t)))
 
 void oidc_cfg_x_forwarded_headers_check(request_rec *r, oidc_hdr_x_forwarded_t x_forwarded_headers);

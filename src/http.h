@@ -101,24 +101,11 @@
 #define OIDC_HTTP_COOKIE_SAMESITE_STRICT "SameSite=Strict"
 #define OIDC_HTTP_COOKIE_SAMESITE_NONE(c, r) oidc_util_url_cur_is_secure(r, c) ? "SameSite=None" : NULL
 
-struct oidc_http_timeout_t {
-	int request_timeout; // in seconds
-	int connect_timeout; // in seconds
-	int retries;
-	int retry_interval; // in milliseconds
-};
-
 #define OIDC_HTTP_PROXY_AUTH_BASIC "basic"
 #define OIDC_HTTP_PROXY_AUTH_DIGEST "digest"
 #define OIDC_HTTP_PROXY_AUTH_NTLM "ntlm"
 #define OIDC_HTTP_PROXY_AUTH_ANY "any"
 #define OIDC_HTTP_PROXY_AUTH_NEGOTIATE "negotiate"
-
-struct oidc_http_outgoing_proxy_t {
-	const char *host_port;
-	const char *username_password;
-	unsigned long auth_type;
-};
 
 char *oidc_http_url_encode(const request_rec *r, const char *str);
 char *oidc_http_url_decode(const request_rec *r, const char *str);
