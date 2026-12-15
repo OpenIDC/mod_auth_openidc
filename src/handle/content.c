@@ -40,6 +40,8 @@
  * @Author: Hans Zandbelt - hans.zandbelt@openidc.com
  */
 
+#include "cache/cache.h"
+#include "cfg/cache.h"
 #include "handle/handle.h"
 #include "http.h"
 #include "metrics.h"
@@ -169,6 +171,51 @@ static int oidc_content_handle_redirect_uri_request(request_rec *r, oidc_cfg_t *
 	return rc;
 }
 
+#define OIDC_CONTENT_STATUS_PING_KEY "status-ping"
+
+/*
+ * the readiness probe, format=status on the OIDCMetricsPublish path without a counter selector: verify that the
+ * configured cache backend completes a write/read round-trip and report how provider metadata is configured; returns a
+ * 503 with an "ERROR" body when the cache backend is not usable
+ */
+int oidc_content_readiness(request_rec *r) {
+	oidc_cfg_t *cfg = ap_get_module_config(r->server->module_config, &auth_openidc_module);
+	char *value = NULL;
+	const char *msg = NULL;
+	const char *s_provider = NULL;
+	apr_byte_t ok = FALSE;
+
+	/* write/read round-trip through the configured cache backend */
+	if ((oidc_cache_set(r, OIDC_CACHE_SECTION_HEALTH, OIDC_CONTENT_STATUS_PING_KEY, "OK",
+			    apr_time_now() + apr_time_from_sec(60)) == TRUE) &&
+	    (oidc_cache_get(r, OIDC_CACHE_SECTION_HEALTH, OIDC_CONTENT_STATUS_PING_KEY, &value) == TRUE) &&
+	    (value != NULL) && (_oidc_strcmp(value, "OK") == 0))
+		ok = TRUE;
+
+	if (oidc_cfg_metadata_dir_get(cfg) != NULL)
+		s_provider = "metadata_dir";
+	else if (oidc_cfg_provider_issuer_get(oidc_cfg_provider_get(cfg)) != NULL)
+		s_provider = "static";
+	else
+		s_provider = "none";
+
+	msg = apr_psprintf(r->pool, "%s\ncache: %s: %s\nprovider: metadata: %s\n", ok ? "OK" : "ERROR",
+			   oidc_cfg_cache_impl_get(cfg)->name, ok ? "ok" : "fail", s_provider);
+
+	return oidc_util_http_send(r, msg, _oidc_strlen(msg), "text/plain", ok ? OK : HTTP_SERVICE_UNAVAILABLE);
+}
+
+/*
+ * whether a request on the OIDCMetricsPublish path is the readiness probe
+ */
+static apr_byte_t oidc_content_is_readiness_request(request_rec *r) {
+	char *s_format = NULL;
+	char *s_counter = NULL;
+	oidc_util_url_parameter_get(r, OIDC_METRICS_FORMAT_PARAM, &s_format);
+	oidc_util_url_parameter_get(r, OIDC_METRICS_COUNTER_PARAM, &s_counter);
+	return ((_oidc_strcmp(s_format, OIDC_METRICS_FORMAT_STATUS) == 0) && (s_counter == NULL)) ? TRUE : FALSE;
+}
+
 /*
  * handle content generating requests
  */
@@ -177,8 +224,11 @@ int oidc_content_handler(request_rec *r) {
 	int rc = DECLINED;
 
 	if ((r->parsed_uri.path != NULL) && (oidc_cfg_metrics_path_get(c) != NULL) &&
-	    (_oidc_strcmp(r->parsed_uri.path, oidc_cfg_metrics_path_get(c)) == 0))
+	    (_oidc_strcmp(r->parsed_uri.path, oidc_cfg_metrics_path_get(c)) == 0)) {
+		if ((oidc_content_is_readiness_request(r) == TRUE) && (oidc_metrics_is_collected() == TRUE))
+			return oidc_content_readiness(r);
 		return oidc_metrics_handle_request(r);
+	}
 
 	if (oidc_enabled(r, c) == FALSE) {
 		OIDC_METRICS_COUNTER_INC(r, c, OM_CONTENT_REQUEST_DECLINED);

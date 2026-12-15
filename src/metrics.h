@@ -53,6 +53,13 @@ apr_byte_t oidc_metrics_post_config(apr_pool_t *pool, server_rec *s);
 apr_status_t oidc_metrics_child_init(apr_pool_t *p, server_rec *s);
 apr_status_t oidc_metrics_cleanup(server_rec *s);
 int oidc_metrics_handle_request(request_rec *r);
+apr_byte_t oidc_metrics_is_collected(void);
+
+/* the parameters of a request on the OIDCMetricsPublish path */
+#define OIDC_METRICS_FORMAT_PARAM "format"
+#define OIDC_METRICS_COUNTER_PARAM "counter"
+/* the format that returns a status line; without a counter it is a readiness probe, see handle/content.c */
+#define OIDC_METRICS_FORMAT_STATUS "status"
 
 // NB: order must match what is defined in metrics.c in array _oidc_metrics_timings_info
 typedef enum {

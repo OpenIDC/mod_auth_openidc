@@ -1350,7 +1350,6 @@ static int oidc_metrics_handle_internal(request_rec *r, const char *s_json) {
 }
 
 #define OIDC_METRICS_SERVER_PARAM "server_name"
-#define OIDC_METRICS_COUNTER_PARAM "counter"
 #define OIDC_METRICS_NAME_PARAM "name"
 #define OIDC_METRICS_VALUE_PARAM "value"
 
@@ -1393,40 +1392,6 @@ static oidc_json_t *oidc_metrics_status_select_value(oidc_json_t *j_counter, con
 	return oidc_json_object_get(j_values, s_value_param);
 }
 
-#define OIDC_METRICS_STATUS_PING_KEY "status-ping"
-
-/*
- * readiness variant of format=status (no counter selector): verify that the configured cache
- * backend completes a write/read round-trip and report how provider metadata is configured;
- * returns a 503 with an "ERROR" body when the cache backend is not usable
- */
-static int oidc_metrics_status_readiness(request_rec *r) {
-	oidc_cfg_t *cfg = ap_get_module_config(r->server->module_config, &auth_openidc_module);
-	char *value = NULL;
-	const char *msg = NULL;
-	const char *s_provider = NULL;
-	apr_byte_t ok = FALSE;
-
-	/* write/read round-trip through the configured cache backend */
-	if ((oidc_cache_set(r, OIDC_CACHE_SECTION_HEALTH, OIDC_METRICS_STATUS_PING_KEY, "OK",
-			    apr_time_now() + apr_time_from_sec(60)) == TRUE) &&
-	    (oidc_cache_get(r, OIDC_CACHE_SECTION_HEALTH, OIDC_METRICS_STATUS_PING_KEY, &value) == TRUE) &&
-	    (value != NULL) && (_oidc_strcmp(value, "OK") == 0))
-		ok = TRUE;
-
-	if (oidc_cfg_metadata_dir_get(cfg) != NULL)
-		s_provider = "metadata_dir";
-	else if (oidc_cfg_provider_issuer_get(oidc_cfg_provider_get(cfg)) != NULL)
-		s_provider = "static";
-	else
-		s_provider = "none";
-
-	msg = apr_psprintf(r->pool, "%s\ncache: %s: %s\nprovider: metadata: %s\n", ok ? "OK" : "ERROR",
-			   cfg->cache.impl->name, ok ? "ok" : "fail", s_provider);
-
-	return oidc_util_http_send(r, msg, _oidc_strlen(msg), "text/plain", ok ? OK : HTTP_SERVICE_UNAVAILABLE);
-}
-
 /*
  * return status updates
  */
@@ -1449,10 +1414,6 @@ static int oidc_metrics_handle_status(request_rec *r, const char *s_json) {
 
 	if (s_server_param == NULL)
 		s_server_param = "localhost";
-
-	/* without a counter selector this is a readiness probe rather than a counter query */
-	if (s_metric_param == NULL)
-		return oidc_metrics_status_readiness(r);
 
 	json = oidc_metrics_json_parse_r(r, s_json);
 	if (json == NULL)
@@ -1821,7 +1782,7 @@ const oidc_metrics_content_handler_t _oidc_metrics_handlers[] = {
     {"prometheus", oidc_metrics_handle_prometheus, 0},
     {"json", oidc_metrics_handle_json, 0},
     {"internal", oidc_metrics_handle_internal, 0},
-    {"status", oidc_metrics_handle_status, 0},
+    {OIDC_METRICS_FORMAT_STATUS, oidc_metrics_handle_status, 0},
 };
 
 #define OIDC_CONTENT_HANDLER_MAX ((int)(sizeof(_oidc_metrics_handlers) / sizeof(oidc_metrics_content_handler_t)))
@@ -1847,8 +1808,6 @@ static int oidc_metric_reset(request_rec *r, int dvalue) {
 
 	return value;
 }
-
-#define OIDC_METRICS_FORMAT_PARAM "format"
 
 /*
  * find the format handler
@@ -1879,6 +1838,14 @@ const oidc_metrics_content_handler_t *oidc_metrics_find_handler(request_rec *r) 
 /*
  * return the metrics to the caller and flush the storage
  */
+/*
+ * whether metrics are collected at all: OIDCMetricsPublish without OIDCMetricsData leaves the subsystem
+ * uninitialized
+ */
+apr_byte_t oidc_metrics_is_collected(void) {
+	return (_oidc_metrics_global_mutex != NULL) ? TRUE : FALSE;
+}
+
 int oidc_metrics_handle_request(request_rec *r) {
 	const char *s_json = NULL;
 	const oidc_metrics_content_handler_t *handler = NULL;

@@ -25,7 +25,10 @@
  *
  **************************************************************************/
 
+#include "cfg/cfg.h"
+#include "cfg/directives.h"
 #include "check_util.h"
+#include "handle/handle.h"
 #include "metrics.h"
 #include "mod_auth_openidc.h"
 #include "util.h"
@@ -223,10 +226,12 @@ START_TEST(test_metrics_handle_request_format_status) {
 	request_rec *r = oidc_test_request_get();
 	metrics_subsystem_setup(r);
 
-	/* without a counter selector format=status is a readiness probe: it round-trips the cache
-	 * backend and reports the provider metadata configuration */
+	/* without a counter selector format=status on the OIDCMetricsPublish path is a readiness probe, which the
+	 * content handler answers: it round-trips the cache backend and reports the provider metadata configuration */
+	ck_assert_ptr_null(oidc_cmd_metrics_path_set(oidc_test_cmd_get(OIDCMetricsPublish), NULL, "/metrics"));
+	r->parsed_uri.path = "/metrics";
 	r->args = "format=status";
-	int rc = oidc_metrics_handle_request(r);
+	int rc = oidc_content_handler(r);
 	ck_assert_int_eq(rc, OK);
 	const char *body = oidc_request_state_get(r, "sent_body");
 	ck_assert_ptr_nonnull(body);
@@ -236,6 +241,17 @@ START_TEST(test_metrics_handle_request_format_status) {
 	ck_assert_msg(_oidc_strstr(body, "provider: metadata: ") != NULL, "body starts with [%.200s]", body);
 
 	metrics_subsystem_teardown(r);
+}
+END_TEST
+
+START_TEST(test_metrics_readiness_not_collected) {
+	request_rec *r = oidc_test_request_get();
+
+	/* OIDCMetricsPublish without OIDCMetricsData: the readiness probe is refused like every other request */
+	ck_assert_ptr_null(oidc_cmd_metrics_path_set(oidc_test_cmd_get(OIDCMetricsPublish), NULL, "/metrics"));
+	r->parsed_uri.path = "/metrics";
+	r->args = "format=status";
+	ck_assert_int_eq(oidc_content_handler(r), HTTP_NOT_FOUND);
 }
 END_TEST
 
@@ -977,6 +993,7 @@ int main(void) {
 	tcase_add_test(lifecycle, test_metrics_child_pool_cleanup_stops_and_flushes);
 #endif
 	tcase_add_test(lifecycle, test_metrics_handle_request_format_status);
+	tcase_add_test(lifecycle, test_metrics_readiness_not_collected);
 	tcase_add_test(lifecycle, test_metrics_handle_request_format_unknown);
 	tcase_add_test(lifecycle, test_metrics_handle_request_with_samples);
 

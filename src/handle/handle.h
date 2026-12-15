@@ -79,6 +79,7 @@ authz_status oidc_authz_24_worker(request_rec *r, oidc_json_t *claims, const cha
 // content.c
 int oidc_content_handler(request_rec *r);
 apr_byte_t oidc_enabled(request_rec *r, oidc_cfg_t *c);
+int oidc_content_readiness(request_rec *r);
 
 // discovery.c
 int oidc_discovery_request(request_rec *r, oidc_cfg_t *cfg);
