@@ -146,6 +146,7 @@ noinst_HEADERS = \
 	http_int.h \
 	metrics.h \
 	names.h \
+	types.h \
 	const.h
 
 if HAVE_LIBHIREDIS

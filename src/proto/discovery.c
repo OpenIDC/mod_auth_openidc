@@ -42,6 +42,7 @@
 
 #include "cfg/dir.h"
 #include "cfg/parse.h"
+#include "http.h"
 #include "proto/proto.h"
 #include "util/util.h"
 

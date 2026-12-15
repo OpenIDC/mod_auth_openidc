@@ -44,6 +44,7 @@
 
 #include "cfg/dir.h"
 #include "handle/handle.h"
+#include "http.h"
 #include "http_protocol.h"
 #include "metrics.h"
 #include "mod_auth_openidc.h"

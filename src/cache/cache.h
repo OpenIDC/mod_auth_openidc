@@ -47,6 +47,7 @@
 #define _MOD_AUTH_OPENIDC_CACHE_H_
 
 #include "const.h" // for the PACKAGE_* defines
+#include "types.h"
 #include <apr_global_mutex.h>
 #include <apr_thread_mutex.h>
 #include <httpd.h>
@@ -66,7 +67,7 @@ typedef apr_byte_t (*oidc_cache_set_function)(request_rec *r, const char *sectio
 					      apr_time_t expiry);
 typedef int (*oidc_cache_destroy_function)(apr_pool_t *pool, server_rec *s);
 
-typedef struct oidc_cache_t {
+struct oidc_cache_t {
 	const char *name;
 	int encrypt_by_default;
 	oidc_cache_post_config_function post_config;
@@ -74,15 +75,15 @@ typedef struct oidc_cache_t {
 	oidc_cache_get_function get;
 	oidc_cache_set_function set;
 	oidc_cache_destroy_function destroy;
-} oidc_cache_t;
+};
 
-typedef struct oidc_cache_mutex_t {
+struct oidc_cache_mutex_t {
 	apr_global_mutex_t *gmutex;
 	apr_thread_mutex_t *tmutex;
 	char *mutex_filename;
 	apr_byte_t is_global;
 	apr_byte_t is_parent;
-} oidc_cache_mutex_t;
+};
 
 oidc_cache_mutex_t *oidc_cache_mutex_create(apr_pool_t *pool, apr_byte_t global);
 char *oidc_cache_status2str(apr_pool_t *p, apr_status_t statcode);

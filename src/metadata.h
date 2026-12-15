@@ -45,6 +45,7 @@
 
 #include "cfg/cfg.h"
 #include "cfg/provider.h"
+#include "json.h"
 
 apr_byte_t oidc_metadata_provider_get(request_rec *r, oidc_cfg_t *cfg, const char *issuer, oidc_json_t **j_provider,
 				      apr_byte_t allow_discovery);

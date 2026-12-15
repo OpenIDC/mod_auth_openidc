@@ -44,6 +44,7 @@
  */
 
 #include "cache/memcache.h"
+#include "cache/cache.h"
 #include "cfg/cfg_int.h"
 #include "jose.h"
 #include "util/util.h"

@@ -50,6 +50,7 @@
 #include "cfg/cfg_int.h"
 #include "cfg/dir.h"
 #include "check_util.h"
+#include "jose.h"
 #include "session.h"
 #include "util.h"
 #include "util/util.h"

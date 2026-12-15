@@ -40,12 +40,14 @@
  * @Author: Hans Zandbelt - hans.zandbelt@openidc.com
  */
 
+#include "cache/cache.h"
 #include "cfg/cache.h"
 #include "cfg/cfg_int.h"
 #include "cfg/dir.h"
 #include "cfg/oauth.h"
 #include "cfg/parse.h"
 #include "cfg/provider.h"
+#include "http.h"
 #include "jose.h"
 #include "metrics.h"
 #include "util/util.h"

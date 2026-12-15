@@ -30,6 +30,7 @@
 #include "cfg/oauth.h"
 #include "check_util.h"
 #include "handle/handle.h"
+#include "http.h"
 #include "http_server.h"
 #include "metrics.h"
 #include "mod_auth_openidc.h"

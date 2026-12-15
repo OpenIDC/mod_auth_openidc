@@ -44,6 +44,7 @@
 #include <openssl/evp.h>
 #include <openssl/hmac.h>
 
+#include "cache/cache.h"
 #include "cfg/cfg_int.h"
 #include "check_util.h"
 #include "handle/handle.h"

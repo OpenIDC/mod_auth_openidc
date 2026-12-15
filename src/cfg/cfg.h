@@ -44,12 +44,11 @@
 #define _MOD_AUTH_OPENIDC_CFG_CFG_H_
 
 #include "const.h" // for the PACKAGE_* defines
-#include "http.h"
 #include <http_config.h>
 #include <http_core.h>
 #include <httpd.h>
 
-#include "cache/cache.h"
+#include "types.h"
 
 /* names of the OIDC* configuration directives */
 #include "cfg/directives.h"
@@ -155,9 +154,6 @@ typedef enum { OIDC_ON_ERROR_502 = 0, OIDC_ON_ERROR_LOGOUT = 1, OIDC_ON_ERROR_AU
 #define OIDC_SESSION_TYPE_CLIENT_COOKIE 1
 
 #define OIDC_CFG_OPTIONS_SIZE(options) ((int)(sizeof(options) / sizeof(oidc_cfg_option_t)))
-
-typedef struct oidc_provider_t oidc_provider_t;
-typedef struct oidc_cfg_t oidc_cfg_t;
 
 void oidc_cfg_x_forwarded_headers_check(request_rec *r, oidc_hdr_x_forwarded_t x_forwarded_headers);
 const char *oidc_cfg_remote_user_claim_name_get(const oidc_cfg_t *cfg);

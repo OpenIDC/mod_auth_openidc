@@ -42,6 +42,7 @@
 
 #include "state.h"
 #include "cfg/dir.h"
+#include "http.h"
 #include "jose.h"
 #include "proto/proto.h"
 #include "util/util.h"

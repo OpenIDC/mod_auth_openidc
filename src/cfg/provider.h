@@ -44,6 +44,7 @@
 #define _MOD_AUTH_OPENIDC_CFG_PROVIDER_H_
 
 #include "cfg/cfg.h"
+#include "json.h"
 
 typedef apr_byte_t (*oidc_proto_pkce_state)(request_rec *r, char **state);
 typedef apr_byte_t (*oidc_proto_pkce_challenge)(request_rec *r, const char *state, char **code_challenge);

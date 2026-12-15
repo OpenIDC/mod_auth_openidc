@@ -42,6 +42,8 @@
  */
 
 #include "util/util.h"
+#include "http.h"
+#include "jose.h"
 #include "util/request_state.h"
 #include "util/util_cfg.h"
 

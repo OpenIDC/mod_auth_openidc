@@ -40,6 +40,7 @@
  * @Author: Hans Zandbelt - hans.zandbelt@openidc.com
  */
 
+#include "cache/cache.h"
 #include "handle/handle.h"
 #include "names.h"
 #include "oauth.h"

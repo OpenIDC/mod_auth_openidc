@@ -41,6 +41,7 @@
  */
 
 #include "cfg/dir.h"
+#include "http.h"
 #include "metadata.h"
 #include "metrics.h"
 #include "proto/proto.h"

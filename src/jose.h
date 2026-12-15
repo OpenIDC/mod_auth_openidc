@@ -54,6 +54,7 @@
 #include <apr_tables.h>
 
 #include "json.h"
+#include "types.h"
 
 /* the OIDC_JOSE_*_SUPPORT macros below evaluate OPENSSL_VERSION_NUMBER in #if
  * directives, where the preprocessor treats an undefined identifier as 0; the
@@ -193,7 +194,7 @@ typedef struct oidc_jose_json_t {
  */
 
 /* parsed JWK */
-typedef struct oidc_jwk_t {
+struct oidc_jwk_t {
 	/* use type */
 	char *use;
 	/* JWK "alg" (algorithm) parameter (optional; RFC 7517 section 4.4); when set it is published in the
@@ -213,7 +214,7 @@ typedef struct oidc_jwk_t {
 	 * void* so this public header needs no backend types: only jose.c and the jose/ subdirectory,
 	 * which include the real backend header, may dereference or operate on it */
 	void *cjose_jwk;
-} oidc_jwk_t;
+};
 
 /* decrypt a JWT */
 apr_byte_t oidc_jwe_decrypt(apr_pool_t *pool, const char *input_json, apr_hash_t *keys, char **plaintext,

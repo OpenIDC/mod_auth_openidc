@@ -41,6 +41,7 @@
  */
 
 #include "handle/handle.h"
+#include "http.h"
 
 /*
  * handle request for JWKs

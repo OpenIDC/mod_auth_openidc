@@ -42,7 +42,9 @@
 
 #include <limits.h>
 
+#include "cache/cache.h"
 #include "handle/handle.h"
+#include "http.h"
 #include "metrics.h"
 #include "mod_auth_openidc.h"
 #include "proto/proto.h"

@@ -40,6 +40,7 @@
  * @Author: Hans Zandbelt - hans.zandbelt@openidc.com
  */
 
+#include "cache/cache.h"
 #include "cfg/dir.h"
 #include "cfg/provider.h"
 #include "handle/handle.h"

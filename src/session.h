@@ -44,6 +44,7 @@
 #define _MOD_AUTH_OPENIDC_SESSION_H_
 
 #include "cfg/cfg.h"
+#include "json.h"
 #include <apr_time.h>
 
 typedef struct {

@@ -43,6 +43,7 @@
 
 #include "check_util.h"
 #include "handle/handle.h"
+#include "http.h"
 #include "mod_auth_openidc.h"
 #include "proto/proto.h"
 #include "session.h"

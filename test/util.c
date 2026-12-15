@@ -42,6 +42,7 @@
  **************************************************************************/
 
 #include "util.h"
+#include "cache/cache.h"
 #include "cfg/cfg_int.h"
 #include "cfg/dir.h"
 #include "handle/handle.h"

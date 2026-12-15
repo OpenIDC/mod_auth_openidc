@@ -43,8 +43,11 @@
 #ifndef _MOD_AUTH_OPENIDC_UTIL_H_
 #define _MOD_AUTH_OPENIDC_UTIL_H_
 
-#include "jose.h"
+#include "const.h"
 #include "json.h"
+#include "types.h"
+
+#include <apr_hash.h>
 
 // appinfo.c
 

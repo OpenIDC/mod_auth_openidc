@@ -44,6 +44,7 @@
  */
 
 #include "cache/redis.h"
+#include "cache/cache.h"
 #include "cfg/cfg_int.h"
 #include "metrics.h"
 

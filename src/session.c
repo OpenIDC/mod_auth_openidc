@@ -42,7 +42,9 @@
  */
 
 #include "session.h"
+#include "cache/cache.h"
 #include "cfg/dir.h"
+#include "http.h"
 #include "jose.h"
 #include "metrics.h"
 #include "util/util.h"

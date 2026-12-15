@@ -47,11 +47,13 @@
  **************************************************************************/
 
 #include "mod_auth_openidc.h"
+#include "cache/cache.h"
 #include "cfg/cache.h"
 #include "cfg/check.h"
 #include "cfg/dir.h"
 #include "cfg/oauth.h"
 #include "handle/handle.h"
+#include "http.h"
 #include "metadata.h"
 #include "metrics.h"
 #include "oauth.h"

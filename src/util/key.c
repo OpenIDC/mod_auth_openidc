@@ -40,6 +40,7 @@
  * @Author: Hans Zandbelt - hans.zandbelt@openidc.com
  */
 
+#include "jose.h"
 #include "util/util.h"
 
 #include <openssl/evp.h>

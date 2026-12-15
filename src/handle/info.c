@@ -43,6 +43,7 @@
 #include <limits.h>
 
 #include "handle/handle.h"
+#include "http.h"
 #include "mod_auth_openidc.h"
 #include "util/util.h"
 

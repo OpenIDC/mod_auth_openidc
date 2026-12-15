@@ -46,6 +46,7 @@
 #include "cfg/cfg.h"
 #include "cfg/oauth.h"
 #include "cfg/provider.h"
+#include "http.h"
 
 #include <apr_tables.h>
 

@@ -7,11 +7,6 @@
 # The list is meant only to shrink: delete a line when its include is gone (the
 # check fails until you do), and do not add one for new code.
 
-# for types that the header uses by pointer only
-cfg/cfg.h -> cache/cache.h
-cfg/cfg.h -> http.h
-util/util.h -> jose.h
-
 # for the helpers in mod_auth_openidc.c that the handlers call
 handle/authz.c -> mod_auth_openidc.h
 handle/content.c -> mod_auth_openidc.h
@@ -25,10 +20,18 @@ handle/session_management.c -> mod_auth_openidc.h
 handle/userinfo.c -> mod_auth_openidc.h
 oauth.c -> mod_auth_openidc.h
 
-# cfg calling the services: the cache backend names, and the lifecycle of the
-# metrics, whose class names it also validates
+# cfg calling the services: the cache backend names, the lifecycle of the
+# metrics, whose class names it also validates, and of the refresh mutex, the
+# proxy authentication types and the X-Forwarded-* request header getters
 cfg/cache.c -> cache/cache.h
+cfg/cfg.c -> cache/cache.h
+cfg/cfg.c -> http.h
 cfg/cfg.c -> metrics.h
+
+# cfg storing and parsing the HTTP timeouts and the outgoing proxy, whose
+# structures http.h defines
+cfg/cfg_int.h -> http.h
+cfg/parse.c -> http.h
 
 # util_cfg.h declares functions of util/url.c, util/jwt.c and util/appinfo.c next
 # to those of util/expr.c and util/util.c that these files use
@@ -43,3 +46,8 @@ cfg/provider.c -> proto/proto.h
 
 # util/jwt.c calling the JOSE header parser in proto
 util/jwt.c -> proto/proto.h
+
+# util/util.c: the form and parameter helpers that use the request header
+# getters and URL decoding of http, and the constant-time compare that hashes
+util/util.c -> http.h
+util/util.c -> jose.h

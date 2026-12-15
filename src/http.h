@@ -44,6 +44,7 @@
 #ifndef _MOD_AUTH_OPENIDC_HTTP_H_
 #define _MOD_AUTH_OPENIDC_HTTP_H_
 
+#include "const.h" // for the PACKAGE_* defines
 #include <apr.h>
 #include <apr_hash.h>
 #include <apr_time.h>
@@ -53,6 +54,7 @@
 #include <http_request.h>
 // clang-format on
 #include "json.h"
+#include "types.h"
 
 #define OIDC_HTTP_CONTENT_TYPE_JSON "application/json"
 #define OIDC_HTTP_CONTENT_TYPE_JWT "application/jwt"
@@ -99,12 +101,12 @@
 #define OIDC_HTTP_COOKIE_SAMESITE_STRICT "SameSite=Strict"
 #define OIDC_HTTP_COOKIE_SAMESITE_NONE(c, r) oidc_util_url_cur_is_secure(r, c) ? "SameSite=None" : NULL
 
-typedef struct oidc_http_timeout_t {
+struct oidc_http_timeout_t {
 	int request_timeout; // in seconds
 	int connect_timeout; // in seconds
 	int retries;
 	int retry_interval; // in milliseconds
-} oidc_http_timeout_t;
+};
 
 #define OIDC_HTTP_PROXY_AUTH_BASIC "basic"
 #define OIDC_HTTP_PROXY_AUTH_DIGEST "digest"
@@ -112,11 +114,11 @@ typedef struct oidc_http_timeout_t {
 #define OIDC_HTTP_PROXY_AUTH_ANY "any"
 #define OIDC_HTTP_PROXY_AUTH_NEGOTIATE "negotiate"
 
-typedef struct oidc_http_outgoing_proxy_t {
+struct oidc_http_outgoing_proxy_t {
 	const char *host_port;
 	const char *username_password;
 	unsigned long auth_type;
-} oidc_http_outgoing_proxy_t;
+};
 
 char *oidc_http_url_encode(const request_rec *r, const char *str);
 char *oidc_http_url_decode(const request_rec *r, const char *str);
