@@ -31,12 +31,16 @@
 #
 # Notes:
 #  - A definition is a line at the start of which a type and a name are
-#    followed by "(", that does not start with "static" and whose declaration
-#    ends in "{" rather than ";", with the return type on the line of the name,
-#    as clang-format writes it. Functions that macros generate, such as the
-#    configuration getters, are not seen.
-#  - A directory below src/ with a .git entry is a git submodule, i.e. someone
-#    else's code, and is skipped with everything in it.
+#    followed by "(", that does not start with "static" and after whose
+#    parameter list a "{" comes before any ";" (on that line or a later one),
+#    with the return type on the line of the name, as clang-format writes it.
+#    Functions that macros generate, such as the configuration getters, are not
+#    seen.
+#  - Someone else's code is skipped, and named in the result: a directory with a
+#    .git entry (a git submodule), and any directory below a directory of src/
+#    (src/<dir>/<subdir>/), which is where such code lives and what is left of a
+#    submodule in a dist, where it has no .git entry. The module's own code is
+#    never more than one directory deep.
 #  - POSIX sh only: $(SHELL) is dash on the CI/build hosts, so no bashisms.
 #  - Locating an input is fatal, never a skip: a check that cannot find what it
 #    checks must not report success.
@@ -64,13 +68,19 @@ tmp_files=$(mktemp)
 tmp_nested=$(mktemp)
 tmp_errors=$(mktemp)
 tmp_names=$(mktemp)
-trap 'rm -f "$tmp_files" "$tmp_nested" "$tmp_errors" "$tmp_names"' EXIT
+tmp_skipped=$(mktemp)
+trap 'rm -f "$tmp_files" "$tmp_nested" "$tmp_errors" "$tmp_names" "$tmp_skipped"' EXIT
 
 (cd "$src" && find . -name .git) | sed -e 's|^\./||' -e 's|/\.git$||' >"$tmp_nested"
 (cd "$src" && find . -type f -name '*.c') | sed 's|^\./||' |
-	awk -v nested="$tmp_nested" '
+	awk -v nested="$tmp_nested" -v skipped="$tmp_skipped" '
 		FILENAME == nested { if ($0 != "") skip[$0 "/"] = 1; next }
-		{ for (d in skip) if (index($0, d) == 1) next; print }
+		{
+			for (d in skip)
+				if (index($0, d) == 1) { print substr(d, 1, length(d) - 1) >skipped; next }
+			if (split($0, part, "/") > 2) { print part[1] "/" part[2] >skipped; next }
+			print
+		}
 	' "$tmp_nested" - | LC_ALL=C sort >"$tmp_files"
 
 nfiles=0
@@ -89,9 +99,17 @@ while IFS= read -r f; do
 	esac
 	# the exported function definitions: name and line number
 	awk '
+		# a "{" before any ";" makes it a definition, a ";" first a declaration
+		function kind(s,    b, c) {
+			b = index(s, "{"); c = index(s, ";")
+			if (b && (!c || b < c)) return "def"
+			if (c) return "decl"
+			return ""
+		}
 		pending != "" {
-			if ($0 ~ /\{[ \t]*$/) { print pending; pending = "" }
-			else if ($0 ~ /;[ \t]*$/) pending = ""
+			k = kind($0)
+			if (k == "def") print pending
+			if (k != "") pending = ""
 			next
 		}
 		/^[A-Za-z_][A-Za-z0-9_ \t\*]*[ \t\*][A-Za-z_][A-Za-z0-9_]*\(/ && $0 !~ /^(static|typedef|extern|return|else)[ \t]/ {
@@ -100,8 +118,9 @@ while IFS= read -r f; do
 			n = split(line, w, /[ \t\*]+/)
 			name = w[n]
 			if (index($0, "=") && index($0, "=") < index($0, "(")) next
-			if ($0 ~ /\{[ \t]*$/) print FNR " " name
-			else if ($0 !~ /;[ \t]*$/) pending = FNR " " name
+			k = kind(substr($0, index($0, "(")))
+			if (k == "def") print FNR " " name
+			else if (k == "") pending = FNR " " name
 		}
 	' "$src/$f" | while read -r ln name; do
 		case $name in
@@ -135,4 +154,7 @@ if [ -s "$tmp_errors" ]; then
 fi
 
 echo "PASS: the $nfuncs exported functions of $nfiles source files are named after their directory or file"
+if [ -s "$tmp_skipped" ]; then
+	echo "      not checked, as someone else's code: $(LC_ALL=C sort -u "$tmp_skipped" | tr '\n' ' ')"
+fi
 exit 0
