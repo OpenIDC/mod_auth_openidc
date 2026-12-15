@@ -168,8 +168,8 @@ static char *edit(const char *str, int len, const char *rep, int nmat, const int
 	return res;
 }
 
-char *pcre_subst(const pcre *ppat, const pcre_extra *extra, const char *str, int len, int offset, int options,
-		 const char *rep) {
+static char *pcre_subst(const pcre *ppat, const pcre_extra *extra, const char *str, int len, int offset, int options,
+			const char *rep) {
 	int nmat;
 	int ovec[OIDC_PCRE_MAXCAPTURE * 3];
 	nmat = pcre_exec(ppat, extra, str, len, offset, options, ovec, OIDC_PCRE_MAXCAPTURE * 3);
