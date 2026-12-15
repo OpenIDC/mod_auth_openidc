@@ -1030,3 +1030,30 @@ void oidc_session_set_path_scope(request_rec *r, oidc_session_t *z, const char *
 const char *oidc_session_get_path_scope(request_rec *r, const oidc_session_t *z) {
 	return oidc_session_get_key2string(r, z, OIDC_SESSION_KEY_PATH_SCOPE);
 }
+
+/* Reject session cookies issued for another host sharing the cache or encryption key. */
+apr_byte_t oidc_check_cookie_domain(request_rec *r, const oidc_cfg_t *cfg, const oidc_session_t *session) {
+	const char *c_cookie_domain = oidc_cfg_cookie_domain_get(cfg)
+					  ? oidc_cfg_cookie_domain_get(cfg)
+					  : oidc_util_url_cur_host(r, oidc_cfg_x_forwarded_headers_get(cfg));
+	const char *s_cookie_domain = oidc_session_get_cookie_domain(r, session);
+	if ((s_cookie_domain == NULL) || (_oidc_strcasecmp(c_cookie_domain, s_cookie_domain) != 0)) {
+		oidc_warn(r,
+			  "aborting: detected attempt to play cookie against a different domain/host than issued for! "
+			  "(issued=%s, current=%s)",
+			  s_cookie_domain, c_cookie_domain);
+		return FALSE;
+	}
+
+	return TRUE;
+}
+
+/*
+ * log message about max session duration
+ */
+void oidc_log_session_expires(request_rec *r, const char *msg, apr_time_t session_expires) {
+	char buf[APR_RFC822_DATE_LEN + 1];
+	apr_rfc822_date(buf, session_expires);
+	oidc_debug(r, "%s: %s (in %" APR_TIME_T_FMT " secs from now)", msg, buf,
+		   apr_time_sec(session_expires - apr_time_now()));
+}

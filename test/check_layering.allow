@@ -7,19 +7,6 @@
 # The list is meant only to shrink: delete a line when its include is gone (the
 # check fails until you do), and do not add one for new code.
 
-# for the helpers in mod_auth_openidc.c that the handlers call
-handle/authz.c -> mod_auth_openidc.h
-handle/content.c -> mod_auth_openidc.h
-handle/discovery.c -> mod_auth_openidc.h
-handle/info.c -> mod_auth_openidc.h
-handle/logout.c -> mod_auth_openidc.h
-handle/refresh.c -> mod_auth_openidc.h
-handle/request.c -> mod_auth_openidc.h
-handle/response.c -> mod_auth_openidc.h
-handle/session_management.c -> mod_auth_openidc.h
-handle/userinfo.c -> mod_auth_openidc.h
-oauth.c -> mod_auth_openidc.h
-
 # cfg calling the services: the cache backend names, the lifecycle of the
 # metrics, whose class names it also validates, and of the refresh mutex, the
 # proxy authentication types and the X-Forwarded-* request header getters

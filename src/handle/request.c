@@ -43,7 +43,6 @@
 #include "handle/handle.h"
 #include "http.h"
 #include "metrics.h"
-#include "mod_auth_openidc.h"
 #include "proto/proto.h"
 #include "state.h"
 #include "util/request_state.h"
@@ -409,4 +408,77 @@ int oidc_request_authenticate_user(request_rec *r, oidc_cfg_t *c, oidc_provider_
 	OIDC_METRICS_TIMING_ADD(r, c, OM_AUTHN_REQUEST);
 
 	return rc;
+}
+
+/*
+ * return the HTTP method being called: only for POST data persistence purposes
+ */
+const char *oidc_original_request_method(request_rec *r, oidc_cfg_t *cfg, apr_byte_t handle_discovery_response) {
+	const char *method = OIDC_METHOD_GET;
+
+	char *m = NULL;
+	if ((handle_discovery_response == TRUE) && (oidc_util_url_matches_redirect_uri(r, cfg)) &&
+	    (oidc_is_discovery_response(r, cfg))) {
+		/* the method parameter is client-supplied: map it onto one of the known methods instead of
+		 * storing an arbitrary value in the state */
+		oidc_util_url_parameter_get(r, OIDC_DISC_RM_PARAM, &m);
+		if (_oidc_strcmp(m, OIDC_METHOD_FORM_POST) == 0) {
+			/*
+			 * only the Discovery page that preserved the POST data sends "form_post": on a 3rd-party
+			 * initiated SSO request it would make the browser POST to the target_link_uri after
+			 * login, with the new session and from our own origin, turning a cross-site link into a
+			 * same-origin POST that SameSite cookies and Origin checks no longer stop
+			 */
+			if (oidc_request_state_get(r, OIDC_REQUEST_STATE_KEY_DISCOVERY_CSRF) != NULL)
+				method = OIDC_METHOD_FORM_POST;
+			else
+				oidc_warn(
+				    r, "ignoring \"%s=%s\" on a Discovery response that did not pass CSRF validation",
+				    OIDC_DISC_RM_PARAM, m);
+		} else if ((m != NULL) && (_oidc_strcmp(m, OIDC_METHOD_GET) != 0))
+			oidc_warn(r, "ignoring unknown \"%s\" parameter value: %s", OIDC_DISC_RM_PARAM, m);
+	} else {
+
+		/*
+		 * if POST preserve is not enabled for this location, there's no point in preserving
+		 * the method either which would result in POSTing empty data on return;
+		 * so we revert to legacy behavior
+		 */
+		if (oidc_cfg_dir_preserve_post_get(r) == 0)
+			return OIDC_METHOD_GET;
+
+		const char *content_type = oidc_http_hdr_in_content_type_get(r);
+		if ((r->method_number == M_POST) && (content_type != NULL) &&
+		    (_oidc_strcmp(content_type, OIDC_HTTP_CONTENT_TYPE_FORM_ENCODED) == 0))
+			method = OIDC_METHOD_FORM_POST;
+	}
+
+	oidc_debug(r, "return: %s", method);
+
+	return method;
+}
+
+/*
+ * see if this is a request that is capable of completing an authentication round trip to the Provider
+ */
+apr_byte_t oidc_is_auth_capable_request(const request_rec *r) {
+
+	if ((oidc_http_hdr_in_x_requested_with_get(r) != NULL) &&
+	    (_oidc_strnatcasecmp(oidc_http_hdr_in_x_requested_with_get(r), OIDC_HTTP_HDR_VAL_XML_HTTP_REQUEST) == 0))
+		return FALSE;
+
+	if ((oidc_http_hdr_in_sec_fetch_mode_get(r) != NULL) &&
+	    (_oidc_strnatcasecmp(oidc_http_hdr_in_sec_fetch_mode_get(r), OIDC_HTTP_HDR_VAL_NAVIGATE) != 0))
+		return FALSE;
+
+	if ((oidc_http_hdr_in_sec_fetch_dest_get(r) != NULL) &&
+	    (_oidc_strnatcasecmp(oidc_http_hdr_in_sec_fetch_dest_get(r), OIDC_HTTP_HDR_VAL_DOCUMENT) != 0))
+		return FALSE;
+
+	if ((oidc_http_hdr_in_accept_contains(r, OIDC_HTTP_CONTENT_TYPE_TEXT_HTML) == FALSE) &&
+	    (oidc_http_hdr_in_accept_contains(r, OIDC_HTTP_CONTENT_TYPE_APP_XHTML_XML) == FALSE) &&
+	    (oidc_http_hdr_in_accept_contains(r, OIDC_HTTP_CONTENT_TYPE_ANY) == FALSE))
+		return FALSE;
+
+	return TRUE;
 }

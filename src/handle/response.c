@@ -44,7 +44,6 @@
 #include "handle/handle.h"
 #include "http.h"
 #include "metrics.h"
-#include "mod_auth_openidc.h"
 #include "proto/proto.h"
 #include "state.h"
 #include "util/util.h"

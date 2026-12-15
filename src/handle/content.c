@@ -43,7 +43,6 @@
 #include "handle/handle.h"
 #include "http.h"
 #include "metrics.h"
-#include "mod_auth_openidc.h"
 #include "util/request_state.h"
 #include "util/util.h"
 #include "util/util_cfg.h"
@@ -225,4 +224,24 @@ int oidc_content_handler(request_rec *r) {
 	} /* else: an authenticated request for which content is produced downstream */
 
 	return rc;
+}
+
+/*
+ * check of mod_auth_openidc needs to handle this request
+ */
+apr_byte_t oidc_enabled(request_rec *r, oidc_cfg_t *c) {
+
+	if (ap_auth_type(r) == NULL)
+		return FALSE;
+
+	if (_oidc_strnatcasecmp(ap_auth_type(r), OIDC_AUTH_TYPE_OPENID_CONNECT) == 0)
+		return TRUE;
+
+	if (_oidc_strnatcasecmp(ap_auth_type(r), OIDC_AUTH_TYPE_OPENID_OAUTH20) == 0)
+		return TRUE;
+
+	if (_oidc_strnatcasecmp(ap_auth_type(r), OIDC_AUTH_TYPE_OPENID_BOTH) == 0)
+		return TRUE;
+
+	return FALSE;
 }

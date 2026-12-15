@@ -171,6 +171,13 @@
 
 #define OIDC_INFO_PARAM_EXTEND_SESSION "extend_session"
 
+/* parameter name of the original method in the discovery response */
+#define OIDC_DISC_RM_PARAM "method"
+
+/* the methods of the original request, as stored in the state */
+#define OIDC_METHOD_GET "get"
+#define OIDC_METHOD_FORM_POST "form_post"
+
 /* define the parameter value for the "logout" request that indicates a GET-style logout call from the OP */
 #define OIDC_GET_STYLE_LOGOUT_PARAM_VALUE "get"
 #define OIDC_IMG_STYLE_LOGOUT_PARAM_VALUE "img"

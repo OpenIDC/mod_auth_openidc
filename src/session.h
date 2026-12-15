@@ -94,6 +94,8 @@ void oidc_session_set_session_expires(request_rec *r, oidc_session_t *z, const a
 apr_time_t oidc_session_get_session_expires(request_rec *r, const oidc_session_t *z);
 void oidc_session_set_cookie_domain(request_rec *r, oidc_session_t *z, const char *cookie_domain);
 const char *oidc_session_get_cookie_domain(request_rec *r, const oidc_session_t *z);
+apr_byte_t oidc_check_cookie_domain(request_rec *r, const oidc_cfg_t *cfg, const oidc_session_t *session);
+void oidc_log_session_expires(request_rec *r, const char *msg, apr_time_t session_expires);
 void oidc_session_reset_userinfo_last_refresh(request_rec *r, oidc_session_t *z);
 void oidc_session_set_userinfo_refresh_interval(request_rec *r, oidc_session_t *z, const int interval);
 int oidc_session_get_userinfo_refresh_interval(request_rec *r, const oidc_session_t *z);

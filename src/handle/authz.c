@@ -47,7 +47,6 @@
 #include "http.h"
 #include "http_protocol.h"
 #include "metrics.h"
-#include "mod_auth_openidc.h"
 #include "proto/proto.h"
 #include "util/pcre_subst.h"
 #include "util/request_state.h"

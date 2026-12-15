@@ -44,7 +44,6 @@
 
 #include "handle/handle.h"
 #include "http.h"
-#include "mod_auth_openidc.h"
 #include "util/util.h"
 
 #define OIDC_INFO_PARAM_ACCESS_TOKEN_REFRESH_INTERVAL "access_token_refresh_interval"

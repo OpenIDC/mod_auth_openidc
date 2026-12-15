@@ -24,8 +24,8 @@
 
 #include "cfg/cfg_int.h" /* oidc_cfg_t members, for the allow-list */
 #include "fuzz.h"
-#include "mod_auth_openidc.h" /* oidc_validate_redirect_url */
-#include "util.h"	      /* test fixture */
+#include "handle/handle.h" /* oidc_validate_redirect_url */
+#include "util.h"	   /* test fixture */
 
 #include <apr_hash.h>
 #include <apr_pools.h>

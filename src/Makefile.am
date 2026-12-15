@@ -53,6 +53,9 @@ libauth_openidc_la_SOURCES = \
 	handle/info.c \
 	handle/jwks.c \
 	handle/logout.c \
+	handle/pass.c \
+	handle/provider.c \
+	handle/redirect_url.c \
 	handle/refresh.c	\
 	handle/request_uri.c \
 	handle/request.c \
