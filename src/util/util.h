@@ -131,8 +131,6 @@ apr_byte_t oidc_util_url_parameter_get(request_rec *r, const char *name, char **
 // util.c
 char *oidc_util_hex_encode(apr_pool_t *pool, const unsigned char *bytes, unsigned int len);
 apr_byte_t oidc_util_strcmp_const_time(const char *a, const char *b);
-apr_byte_t oidc_util_hash_string_and_base64url_encode(request_rec *r, const char *openssl_hash_algo, const char *input,
-						      char **output);
 int oidc_util_strnenvcmp(const char *a, const char *b, int len);
 char *oidc_util_openssl_version(apr_pool_t *pool);
 apr_byte_t oidc_util_issuer_match(const char *a, const char *b);

@@ -720,3 +720,25 @@ char *oidc_proto_jwt_header_peek(request_rec *r, const char *compact_encoded_jwt
 	}
 	return result;
 }
+
+/*
+ * openssl hash and base64 encode
+ */
+apr_byte_t oidc_util_hash_string_and_base64url_encode(request_rec *r, const char *openssl_hash_algo, const char *input,
+						      char **output) {
+	oidc_jose_error_t err;
+	unsigned char *hashed = NULL;
+	unsigned int hashed_len = 0;
+	if (oidc_jose_hash_bytes(r->pool, openssl_hash_algo, (const unsigned char *)input,
+				 (unsigned int)_oidc_strlen(input), &hashed, &hashed_len, &err) == FALSE) {
+		oidc_error(r, "oidc_jose_hash_bytes returned an error: %s", err.text);
+		return FALSE;
+	}
+
+	if (oidc_util_base64url_encode(r, output, (const char *)hashed, hashed_len, OIDC_BASE64URL_PADDING_STRIP) <=
+	    0) {
+		oidc_error(r, "oidc_base64url_encode returned an error");
+		return FALSE;
+	}
+	return TRUE;
+}

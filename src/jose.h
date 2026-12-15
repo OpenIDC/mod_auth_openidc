@@ -344,4 +344,8 @@ apr_byte_t oidc_jwk_pem_bio_to_jwk(apr_pool_t *pool, BIO *input, const char *kid
 /* the decoded header of a compact-serialized JWT, and the alg, enc and kid values from it when asked for */
 char *oidc_proto_jwt_header_peek(request_rec *r, const char *jwt, char **alg, char **enc, char **kid);
 
+/* hash a string with an OpenSSL digest and base64url-encode the result */
+apr_byte_t oidc_util_hash_string_and_base64url_encode(request_rec *r, const char *openssl_hash_algo, const char *input,
+						      char **output);
+
 #endif /* _MOD_AUTH_OPENIDC_JOSE_H_ */
