@@ -256,7 +256,6 @@ OIDC_CFG_MEMBER_FUNCS_DECL(session_cache_fallback_to_cookie, int)
 OIDC_CFG_MEMBER_FUNCS_DECL(debug_mask_secrets, int)
 OIDC_CFG_MEMBER_FUNCS_DECL(session_cookie_chunk_size, int)
 OIDC_CFG_MEMBER_FUNCS_DECL(html_error_template, const char *)
-OIDC_CFG_MEMBER_FUNCS_DECL(provider_metadata_refresh_interval, int)
 OIDC_CFG_MEMBER_FUNCS_DECL(info_hook_data, apr_hash_t *)
 OIDC_CFG_MEMBER_FUNCS_DECL(metrics_hook_data, apr_hash_t *)
 void oidc_cfg_metrics_hook_data_clear(oidc_cfg_t *cfg);

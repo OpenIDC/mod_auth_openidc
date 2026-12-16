@@ -744,6 +744,17 @@ oidc_provider_t *oidc_cfg_provider_get(oidc_cfg_t *cfg) {
 	return cfg->provider;
 }
 
+/*
+ * how long the metadata of a provider is used before it is fetched again: a setting of the server, kept in this file
+ * because of the name of its accessor
+ */
+#define OIDC_PROVIDER_METADATA_REFRESH_INTERVAL_MIN 30
+#define OIDC_PROVIDER_METADATA_REFRESH_INTERVAL_MAX (3600 * 24 * 365)
+#define OIDC_DEFAULT_PROVIDER_METADATA_REFRESH_INTERVAL 0
+
+OIDC_CFG_MEMBER_FUNCS_INT(provider_metadata_refresh_interval, OIDC_PROVIDER_METADATA_REFRESH_INTERVAL_MIN,
+			  OIDC_PROVIDER_METADATA_REFRESH_INTERVAL_MAX, OIDC_DEFAULT_PROVIDER_METADATA_REFRESH_INTERVAL)
+
 oidc_provider_t *oidc_cfg_provider_create(apr_pool_t *pool) {
 	oidc_provider_t *provider = apr_pcalloc(pool, sizeof(oidc_provider_t));
 	oidc_cfg_provider_init(provider);

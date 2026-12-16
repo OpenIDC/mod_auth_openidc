@@ -753,13 +753,6 @@ OIDC_CFG_MEMBER_FUNCS_INT_EXT(session_cookie_chunk_size,
 								 OIDC_SESSION_CLIENT_COOKIE_CHUNK_SIZE_MAX),
 			      OIDC_DEFAULT_SESSION_CLIENT_COOKIE_CHUNK_SIZE)
 
-#define OIDC_PROVIDER_METADATA_REFRESH_INTERVAL_MIN 30
-#define OIDC_PROVIDER_METADATA_REFRESH_INTERVAL_MAX (3600 * 24 * 365)
-#define OIDC_DEFAULT_PROVIDER_METADATA_REFRESH_INTERVAL 0
-
-OIDC_CFG_MEMBER_FUNCS_INT(provider_metadata_refresh_interval, OIDC_PROVIDER_METADATA_REFRESH_INTERVAL_MIN,
-			  OIDC_PROVIDER_METADATA_REFRESH_INTERVAL_MAX, OIDC_DEFAULT_PROVIDER_METADATA_REFRESH_INTERVAL)
-
 #define OIDC_CFG_MEMBER_FUNCS_HASHTABLE(member)                                                                        \
 	const char *oidc_cmd_##member##_set(cmd_parms *cmd, void *ptr, const char *arg) {                              \
 		oidc_cfg_t *cfg =                                                                                      \
