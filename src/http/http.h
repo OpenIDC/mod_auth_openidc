@@ -79,14 +79,14 @@ char *oidc_http_url_encode(const request_rec *r, const char *str);
 char *oidc_http_url_decode(const request_rec *r, const char *str);
 /* TRUE when a protocol parameter of this name carries a secret or token and its value
  * must be redacted before it is written to the debug log */
-apr_byte_t oidc_http_param_is_sensitive(const char *key);
+apr_byte_t oidc_http_log_param_is_sensitive(const char *key);
 
 /* mask well-known sensitive parameter values inside a URL-form-encoded body or query for debug-log purposes */
-const char *oidc_http_redact_body_for_log(const request_rec *r, const char *data);
+const char *oidc_http_log_redact_body(const request_rec *r, const char *data);
 /* the value of a header as it is written to the debug log: masked unless it cannot carry a credential or a token */
 const char *oidc_http_hdr_value_for_log(const request_rec *r, const char *name, const char *value);
 void oidc_http_hdr_err_out_add(const request_rec *r, const char *name, const char *value);
-void oidc_http_set_no_cache_headers(const request_rec *r);
+void oidc_http_hdr_no_cache_set(const request_rec *r);
 void oidc_http_hdr_in_set(const request_rec *r, const char *name, const char *value);
 void oidc_http_hdr_table_add(const request_rec *r, apr_table_t *table, const char *name, const char *value);
 const char *oidc_http_hdr_in_cookie_get(const request_rec *r);
@@ -144,14 +144,14 @@ const char *oidc_http_log_mask_value(const request_rec *r, const char *value);
 /* whether secrets are to be masked in the log for this request's server */
 apr_byte_t oidc_http_log_mask_secrets(const request_rec *r);
 void oidc_http_hdr_set_trace_parent(request_rec *r, const oidc_cfg_t *c, const char *span);
-char *oidc_http_query_encoded_url(request_rec *r, const char *url, const apr_table_t *params);
-char *oidc_http_form_encoded_data(request_rec *r, const apr_table_t *params);
+char *oidc_http_url_query_encoded(request_rec *r, const char *url, const apr_table_t *params);
+char *oidc_http_url_form_encoded(request_rec *r, const apr_table_t *params);
 
-char *oidc_http_get_cookie(request_rec *r, const char *cookieName);
-void oidc_http_set_cookie(request_rec *r, const char *cookieName, const char *cookieValue, apr_time_t expires,
+char *oidc_http_cookie_get(request_rec *r, const char *cookieName);
+void oidc_http_cookie_set(request_rec *r, const char *cookieName, const char *cookieValue, apr_time_t expires,
 			  const char *ext);
-char *oidc_http_get_chunked_cookie(request_rec *r, const char *cookieName, int chunkSize);
-apr_byte_t oidc_http_set_chunked_cookie(request_rec *r, const char *cookieName, const char *cookieValue,
+char *oidc_http_cookie_chunked_get(request_rec *r, const char *cookieName, int chunkSize);
+apr_byte_t oidc_http_cookie_chunked_set(request_rec *r, const char *cookieName, const char *cookieValue,
 					apr_time_t expires, int chunkSize, const char *ext);
 
 const char **oidc_http_proxy_auth_options(void);

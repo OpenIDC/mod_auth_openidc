@@ -267,7 +267,7 @@ static const char *oidc_oauth_token_from_query(request_rec *r) {
  * extract the bearer token from a cookie
  */
 static const char *oidc_oauth_token_from_cookie(request_rec *r, const char *cookie_name) {
-	const char *auth_line = oidc_http_get_cookie(r, cookie_name);
+	const char *auth_line = oidc_http_cookie_get(r, cookie_name);
 	if (auth_line == NULL) {
 		oidc_warn(r, "no cookie found with name: %s", cookie_name);
 		return NULL;

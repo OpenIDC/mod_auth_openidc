@@ -360,14 +360,14 @@ static apr_byte_t oidc_response_proto_state_restore(request_rec *r, const oidc_c
 	oidc_state_cookies_clean_expired(r, c, cookieName, FALSE);
 
 	/* get the state cookie value first */
-	const char *cookieValue = oidc_http_get_cookie(r, cookieName);
+	const char *cookieValue = oidc_http_cookie_get(r, cookieName);
 	if (cookieValue == NULL) {
 		oidc_error(r, "no \"%s\" state cookie found: check domain and samesite cookie settings", cookieName);
 		return FALSE;
 	}
 
 	/* clear state cookie because we don't need it anymore */
-	oidc_http_set_cookie(r, cookieName, "", 0, OIDC_HTTP_COOKIE_SAMESITE_NONE(c, r));
+	oidc_http_cookie_set(r, cookieName, "", 0, OIDC_HTTP_COOKIE_SAMESITE_NONE(c, r));
 
 	*proto_state = oidc_proto_state_from_cookie(r, c, cookieValue);
 	if (*proto_state == NULL)

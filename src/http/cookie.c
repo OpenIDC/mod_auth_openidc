@@ -104,7 +104,7 @@ static const char *oidc_http_set_cookie_append_value(request_rec *r) {
 /*
  * set a cookie in the HTTP response headers
  */
-void oidc_http_set_cookie(request_rec *r, const char *cookieName, const char *cookieValue, apr_time_t expires,
+void oidc_http_cookie_set(request_rec *r, const char *cookieName, const char *cookieValue, apr_time_t expires,
 			  const char *ext) {
 
 	const oidc_cfg_t *c = ap_get_module_config(r->server->module_config, &auth_openidc_module);
@@ -166,7 +166,7 @@ void oidc_http_set_cookie(request_rec *r, const char *cookieName, const char *co
 /*
  * get a cookie from the HTTP request
  */
-char *oidc_http_get_cookie(request_rec *r, const char *cookieName) {
+char *oidc_http_cookie_get(request_rec *r, const char *cookieName) {
 	const char *cookie = NULL;
 	char *tokenizerCtx = NULL;
 	char *rv = NULL;
@@ -234,7 +234,7 @@ static char *oidc_http_get_chunk_count_name(request_rec *r, const char *cookieNa
  * returned here, so it is checked here, for all of them
  */
 static int oidc_http_get_chunked_count(request_rec *r, const char *cookieName) {
-	const char *chunkCountValue = oidc_http_get_cookie(r, oidc_http_get_chunk_count_name(r, cookieName));
+	const char *chunkCountValue = oidc_http_cookie_get(r, oidc_http_get_chunk_count_name(r, cookieName));
 	int chunkCount = 0;
 	/* a counter without a value is what is sent to unset one: a client that returns it holds no chunks */
 	if ((chunkCountValue == NULL) || (*chunkCountValue == '\0'))
@@ -261,19 +261,19 @@ static char *oidc_http_get_chunk_cookie_name(request_rec *r, const char *cookieN
 /*
  * get a cookie value that is split over a number of chunked cookies
  */
-char *oidc_http_get_chunked_cookie(request_rec *r, const char *cookieName, int chunkSize) {
+char *oidc_http_cookie_chunked_get(request_rec *r, const char *cookieName, int chunkSize) {
 	char *cookieValue = NULL;
 	char *chunkValue = NULL;
 	int chunkCount = 0;
 	if (chunkSize == 0)
-		return oidc_http_get_cookie(r, cookieName);
+		return oidc_http_cookie_get(r, cookieName);
 	chunkCount = oidc_http_get_chunked_count(r, cookieName);
 	if (chunkCount == 0)
-		return oidc_http_get_cookie(r, cookieName);
+		return oidc_http_cookie_get(r, cookieName);
 	if (chunkCount == OIDC_HTTP_COOKIE_CHUNKS_INVALID)
 		return NULL;
 	for (int i = 0; i < chunkCount; i++) {
-		chunkValue = oidc_http_get_cookie(r, oidc_http_get_chunk_cookie_name(r, cookieName, i));
+		chunkValue = oidc_http_cookie_get(r, oidc_http_get_chunk_cookie_name(r, cookieName, i));
 		if (chunkValue == NULL) {
 			/* refuse a partial assembly: a truncated value would fail session decode (or worse)
 			 * and leave the browser stuck resubmitting the broken cookie set */
@@ -298,29 +298,29 @@ static void oidc_http_clear_chunked_cookie(request_rec *r, const char *cookieNam
 	 * sent again */
 	if (chunkCount != OIDC_HTTP_COOKIE_CHUNKS_INVALID) {
 		for (int i = 0; i < chunkCount; i++)
-			oidc_http_set_cookie(r, oidc_http_get_chunk_cookie_name(r, cookieName, i), "", expires, ext);
+			oidc_http_cookie_set(r, oidc_http_get_chunk_cookie_name(r, cookieName, i), "", expires, ext);
 	}
-	oidc_http_set_cookie(r, oidc_http_get_chunk_count_name(r, cookieName), "", expires, ext);
+	oidc_http_cookie_set(r, oidc_http_get_chunk_count_name(r, cookieName), "", expires, ext);
 }
 
 /*
  * set a cookie value that is split over a number of chunked cookies
  */
-apr_byte_t oidc_http_set_chunked_cookie(request_rec *r, const char *cookieName, const char *cookieValue,
+apr_byte_t oidc_http_cookie_chunked_set(request_rec *r, const char *cookieName, const char *cookieValue,
 					apr_time_t expires, int chunkSize, const char *ext) {
 	int cookieLength = (int)_oidc_strlen(cookieValue);
 	const char *chunkValue = NULL;
 
 	/* see if we need to chunk at all */
 	if ((chunkSize == 0) || ((cookieLength > 0) && (cookieLength < chunkSize))) {
-		oidc_http_set_cookie(r, cookieName, cookieValue, expires, ext);
+		oidc_http_cookie_set(r, cookieName, cookieValue, expires, ext);
 		oidc_http_clear_chunked_cookie(r, cookieName, expires, ext);
 		return TRUE;
 	}
 
 	/* see if we need to clear a possibly chunked cookie */
 	if (cookieLength == 0) {
-		oidc_http_set_cookie(r, cookieName, "", expires, ext);
+		oidc_http_cookie_set(r, cookieName, "", expires, ext);
 		oidc_http_clear_chunked_cookie(r, cookieName, expires, ext);
 		return TRUE;
 	}
@@ -328,7 +328,7 @@ apr_byte_t oidc_http_set_chunked_cookie(request_rec *r, const char *cookieName, 
 	/* Use ceil division without advertising a trailing empty chunk for exact multiples. */
 	int chunkCountValue = (cookieLength + chunkSize - 1) / chunkSize;
 
-	/* refuse to write what oidc_http_get_chunked_cookie would refuse to read back: writing it
+	/* refuse to write what oidc_http_cookie_chunked_get would refuse to read back: writing it
 	 * anyway leaves the browser holding a value that is dropped on the next request, which for a
 	 * client-side session means authenticating over and over rather than a visible failure */
 	if (chunkCountValue > OIDC_HTTP_COOKIE_CHUNKS_MAX) {
@@ -344,11 +344,11 @@ apr_byte_t oidc_http_set_chunked_cookie(request_rec *r, const char *cookieName, 
 	for (int i = 0; i < chunkCountValue; i++) {
 		chunkValue = apr_pstrndup(r->pool, ptr, chunkSize);
 		ptr += chunkSize;
-		oidc_http_set_cookie(r, oidc_http_get_chunk_cookie_name(r, cookieName, i), chunkValue, expires, ext);
+		oidc_http_cookie_set(r, oidc_http_get_chunk_cookie_name(r, cookieName, i), chunkValue, expires, ext);
 	}
-	oidc_http_set_cookie(r, oidc_http_get_chunk_count_name(r, cookieName),
+	oidc_http_cookie_set(r, oidc_http_get_chunk_count_name(r, cookieName),
 			     apr_psprintf(r->pool, "%d", chunkCountValue), expires, ext);
-	oidc_http_set_cookie(r, cookieName, "", expires, ext);
+	oidc_http_cookie_set(r, cookieName, "", expires, ext);
 
 	return TRUE;
 }

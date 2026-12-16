@@ -182,7 +182,7 @@ static apr_byte_t oidc_util_read_form_encoded_params_impl(request_rec *r, apr_ta
 		}
 		/* this parses the front-channel authorization response and the back-channel logout
 		 * request, so the values include the authorization code and bare tokens */
-		oidc_debug(r, "read: %s=%s", key, oidc_http_param_is_sensitive(key) ? "***" : val);
+		oidc_debug(r, "read: %s=%s", key, oidc_http_log_param_is_sensitive(key) ? "***" : val);
 		apr_table_add(params, key, val);
 	}
 

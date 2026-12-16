@@ -128,7 +128,7 @@ static int oidc_discovery_request_external(request_rec *r, const oidc_cfg_t *cfg
 	oidc_debug(r, "redirecting to external discovery page: %s", url);
 
 	/* set CSRF cookie */
-	oidc_http_set_cookie(r, OIDC_CSRF_NAME, csrf, -1, oidc_discovery_csrf_cookie_samesite(r, cfg));
+	oidc_http_cookie_set(r, OIDC_CSRF_NAME, csrf, -1, oidc_discovery_csrf_cookie_samesite(r, cfg));
 
 	/* see if we need to preserve POST parameters through Javascript/HTML5 storage */
 	if (oidc_response_post_preserve_javascript(r, url, NULL, NULL) == TRUE)
@@ -258,7 +258,7 @@ int oidc_discovery_request(request_rec *r, oidc_cfg_t *cfg) {
 	/* add an option to enter an account or issuer name for dynamic OP discovery */
 	s = oidc_discovery_page_form(r, cfg, current_url, method, csrf, s);
 
-	oidc_http_set_cookie(r, OIDC_CSRF_NAME, csrf, -1, oidc_discovery_csrf_cookie_samesite(r, cfg));
+	oidc_http_cookie_set(r, OIDC_CSRF_NAME, csrf, -1, oidc_discovery_csrf_cookie_samesite(r, cfg));
 
 	char *javascript = NULL;
 	char *javascript_method = NULL;
@@ -345,7 +345,7 @@ static int oidc_discovery_target_link_uri_match(request_rec *r, const oidc_cfg_t
  */
 static apr_byte_t oidc_discovery_response_csrf_check(request_rec *r, const oidc_cfg_t *c) {
 
-	const char *csrf_cookie = oidc_http_get_cookie(r, OIDC_CSRF_NAME);
+	const char *csrf_cookie = oidc_http_cookie_get(r, OIDC_CSRF_NAME);
 	char *csrf_query = NULL;
 
 	/* no CSRF cookie means this is 3rd party initiated SSO */
@@ -353,7 +353,7 @@ static apr_byte_t oidc_discovery_response_csrf_check(request_rec *r, const oidc_
 		return FALSE;
 
 	/* clean CSRF cookie */
-	oidc_http_set_cookie(r, OIDC_CSRF_NAME, "", 0, OIDC_HTTP_COOKIE_SAMESITE_NONE(c, r));
+	oidc_http_cookie_set(r, OIDC_CSRF_NAME, "", 0, OIDC_HTTP_COOKIE_SAMESITE_NONE(c, r));
 
 	/* compare CSRF cookie value with query parameter value */
 	oidc_util_url_parameter_get(r, OIDC_CSRF_NAME, &csrf_query);

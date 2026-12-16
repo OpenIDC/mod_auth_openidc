@@ -138,7 +138,7 @@ static int oidc_state_cookies_delete_oldest(request_rec *r, const oidc_cfg_t *c,
 		if (oldest) {
 			oidc_warn(r, "deleting oldest state cookie: %s (time until expiry %" APR_TIME_T_FMT " seconds)",
 				  oldest->name, apr_time_sec(oldest->timestamp - apr_time_now()));
-			oidc_http_set_cookie(r, oldest->name, "", 0, OIDC_HTTP_COOKIE_SAMESITE_NONE(c, r));
+			oidc_http_cookie_set(r, oldest->name, "", 0, OIDC_HTTP_COOKIE_SAMESITE_NONE(c, r));
 			if (prev_oldest)
 				prev_oldest->next = oldest->next;
 			else
@@ -180,7 +180,7 @@ static int oidc_state_cookies_process_one(request_rec *r, const oidc_cfg_t *c, c
 	oidc_proto_state_t *proto_state = oidc_proto_state_from_cookie(r, c, value);
 	if (proto_state == NULL) {
 		oidc_warn(r, "state cookie could not be retrieved/decoded, deleting: %s", cookieName);
-		oidc_http_set_cookie(r, cookieName, "", 0, OIDC_HTTP_COOKIE_SAMESITE_NONE(c, r));
+		oidc_http_cookie_set(r, cookieName, "", 0, OIDC_HTTP_COOKIE_SAMESITE_NONE(c, r));
 		return 0;
 	}
 
@@ -189,7 +189,7 @@ static int oidc_state_cookies_process_one(request_rec *r, const oidc_cfg_t *c, c
 	if (apr_time_now() > ts + apr_time_from_sec(oidc_cfg_state_timeout_get(c))) {
 		oidc_warn(r, "state (%s) has expired (original_url=%s)", cookieName,
 			  oidc_proto_state_get_original_url(proto_state));
-		oidc_http_set_cookie(r, cookieName, "", 0, OIDC_HTTP_COOKIE_SAMESITE_NONE(c, r));
+		oidc_http_cookie_set(r, cookieName, "", 0, OIDC_HTTP_COOKIE_SAMESITE_NONE(c, r));
 	} else {
 		oidc_state_cookies_list_append(r, first, last, cookieName, ts);
 		kept = 1;

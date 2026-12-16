@@ -663,7 +663,7 @@ int oidc_check_user_id(request_rec *r) {
 
 	/* log some stuff about the incoming HTTP request */
 	oidc_debug(r, "incoming request: \"%s?%s\", ap_is_initial_req(r)=%d", r->parsed_uri.path,
-		   oidc_http_redact_body_for_log(r, r->args), ap_is_initial_req(r));
+		   oidc_http_log_redact_body(r, r->args), ap_is_initial_req(r));
 
 	if (oidc_content_enabled(r, c) == FALSE) {
 		OIDC_METRICS_COUNTER_INC(r, c, OM_AUTHTYPE_DECLINED);
@@ -961,7 +961,7 @@ static void oidc_filter_in_filter_append_post_params(ap_filter_t *f, apr_bucket_
 		return;
 
 	const char *buf = apr_psprintf(f->r->pool, "%s%s", ctx->nbytes > 0 ? "&" : "",
-				       oidc_http_form_encoded_data(f->r, userdata_post_params));
+				       oidc_http_url_form_encoded(f->r, userdata_post_params));
 	apr_bucket *b_out = apr_bucket_heap_create(buf, _oidc_strlen(buf), 0, f->r->connection->bucket_alloc);
 
 	APR_BRIGADE_INSERT_TAIL(brigade, b_out);

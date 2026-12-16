@@ -270,7 +270,7 @@ static apr_byte_t oidc_session_load_cache(request_rec *r, oidc_session_t *z) {
 	apr_byte_t rc = FALSE;
 
 	/* get the cookie that should be our uuid/key */
-	const char *uuid = oidc_http_get_cookie(r, oidc_cfg_dir_cookie_get(r));
+	const char *uuid = oidc_http_cookie_get(r, oidc_cfg_dir_cookie_get(r));
 
 	/* get the string-encoded session from the cache based on the key; decryption is based on the cache backend
 	 * config */
@@ -295,7 +295,7 @@ static apr_byte_t oidc_session_load_cache(request_rec *r, oidc_session_t *z) {
 				return FALSE;
 
 			/* delete the session cookie */
-			oidc_http_set_cookie(r, oidc_cfg_dir_cookie_get(r), "", 0,
+			oidc_http_cookie_set(r, oidc_cfg_dir_cookie_get(r), "", 0,
 					     OIDC_HTTP_COOKIE_SAMESITE_NONE(c, r));
 		}
 	}
@@ -352,7 +352,7 @@ static apr_byte_t oidc_session_save_cache(request_rec *r, oidc_session_t *z, oid
 		rc = oidc_cache_set_session(r, z->uuid, s_value, z->expiry);
 		if (rc == TRUE)
 			/* set the uuid in the cookie */
-			oidc_http_set_cookie(r, oidc_cfg_dir_cookie_get(r), z->uuid,
+			oidc_http_cookie_set(r, oidc_cfg_dir_cookie_get(r), z->uuid,
 					     oidc_cfg_persistent_session_cookie_get(c) ? z->expiry : -1,
 					     oidc_session_cookie_samesite(r, c, first_time));
 
@@ -369,7 +369,7 @@ static apr_byte_t oidc_session_save_cache(request_rec *r, oidc_session_t *z, oid
 		}
 
 		/* clear the cookie */
-		oidc_http_set_cookie(r, oidc_cfg_dir_cookie_get(r), "", 0, OIDC_HTTP_COOKIE_SAMESITE_NONE(c, r));
+		oidc_http_cookie_set(r, oidc_cfg_dir_cookie_get(r), "", 0, OIDC_HTTP_COOKIE_SAMESITE_NONE(c, r));
 
 		/* remove the session from the cache */
 		rc = oidc_cache_set_session(r, z->uuid, NULL, 0);
@@ -383,7 +383,7 @@ static apr_byte_t oidc_session_save_cache(request_rec *r, oidc_session_t *z, oid
  */
 static apr_byte_t oidc_session_load_cookie(request_rec *r, const oidc_cfg_t *c, oidc_session_t *z) {
 	const char *cookieValue =
-	    oidc_http_get_chunked_cookie(r, oidc_cfg_dir_cookie_get(r), oidc_cfg_session_cookie_chunk_size_get(c));
+	    oidc_http_cookie_chunked_get(r, oidc_cfg_dir_cookie_get(r), oidc_cfg_session_cookie_chunk_size_get(c));
 
 	if (cookieValue == NULL)
 		return TRUE;
@@ -404,7 +404,7 @@ static apr_byte_t oidc_session_save_cookie(request_rec *r, const oidc_session_t 
 		return FALSE;
 
 	/* Reject sessions that exceed the cookie-chunk limit to avoid an authentication loop. */
-	return oidc_http_set_chunked_cookie(
+	return oidc_http_cookie_chunked_set(
 	    r, oidc_cfg_dir_cookie_get(r), cookieValue, oidc_cfg_persistent_session_cookie_get(c) ? z->expiry : -1,
 	    oidc_cfg_session_cookie_chunk_size_get(c),
 	    (z->state == NULL) ? OIDC_HTTP_COOKIE_SAMESITE_NONE(c, r) : oidc_session_cookie_samesite(r, c, first_time));

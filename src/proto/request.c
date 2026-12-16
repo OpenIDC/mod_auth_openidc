@@ -218,7 +218,7 @@ int oidc_proto_request_auth_push(request_rec *r, oidc_cfg_t *cfg, const struct o
 	if (scope != NULL)
 		apr_table_setn(params, OIDC_PROTO_SCOPE, scope);
 	authorization_request =
-	    oidc_http_query_encoded_url(r, oidc_cfg_provider_authorization_endpoint_url_get(provider), params);
+	    oidc_http_url_query_encoded(r, oidc_cfg_provider_authorization_endpoint_url_get(provider), params);
 	oidc_http_hdr_out_location_set(r, authorization_request);
 	rv = HTTP_MOVED_TEMPORARILY;
 

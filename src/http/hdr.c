@@ -108,7 +108,7 @@ const char *oidc_http_hdr_value_for_log(const request_rec *r, const char *name, 
 		if (query == NULL)
 			return value;
 		return apr_pstrcat(r->pool, apr_pstrmemdup(r->pool, value, (apr_size_t)(query - value) + 1),
-				   oidc_http_redact_body_for_log(r, query + 1), NULL);
+				   oidc_http_log_redact_body(r, query + 1), NULL);
 	}
 
 	return oidc_http_log_mask_value(r, value);
@@ -228,7 +228,7 @@ void oidc_http_hdr_err_out_add(const request_rec *r, const char *name, const cha
  * mark a response that may carry tokens or other sensitive material as non-cacheable,
  * on all responses including errors and redirects
  */
-void oidc_http_set_no_cache_headers(const request_rec *r) {
+void oidc_http_hdr_no_cache_set(const request_rec *r) {
 	oidc_http_hdr_err_out_add(r, OIDC_HTTP_HDR_CACHE_CONTROL, "no-cache, no-store");
 	oidc_http_hdr_err_out_add(r, OIDC_HTTP_HDR_PRAGMA, "no-cache");
 }

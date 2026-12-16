@@ -45,7 +45,7 @@ static const char *_oidc_http_sensitive_params[] = {
      * identifier respectively */
     OIDC_REDIRECT_URI_REQUEST_REMOVE_AT_CACHE, OIDC_REDIRECT_URI_REQUEST_REVOKE_SESSION, NULL};
 
-apr_byte_t oidc_http_param_is_sensitive(const char *key) {
+apr_byte_t oidc_http_log_param_is_sensitive(const char *key) {
 	for (int i = 0; _oidc_http_sensitive_params[i] != NULL; i++)
 		if (_oidc_strcmp(key, _oidc_http_sensitive_params[i]) == 0)
 			return TRUE;
@@ -69,7 +69,7 @@ static apr_byte_t oidc_http_param_name_is_sensitive(const char *name, size_t nam
  * purposes; JSON request bodies do not carry these parameters in this codebase and
  * are therefore left untouched
  */
-const char *oidc_http_redact_body_for_log(const request_rec *r, const char *data) {
+const char *oidc_http_log_redact_body(const request_rec *r, const char *data) {
 	size_t n_params = 1;
 
 	if (data == NULL)
@@ -191,7 +191,7 @@ static const char *oidc_http_redact_json_member(apr_pool_t *pool, const char *da
 	return result;
 }
 
-const char *oidc_http_redact_json_for_log(const request_rec *r, const char *data) {
+const char *oidc_http_log_redact_json(const request_rec *r, const char *data) {
 	const char *result = NULL;
 
 	if (data == NULL)

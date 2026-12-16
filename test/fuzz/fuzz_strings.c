@@ -32,7 +32,7 @@
 #include "util.h"          /* test fixture */
 #include "cfg/parse.h"     /* oidc_cfg_parse_is_valid_url */
 #include "http/http.h"          /* oidc_http_url_encode, ... */
-#include "http/internal.h"      /* oidc_http_redact_body_for_log / _json_for_log */
+#include "http/internal.h"      /* oidc_http_log_redact_body / _json_for_log */
 #include "jose/jose.h"          /* oidc_jose_jwt_header_peek */
 #include "state/state.h"         /* oidc_state_browser_fingerprint */
 #include "util/html.h"     /* oidc_util_html_escape, oidc_util_html_javascript_escape */
@@ -117,9 +117,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
 	oidc_cfg_parse_is_valid_http_url(pool, s);
 
 	/* the log redaction scanners */
-	oidc_http_param_is_sensitive(s);
-	oidc_http_redact_body_for_log(&r, s);
-	oidc_http_redact_json_for_log(&r, s);
+	oidc_http_log_param_is_sensitive(s);
+	oidc_http_log_redact_body(&r, s);
+	oidc_http_log_redact_json(&r, s);
 
 	apr_pool_destroy(pool);
 	return 0;

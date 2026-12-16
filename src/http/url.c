@@ -142,7 +142,7 @@ static int oidc_http_add_form_url_encoded_param(void *rec, const char *key, cons
 static int oidc_http_add_form_encoded_param_for_log(void *rec, const char *key, const char *value) {
 	oidc_http_encode_t *ctx = (oidc_http_encode_t *)rec;
 	const char *safe_value = value ? value : "";
-	const char *v = oidc_http_param_is_sensitive(key) ? "***" : safe_value;
+	const char *v = oidc_http_log_param_is_sensitive(key) ? "***" : safe_value;
 	APR_ARRAY_PUSH(ctx->elems, const char *) = apr_psprintf(ctx->r->pool, "%s=%s", key, v);
 	return 1;
 }
@@ -161,7 +161,7 @@ static char *oidc_http_encode_params(request_rec *r, const apr_table_t *params,
 /*
  * construct a URL with query parameters
  */
-char *oidc_http_query_encoded_url(request_rec *r, const char *url, const apr_table_t *params) {
+char *oidc_http_url_query_encoded(request_rec *r, const char *url, const apr_table_t *params) {
 	char *result = NULL;
 	if (url == NULL) {
 		oidc_error(r, "URL is NULL");
@@ -186,7 +186,7 @@ char *oidc_http_query_encoded_url(request_rec *r, const char *url, const apr_tab
 /*
  * construct form-encoded POST data
  */
-char *oidc_http_form_encoded_data(request_rec *r, const apr_table_t *params) {
+char *oidc_http_url_form_encoded(request_rec *r, const apr_table_t *params) {
 	char *data = NULL;
 	if ((params != NULL) && (apr_table_elts(params)->nelts > 0)) {
 		data = oidc_http_encode_params(r, params, oidc_http_add_form_url_encoded_param);

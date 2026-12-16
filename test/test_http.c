@@ -143,43 +143,43 @@ START_TEST(test_redact_body_for_log) {
 	request_rec *r = oidc_test_request_get();
 
 	// NULL body passes through as NULL
-	ck_assert_ptr_null(oidc_http_redact_body_for_log(r, NULL));
+	ck_assert_ptr_null(oidc_http_log_redact_body(r, NULL));
 
 	// a body without sensitive parameters is left untouched
 	const char *plain = "grant_type=client_credentials&scope=openid";
-	ck_assert_str_eq(oidc_http_redact_body_for_log(r, plain), plain);
+	ck_assert_str_eq(oidc_http_log_redact_body(r, plain), plain);
 
 	// each well-known sensitive parameter value is masked; the "code=" needle must not
 	// match inside "authorization_code" or "code_verifier"
-	ck_assert_str_eq(
-	    oidc_http_redact_body_for_log(r, "grant_type=authorization_code&code=abc123&client_secret=verysecret&"
-					     "code_verifier=xyz789&redirect_uri=https%3A%2F%2Fexample.org"),
-	    "grant_type=authorization_code&code=***&client_secret=***&"
-	    "code_verifier=***&redirect_uri=https%3A%2F%2Fexample.org");
+	ck_assert_str_eq(oidc_http_log_redact_body(r,
+						   "grant_type=authorization_code&code=abc123&client_secret=verysecret&"
+						   "code_verifier=xyz789&redirect_uri=https%3A%2F%2Fexample.org"),
+			 "grant_type=authorization_code&code=***&client_secret=***&"
+			 "code_verifier=***&redirect_uri=https%3A%2F%2Fexample.org");
 
 	// a sensitive value at the end of the body (no trailing separator) is masked too
-	ck_assert_str_eq(oidc_http_redact_body_for_log(r, "refresh_token=rt-1&access_token=at-1"),
+	ck_assert_str_eq(oidc_http_log_redact_body(r, "refresh_token=rt-1&access_token=at-1"),
 			 "refresh_token=***&access_token=***");
 
 	// client_assertion values (private_key_jwt) are masked
-	ck_assert_str_eq(oidc_http_redact_body_for_log(r, "client_assertion=eyJhbGciOi.abc.def&scope=openid"),
+	ck_assert_str_eq(oidc_http_log_redact_body(r, "client_assertion=eyJhbGciOi.abc.def&scope=openid"),
 			 "client_assertion=***&scope=openid");
 
 	// a parameter that occurs more than once is masked at every occurrence, not just the first
-	ck_assert_str_eq(oidc_http_redact_body_for_log(r, "code=first&scope=openid&code=second&code=third"),
+	ck_assert_str_eq(oidc_http_log_redact_body(r, "code=first&scope=openid&code=second&code=third"),
 			 "code=***&scope=openid&code=***&code=***");
 
 	// the needle only matches at a parameter boundary: a parameter whose name merely ends in a
 	// sensitive one keeps its value
-	ck_assert_str_eq(oidc_http_redact_body_for_log(r, "xcode=keepme&code=hideme"), "xcode=keepme&code=***");
+	ck_assert_str_eq(oidc_http_log_redact_body(r, "xcode=keepme&code=hideme"), "xcode=keepme&code=***");
 	/* an empty value is still masked, a leading/trailing "&" and a value-less name are kept as they are */
-	ck_assert_str_eq(oidc_http_redact_body_for_log(r, "code=&scope=openid"), "code=***&scope=openid");
-	ck_assert_str_eq(oidc_http_redact_body_for_log(r, "&code=x&"), "&code=***&");
-	ck_assert_str_eq(oidc_http_redact_body_for_log(r, "code&scope=openid&code=y"), "code&scope=openid&code=***");
-	ck_assert_str_eq(oidc_http_redact_body_for_log(r, "code=a=b&x=code=c"), "code=***&x=code=c");
+	ck_assert_str_eq(oidc_http_log_redact_body(r, "code=&scope=openid"), "code=***&scope=openid");
+	ck_assert_str_eq(oidc_http_log_redact_body(r, "&code=x&"), "&code=***&");
+	ck_assert_str_eq(oidc_http_log_redact_body(r, "code&scope=openid&code=y"), "code&scope=openid&code=***");
+	ck_assert_str_eq(oidc_http_log_redact_body(r, "code=a=b&x=code=c"), "code=***&x=code=c");
 
 	// ... including as the very first parameter of the body
-	ck_assert_str_eq(oidc_http_redact_body_for_log(r, "my_access_token=keepme&scope=openid"),
+	ck_assert_str_eq(oidc_http_log_redact_body(r, "my_access_token=keepme&scope=openid"),
 			 "my_access_token=keepme&scope=openid");
 }
 END_TEST
@@ -246,9 +246,8 @@ START_TEST(test_hdr_value_for_log) {
 	ck_assert_ptr_null(oidc_http_hdr_value_for_log(r, "Cookie", NULL));
 
 	/* the access token and the session identifier in a request to the redirect URI are masked as well */
-	ck_assert_str_eq(oidc_http_redact_body_for_log(r, "remove_at_cache=some-access-token"), "remove_at_cache=***");
-	ck_assert_str_eq(oidc_http_redact_body_for_log(r, "revoke_session=some-session-id&x=y"),
-			 "revoke_session=***&x=y");
+	ck_assert_str_eq(oidc_http_log_redact_body(r, "remove_at_cache=some-access-token"), "remove_at_cache=***");
+	ck_assert_str_eq(oidc_http_log_redact_body(r, "revoke_session=some-session-id&x=y"), "revoke_session=***&x=y");
 
 	/* OIDCDebugMaskSecrets Off: everything is logged as it is */
 	ck_assert_ptr_null(oidc_cmd_debug_mask_secrets_set(cmd, NULL, "Off"));
@@ -262,51 +261,51 @@ START_TEST(test_redact_json_for_log) {
 	request_rec *r = oidc_test_request_get();
 
 	// NULL body passes through as NULL
-	ck_assert_ptr_null(oidc_http_redact_json_for_log(r, NULL));
+	ck_assert_ptr_null(oidc_http_log_redact_json(r, NULL));
 
 	// a response without credentials is left untouched
 	const char *plain = "{\"active\":true,\"sub\":\"joe\",\"scope\":\"openid\"}";
-	ck_assert_str_eq(oidc_http_redact_json_for_log(r, plain), plain);
+	ck_assert_str_eq(oidc_http_log_redact_json(r, plain), plain);
 
 	// a token endpoint response: every credential masked, everything else kept verbatim
 	ck_assert_str_eq(
-	    oidc_http_redact_json_for_log(r, "{\"access_token\":\"AT-1\",\"token_type\":\"Bearer\",\"expires_in\":3600,"
-					     "\"refresh_token\":\"RT-1\",\"id_token\":\"eyJ.a.b\"}"),
+	    oidc_http_log_redact_json(r, "{\"access_token\":\"AT-1\",\"token_type\":\"Bearer\",\"expires_in\":3600,"
+					 "\"refresh_token\":\"RT-1\",\"id_token\":\"eyJ.a.b\"}"),
 	    "{\"access_token\":\"***\",\"token_type\":\"Bearer\",\"expires_in\":3600,"
 	    "\"refresh_token\":\"***\",\"id_token\":\"***\"}");
 
 	// a dynamic client registration response
-	ck_assert_str_eq(oidc_http_redact_json_for_log(r, "{\"client_id\":\"c1\",\"client_secret\":\"s3cr3t\","
-							  "\"registration_access_token\":\"RAT-1\"}"),
+	ck_assert_str_eq(oidc_http_log_redact_json(r, "{\"client_id\":\"c1\",\"client_secret\":\"s3cr3t\","
+						      "\"registration_access_token\":\"RAT-1\"}"),
 			 "{\"client_id\":\"c1\",\"client_secret\":\"***\","
 			 "\"registration_access_token\":\"***\"}");
 
 	// whitespace between the member name, the colon and the value is tolerated
-	ck_assert_str_eq(oidc_http_redact_json_for_log(r, "{ \"access_token\" : \"AT-1\" }"),
+	ck_assert_str_eq(oidc_http_log_redact_json(r, "{ \"access_token\" : \"AT-1\" }"),
 			 "{ \"access_token\" : \"***\" }");
 
 	// a non-string value is left alone rather than guessed at
-	ck_assert_str_eq(oidc_http_redact_json_for_log(r, "{\"access_token\":null}"), "{\"access_token\":null}");
+	ck_assert_str_eq(oidc_http_log_redact_json(r, "{\"access_token\":null}"), "{\"access_token\":null}");
 
 	// a member whose name merely ends in a sensitive one keeps its value
-	ck_assert_str_eq(oidc_http_redact_json_for_log(r, "{\"my_access_token\":\"keepme\"}"),
+	ck_assert_str_eq(oidc_http_log_redact_json(r, "{\"my_access_token\":\"keepme\"}"),
 			 "{\"my_access_token\":\"keepme\"}");
 
 	// a body that is not JSON at all must pass through unchanged
 	const char *html = "<html><body>Internal Server Error</body></html>";
-	ck_assert_str_eq(oidc_http_redact_json_for_log(r, html), html);
+	ck_assert_str_eq(oidc_http_log_redact_json(r, html), html);
 
 	// a truncated body whose value never closes is masked to the end, so that the partial
 	// token it starts with does not reach the log
-	ck_assert_str_eq(oidc_http_redact_json_for_log(r, "{\"access_token\":\"AT-trunc"), "{\"access_token\":\"***");
+	ck_assert_str_eq(oidc_http_log_redact_json(r, "{\"access_token\":\"AT-trunc"), "{\"access_token\":\"***");
 	/* repeated members and an empty value */
 	ck_assert_str_eq(
-	    oidc_http_redact_json_for_log(r, "{\"access_token\":\"\",\"access_token\":\"x\",\"id_token\":\"y\"}"),
+	    oidc_http_log_redact_json(r, "{\"access_token\":\"\",\"access_token\":\"x\",\"id_token\":\"y\"}"),
 	    "{\"access_token\":\"***\",\"access_token\":\"***\",\"id_token\":\"***\"}");
 
 	// more than one occurrence is masked, not just the first
-	ck_assert_str_eq(oidc_http_redact_json_for_log(r, "{\"a\":{\"access_token\":\"1\"},"
-							  "\"b\":{\"access_token\":\"2\"}}"),
+	ck_assert_str_eq(oidc_http_log_redact_json(r, "{\"a\":{\"access_token\":\"1\"},"
+						      "\"b\":{\"access_token\":\"2\"}}"),
 			 "{\"a\":{\"access_token\":\"***\"},\"b\":{\"access_token\":\"***\"}}");
 }
 END_TEST
@@ -343,14 +342,14 @@ START_TEST(test_hdr_normalize_query_form) {
 	apr_table_t *params = apr_table_make(r->pool, 3);
 	apr_table_set(params, "a", "1");
 	apr_table_set(params, "b c", "d/e");
-	char *qurl = oidc_http_query_encoded_url(r, "https://example.com/path", params);
+	char *qurl = oidc_http_url_query_encoded(r, "https://example.com/path", params);
 	ck_assert_ptr_nonnull(qurl);
 	// should contain 'a=1' and encoded b+c
 	ck_assert_msg(_oidc_strstr(qurl, "a=1") != NULL, "query contains a=1");
 	ck_assert_msg(_oidc_strstr(qurl, "b+c=") != NULL || _oidc_strstr(qurl, "b%20c=") != NULL,
 		      "query contains encoded b c key");
 
-	char *form = oidc_http_form_encoded_data(r, params);
+	char *form = oidc_http_url_form_encoded(r, params);
 	ck_assert_ptr_nonnull(form);
 	ck_assert_msg(_oidc_strstr(form, "a=1") != NULL, "form contains a=1");
 }
@@ -359,14 +358,14 @@ END_TEST
 START_TEST(test_cookies_and_chunking) {
 	request_rec *r = oidc_test_request_get();
 	// existing cookie from helper: foo=bar; mod_auth_openidc_session=0123456789abcdef; baz=zot
-	char *v = oidc_http_get_cookie(r, "foo");
+	char *v = oidc_http_cookie_get(r, "foo");
 	ck_assert_ptr_nonnull(v);
 	ck_assert_msg(_oidc_strcmp(v, "bar") == 0, "foo cookie value is bar");
 
 	// set up chunked cookies in headers_in to simulate browser
 	const char *cookie_header = "big=; big_chunks=3; big_0=AAA; big_1=BBB; big_2=CCC";
 	apr_table_set(r->headers_in, "Cookie", cookie_header);
-	char *big = oidc_http_get_chunked_cookie(r, "big", 5);
+	char *big = oidc_http_cookie_chunked_get(r, "big", 5);
 	ck_assert_ptr_nonnull(big);
 	ck_assert_msg(_oidc_strcmp(big, "AAABBBCCC") == 0, "chunked cookie reconstructed");
 }
@@ -429,7 +428,7 @@ START_TEST(test_set_cookie_and_chunked_set) {
 	request_rec *r = oidc_test_request_get();
 	apr_time_t expires = apr_time_now() + apr_time_from_sec(3600);
 
-	oidc_http_set_cookie(r, "sname", "svalue", expires, "SameSite=Lax");
+	oidc_http_cookie_set(r, "sname", "svalue", expires, "SameSite=Lax");
 	const apr_array_header_t *h = apr_table_elts(r->err_headers_out);
 	apr_table_entry_t *elts = (apr_table_entry_t *)h->elts;
 	int found = 0;
@@ -448,7 +447,7 @@ START_TEST(test_set_cookie_and_chunked_set) {
 	for (int i = 0; i < 1000; i++)
 		large[i] = 'A' + (i % 26);
 	large[1000] = '\0';
-	ck_assert(oidc_http_set_chunked_cookie(r, "chunked", large, expires, 100, "SameSite=Lax") == TRUE);
+	ck_assert(oidc_http_cookie_chunked_set(r, "chunked", large, expires, 100, "SameSite=Lax") == TRUE);
 	/* ensure chunk counter cookie present in err_headers_out */
 	h = apr_table_elts(r->err_headers_out);
 	elts = (apr_table_entry_t *)h->elts;
@@ -464,7 +463,7 @@ START_TEST(test_set_cookie_and_chunked_set) {
 END_TEST
 
 /*
- * a value that would need more chunks than oidc_http_get_chunked_cookie accepts on the way back in
+ * a value that would need more chunks than oidc_http_cookie_chunked_get accepts on the way back in
  * must be refused outright rather than written out and dropped on the next request
  */
 START_TEST(test_set_chunked_cookie_too_many_chunks) {
@@ -475,7 +474,7 @@ START_TEST(test_set_chunked_cookie_too_many_chunks) {
 	_oidc_memset(toolarge, 'A', 9901);
 	toolarge[9901] = '\0';
 
-	ck_assert(oidc_http_set_chunked_cookie(r, "toobig", toolarge, expires, 100, "SameSite=Lax") == FALSE);
+	ck_assert(oidc_http_cookie_chunked_set(r, "toobig", toolarge, expires, 100, "SameSite=Lax") == FALSE);
 
 	/* nothing was written: neither the counter nor any individual chunk */
 	const apr_array_header_t *h = apr_table_elts(r->err_headers_out);
@@ -485,7 +484,7 @@ START_TEST(test_set_chunked_cookie_too_many_chunks) {
 
 	/* 9900 fills the maximum 99 chunks exactly, and is still accepted */
 	toolarge[9900] = '\0';
-	ck_assert(oidc_http_set_chunked_cookie(r, "toobig", toolarge, expires, 100, "SameSite=Lax") == TRUE);
+	ck_assert(oidc_http_cookie_chunked_set(r, "toobig", toolarge, expires, 100, "SameSite=Lax") == TRUE);
 }
 END_TEST
 
@@ -498,7 +497,7 @@ START_TEST(test_set_chunked_cookie_exact_multiple_roundtrip) {
 		value[i] = 'A' + (i % 26);
 	value[200] = '\0';
 
-	ck_assert(oidc_http_set_chunked_cookie(r, "exact", value, expires, 100, "SameSite=Lax") == TRUE);
+	ck_assert(oidc_http_cookie_chunked_set(r, "exact", value, expires, 100, "SameSite=Lax") == TRUE);
 
 	/* replay the Set-Cookie headers into a Cookie header the way a browser would:
 	 * keep the last name=value per name, dropping names set to an empty value (deletes) */
@@ -530,7 +529,7 @@ START_TEST(test_set_chunked_cookie_exact_multiple_roundtrip) {
 	ck_assert_ptr_nonnull(cookie_header);
 	apr_table_set(r->headers_in, "Cookie", cookie_header);
 
-	char *readback = oidc_http_get_chunked_cookie(r, "exact", 100);
+	char *readback = oidc_http_cookie_chunked_get(r, "exact", 100);
 	ck_assert_ptr_nonnull(readback);
 	ck_assert_str_eq(readback, value);
 }
@@ -563,9 +562,9 @@ END_TEST
 
 START_TEST(test_form_encoded_data_empty) {
 	request_rec *r = oidc_test_request_get();
-	ck_assert_ptr_null(oidc_http_form_encoded_data(r, NULL));
+	ck_assert_ptr_null(oidc_http_url_form_encoded(r, NULL));
 	apr_table_t *params = apr_table_make(r->pool, 1);
-	ck_assert_ptr_null(oidc_http_form_encoded_data(r, params));
+	ck_assert_ptr_null(oidc_http_url_form_encoded(r, params));
 }
 END_TEST
 
@@ -578,12 +577,12 @@ START_TEST(test_query_encoded_url_order_and_scale) {
 	apr_table_add(params, "b", "2");
 	apr_table_add(params, "c", "3");
 
-	ck_assert_str_eq(oidc_http_query_encoded_url(r, "https://example.com/path", params),
+	ck_assert_str_eq(oidc_http_url_query_encoded(r, "https://example.com/path", params),
 			 "https://example.com/path?a=1&b=2&c=3");
 	/* a URL that already carries a query gets '&', not '?' */
-	ck_assert_str_eq(oidc_http_query_encoded_url(r, "https://example.com/path?z=0", params),
+	ck_assert_str_eq(oidc_http_url_query_encoded(r, "https://example.com/path?z=0", params),
 			 "https://example.com/path?z=0&a=1&b=2&c=3");
-	ck_assert_str_eq(oidc_http_form_encoded_data(r, params), "a=1&b=2&c=3");
+	ck_assert_str_eq(oidc_http_url_form_encoded(r, params), "a=1&b=2&c=3");
 
 	/*
 	 * many parameters must stay linear: the previous accumulate-per-parameter code re-printed the
@@ -595,7 +594,7 @@ START_TEST(test_query_encoded_url_order_and_scale) {
 	apr_table_t *many = apr_table_make(r->pool, n);
 	for (int i = 0; i < n; i++)
 		apr_table_addn(many, apr_psprintf(r->pool, "k%d", i), "v");
-	char *big = oidc_http_query_encoded_url(r, "https://example.com/", many);
+	char *big = oidc_http_url_query_encoded(r, "https://example.com/", many);
 	ck_assert_ptr_nonnull(big);
 	ck_assert_msg(_oidc_strstr(big, "https://example.com/?k0=v&k1=v&") == big, "first params present and in order");
 	ck_assert_msg(_oidc_strstr(big, apr_psprintf(r->pool, "&k%d=v", n - 1)) != NULL, "last param present");
@@ -616,7 +615,7 @@ END_TEST
 START_TEST(test_cookie_path_request_path_null) {
 	request_rec *r = oidc_test_request_get();
 	r->parsed_uri.path = NULL;
-	oidc_http_set_cookie(r, "rootpath", "v", -1, NULL);
+	oidc_http_cookie_set(r, "rootpath", "v", -1, NULL);
 	const apr_array_header_t *h = apr_table_elts(r->err_headers_out);
 	apr_table_entry_t *elts = (apr_table_entry_t *)h->elts;
 	int found = 0;
@@ -635,7 +634,7 @@ START_TEST(test_cookie_path_mismatch_warns) {
 	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCCookiePath);
 	ck_assert_ptr_null(oidc_cmd_dir_cookie_path_set(cmd, dir_cfg, "/elsewhere"));
-	oidc_http_set_cookie(r, "pathck", "v", -1, NULL);
+	oidc_http_cookie_set(r, "pathck", "v", -1, NULL);
 	const apr_array_header_t *h = apr_table_elts(r->err_headers_out);
 	apr_table_entry_t *elts = (apr_table_entry_t *)h->elts;
 	int found = 0;
@@ -653,7 +652,7 @@ END_TEST
 START_TEST(test_set_cookie_append_env_and_size_warn) {
 	request_rec *r = oidc_test_request_get();
 	apr_table_set(r->subprocess_env, "OIDC_SET_COOKIE_APPEND", "Partitioned");
-	oidc_http_set_cookie(r, "appck", "v", -1, "SameSite=Lax");
+	oidc_http_cookie_set(r, "appck", "v", -1, "SameSite=Lax");
 	const apr_array_header_t *h = apr_table_elts(r->err_headers_out);
 	apr_table_entry_t *elts = (apr_table_entry_t *)h->elts;
 	int found = 0;
@@ -667,7 +666,7 @@ START_TEST(test_set_cookie_append_env_and_size_warn) {
 	char *big = apr_palloc(r->pool, 5001);
 	_oidc_memset(big, 'B', 5000);
 	big[5000] = '\0';
-	oidc_http_set_cookie(r, "bigck", big, -1, NULL);
+	oidc_http_cookie_set(r, "bigck", big, -1, NULL);
 	h = apr_table_elts(r->err_headers_out);
 	elts = (apr_table_entry_t *)h->elts;
 	found = 0;
@@ -686,13 +685,13 @@ START_TEST(test_get_chunked_cookie_negatives) {
 
 	/* chunkSize 0 falls back to the plain cookie */
 	apr_table_set(r->headers_in, "Cookie", "plain=direct");
-	char *v = oidc_http_get_chunked_cookie(r, "plain", 0);
+	char *v = oidc_http_cookie_chunked_get(r, "plain", 0);
 	ck_assert_ptr_nonnull(v);
 	ck_assert_msg(_oidc_strcmp(v, "direct") == 0, "chunkSize 0 returns the plain cookie");
 
 	/* a chunk counter beyond the maximum is refused */
 	apr_table_set(r->headers_in, "Cookie", "big_chunks=200; big_0=AA");
-	ck_assert_ptr_null(oidc_http_get_chunked_cookie(r, "big", 5));
+	ck_assert_ptr_null(oidc_http_cookie_chunked_get(r, "big", 5));
 
 	/* so is a counter that does not hold a number, also where it starts with one, and a count that does not fit
 	 * in an int: it is not taken for the counter of a cookie that is not chunked, whatever else is sent */
@@ -701,7 +700,7 @@ START_TEST(test_get_chunked_cookie_negatives) {
 		apr_table_set(
 		    r->headers_in, "Cookie",
 		    apr_psprintf(r->pool, "big_chunks=%s; big=plain; big_0=AA; big_1=BB; big_2=CC", not_a_count[i]));
-		ck_assert_msg(oidc_http_get_chunked_cookie(r, "big", 5) == NULL,
+		ck_assert_msg(oidc_http_cookie_chunked_get(r, "big", 5) == NULL,
 			      "a cookie was read with the counter \"%s\"", not_a_count[i]);
 	}
 
@@ -710,14 +709,14 @@ START_TEST(test_get_chunked_cookie_negatives) {
 	static const char *const no_count[] = {"", "0"};
 	for (size_t i = 0; i < sizeof(no_count) / sizeof(no_count[0]); i++) {
 		apr_table_set(r->headers_in, "Cookie", apr_psprintf(r->pool, "big_chunks=%s; big=plain", no_count[i]));
-		v = oidc_http_get_chunked_cookie(r, "big", 5);
+		v = oidc_http_cookie_chunked_get(r, "big", 5);
 		ck_assert_msg(_oidc_strcmp(v, "plain") == 0, "the cookie was not read with the counter \"%s\"",
 			      no_count[i]);
 	}
 
 	/* a missing chunk aborts the reassembly: must not return a truncated prefix */
 	apr_table_set(r->headers_in, "Cookie", "big_chunks=2; big_0=AA");
-	v = oidc_http_get_chunked_cookie(r, "big", 5);
+	v = oidc_http_cookie_chunked_get(r, "big", 5);
 	ck_assert_ptr_null(v);
 }
 END_TEST
@@ -728,7 +727,7 @@ END_TEST
 START_TEST(test_set_chunked_cookie_clear) {
 	request_rec *r = oidc_test_request_get();
 	apr_table_set(r->headers_in, "Cookie", "big_chunks=2; big_0=AA; big_1=BB");
-	ck_assert(oidc_http_set_chunked_cookie(r, "big", "", 0, 100, NULL) == TRUE);
+	ck_assert(oidc_http_cookie_chunked_set(r, "big", "", 0, 100, NULL) == TRUE);
 	const apr_array_header_t *h = apr_table_elts(r->err_headers_out);
 	apr_table_entry_t *elts = (apr_table_entry_t *)h->elts;
 	int found_0 = 0, found_1 = 0, found_cnt = 0;
@@ -766,7 +765,7 @@ START_TEST(test_set_chunked_cookie_clear_count_out_of_bounds) {
 
 	/* the maximum is still honoured: 99 chunks and the counter, next to the cookie itself */
 	apr_table_set(r->headers_in, "Cookie", "big_chunks=99");
-	ck_assert(oidc_http_set_chunked_cookie(r, "big", "", 0, 100, NULL) == TRUE);
+	ck_assert(oidc_http_cookie_chunked_set(r, "big", "", 0, 100, NULL) == TRUE);
 	ck_assert_int_eq(test_http_count_set_cookie(r, "big_"), 100);
 	ck_assert_int_eq(test_http_count_set_cookie(r, "big_98=;"), 1);
 	ck_assert_int_eq(test_http_count_set_cookie(r, "big_chunks=;"), 1);
@@ -775,7 +774,7 @@ START_TEST(test_set_chunked_cookie_clear_count_out_of_bounds) {
 	/* one more than the maximum: only the counter goes */
 	apr_table_clear(r->err_headers_out);
 	apr_table_set(r->headers_in, "Cookie", "big_chunks=100");
-	ck_assert(oidc_http_set_chunked_cookie(r, "big", "", 0, 100, NULL) == TRUE);
+	ck_assert(oidc_http_cookie_chunked_set(r, "big", "", 0, 100, NULL) == TRUE);
 	ck_assert_int_eq(test_http_count_set_cookie(r, "big_"), 1);
 	ck_assert_int_eq(test_http_count_set_cookie(r, "big_chunks=;"), 1);
 	ck_assert_int_eq(test_http_count_set_cookie(r, "big=;"), 1);
@@ -783,14 +782,14 @@ START_TEST(test_set_chunked_cookie_clear_count_out_of_bounds) {
 	/* a negative count: the same */
 	apr_table_clear(r->err_headers_out);
 	apr_table_set(r->headers_in, "Cookie", "big_chunks=-1");
-	ck_assert(oidc_http_set_chunked_cookie(r, "big", "", 0, 100, NULL) == TRUE);
+	ck_assert(oidc_http_cookie_chunked_set(r, "big", "", 0, 100, NULL) == TRUE);
 	ck_assert_int_eq(test_http_count_set_cookie(r, "big_"), 1);
 	ck_assert_int_eq(test_http_count_set_cookie(r, "big_chunks=;"), 1);
 
 	/* the largest count that the counter can hold, where a value that fits in one cookie replaces a chunked one */
 	apr_table_clear(r->err_headers_out);
 	apr_table_set(r->headers_in, "Cookie", "big_chunks=2147483647");
-	ck_assert(oidc_http_set_chunked_cookie(r, "big", "value", 0, 100, NULL) == TRUE);
+	ck_assert(oidc_http_cookie_chunked_set(r, "big", "value", 0, 100, NULL) == TRUE);
 	ck_assert_int_eq(test_http_count_set_cookie(r, "big_"), 1);
 	ck_assert_int_eq(test_http_count_set_cookie(r, "big_chunks=;"), 1);
 	ck_assert_int_eq(test_http_count_set_cookie(r, "big=value;"), 1);
@@ -801,7 +800,7 @@ START_TEST(test_set_chunked_cookie_clear_count_out_of_bounds) {
 	for (size_t i = 0; i < sizeof(not_a_count) / sizeof(not_a_count[0]); i++) {
 		apr_table_clear(r->err_headers_out);
 		apr_table_set(r->headers_in, "Cookie", apr_psprintf(r->pool, "big_chunks=%s", not_a_count[i]));
-		ck_assert(oidc_http_set_chunked_cookie(r, "big", "", 0, 100, NULL) == TRUE);
+		ck_assert(oidc_http_cookie_chunked_set(r, "big", "", 0, 100, NULL) == TRUE);
 		ck_assert_msg(test_http_count_set_cookie(r, "big_") == 1,
 			      "%d cookies were unset for the counter \"%s\"", test_http_count_set_cookie(r, "big_"),
 			      not_a_count[i]);
@@ -815,7 +814,7 @@ START_TEST(test_set_chunked_cookie_clear_count_out_of_bounds) {
 	for (size_t i = 0; i < sizeof(no_count) / sizeof(no_count[0]); i++) {
 		apr_table_clear(r->err_headers_out);
 		apr_table_set(r->headers_in, "Cookie", apr_psprintf(r->pool, "big_chunks=%s", no_count[i]));
-		ck_assert(oidc_http_set_chunked_cookie(r, "big", "", 0, 100, NULL) == TRUE);
+		ck_assert(oidc_http_cookie_chunked_set(r, "big", "", 0, 100, NULL) == TRUE);
 		ck_assert_msg(test_http_count_set_cookie(r, "big_") == 0,
 			      "%d cookies were unset for the counter \"%s\"", test_http_count_set_cookie(r, "big_"),
 			      no_count[i]);

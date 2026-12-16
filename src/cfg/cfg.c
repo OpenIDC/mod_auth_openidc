@@ -746,7 +746,7 @@ OIDC_CFG_MEMBER_FUNCS_INT(state_timeout, OIDC_STATE_TIMEOUT_MIN, OIDC_STATE_TIME
 #define OIDC_DEFAULT_SESSION_CLIENT_COOKIE_CHUNK_SIZE 4000
 
 /* NB: 0 is accepted on top of the range and means "never chunk", which is what the
- * runtime already implements in oidc_http_set_chunked_cookie() */
+ * runtime already implements in oidc_http_cookie_chunked_set() */
 OIDC_CFG_MEMBER_FUNCS_INT_EXT(session_cookie_chunk_size,
 			      oidc_cfg_parse_int_min_max_or_zero(cmd->pool, arg, &v,
 								 OIDC_SESSION_CLIENT_COOKIE_CHUNK_SIZE_MIN,

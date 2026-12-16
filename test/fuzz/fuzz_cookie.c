@@ -12,8 +12,8 @@
  * directly attacker-controlled as input gets, any client sets it -- and the
  * three consumers the module runs over it:
  *
- *   - oidc_http_get_cookie(): the header tokenizer, per cookie name;
- *   - oidc_http_get_chunked_cookie(): the reassembly of a session cookie that
+ *   - oidc_http_cookie_get(): the header tokenizer, per cookie name;
+ *   - oidc_http_cookie_chunked_get(): the reassembly of a session cookie that
  *     was split over "<name>_chunks" plus "<name>_0".."<name>_N" cookies, i.e.
  *     a browser-supplied chunk count driving a lookup loop (this is where a
  *     missing-chunk truncation bug was fixed, see commit "fix: return NULL
@@ -31,7 +31,7 @@
  * (clang-format's include sorting would undo exactly that, hence the guard) */
 /* clang-format off */
 #include "util.h"  /* test fixture */
-#include "http/http.h"  /* oidc_http_get_cookie, oidc_http_get_chunked_cookie */
+#include "http/http.h"  /* oidc_http_cookie_get, oidc_http_cookie_chunked_get */
 #include "state/state.h" /* oidc_state_cookies_clean_expired */
 /* clang-format on */
 
@@ -70,9 +70,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
 	r.err_headers_out = apr_table_make(pool, 8);
 	apr_table_set(r.headers_in, "Cookie", apr_pstrmemdup(pool, (const char *)data, size));
 
-	oidc_http_get_cookie(&r, "mod_auth_openidc_session");
+	oidc_http_cookie_get(&r, "mod_auth_openidc_session");
 	/* the chunk size only decides whether reassembly is attempted at all */
-	oidc_http_get_chunked_cookie(&r, "mod_auth_openidc_session", 4000);
+	oidc_http_cookie_chunked_get(&r, "mod_auth_openidc_session", 4000);
 	oidc_state_cookies_clean_expired(&r, oidc_test_cfg_get(), NULL, 1);
 
 	apr_pool_destroy(pool);

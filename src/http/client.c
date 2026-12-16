@@ -345,7 +345,7 @@ static void oidc_http_request_pass_cookies(request_rec *r, CURL *curl, const apr
 
 	for (int i = 0; i < pass_cookies->nelts; i++) {
 		const char *cookie_name = APR_ARRAY_IDX(pass_cookies, i, const char *);
-		char *cookie_value = oidc_http_get_cookie(r, cookie_name);
+		char *cookie_value = oidc_http_cookie_get(r, cookie_name);
 		if (cookie_value == NULL)
 			continue;
 		cookie_string = (cookie_string == NULL)
@@ -421,7 +421,7 @@ static apr_byte_t oidc_http_request(request_rec *r, const char *url, const char 
 		   "url=%s, data=%s, content_type=%s, basic_auth=%s, access_token=%s, dpop=%s, ssl_validate_server=%d, "
 		   "request_timeout=%d, connect_timeout=%d, retries=%d, retry_interval=%d, outgoing_proxy=%s:%s:%d, "
 		   "pass_cookies=%pp, ssl_cert=%s, ssl_key=%s, ssl_key_pwd=%s",
-		   url, oidc_http_redact_body_for_log(r, data), content_type, basic_auth ? "****" : "null",
+		   url, oidc_http_log_redact_body(r, data), content_type, basic_auth ? "****" : "null",
 		   oidc_http_log_mask_value(r, access_token), dpop, ssl_validate_server, http_timeout->request_timeout,
 		   http_timeout->connect_timeout, http_timeout->retries, http_timeout->retry_interval,
 		   outgoing_proxy->host_port, outgoing_proxy->username_password ? "****" : "(null)",
@@ -555,7 +555,7 @@ static apr_byte_t oidc_http_request(request_rec *r, const char *url, const char 
 
 	/* set and log the response; the token, introspection and registration responses carry
 	 * credentials, so redact them the way the request body above already is */
-	oidc_debug(r, "response=%s", oidc_http_redact_json_for_log(r, *response ? *response : ""));
+	oidc_debug(r, "response=%s", oidc_http_log_redact_json(r, *response ? *response : ""));
 
 end:
 
@@ -576,7 +576,7 @@ apr_byte_t oidc_http_get(request_rec *r, const char *url, const apr_table_t *par
 			 long *response_code, apr_hash_t *response_hdrs, const oidc_http_timeout_t *http_timeout,
 			 const oidc_http_outgoing_proxy_t *outgoing_proxy, const apr_array_header_t *pass_cookies,
 			 const char *ssl_cert, const char *ssl_key, const char *ssl_key_pwd) {
-	const char *query_url = oidc_http_query_encoded_url(r, url, params);
+	const char *query_url = oidc_http_url_query_encoded(r, url, params);
 	return oidc_http_request(r, query_url, NULL, NULL, basic_auth, access_token, dpop, ssl_validate_server,
 				 response, response_code, response_hdrs, http_timeout, outgoing_proxy, pass_cookies,
 				 ssl_cert, ssl_key, ssl_key_pwd);
@@ -590,7 +590,7 @@ apr_byte_t oidc_http_post_form(request_rec *r, const char *url, const apr_table_
 			       long *response_code, apr_hash_t *response_hdrs, const oidc_http_timeout_t *http_timeout,
 			       const oidc_http_outgoing_proxy_t *outgoing_proxy, const apr_array_header_t *pass_cookies,
 			       const char *ssl_cert, const char *ssl_key, const char *ssl_key_pwd) {
-	const char *data = oidc_http_form_encoded_data(r, params);
+	const char *data = oidc_http_url_form_encoded(r, params);
 	return oidc_http_request(r, url, data, OIDC_HTTP_CONTENT_TYPE_FORM_ENCODED, basic_auth, access_token, dpop,
 				 ssl_validate_server, response, response_code, response_hdrs, http_timeout,
 				 outgoing_proxy, pass_cookies, ssl_cert, ssl_key, ssl_key_pwd);

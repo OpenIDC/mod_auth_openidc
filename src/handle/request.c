@@ -146,7 +146,7 @@ static int oidc_request_authorization_set_cookie(request_rec *r, const oidc_cfg_
 	const char *cookieName = oidc_state_cookie_name(r, state);
 
 	/* set it as a cookie */
-	oidc_http_set_cookie(r, cookieName, cookieValue, -1, oidc_request_samesite_state_cookie(r, c));
+	oidc_http_cookie_set(r, cookieName, cookieValue, -1, oidc_request_samesite_state_cookie(r, c));
 
 	return OK;
 }
@@ -215,7 +215,7 @@ static int oidc_request_auth_send_get(request_rec *r, const struct oidc_provider
 
 	/* construct the full authorization request URL */
 	const char *authorization_request =
-	    oidc_http_query_encoded_url(r, oidc_cfg_provider_authorization_endpoint_url_get(provider), params);
+	    oidc_http_url_query_encoded(r, oidc_cfg_provider_authorization_endpoint_url_get(provider), params);
 
 	char *javascript = NULL;
 
