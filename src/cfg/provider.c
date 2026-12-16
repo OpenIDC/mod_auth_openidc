@@ -46,77 +46,10 @@
 #include "jose/jose.h"
 #include "names.h"
 
-/*
- * Generate the declaration, initialization, and merge logic for simple provider members.
- * Members needing grouped or deep-copy handling remain explicit below.
- */
-#define OIDC_PROVIDER_CFG_SIMPLE_MEMBERS(PTR, INT)                                                                     \
-	PTR(char *, metadata_url)                                                                                      \
-	PTR(char *, issuer)                                                                                            \
-	PTR(char *, authorization_endpoint_url)                                                                        \
-	PTR(char *, token_endpoint_url)                                                                                \
-	PTR(char *, token_endpoint_auth)                                                                               \
-	PTR(char *, token_endpoint_auth_alg)                                                                           \
-	PTR(char *, token_endpoint_params)                                                                             \
-	PTR(char *, userinfo_endpoint_url)                                                                             \
-	PTR(char *, revocation_endpoint_url)                                                                           \
-	PTR(char *, registration_endpoint_url)                                                                         \
-	PTR(char *, pushed_authorization_request_endpoint_url)                                                         \
-	PTR(char *, check_session_iframe)                                                                              \
-	PTR(char *, end_session_endpoint)                                                                              \
-	PTR(char *, client_id)                                                                                         \
-	PTR(char *, client_secret)                                                                                     \
-	PTR(char *, token_endpoint_tls_client_key)                                                                     \
-	PTR(char *, token_endpoint_tls_client_key_pwd)                                                                 \
-	PTR(char *, token_endpoint_tls_client_cert)                                                                    \
-	PTR(char *, client_name)                                                                                       \
-	PTR(char *, client_contact)                                                                                    \
-	PTR(char *, registration_token)                                                                                \
-	PTR(char *, registration_endpoint_json)                                                                        \
-	PTR(char *, scope)                                                                                             \
-	PTR(char *, response_type)                                                                                     \
-	PTR(char *, response_mode)                                                                                     \
-	PTR(char *, auth_request_params)                                                                               \
-	PTR(char *, logout_request_params)                                                                             \
-	PTR(char *, client_jwks_uri)                                                                                   \
-	PTR(char *, id_token_signed_response_alg)                                                                      \
-	PTR(char *, id_token_encrypted_response_alg)                                                                   \
-	PTR(char *, id_token_encrypted_response_enc)                                                                   \
-	PTR(char *, userinfo_signed_response_alg)                                                                      \
-	PTR(char *, userinfo_encrypted_response_alg)                                                                   \
-	PTR(char *, userinfo_encrypted_response_enc)                                                                   \
-	PTR(char *, request_object)                                                                                    \
-	PTR(const char *, pkce)                                                                                        \
-	PTR(apr_array_header_t *, id_token_aud_values)                                                                 \
-	INT(int, backchannel_logout_supported)                                                                         \
-	INT(int, ssl_validate_server)                                                                                  \
-	INT(int, validate_issuer)                                                                                      \
-	INT(int, idtoken_iat_slack)                                                                                    \
-	INT(int, session_max_duration)                                                                                 \
-	INT(oidc_dpop_mode_t, dpop_mode)                                                                               \
-	INT(oidc_cert_bound_tokens_t, cert_bound_tokens)                                                               \
-	INT(int, dpop_supported)                                                                                       \
-	INT(int, userinfo_refresh_interval)                                                                            \
-	INT(oidc_userinfo_token_method_t, userinfo_token_method)                                                       \
-	INT(oidc_auth_request_method_t, auth_request_method)                                                           \
-	INT(oidc_profile_t, profile)                                                                                   \
-	INT(oidc_endpoint_auth_aud_t, token_endpoint_auth_aud)                                                         \
-	INT(int, response_require_iss)
-
-#define OIDC_PROVIDER_M_DECL(type, name) type name;
 #define OIDC_PROVIDER_M_INIT_PTR(type, name) provider->name = NULL;
 #define OIDC_PROVIDER_M_INIT_INT(type, name) provider->name = OIDC_CONFIG_POS_INT_UNSET;
 #define OIDC_PROVIDER_M_MERGE_PTR(type, name) dst->name = _oidc_cfg_merge_ptr(add->name, base->name);
 #define OIDC_PROVIDER_M_MERGE_INT(type, name) dst->name = _oidc_cfg_merge_pos_int(add->name, base->name);
-
-struct oidc_provider_t {
-	OIDC_PROVIDER_CFG_SIMPLE_MEMBERS(OIDC_PROVIDER_M_DECL, OIDC_PROVIDER_M_DECL)
-	/* grouped: uri/signed_uri/refresh_interval merge individually, jwk_list is deep-copied */
-	oidc_jwks_uri_t jwks_uri;
-	/* deep-copied on merge */
-	apr_array_header_t *verify_public_keys;
-	apr_array_header_t *client_keys;
-};
 
 /* Generate provider accessor bodies declared in provider.h. */
 #define OIDC_PROVIDER_MEMBER_FUNCS_TYPE_DEF(member, type, def_val)                                                     \

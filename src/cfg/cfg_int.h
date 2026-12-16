@@ -47,6 +47,7 @@
 #include "cfg/oauth.h"
 #include "cfg/provider.h"
 
+#include <apr_hash.h>
 #include <apr_tables.h>
 
 /*
@@ -225,6 +226,175 @@ struct oidc_cfg_t {
 	unsigned int merged;
 	/* Distinguish an inherited redirect URI from one that declares RP intent on this vhost. */
 	unsigned int redirect_uri_inherited;
+};
+
+/*
+ * The provider, OAuth and directory members are declared here, beside the server and cache ones,
+ * rather than in their own files: test/test_cfg.c walks the same lists to check that every member
+ * merges, so a member added to a list is checked without the test having to know about it.
+ */
+
+/*
+ * Generate the declaration, initialization, and merge logic for simple provider members.
+ * Members needing grouped or deep-copy handling remain explicit below.
+ */
+#define OIDC_PROVIDER_CFG_SIMPLE_MEMBERS(PTR, INT)                                                                     \
+	PTR(char *, metadata_url)                                                                                      \
+	PTR(char *, issuer)                                                                                            \
+	PTR(char *, authorization_endpoint_url)                                                                        \
+	PTR(char *, token_endpoint_url)                                                                                \
+	PTR(char *, token_endpoint_auth)                                                                               \
+	PTR(char *, token_endpoint_auth_alg)                                                                           \
+	PTR(char *, token_endpoint_params)                                                                             \
+	PTR(char *, userinfo_endpoint_url)                                                                             \
+	PTR(char *, revocation_endpoint_url)                                                                           \
+	PTR(char *, registration_endpoint_url)                                                                         \
+	PTR(char *, pushed_authorization_request_endpoint_url)                                                         \
+	PTR(char *, check_session_iframe)                                                                              \
+	PTR(char *, end_session_endpoint)                                                                              \
+	PTR(char *, client_id)                                                                                         \
+	PTR(char *, client_secret)                                                                                     \
+	PTR(char *, token_endpoint_tls_client_key)                                                                     \
+	PTR(char *, token_endpoint_tls_client_key_pwd)                                                                 \
+	PTR(char *, token_endpoint_tls_client_cert)                                                                    \
+	PTR(char *, client_name)                                                                                       \
+	PTR(char *, client_contact)                                                                                    \
+	PTR(char *, registration_token)                                                                                \
+	PTR(char *, registration_endpoint_json)                                                                        \
+	PTR(char *, scope)                                                                                             \
+	PTR(char *, response_type)                                                                                     \
+	PTR(char *, response_mode)                                                                                     \
+	PTR(char *, auth_request_params)                                                                               \
+	PTR(char *, logout_request_params)                                                                             \
+	PTR(char *, client_jwks_uri)                                                                                   \
+	PTR(char *, id_token_signed_response_alg)                                                                      \
+	PTR(char *, id_token_encrypted_response_alg)                                                                   \
+	PTR(char *, id_token_encrypted_response_enc)                                                                   \
+	PTR(char *, userinfo_signed_response_alg)                                                                      \
+	PTR(char *, userinfo_encrypted_response_alg)                                                                   \
+	PTR(char *, userinfo_encrypted_response_enc)                                                                   \
+	PTR(char *, request_object)                                                                                    \
+	PTR(const char *, pkce)                                                                                        \
+	PTR(apr_array_header_t *, id_token_aud_values)                                                                 \
+	INT(int, backchannel_logout_supported)                                                                         \
+	INT(int, ssl_validate_server)                                                                                  \
+	INT(int, validate_issuer)                                                                                      \
+	INT(int, idtoken_iat_slack)                                                                                    \
+	INT(int, session_max_duration)                                                                                 \
+	INT(oidc_dpop_mode_t, dpop_mode)                                                                               \
+	INT(oidc_cert_bound_tokens_t, cert_bound_tokens)                                                               \
+	INT(int, dpop_supported)                                                                                       \
+	INT(int, userinfo_refresh_interval)                                                                            \
+	INT(oidc_userinfo_token_method_t, userinfo_token_method)                                                       \
+	INT(oidc_auth_request_method_t, auth_request_method)                                                           \
+	INT(oidc_profile_t, profile)                                                                                   \
+	INT(oidc_endpoint_auth_aud_t, token_endpoint_auth_aud)                                                         \
+	INT(int, response_require_iss)
+
+#define OIDC_PROVIDER_M_DECL(type, name) type name;
+
+struct oidc_provider_t {
+	OIDC_PROVIDER_CFG_SIMPLE_MEMBERS(OIDC_PROVIDER_M_DECL, OIDC_PROVIDER_M_DECL)
+	/* grouped: uri/signed_uri/refresh_interval merge individually, jwk_list is deep-copied */
+	oidc_jwks_uri_t jwks_uri;
+	/* deep-copied on merge */
+	apr_array_header_t *verify_public_keys;
+	apr_array_header_t *client_keys;
+};
+
+/*
+ * Generate the declaration, initialization, and merge logic for simple OAuth members. Members
+ * with special ownership or merge rules remain explicit below.
+ */
+#define OIDC_OAUTH_CFG_SIMPLE_MEMBERS(PTR, INT)                                                                        \
+	PTR(char *, metadata_url)                                                                                      \
+	PTR(char *, verify_jwks_uri)                                                                                   \
+	PTR(apr_array_header_t *, verify_aud_values)                                                                   \
+	PTR(char *, verify_issuer)                                                                                     \
+	PTR(apr_hash_t *, verify_shared_keys)                                                                          \
+	PTR(apr_hash_t *, decrypt_shared_keys)                                                                         \
+	PTR(char *, client_id)                                                                                         \
+	PTR(char *, client_secret)                                                                                     \
+	PTR(char *, introspection_endpoint_url)                                                                        \
+	INT(introspection_endpoint_method)                                                                             \
+	PTR(char *, introspection_token_param_name)                                                                    \
+	PTR(char *, introspection_endpoint_params)                                                                     \
+	PTR(char *, introspection_endpoint_auth)                                                                       \
+	PTR(char *, introspection_endpoint_auth_alg)                                                                   \
+	PTR(char *, introspection_endpoint_auth_aud)                                                                   \
+	PTR(const char *, introspection_client_auth_bearer_token)                                                      \
+	PTR(char *, introspection_endpoint_tls_client_key)                                                             \
+	PTR(char *, introspection_endpoint_tls_client_key_pwd)                                                         \
+	PTR(char *, introspection_endpoint_tls_client_cert)                                                            \
+	INT(ssl_validate_server)
+
+#define OIDC_OAUTH_M_DECL_PTR(type, name) type name;
+#define OIDC_OAUTH_M_DECL_INT(name) int name;
+
+struct oidc_oauth_t {
+
+	OIDC_OAUTH_CFG_SIMPLE_MEMBERS(OIDC_OAUTH_M_DECL_PTR, OIDC_OAUTH_M_DECL_INT)
+
+	/* special semantics, handled by hand in create/merge: deep-copied on merge */
+	apr_array_header_t *verify_public_keys;
+	/* grouped: set/merged together with the format/required members below */
+	char *introspection_token_expiry_claim_name;
+	oidc_oauth_introspection_token_expiry_claim_format_t introspection_token_expiry_claim_format;
+	oidc_oauth_introspection_token_expiry_claim_required_t introspection_token_expiry_claim_required;
+	/* grouped: claim_name/reg_exp/replace are set/merged together */
+	oidc_remote_user_claim_t remote_user_claim;
+};
+
+/*
+ * "unset" sentinel for the INT_OFF members below: the standard OIDC_CONFIG_POS_INT_UNSET (-1)
+ * cannot be used since -1 is a valid configured value for those directives
+ */
+#define OIDC_DIR_INT_OFF_UNSET -2
+
+/*
+ * directory related configuration
+ */
+/*
+ * Generate declaration, initialization, and merge logic for simple directory members;
+ * INT_OFF members are integers for which -1 is a valid configured value, e.g. to switch a
+ * feature off in a location nested in one that enables it, so they use OIDC_DIR_INT_OFF_UNSET
+ */
+#define OIDC_DIR_CFG_SIMPLE_MEMBERS(PTR, INT, INT_OFF)                                                                 \
+	PTR(char *, discover_url)                                                                                      \
+	PTR(char *, cookie_path)                                                                                       \
+	PTR(char *, cookie)                                                                                            \
+	PTR(char *, authn_header)                                                                                      \
+	PTR(char *, unauthz_arg)                                                                                       \
+	PTR(apr_array_header_t *, pass_cookies)                                                                        \
+	PTR(apr_array_header_t *, strip_cookies)                                                                       \
+	PTR(oidc_apr_expr_t *, path_auth_request_expr)                                                                 \
+	PTR(oidc_apr_expr_t *, path_scope_expr)                                                                        \
+	PTR(oidc_apr_expr_t *, unauth_expression)                                                                      \
+	PTR(oidc_apr_expr_t *, userinfo_claims_expr)                                                                   \
+	PTR(char *, state_cookie_prefix)                                                                               \
+	PTR(apr_array_header_t *, pass_userinfo_as)                                                                    \
+	INT(unauth_action)                                                                                             \
+	INT(unautz_action)                                                                                             \
+	INT(pass_info_in)                                                                                              \
+	INT(pass_info_encoding)                                                                                        \
+	INT(oauth_accept_token_in)                                                                                     \
+	INT(preserve_post)                                                                                             \
+	INT(pass_access_token)                                                                                         \
+	INT(pass_refresh_token)                                                                                        \
+	INT(action_on_error_refresh)                                                                                   \
+	INT(pass_idtoken_as)                                                                                           \
+	INT_OFF(oauth_token_introspect_interval)                                                                       \
+	INT_OFF(refresh_access_token_before_expiry)                                                                    \
+	INT_OFF(refresh_access_token_interval)
+
+#define OIDC_DIR_M_DECL_PTR(type, name) type name;
+#define OIDC_DIR_M_DECL_INT(name) int name;
+#define OIDC_DIR_M_DECL_INT_OFF(name) int name;
+
+struct oidc_dir_cfg_t {
+	OIDC_DIR_CFG_SIMPLE_MEMBERS(OIDC_DIR_M_DECL_PTR, OIDC_DIR_M_DECL_INT, OIDC_DIR_M_DECL_INT_OFF)
+	/* special: created as an (empty) hash, merged on entry count */
+	apr_hash_t *oauth_accept_token_options;
 };
 
 #define OIDC_CONFIG_DIR_RV(cmd, rv)                                                                                    \

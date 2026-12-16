@@ -46,63 +46,12 @@
 #include "util/expr.h"
 #include "util/util.h"
 
-/*
- * "unset" sentinel for the INT_OFF members below: the standard OIDC_CONFIG_POS_INT_UNSET (-1)
- * cannot be used since -1 is a valid configured value for those directives
- */
-#define OIDC_DIR_INT_OFF_UNSET -2
-
-/*
- * directory related configuration
- */
-/*
- * Generate declaration, initialization, and merge logic for simple directory members;
- * INT_OFF members are integers for which -1 is a valid configured value, e.g. to switch a
- * feature off in a location nested in one that enables it, so they use OIDC_DIR_INT_OFF_UNSET
- */
-#define OIDC_DIR_CFG_SIMPLE_MEMBERS(PTR, INT, INT_OFF)                                                                 \
-	PTR(char *, discover_url)                                                                                      \
-	PTR(char *, cookie_path)                                                                                       \
-	PTR(char *, cookie)                                                                                            \
-	PTR(char *, authn_header)                                                                                      \
-	PTR(char *, unauthz_arg)                                                                                       \
-	PTR(apr_array_header_t *, pass_cookies)                                                                        \
-	PTR(apr_array_header_t *, strip_cookies)                                                                       \
-	PTR(oidc_apr_expr_t *, path_auth_request_expr)                                                                 \
-	PTR(oidc_apr_expr_t *, path_scope_expr)                                                                        \
-	PTR(oidc_apr_expr_t *, unauth_expression)                                                                      \
-	PTR(oidc_apr_expr_t *, userinfo_claims_expr)                                                                   \
-	PTR(char *, state_cookie_prefix)                                                                               \
-	PTR(apr_array_header_t *, pass_userinfo_as)                                                                    \
-	INT(unauth_action)                                                                                             \
-	INT(unautz_action)                                                                                             \
-	INT(pass_info_in)                                                                                              \
-	INT(pass_info_encoding)                                                                                        \
-	INT(oauth_accept_token_in)                                                                                     \
-	INT(preserve_post)                                                                                             \
-	INT(pass_access_token)                                                                                         \
-	INT(pass_refresh_token)                                                                                        \
-	INT(action_on_error_refresh)                                                                                   \
-	INT(pass_idtoken_as)                                                                                           \
-	INT_OFF(oauth_token_introspect_interval)                                                                       \
-	INT_OFF(refresh_access_token_before_expiry)                                                                    \
-	INT_OFF(refresh_access_token_interval)
-
-#define OIDC_DIR_M_DECL_PTR(type, name) type name;
-#define OIDC_DIR_M_DECL_INT(name) int name;
-#define OIDC_DIR_M_DECL_INT_OFF(name) int name;
 #define OIDC_DIR_M_CREATE_PTR(type, name) c->name = NULL;
 #define OIDC_DIR_M_CREATE_INT(name) c->name = OIDC_CONFIG_POS_INT_UNSET;
 #define OIDC_DIR_M_CREATE_INT_OFF(name) c->name = OIDC_DIR_INT_OFF_UNSET;
 #define OIDC_DIR_M_MERGE_PTR(type, name) c->name = _oidc_cfg_merge_ptr(add->name, base->name);
 #define OIDC_DIR_M_MERGE_INT(name) c->name = _oidc_cfg_merge_pos_int(add->name, base->name);
 #define OIDC_DIR_M_MERGE_INT_OFF(name) c->name = _oidc_cfg_dir_merge_int_off(add->name, base->name);
-
-struct oidc_dir_cfg_t {
-	OIDC_DIR_CFG_SIMPLE_MEMBERS(OIDC_DIR_M_DECL_PTR, OIDC_DIR_M_DECL_INT, OIDC_DIR_M_DECL_INT_OFF)
-	/* special: created as an (empty) hash, merged on entry count */
-	apr_hash_t *oauth_accept_token_options;
-};
 
 #define OIDC_PASS_ID_TOKEN_AS_CLAIMS_STR "claims"
 #define OIDC_PASS_IDTOKEN_AS_PAYLOAD_STR "payload"

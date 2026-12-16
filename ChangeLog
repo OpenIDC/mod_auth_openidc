@@ -9,6 +9,10 @@
   reports for log calls, generated accessors and the curl_easy_setopt wrapper, two thirds of the ones never
   taken, made the rate describe the macros rather than the code; 57.9% becomes 79.2% for the same run, and the
   CI floor moves from 54% to 78%
+- test: check that every member of the server, cache, provider, OAuth and directory configurations merges: a
+  value set in a vhost or location wins and an unset one is inherited, walking the same member lists that the
+  merge functions expand; the provider, OAuth and directory lists move with their structs to cfg/cfg_int.h for
+  that, where the server and cache ones already are; no functional change; branch coverage 79.2% -> 80.9%
 
 12/15/2026
 - answer the readiness probe, format=status without a counter on the OIDCMetricsPublish path, also when

@@ -12,7 +12,7 @@
 # check_directives.sh
 #
 # Fail the build when a member of the per-directory config struct
-# (oidc_dir_cfg_t in src/cfg/dir.c) is not handled in BOTH
+# (oidc_dir_cfg_t, declared in src/cfg/cfg_int.h) is not handled in BOTH
 # oidc_cfg_dir_config_create() (its create-time default) and
 # oidc_cfg_dir_config_merge() (its base/add merge rule).
 #
@@ -50,6 +50,13 @@ if [ -z "$src" ]; then
 	exit 1
 fi
 
+# the struct is declared in the header that the merge test in test_cfg.c reads its member lists from
+hdr="$(dirname "$src")/cfg_int.h"
+if [ ! -f "$hdr" ]; then
+	echo "ERROR: cannot locate src/cfg/cfg_int.h -- cannot verify directive coverage" >&2
+	exit 1
+fi
+
 tmp_members=$(mktemp)
 tmp_create=$(mktemp)
 tmp_merge=$(mktemp)
@@ -84,7 +91,7 @@ awk '
 		if (p > 0) line = substr(line, 1, p - 1)
 		if (line ~ /^[ \t]*#/) next		# skip preprocessor directives
 		print line
-	}' "$src" |
+	}' "$hdr" |
 	grep -aoE '[A-Za-z_][A-Za-z0-9_]*;' | tr -d ';' | sort -u >"$tmp_members"
 
 # members assigned (c->member) inside each function, up to its 'return c;'.
@@ -103,7 +110,7 @@ extract_assigns 'oidc_cfg_dir_config_merge(apr_pool_t' >"$tmp_merge"
 
 count=$(wc -l <"$tmp_members" | tr -d ' ')
 if [ "$count" -eq 0 ]; then
-	echo "ERROR: no oidc_dir_cfg_t members found in $src -- parser out of date?" >&2
+	echo "ERROR: no oidc_dir_cfg_t members found in $hdr -- parser out of date?" >&2
 	exit 1
 fi
 

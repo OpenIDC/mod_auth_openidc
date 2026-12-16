@@ -46,52 +46,10 @@
 #include "jose/jose.h"
 #include "names.h"
 
-/*
- * Generate the declaration, initialization, and merge logic for simple OAuth members. Members
- * with special ownership or merge rules remain explicit below.
- */
-#define OIDC_OAUTH_CFG_SIMPLE_MEMBERS(PTR, INT)                                                                        \
-	PTR(char *, metadata_url)                                                                                      \
-	PTR(char *, verify_jwks_uri)                                                                                   \
-	PTR(apr_array_header_t *, verify_aud_values)                                                                   \
-	PTR(char *, verify_issuer)                                                                                     \
-	PTR(apr_hash_t *, verify_shared_keys)                                                                          \
-	PTR(apr_hash_t *, decrypt_shared_keys)                                                                         \
-	PTR(char *, client_id)                                                                                         \
-	PTR(char *, client_secret)                                                                                     \
-	PTR(char *, introspection_endpoint_url)                                                                        \
-	INT(introspection_endpoint_method)                                                                             \
-	PTR(char *, introspection_token_param_name)                                                                    \
-	PTR(char *, introspection_endpoint_params)                                                                     \
-	PTR(char *, introspection_endpoint_auth)                                                                       \
-	PTR(char *, introspection_endpoint_auth_alg)                                                                   \
-	PTR(char *, introspection_endpoint_auth_aud)                                                                   \
-	PTR(const char *, introspection_client_auth_bearer_token)                                                      \
-	PTR(char *, introspection_endpoint_tls_client_key)                                                             \
-	PTR(char *, introspection_endpoint_tls_client_key_pwd)                                                         \
-	PTR(char *, introspection_endpoint_tls_client_cert)                                                            \
-	INT(ssl_validate_server)
-
-#define OIDC_OAUTH_M_DECL_PTR(type, name) type name;
-#define OIDC_OAUTH_M_DECL_INT(name) int name;
 #define OIDC_OAUTH_M_CREATE_PTR(type, name) o->name = NULL;
 #define OIDC_OAUTH_M_CREATE_INT(name) o->name = OIDC_CONFIG_POS_INT_UNSET;
 #define OIDC_OAUTH_M_MERGE_PTR(type, name) dst->name = _oidc_cfg_merge_ptr(add->name, base->name);
 #define OIDC_OAUTH_M_MERGE_INT(name) dst->name = _oidc_cfg_merge_pos_int(add->name, base->name);
-
-struct oidc_oauth_t {
-
-	OIDC_OAUTH_CFG_SIMPLE_MEMBERS(OIDC_OAUTH_M_DECL_PTR, OIDC_OAUTH_M_DECL_INT)
-
-	/* special semantics, handled by hand in create/merge: deep-copied on merge */
-	apr_array_header_t *verify_public_keys;
-	/* grouped: set/merged together with the format/required members below */
-	char *introspection_token_expiry_claim_name;
-	oidc_oauth_introspection_token_expiry_claim_format_t introspection_token_expiry_claim_format;
-	oidc_oauth_introspection_token_expiry_claim_required_t introspection_token_expiry_claim_required;
-	/* grouped: claim_name/reg_exp/replace are set/merged together */
-	oidc_remote_user_claim_t remote_user_claim;
-};
 
 /*
  * Body generators for the OAuth resource-server (oidc_oauth_t) accessors

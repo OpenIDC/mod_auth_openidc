@@ -1760,6 +1760,147 @@ START_TEST(test_cfg_server_merge_and_merged_get) {
 }
 END_TEST
 
+/*
+ * Every member that a merge takes from one of the member lists in cfg/cfg_int.h: the value set in
+ * "add" (the vhost or the nested location) wins, and an unset one falls back to "base". The fill
+ * and check functions expand the lists themselves, so a member added to a list is checked here
+ * without this test having to name it.
+ */
+
+/* a value of its own for every member: a fresh allocation for a pointer, which a merge copies
+ * without looking at it, and a number that is not the "unset" one for an integer */
+#define TST_MERGE_SET_PTR(type, name) tst->name = (type)apr_pcalloc(pool, 1);
+#define TST_MERGE_SET_INT(name) tst->name = v;
+#define TST_MERGE_SET_TYPED_INT(type, name) tst->name = (type)v;
+#define TST_MERGE_SET_TIMEOUT(name) tst->name = apr_time_from_sec(v);
+/* for these -1 is a configured value ("off"), which has to win over a base that is on */
+#define TST_MERGE_SET_INT_OFF(name) tst->name = (v == TST_MERGE_ADD) ? -1 : v;
+
+#define TST_MERGE_CHECK(name) ck_assert_msg(m->name == w->name, "%s: " #name " was not taken from %s", what, side);
+#define TST_MERGE_CHECK_PTR(type, name) TST_MERGE_CHECK(name)
+#define TST_MERGE_CHECK_TYPED_INT(type, name) TST_MERGE_CHECK(name)
+
+#define TST_MERGE_BASE 101
+#define TST_MERGE_ADD 202
+
+static void test_cfg_merge_fill_server(apr_pool_t *pool, oidc_cfg_t *tst, int v) {
+	OIDC_SVR_CFG_SIMPLE_MEMBERS(TST_MERGE_SET_PTR, TST_MERGE_SET_INT)
+	/* the members merged by hand beside the list, with the same helper */
+	tst->info_hook_data = apr_pcalloc(pool, 1);
+	tst->metrics_hook_data = apr_pcalloc(pool, 1);
+	tst->black_listed_claims = apr_pcalloc(pool, 1);
+	tst->white_listed_claims = apr_pcalloc(pool, 1);
+	tst->filter_claims_expr = apr_pcalloc(pool, 1);
+	tst->redirect_urls_allowed = apr_pcalloc(pool, 1);
+	tst->discover_issuers_allowed = apr_pcalloc(pool, 1);
+}
+
+static void test_cfg_merge_check_server(const oidc_cfg_t *m, const oidc_cfg_t *w, const char *what, const char *side) {
+	OIDC_SVR_CFG_SIMPLE_MEMBERS(TST_MERGE_CHECK_PTR, TST_MERGE_CHECK)
+	TST_MERGE_CHECK(info_hook_data)
+	TST_MERGE_CHECK(metrics_hook_data)
+	TST_MERGE_CHECK(black_listed_claims)
+	TST_MERGE_CHECK(white_listed_claims)
+	TST_MERGE_CHECK(filter_claims_expr)
+	TST_MERGE_CHECK(redirect_urls_allowed)
+	TST_MERGE_CHECK(discover_issuers_allowed)
+}
+
+static void test_cfg_merge_fill_cache(apr_pool_t *pool, struct oidc_cfg_cache_t *tst, int v) {
+	OIDC_CACHE_CFG_SIMPLE_MEMBERS(TST_MERGE_SET_PTR, TST_MERGE_SET_TYPED_INT, TST_MERGE_SET_TIMEOUT)
+	/* the pool cleanup calls its destroy function when there is one */
+	tst->impl = apr_pcalloc(pool, sizeof(oidc_cache_t));
+}
+
+static void test_cfg_merge_check_cache(const struct oidc_cfg_cache_t *m, const struct oidc_cfg_cache_t *w,
+				       const char *what, const char *side) {
+	OIDC_CACHE_CFG_SIMPLE_MEMBERS(TST_MERGE_CHECK_PTR, TST_MERGE_CHECK_TYPED_INT, TST_MERGE_CHECK)
+	TST_MERGE_CHECK(impl)
+}
+
+static void test_cfg_merge_fill_provider(apr_pool_t *pool, oidc_provider_t *tst, int v) {
+	OIDC_PROVIDER_CFG_SIMPLE_MEMBERS(TST_MERGE_SET_PTR, TST_MERGE_SET_TYPED_INT)
+	tst->jwks_uri.uri = apr_pcalloc(pool, 1);
+	tst->jwks_uri.signed_uri = apr_pcalloc(pool, 1);
+	tst->jwks_uri.refresh_interval = v;
+}
+
+static void test_cfg_merge_check_provider(const oidc_provider_t *m, const oidc_provider_t *w, const char *what,
+					  const char *side) {
+	OIDC_PROVIDER_CFG_SIMPLE_MEMBERS(TST_MERGE_CHECK_PTR, TST_MERGE_CHECK_TYPED_INT)
+	TST_MERGE_CHECK(jwks_uri.uri)
+	TST_MERGE_CHECK(jwks_uri.signed_uri)
+	TST_MERGE_CHECK(jwks_uri.refresh_interval)
+}
+
+static void test_cfg_merge_fill_oauth(apr_pool_t *pool, oidc_oauth_t *tst, int v) {
+	OIDC_OAUTH_CFG_SIMPLE_MEMBERS(TST_MERGE_SET_PTR, TST_MERGE_SET_INT)
+	/* the pool cleanup of a server configuration empties these two: they have to be real hashes */
+	tst->verify_shared_keys = apr_hash_make(pool);
+	tst->decrypt_shared_keys = apr_hash_make(pool);
+}
+
+static void test_cfg_merge_check_oauth(const oidc_oauth_t *m, const oidc_oauth_t *w, const char *what,
+				       const char *side) {
+	OIDC_OAUTH_CFG_SIMPLE_MEMBERS(TST_MERGE_CHECK_PTR, TST_MERGE_CHECK)
+}
+
+static void test_cfg_merge_fill_dir(apr_pool_t *pool, oidc_dir_cfg_t *tst, int v) {
+	OIDC_DIR_CFG_SIMPLE_MEMBERS(TST_MERGE_SET_PTR, TST_MERGE_SET_INT, TST_MERGE_SET_INT_OFF)
+}
+
+static void test_cfg_merge_check_dir(const oidc_dir_cfg_t *m, const oidc_dir_cfg_t *w, const char *what,
+				     const char *side) {
+	OIDC_DIR_CFG_SIMPLE_MEMBERS(TST_MERGE_CHECK_PTR, TST_MERGE_CHECK, TST_MERGE_CHECK)
+}
+
+static oidc_cfg_t *test_cfg_merge_server_filled(apr_pool_t *pool, server_rec *s, int v) {
+	oidc_cfg_t *c = oidc_cfg_server_create(pool, s);
+	test_cfg_merge_fill_server(pool, c, v);
+	test_cfg_merge_fill_cache(pool, &c->cache, v);
+	test_cfg_merge_fill_provider(pool, c->provider, v);
+	test_cfg_merge_fill_oauth(pool, c->oauth, v);
+	return c;
+}
+
+static void test_cfg_merge_check_server_all(const oidc_cfg_t *m, const oidc_cfg_t *w, const char *side) {
+	test_cfg_merge_check_server(m, w, "server", side);
+	test_cfg_merge_check_cache(&m->cache, &w->cache, "cache", side);
+	test_cfg_merge_check_provider(m->provider, w->provider, "provider", side);
+	test_cfg_merge_check_oauth(m->oauth, w->oauth, "oauth", side);
+}
+
+START_TEST(test_cfg_server_merge_every_member) {
+	apr_pool_t *pool = oidc_test_pool_get();
+	server_rec *s = oidc_test_request_get()->server;
+	oidc_cfg_t *base = test_cfg_merge_server_filled(pool, s, TST_MERGE_BASE);
+
+	/* a vhost that sets everything takes everything from its own configuration */
+	oidc_cfg_t *add = test_cfg_merge_server_filled(pool, s, TST_MERGE_ADD);
+	test_cfg_merge_check_server_all(oidc_cfg_server_merge(pool, base, add), add, "add");
+
+	/* a vhost that sets nothing inherits everything */
+	add = oidc_cfg_server_create(pool, s);
+	test_cfg_merge_check_server_all(oidc_cfg_server_merge(pool, base, add), base, "base");
+}
+END_TEST
+
+START_TEST(test_cfg_dir_merge_every_member) {
+	apr_pool_t *pool = oidc_test_pool_get();
+	oidc_dir_cfg_t *base = oidc_cfg_dir_config_create(pool, "/base");
+	test_cfg_merge_fill_dir(pool, base, TST_MERGE_BASE);
+
+	/* a location that sets everything takes everything from its own configuration */
+	oidc_dir_cfg_t *add = oidc_cfg_dir_config_create(pool, "/base/add");
+	test_cfg_merge_fill_dir(pool, add, TST_MERGE_ADD);
+	test_cfg_merge_check_dir(oidc_cfg_dir_config_merge(pool, base, add), add, "dir", "add");
+
+	/* a location that sets nothing inherits everything */
+	add = oidc_cfg_dir_config_create(pool, "/base/add");
+	test_cfg_merge_check_dir(oidc_cfg_dir_config_merge(pool, base, add), base, "dir", "base");
+}
+END_TEST
+
 START_TEST(test_cfg_oauth_merge_introspection_key_pwd) {
 	apr_pool_t *pool = oidc_test_pool_get();
 	server_rec *s = oidc_test_request_get()->server;
@@ -2750,6 +2891,8 @@ int main(void) {
 
 	tcase_add_test(core, test_cmd_provider_token_endpoint_auth_set);
 	tcase_add_test(core, test_cfg_provider_merge_endpoint_auth_pair);
+	tcase_add_test(core, test_cfg_server_merge_every_member);
+	tcase_add_test(core, test_cfg_dir_merge_every_member);
 	tcase_add_test(core, test_cmd_provider_token_endpoint_auth_no_private_keys);
 #ifdef USE_MEMCACHE
 	tcase_add_test(core, test_cfg_cache_connections_ttl);
