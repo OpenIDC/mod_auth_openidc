@@ -2790,6 +2790,70 @@ END_TEST
 
 /* the cleaning cycle and the write that runs it get past a "last cleaned" marker that fails to close, an entry that
  * cannot be opened and an entry that cannot be removed; the entries are left for the next cycle */
+/* the number of files in the cache directory whose name ends in ".tmp": what a write leaves when it gives up */
+static int e2e_file_cache_count_tmp(request_rec *r) {
+	const oidc_cfg_t *cfg = oidc_test_cfg_get();
+	apr_dir_t *dir = NULL;
+	apr_finfo_t fi;
+	int n = 0;
+	ck_assert_int_eq(apr_dir_open(&dir, cfg->cache.file_dir, r->pool), APR_SUCCESS);
+	while (apr_dir_read(&fi, APR_FINFO_NAME, dir) == APR_SUCCESS) {
+		const size_t len = strlen(fi.name);
+		if ((len > 4) && (strcmp(fi.name + len - 4, ".tmp") == 0))
+			n++;
+	}
+	apr_dir_close(dir);
+	return n;
+}
+
+/* a close that fails, as it does when a quota or a file server refuses what was written: the entry is not
+ * replaced by a file that may be incomplete, and that file is not left behind */
+START_TEST(test_cache_fault_file_close_fails) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cache_t *prev = e2e_switch_to_file_backend(r);
+	apr_time_t future = apr_time_now() + apr_time_from_sec(60);
+	char *value = NULL;
+
+	/* the first write creates the marker of the cleaning cycle, so that the next one closes its own file only */
+	ck_assert_int_eq(oidc_cache_file.set(r, OIDC_CACHE_SECTION_SESSION, "kept", "old", future), TRUE);
+
+	oidc_test_fault_arm("apr_file_close", 0, 1);
+	ck_assert_int_eq(oidc_cache_file.set(r, OIDC_CACHE_SECTION_SESSION, "kept", "new", future), FALSE);
+	ck_assert_uint_eq(oidc_test_fault_fired("apr_file_close"), 1);
+	ck_assert_int_eq(e2e_file_cache_count_tmp(r), 0);
+	ck_assert_int_eq(oidc_cache_file.get(r, OIDC_CACHE_SECTION_SESSION, "kept", &value), TRUE);
+	ck_assert_str_eq(value, "old");
+
+	e2e_restore_cache_backend(prev);
+}
+END_TEST
+
+/* an entry is deleted without drawing a random number, which only the name of a file to write to needs: a
+ * logout does not fail for want of randomness */
+START_TEST(test_cache_fault_file_delete_needs_no_randomness) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cache_t *prev = e2e_switch_to_file_backend(r);
+	apr_time_t future = apr_time_now() + apr_time_from_sec(60);
+	apr_finfo_t fi;
+
+	ck_assert_int_eq(oidc_cache_file.set(r, OIDC_CACHE_SECTION_SESSION, "gone", "v", future), TRUE);
+
+	/* a write does need one, and fails without */
+	oidc_test_fault_arm("RAND_bytes", 0, -1);
+	ck_assert_int_eq(oidc_cache_file.set(r, OIDC_CACHE_SECTION_SESSION, "other", "v", future), FALSE);
+	ck_assert_uint_eq(oidc_test_fault_fired("RAND_bytes"), 1);
+
+	/* the fault is still armed, and not reached */
+	ck_assert_int_eq(oidc_cache_file.set(r, OIDC_CACHE_SECTION_SESSION, "gone", NULL, 0), TRUE);
+	ck_assert_uint_eq(oidc_test_fault_fired("RAND_bytes"), 1);
+	ck_assert_int_ne(
+	    apr_stat(&fi, e2e_file_cache_path(r, OIDC_CACHE_SECTION_SESSION, "gone"), APR_FINFO_TYPE, r->pool),
+	    APR_SUCCESS);
+
+	e2e_restore_cache_backend(prev);
+}
+END_TEST
+
 START_TEST(test_cache_fault_file_clean_cycle) {
 	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *cfg = oidc_test_cfg_get();
@@ -2974,6 +3038,8 @@ int main(void) {
 #ifdef OIDC_TEST_FAULTS
 	tcase_add_test(file, test_cache_fault_file_no_temp_dir);
 	tcase_add_test(file, test_cache_fault_file_get);
+	tcase_add_test(file, test_cache_fault_file_close_fails);
+	tcase_add_test(file, test_cache_fault_file_delete_needs_no_randomness);
 	tcase_add_test(file, test_cache_fault_file_clean_cycle);
 #endif
 

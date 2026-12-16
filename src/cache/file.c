@@ -458,12 +458,8 @@ static apr_byte_t oidc_cache_file_set(request_rec *r, const char *section, const
 	char s_err[128];
 	char *rnd = NULL;
 
-	if (oidc_util_rand_str(r, &rnd, 12) == FALSE)
-		return FALSE;
-
 	/* get the fully qualified path to the cache file based on the key name */
 	const char *target = oidc_cache_file_path(r, section, key);
-	const char *path = apr_psprintf(r->pool, "%s.%s.tmp", target, rnd);
 
 	/* only on writes (not on reads) we clean the cache first (if not done recently) */
 	oidc_cache_file_clean(r);
@@ -482,6 +478,12 @@ static apr_byte_t oidc_cache_file_set(request_rec *r, const char *section, const
 		}
 		return TRUE;
 	}
+
+	/* the entry is written to a file of its own and renamed into place; only that needs a random name: a
+	 * delete, above, must not fail for want of randomness */
+	if (oidc_util_rand_str(r, &rnd, 12) == FALSE)
+		return FALSE;
+	const char *path = apr_psprintf(r->pool, "%s.%s.tmp", target, rnd);
 
 	/* try to open the cache file for writing, creating it if it does not exist; cache entries can
 	 * hold session/state secrets, so restrict permissions to the owner only */
@@ -512,9 +514,15 @@ static apr_byte_t oidc_cache_file_set(request_rec *r, const char *section, const
 	if (oidc_cache_file_write(r, path, fd, (const void *)value, info.len) != APR_SUCCESS)
 		goto error;
 
-	/* unlock and close the written file */
+	/* unlock and close the written file; a close that fails can mean that what was written did not reach the
+	 * disk (a quota, a file system on the network), so that file does not take the place of the entry */
 	apr_file_unlock(fd);
-	apr_file_close(fd);
+	if ((rc = apr_file_close(fd)) != APR_SUCCESS) {
+		oidc_error(r, "cache file \"%s\" could not be closed (%s)", path,
+			   apr_strerror(rc, s_err, sizeof(s_err)));
+		apr_file_remove(path, r->pool);
+		return FALSE;
+	}
 
 	if ((rc = apr_file_rename(path, target, r->pool)) != APR_SUCCESS) {
 		oidc_error(r, "cache file: %s could not be renamed to: %s (%s)", path, target,

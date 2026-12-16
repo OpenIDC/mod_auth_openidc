@@ -1,4 +1,7 @@
 12/16/2026
+- file cache: a write whose file cannot be closed fails, and leaves the entry as it was, instead of renaming a
+  file into place that a quota or a file server may not have taken in full; and a delete no longer draws the
+  random number that only the name of a file to write to needs, so that it cannot fail for want of one
 - metrics: session.fallback-cookie no longer counts a session that could not be removed from the cache, e.g. on
   a logout with OIDCSessionCacheFallbackToCookie On: nothing is stored in a cookie then, the cookie is cleared
 - cache: a delete that fails is logged as "could NOT delete the entry in <backend> cache backend ..." instead of
