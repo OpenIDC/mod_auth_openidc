@@ -110,7 +110,7 @@ libauth_openidc_la_SOURCES = \
 	json.c \
 	jose/jose.c \
 	jose/jwk.c \
-	jose/jws.c \
+	jose/jwt.c \
 	jose/jwe.c
 
 if HAVE_LIBHIREDIS
