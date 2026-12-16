@@ -182,6 +182,11 @@ static apr_byte_t oidc_metadata_provider_cache_is_for(request_rec *r, const oidc
 	return FALSE;
 }
 
+const char *oidc_metadata_provider_file_path(request_rec *r, const char *issuer) {
+	const oidc_cfg_t *cfg = ap_get_module_config(r->server->module_config, &auth_openidc_module);
+	return oidc_metadata_file_path(r, cfg, issuer, OIDC_METADATA_SUFFIX_PROVIDER);
+}
+
 /*
  * see if we have provider metadata and check its validity
  * if not, use OpenID Connect Discovery to get it, check it and store it

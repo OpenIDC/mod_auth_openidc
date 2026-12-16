@@ -210,6 +210,7 @@ apr_byte_t oidc_metadata_file_read_json(request_rec *r, const char *path, oidc_j
 /* path/filename helpers */
 const char *oidc_metadata_issuer_to_filename(request_rec *r, const char *issuer);
 const char *oidc_metadata_filename_to_issuer(request_rec *r, const char *filename);
+const char *oidc_metadata_file_path(request_rec *r, const oidc_cfg_t *cfg, const char *issuer, const char *type);
 const char *oidc_metadata_provider_file_path(request_rec *r, const char *issuer);
 const char *oidc_metadata_client_file_path(request_rec *r, const char *issuer);
 const char *oidc_metadata_conf_path(request_rec *r, const char *issuer);

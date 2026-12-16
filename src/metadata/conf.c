@@ -82,6 +82,11 @@ static apr_byte_t oidc_metadata_conf_is_valid(request_rec *r, const oidc_json_t 
 	return TRUE;
 }
 
+const char *oidc_metadata_conf_path(request_rec *r, const char *issuer) {
+	const oidc_cfg_t *cfg = ap_get_module_config(r->server->module_config, &auth_openidc_module);
+	return oidc_metadata_file_path(r, cfg, issuer, OIDC_METADATA_SUFFIX_CONF);
+}
+
 /*
  * see if we have config metadata
  */

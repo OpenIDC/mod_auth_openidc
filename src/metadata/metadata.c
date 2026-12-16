@@ -211,25 +211,9 @@ const char *oidc_metadata_filename_to_issuer(request_rec *r, const char *filenam
 /*
  * get the full path to the metadata file for a specified issuer and directory
  */
-static const char *oidc_metadata_file_path(request_rec *r, const oidc_cfg_t *cfg, const char *issuer,
-					   const char *type) {
+const char *oidc_metadata_file_path(request_rec *r, const oidc_cfg_t *cfg, const char *issuer, const char *type) {
 	return apr_psprintf(r->pool, "%s/%s.%s", oidc_cfg_metadata_dir_get(cfg),
 			    oidc_metadata_issuer_to_filename(r, issuer), type);
-}
-
-const char *oidc_metadata_provider_file_path(request_rec *r, const char *issuer) {
-	const oidc_cfg_t *cfg = ap_get_module_config(r->server->module_config, &auth_openidc_module);
-	return oidc_metadata_file_path(r, cfg, issuer, OIDC_METADATA_SUFFIX_PROVIDER);
-}
-
-const char *oidc_metadata_client_file_path(request_rec *r, const char *issuer) {
-	const oidc_cfg_t *cfg = ap_get_module_config(r->server->module_config, &auth_openidc_module);
-	return oidc_metadata_file_path(r, cfg, issuer, OIDC_METADATA_SUFFIX_CLIENT);
-}
-
-const char *oidc_metadata_conf_path(request_rec *r, const char *issuer) {
-	const oidc_cfg_t *cfg = ap_get_module_config(r->server->module_config, &auth_openidc_module);
-	return oidc_metadata_file_path(r, cfg, issuer, OIDC_METADATA_SUFFIX_CONF);
 }
 
 /*
