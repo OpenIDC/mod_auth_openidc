@@ -60,7 +60,7 @@ jobs:
     # anyone building cjose from source now compile against: a translation unit that
     # tests an OpenSSL version macro without including an OpenSSL header of its own
     # then silently compiles the guarded code out - which is how ES256/384/512
-    # signature verification vanished from jose/jws.c (#1400) with every other job
+    # signature verification vanished from jose/jws.c, now jose/jwt.c, (#1400) with every other job
     # green. Build and test against a source-built cjose 0.8.1 as well; the
     # deliberately unguarded test_jose_alg2kty is what fails when it happens again.
     runs-on: ubuntu-latest
