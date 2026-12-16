@@ -343,7 +343,7 @@ apr_byte_t oidc_util_regexp_substitute(apr_pool_t *pool, const char *input, cons
 	const char *substituted = NULL;
 	apr_byte_t rc = FALSE;
 
-	struct oidc_pcre *preg = oidc_pcre_compile(pool, regexp, error_str);
+	struct oidc_pcre *preg = oidc_util_pcre_compile(pool, regexp, error_str);
 	if (preg == NULL) {
 		*error_str =
 		    apr_psprintf(pool, "pattern [%s] is not a valid regular expression: %s", regexp, *error_str);
@@ -356,7 +356,7 @@ apr_byte_t oidc_util_regexp_substitute(apr_pool_t *pool, const char *input, cons
 		goto out;
 	}
 
-	substituted = oidc_pcre_subst(pool, preg, input, (int)_oidc_strlen(input), replace);
+	substituted = oidc_util_pcre_subst(pool, preg, input, (int)_oidc_strlen(input), replace);
 	if (substituted == NULL) {
 		*error_str = apr_psprintf(
 		    pool, "unknown error could not match string [%s] using pattern [%s] and replace matches in [%s]",
@@ -370,7 +370,7 @@ apr_byte_t oidc_util_regexp_substitute(apr_pool_t *pool, const char *input, cons
 out:
 
 	if (preg)
-		oidc_pcre_free(preg);
+		oidc_util_pcre_free(preg);
 
 	return rc;
 }
@@ -383,17 +383,17 @@ apr_byte_t oidc_util_regexp_first_match(apr_pool_t *pool, const char *input, con
 	apr_byte_t rv = FALSE;
 	int rc = 0;
 
-	struct oidc_pcre *preg = oidc_pcre_compile(pool, regexp, error_str);
+	struct oidc_pcre *preg = oidc_util_pcre_compile(pool, regexp, error_str);
 	if (preg == NULL) {
 		*error_str =
 		    apr_psprintf(pool, "pattern [%s] is not a valid regular expression: %s", regexp, *error_str);
 		goto out;
 	}
 
-	if ((rc = oidc_pcre_exec(pool, preg, input, (int)_oidc_strlen(input), error_str)) < 0)
+	if ((rc = oidc_util_pcre_exec(pool, preg, input, (int)_oidc_strlen(input), error_str)) < 0)
 		goto out;
 
-	if (output && (oidc_pcre_get_substring(pool, preg, input, rc, output, error_str) <= 0)) {
+	if (output && (oidc_util_pcre_get_substring(pool, preg, input, rc, output, error_str) <= 0)) {
 		*error_str = apr_psprintf(pool, "pcre_get_substring failed: %s", *error_str);
 		goto out;
 	}
@@ -403,7 +403,7 @@ apr_byte_t oidc_util_regexp_first_match(apr_pool_t *pool, const char *input, con
 out:
 
 	if (preg)
-		oidc_pcre_free(preg);
+		oidc_util_pcre_free(preg);
 
 	return rv;
 }

@@ -1665,7 +1665,7 @@ static const char *e2e_metrics_wait_for(request_rec *r, const char *sample) {
 	for (int waited = 0; waited <= 5000; waited += 100) {
 		r->args = "format=prometheus&reset=false";
 		ck_assert_int_eq(oidc_metrics_handle_request(r), OK);
-		body = oidc_request_state_get(r, "sent_body");
+		body = oidc_util_request_state_get(r, "sent_body");
 		if ((body != NULL) && (_oidc_strstr(body, sample) != NULL))
 			break;
 		apr_sleep(apr_time_from_msec(100));

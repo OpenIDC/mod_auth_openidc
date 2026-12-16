@@ -111,7 +111,7 @@ static int oidc_content_handle_info_request(request_rec *r, oidc_cfg_t *c) {
 	 * see if the request state indicates that the (retained)
 	 * session was modified and needs to be updated in the cache
 	 */
-	needs_save = (oidc_request_state_get(r, OIDC_REQUEST_STATE_KEY_SAVE) != NULL);
+	needs_save = (oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_SAVE) != NULL);
 
 	/* handle request for session info */
 	rc = oidc_info_request(r, c, session, needs_save);
@@ -131,12 +131,12 @@ static int oidc_content_handle_redirect_uri_request(request_rec *r, oidc_cfg_t *
 
 	/* NB: check HTTP/HTML request before info (and others) so Logout HTML is processed if there's no
 	 * session (anymore) */
-	if (oidc_request_state_get(r, OIDC_REQUEST_STATE_KEY_HTTP) != NULL) {
+	if (oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_HTTP) != NULL) {
 
 		/* HTTP response has been generated and stored in the request state */
 		rc = oidc_http_content_send(r);
 
-	} else if (oidc_request_state_get(r, OIDC_REQUEST_STATE_KEY_HTML) != NULL) {
+	} else if (oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_HTML) != NULL) {
 
 		/* HTML body has been generated and stored in the request state */
 		rc = oidc_util_html_content_send(r);
@@ -239,14 +239,14 @@ int oidc_content_handler(request_rec *r) {
 
 		rc = oidc_content_handle_redirect_uri_request(r, c);
 
-	} else if (oidc_request_state_get(r, OIDC_REQUEST_STATE_KEY_DISCOVERY) != NULL) {
+	} else if (oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_DISCOVERY) != NULL) {
 
 		OIDC_METRICS_COUNTER_INC(r, c, OM_CONTENT_REQUEST_DISCOVERY);
 
 		/* discovery may result in a 200 HTML page or a redirect to an external URL */
 		rc = oidc_discovery_request(r, c);
 
-	} else if (oidc_request_state_get(r, OIDC_REQUEST_STATE_KEY_AUTHN_POST) != NULL) {
+	} else if (oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_AUTHN_POST) != NULL) {
 
 		/* sending POST authentication request */
 		OIDC_METRICS_COUNTER_INC(r, c, OM_CONTENT_REQUEST_AUTHN_POST);
@@ -254,7 +254,7 @@ int oidc_content_handler(request_rec *r) {
 		/* HTML body has been generated and stored in the request state */
 		rc = oidc_util_html_content_send(r);
 
-	} else if (oidc_request_state_get(r, OIDC_REQUEST_STATE_KEY_AUTHN_PRESERVE) != NULL) {
+	} else if (oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_AUTHN_PRESERVE) != NULL) {
 
 		/* sending POST preserve request */
 		OIDC_METRICS_COUNTER_INC(r, c, OM_CONTENT_REQUEST_POST_PRESERVE);
@@ -262,12 +262,12 @@ int oidc_content_handler(request_rec *r) {
 		/* Javascript for HTML head has been generated and stored in the request state */
 		rc = oidc_util_html_content_send(r);
 
-	} else if (oidc_request_state_get(r, OIDC_REQUEST_STATE_KEY_HTTP) != NULL) {
+	} else if (oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_HTTP) != NULL) {
 
 		/* HTTP response has been generated and stored in the request state */
 		rc = oidc_http_content_send(r);
 
-	} else if (oidc_request_state_get(r, OIDC_REQUEST_STATE_KEY_HTML) != NULL) {
+	} else if (oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_HTML) != NULL) {
 
 		/* HTML body has been generated and stored in the request state */
 		rc = oidc_util_html_content_send(r);

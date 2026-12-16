@@ -182,7 +182,7 @@ static char *pcre_subst(const pcre *ppat, const pcre_extra *extra, const char *s
 }
 #endif
 
-char *oidc_pcre_subst(apr_pool_t *pool, const struct oidc_pcre *pcre, const char *str, int len, const char *rep) {
+char *oidc_util_pcre_subst(apr_pool_t *pool, const struct oidc_pcre *pcre, const char *str, int len, const char *rep) {
 	char *rv = NULL;
 #ifdef HAVE_LIBPCRE2
 	PCRE2_SIZE outlen = OIDC_PCRE_SUBST_INITIAL_BUF_LEN;
@@ -213,7 +213,7 @@ char *oidc_pcre_subst(apr_pool_t *pool, const struct oidc_pcre *pcre, const char
 }
 
 /* Compile before allocating pool state so repeated invalid patterns do not accumulate allocations. */
-struct oidc_pcre *oidc_pcre_compile(apr_pool_t *pool, const char *regexp, char **error_str) {
+struct oidc_pcre *oidc_util_pcre_compile(apr_pool_t *pool, const char *regexp, char **error_str) {
 #ifdef HAVE_LIBPCRE2
 	pcre2_code *preg = NULL;
 	int errorcode;
@@ -246,7 +246,7 @@ struct oidc_pcre *oidc_pcre_compile(apr_pool_t *pool, const char *regexp, char *
 	return rv;
 }
 
-void oidc_pcre_free(struct oidc_pcre *pcre) {
+void oidc_util_pcre_free(struct oidc_pcre *pcre) {
 #ifdef HAVE_LIBPCRE2
 	if (pcre->match_data)
 		pcre2_match_data_free(pcre->match_data);
@@ -257,7 +257,7 @@ void oidc_pcre_free(struct oidc_pcre *pcre) {
 #endif
 }
 
-void oidc_pcre_free_match(struct oidc_pcre *pcre) {
+void oidc_util_pcre_free_match(struct oidc_pcre *pcre) {
 #ifdef HAVE_LIBPCRE2
 	if (pcre->match_data) {
 		pcre2_match_data_free(pcre->match_data);
@@ -266,8 +266,8 @@ void oidc_pcre_free_match(struct oidc_pcre *pcre) {
 #endif
 }
 
-int oidc_pcre_get_substring(apr_pool_t *pool, const struct oidc_pcre *pcre, const char *input, int rc, char **sub_str,
-			    char **error_str) {
+int oidc_util_pcre_get_substring(apr_pool_t *pool, const struct oidc_pcre *pcre, const char *input, int rc,
+				 char **sub_str, char **error_str) {
 	int rv = 0;
 #ifdef HAVE_LIBPCRE2
 	PCRE2_UCHAR *buf = NULL;
@@ -307,7 +307,7 @@ int oidc_pcre_get_substring(apr_pool_t *pool, const struct oidc_pcre *pcre, cons
 	return rv;
 }
 
-int oidc_pcre_exec(apr_pool_t *pool, struct oidc_pcre *pcre, const char *input, int len, char **error_str) {
+int oidc_util_pcre_exec(apr_pool_t *pool, struct oidc_pcre *pcre, const char *input, int len, char **error_str) {
 	int rc = 0;
 #ifdef HAVE_LIBPCRE2
 	pcre->match_data = pcre2_match_data_create_from_pattern(pcre->preg, NULL);

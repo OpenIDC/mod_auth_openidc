@@ -113,15 +113,15 @@ void oidc_metrics_timing_add(request_rec *r, oidc_metrics_timing_type_t type, ap
 
 #define OIDC_METRICS_TIMING_REQUEST_START(r, cfg)                                                                      \
 	if (oidc_cfg_metrics_hook_data_get(cfg) != NULL) {                                                             \
-		oidc_request_state_set(r, OIDC_METRICS_REQUEST_STATE_TIMER_KEY,                                        \
-				       apr_psprintf(r->pool, "%" APR_TIME_T_FMT, apr_time_now()));                     \
+		oidc_util_request_state_set(r, OIDC_METRICS_REQUEST_STATE_TIMER_KEY,                                   \
+					    apr_psprintf(r->pool, "%" APR_TIME_T_FMT, apr_time_now()));                \
 	}
 
 #define OIDC_METRICS_TIMING_REQUEST_ADD(r, cfg, type)                                                                  \
 	OIDC_METRICS_TIMING_VAR                                                                                        \
 	if (oidc_cfg_metrics_hook_data_get(cfg) != NULL) {                                                             \
 		_oidc_metrics_tstart =                                                                                 \
-		    _oidc_str_to_time(oidc_request_state_get(r, OIDC_METRICS_REQUEST_STATE_TIMER_KEY), -1);            \
+		    _oidc_str_to_time(oidc_util_request_state_get(r, OIDC_METRICS_REQUEST_STATE_TIMER_KEY), -1);       \
 		if (_oidc_metrics_tstart > -1) {                                                                       \
 			OIDC_METRICS_TIMING_ADD(r, cfg, type);                                                         \
 		} else {                                                                                               \
@@ -248,13 +248,13 @@ static inline const char *_oidc_metrics_type_name2s(apr_pool_t *pool, unsigned i
  * validation fails so a subsequent OIDC_METRICS_COUNTER_INC_VALUE of the covering error counter
  * can label the sample with it instead of lumping all failure modes together
  */
-#define OIDC_METRICS_ERROR_REASON(r, reason) oidc_request_state_set(r, OIDC_REQUEST_STATE_KEY_ERROR_REASON, reason)
+#define OIDC_METRICS_ERROR_REASON(r, reason) oidc_util_request_state_set(r, OIDC_REQUEST_STATE_KEY_ERROR_REASON, reason)
 
 /* read the recorded error reason (may be NULL) and clear it so it cannot leak into a later sample */
 static inline const char *oidc_metrics_error_reason_consume(request_rec *r) {
-	const char *reason = oidc_request_state_get(r, OIDC_REQUEST_STATE_KEY_ERROR_REASON);
+	const char *reason = oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_ERROR_REASON);
 	if (reason != NULL)
-		oidc_request_state_set(r, OIDC_REQUEST_STATE_KEY_ERROR_REASON, NULL);
+		oidc_util_request_state_set(r, OIDC_REQUEST_STATE_KEY_ERROR_REASON, NULL);
 	return reason;
 }
 

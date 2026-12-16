@@ -48,8 +48,7 @@
 #include "cfg/cfg.h"
 #include "util/util.h"
 
-char *oidc_util_apr_expr_parse(cmd_parms *cmd, const char *str, oidc_apr_expr_t **expr,
-			       oidc_apr_expr_result_t result_type);
-const char *oidc_util_apr_expr_exec(request_rec *r, const oidc_apr_expr_t *expr, oidc_apr_expr_result_t result_type);
+char *oidc_util_expr_parse(cmd_parms *cmd, const char *str, oidc_apr_expr_t **expr, oidc_apr_expr_result_t result_type);
+const char *oidc_util_expr_exec(request_rec *r, const oidc_apr_expr_t *expr, oidc_apr_expr_result_t result_type);
 
 #endif /* _MOD_AUTH_OPENIDC_UTIL_EXPR_H_ */

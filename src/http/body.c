@@ -66,17 +66,17 @@ int oidc_http_send(request_rec *r, const char *data, size_t data_len, const char
 int oidc_http_content_prep(request_rec *r, const char *data, size_t data_len, const char *content_type) {
 	/* store data, data_len and content-type in the request state, possibly deleting leftovers from a previous
 	 * request */
-	oidc_request_state_set(r, "data", NULL);
+	oidc_util_request_state_set(r, "data", NULL);
 	if (data)
-		oidc_request_state_set_bytes(r, "data", data, data_len);
-	oidc_request_state_set(r, "data_len", NULL);
+		oidc_util_request_state_set_bytes(r, "data", data, data_len);
+	oidc_util_request_state_set(r, "data_len", NULL);
 	if (data_len)
-		oidc_request_state_set(r, "data_len", apr_psprintf(r->pool, "%d", (int)data_len));
-	oidc_request_state_set(r, "content_type", NULL);
+		oidc_util_request_state_set(r, "data_len", apr_psprintf(r->pool, "%d", (int)data_len));
+	oidc_util_request_state_set(r, "content_type", NULL);
 	if (content_type)
-		oidc_request_state_set(r, "content_type", content_type);
+		oidc_util_request_state_set(r, "content_type", content_type);
 	/* signal that there's HTTP data to be sent in the content handler */
-	oidc_request_state_set(r, OIDC_REQUEST_STATE_KEY_HTTP, "");
+	oidc_util_request_state_set(r, OIDC_REQUEST_STATE_KEY_HTTP, "");
 	/* make sure that we pass the authorization phase since we have to return data from the content handler */
 	r->user = "";
 	/* return OK to make sure that we continue in the content handler */
@@ -88,9 +88,9 @@ int oidc_http_content_prep(request_rec *r, const char *data, size_t data_len, co
  * sends data that was prepared in oidc_http_content_prep to the user agent
  */
 int oidc_http_content_send(request_rec *r) {
-	const char *data = oidc_request_state_get(r, "data");
-	int data_len = _oidc_str_to_int(oidc_request_state_get(r, "data_len"), 0);
-	const char *content_type = oidc_request_state_get(r, "content_type");
+	const char *data = oidc_util_request_state_get(r, "data");
+	int data_len = _oidc_str_to_int(oidc_util_request_state_get(r, "data_len"), 0);
+	const char *content_type = oidc_util_request_state_get(r, "content_type");
 	return oidc_http_send(r, data, data_len, content_type, OK);
 }
 

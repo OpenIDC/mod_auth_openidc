@@ -53,7 +53,7 @@
 #include "cfg/dir.h"            /* oidc_cfg_dir_config_create, oidc_cmd_dir_unautz_action_set, ... */
 #include "cfg/directives.h"     /* OIDCUnAutzAction, OIDCUnAuthAction */
 #include "handle/handle.h"      /* oidc_authz_24_checker_claim */
-#include "util/request_state.h" /* oidc_request_state_set, oidc_request_state_json_set_new */
+#include "util/request_state.h" /* oidc_util_request_state_set, oidc_util_request_state_json_set_new */
 /* clang-format on */
 
 #include <apr_pools.h>
@@ -119,7 +119,7 @@ static void fuzz_authz_claims_set(request_rec *r, const char *key, const char *s
 	if ((s_json == NULL) || (s_json[0] == '\0'))
 		return;
 	if ((oidc_json_decode_object(r, s_json, &json) == TRUE) && (json != NULL))
-		oidc_request_state_json_set_new(r, key, json);
+		oidc_util_request_state_json_set_new(r, key, json);
 }
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
@@ -204,7 +204,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
 	}
 	const char *require_args = sections[0];
 	if ((sections[1] != NULL) && (sections[1][0] != '\0'))
-		oidc_request_state_set(&r, OIDC_REQUEST_STATE_KEY_SCOPE, sections[1]);
+		oidc_util_request_state_set(&r, OIDC_REQUEST_STATE_KEY_SCOPE, sections[1]);
 	fuzz_authz_claims_set(&r, OIDC_REQUEST_STATE_KEY_IDTOKEN, sections[2]);
 	fuzz_authz_claims_set(&r, OIDC_REQUEST_STATE_KEY_CLAIMS, sections[3]);
 

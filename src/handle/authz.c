@@ -178,9 +178,9 @@ static apr_byte_t oidc_authz_match_pcre_string(request_rec *r, const char *spec,
 	if ((spec == NULL) || (val == NULL) || (key == NULL) || (preg == NULL))
 		return FALSE;
 
-	if (oidc_pcre_exec(r->pool, preg, s, (int)_oidc_strlen(s), &s_err) <= 0) {
+	if (oidc_util_pcre_exec(r->pool, preg, s, (int)_oidc_strlen(s), &s_err) <= 0) {
 		if (s_err)
-			oidc_debug(r, "oidc_pcre_exec error: %s", s_err);
+			oidc_debug(r, "oidc_util_pcre_exec error: %s", s_err);
 		return FALSE;
 	}
 
@@ -217,8 +217,9 @@ static apr_byte_t oidc_authz_match_pcre_array(request_rec *r, const char *spec, 
 			if (oidc_authz_match_pcre_string(r, spec, e, key, preg) == TRUE)
 				return TRUE;
 
-			// need to free any failed match to avoid a memory leak in subsequent calls to oidc_pcre_exec
-			oidc_pcre_free_match(preg);
+			// need to free any failed match to avoid a memory leak in subsequent calls to
+			// oidc_util_pcre_exec
+			oidc_util_pcre_free_match(preg);
 
 			continue;
 		}
@@ -239,7 +240,7 @@ static apr_byte_t oidc_authz_match_pcre(request_rec *r, const char *spec, oidc_j
 	if ((spec == NULL) || (val == NULL) || (key == NULL))
 		return FALSE;
 
-	preg = oidc_pcre_compile(r->pool, spec, &s_err);
+	preg = oidc_util_pcre_compile(r->pool, spec, &s_err);
 	if (preg == NULL) {
 		oidc_error(r, "pattern [%s] is not a valid regular expression: %s", spec, s_err ? s_err : "<n/a>");
 		return FALSE;
@@ -258,7 +259,7 @@ static apr_byte_t oidc_authz_match_pcre(request_rec *r, const char *spec, oidc_j
 	if (h->handler == NULL)
 		oidc_warn(r, "unhandled JSON object type [%d] for key \"%s\"", oidc_json_typeof(val), key);
 
-	oidc_pcre_free(preg);
+	oidc_util_pcre_free(preg);
 
 	return rc;
 }
@@ -422,9 +423,9 @@ static void oidc_authz_error_add(request_rec *r, const char *msg) {
  */
 static void oidc_authz_get_claims_idtoken_scope(request_rec *r, oidc_json_t **claims, oidc_json_t **id_token,
 						const char **scope) {
-	*claims = oidc_request_state_json_get(r, OIDC_REQUEST_STATE_KEY_CLAIMS);
-	*id_token = oidc_request_state_json_get(r, OIDC_REQUEST_STATE_KEY_IDTOKEN);
-	*scope = oidc_request_state_get(r, OIDC_REQUEST_STATE_KEY_SCOPE);
+	*claims = oidc_util_request_state_json_get(r, OIDC_REQUEST_STATE_KEY_CLAIMS);
+	*id_token = oidc_util_request_state_json_get(r, OIDC_REQUEST_STATE_KEY_IDTOKEN);
+	*scope = oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_SCOPE);
 }
 
 /*
@@ -460,15 +461,15 @@ static oidc_json_t *oidc_authz_merge_claims(request_rec *r) {
  * check if this request should be passed to the content handler without applying authorization
  */
 static apr_byte_t oidc_authz_skip_to_content_handler(request_rec *r) {
-	if (oidc_request_state_get(r, OIDC_REQUEST_STATE_KEY_DISCOVERY) != NULL)
+	if (oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_DISCOVERY) != NULL)
 		return TRUE;
-	if (oidc_request_state_get(r, OIDC_REQUEST_STATE_KEY_AUTHN_POST) != NULL)
+	if (oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_AUTHN_POST) != NULL)
 		return TRUE;
-	if (oidc_request_state_get(r, OIDC_REQUEST_STATE_KEY_AUTHN_PRESERVE) != NULL)
+	if (oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_AUTHN_PRESERVE) != NULL)
 		return TRUE;
-	if (oidc_request_state_get(r, OIDC_REQUEST_STATE_KEY_HTTP) != NULL)
+	if (oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_HTTP) != NULL)
 		return TRUE;
-	if (oidc_request_state_get(r, OIDC_REQUEST_STATE_KEY_HTML) != NULL)
+	if (oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_HTML) != NULL)
 		return TRUE;
 	return FALSE;
 }
@@ -963,7 +964,7 @@ static authz_status oidc_authz_24_unauthorized_user(request_rec *r) {
 
 	const char *location = oidc_http_hdr_out_location_get(r);
 
-	if ((oidc_request_state_get(r, OIDC_REQUEST_STATE_KEY_DISCOVERY) != NULL) && (location == NULL))
+	if ((oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_DISCOVERY) != NULL) && (location == NULL))
 		return AUTHZ_GRANTED;
 
 	if (location != NULL) {

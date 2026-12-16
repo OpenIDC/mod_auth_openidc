@@ -746,7 +746,7 @@ static void oidc_session_filtered_claim_record(request_rec *r, const oidc_cfg_t 
 static void oidc_session_jq_filter_apply(request_rec *r, const oidc_cfg_t *c, const char *session_key,
 					 oidc_json_t **dst) {
 	const oidc_apr_expr_t *filter = oidc_cfg_filter_claims_expr_get(c);
-	const char *s_filter = oidc_util_apr_expr_exec(r, filter, OIDC_APR_EXPR_RESULT_STRING);
+	const char *s_filter = oidc_util_expr_exec(r, filter, OIDC_APR_EXPR_RESULT_STRING);
 
 	if (filter == NULL)
 		return;

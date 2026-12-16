@@ -460,7 +460,7 @@ void oidc_http_hdr_set_trace_parent(request_rec *r, const oidc_cfg_t *c, const c
 	if (r->server->server_hostname)
 		hostname = r->server->server_hostname;
 
-	v = oidc_request_state_get(r, OIDC_REQUEST_STATE_TRACE_ID);
+	v = oidc_util_request_state_get(r, OIDC_REQUEST_STATE_TRACE_ID);
 
 	if (span == NULL) {
 		_oidc_memset(parent_id, 0, OIDC_TP_PARENT_ID_LEN);
@@ -488,7 +488,7 @@ void oidc_http_hdr_set_trace_parent(request_rec *r, const oidc_cfg_t *c, const c
 		}
 		for (i = 0; i < OIDC_TP_TRACE_ID_LEN; i++)
 			s_trace_id = apr_psprintf(r->pool, "%s%02x", s_trace_id, trace_id[i]);
-		oidc_request_state_set(r, OIDC_REQUEST_STATE_TRACE_ID, s_trace_id);
+		oidc_util_request_state_set(r, OIDC_REQUEST_STATE_TRACE_ID, s_trace_id);
 	} else {
 		s_trace_id = apr_pstrdup(r->pool, v);
 	}

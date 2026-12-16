@@ -2230,7 +2230,7 @@ START_TEST(test_handle_response_authorization_error_prompt_none) {
 			       oidc_http_url_encode(r, fingerprint));
 	int rc = oidc_response_authorization_redirect(r, c, session);
 	ck_assert_int_eq(rc, OK);
-	const char *head = oidc_request_state_get(r, "head");
+	const char *head = oidc_util_request_state_get(r, "head");
 	ck_assert_ptr_nonnull(head);
 	ck_assert_msg(_oidc_strstr(head, "session=logout") != NULL,
 		      "prompt=none error must redirect the parent window to logout");
@@ -2393,7 +2393,7 @@ START_TEST(test_handle_response_finish_form_post_restore) {
 
 	int rc = oidc_response_authorization_redirect(r, c, session);
 	ck_assert_int_eq(rc, OK);
-	const char *head = oidc_request_state_get(r, "head");
+	const char *head = oidc_util_request_state_get(r, "head");
 	ck_assert_ptr_nonnull(head);
 	ck_assert_msg(_oidc_strstr(head, "mod_auth_openidc_preserve_post_params") != NULL,
 		      "form_post finish must emit the POST-restore javascript");
@@ -2497,7 +2497,7 @@ START_TEST(test_handle_discovery_response_3rd_party_ignores_scopes_and_params) {
 	ck_assert_msg(_oidc_strstr(loc, "acr_values") == NULL,
 		      "attacker-chosen authorization request parameter must not reach the OP");
 	/* nor may it make the browser POST to the target_link_uri after login */
-	ck_assert_ptr_null(oidc_request_state_get(r, OIDC_REQUEST_STATE_KEY_DISCOVERY_CSRF));
+	ck_assert_ptr_null(oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_DISCOVERY_CSRF));
 }
 END_TEST
 
@@ -2795,7 +2795,7 @@ START_TEST(test_handle_discovery_response_csrf_and_authenticate) {
 	ck_assert_ptr_nonnull(loc);
 	ck_assert_ptr_nonnull(_oidc_strstr(loc, "https://idp.example.com/authorize"));
 	/* ...and records that it passed, so a preserved POST may be restored after login */
-	ck_assert_ptr_nonnull(oidc_request_state_get(r, OIDC_REQUEST_STATE_KEY_DISCOVERY_CSRF));
+	ck_assert_ptr_nonnull(oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_DISCOVERY_CSRF));
 
 	/* a mismatching pair fails the CSRF check (third-party initiated SSO, no dynamic
 	 * registration) but still resolves the (statically registered) provider */
@@ -3094,7 +3094,7 @@ static const char *e2e_dpop_proof_htm(request_rec *r, const char *proof) {
 
 /* the DPoP proof out of the JSON response body the endpoint sent */
 static const char *e2e_dpop_response_proof(request_rec *r) {
-	const char *body = oidc_request_state_get(r, "sent_body");
+	const char *body = oidc_util_request_state_get(r, "sent_body");
 	ck_assert_ptr_nonnull(body);
 	oidc_json_t *json = NULL;
 	ck_assert_int_eq(oidc_json_decode_object(r, body, &json), TRUE);
@@ -4747,7 +4747,7 @@ START_TEST(test_handle_mod_original_request_method_discovery_response) {
 	ck_assert_str_eq(oidc_request_original_method(r, c, TRUE), OIDC_METHOD_GET);
 
 	/* a Discovery response that passed its CSRF check may restore the preserved POST */
-	oidc_request_state_set(r, OIDC_REQUEST_STATE_KEY_DISCOVERY_CSRF, "");
+	oidc_util_request_state_set(r, OIDC_REQUEST_STATE_KEY_DISCOVERY_CSRF, "");
 	ck_assert_str_eq(oidc_request_original_method(r, c, TRUE), OIDC_METHOD_FORM_POST);
 
 	/* an unknown or absent value is not stored as-is but falls back to GET */
@@ -5292,7 +5292,7 @@ START_TEST(test_handle_jwks_request_never_publishes_private_key) {
 	APR_ARRAY_PUSH(c->public_keys, const oidc_jwk_t *) = jwk;
 
 	ck_assert_int_eq(oidc_jwks_request(r, c), OK);
-	ck_assert_int_eq(oidc_json_decode_object(r, oidc_request_state_get(r, "sent_body"), &json), TRUE);
+	ck_assert_int_eq(oidc_json_decode_object(r, oidc_util_request_state_get(r, "sent_body"), &json), TRUE);
 	const oidc_json_t *key = oidc_json_array_get(oidc_json_object_get(json, "keys"), 0);
 	ck_assert_ptr_nonnull(key);
 
@@ -6588,8 +6588,8 @@ START_TEST(test_handle_request_uri_happy_path) {
 	 * in the request state for the content handler to flush */
 	ck_assert_ptr_nonnull(r->user);
 	ck_assert_str_eq(r->user, "");
-	ck_assert_str_eq(oidc_request_state_get(r, "data"), jwt);
-	ck_assert_str_eq(oidc_request_state_get(r, "content_type"), OIDC_HTTP_CONTENT_TYPE_JWT);
+	ck_assert_str_eq(oidc_util_request_state_get(r, "data"), jwt);
+	ck_assert_str_eq(oidc_util_request_state_get(r, "content_type"), OIDC_HTTP_CONTENT_TYPE_JWT);
 	/* the cache entry is consumed in a single shot — a follow-up call must 404 */
 	char *check = NULL;
 	oidc_cache_get_request_uri(r, ref, &check);
@@ -6793,7 +6793,7 @@ START_TEST(test_handle_dispatch_empty_args_routes_to_implicit_flow) {
 	 * state key and stamps r->user="" so the content handler runs */
 	ck_assert_ptr_nonnull(r->user);
 	ck_assert_str_eq(r->user, "");
-	const char *html = oidc_request_state_get(r, "body");
+	const char *html = oidc_util_request_state_get(r, "body");
 	ck_assert_ptr_nonnull(html);
 	ck_assert_msg(_oidc_strstr(html, "form") != NULL,
 		      "implicit-flow body must contain the fragment-collecting form");
@@ -7162,7 +7162,7 @@ START_TEST(test_handle_authz_24_claim_granted_from_idtoken) {
 	r->user = apr_pstrdup(r->pool, "alice");
 	/* seed an id_token in the request state so merge_claims has something to evaluate */
 	oidc_json_t *id_token = json_pack("{s:s}", "sub", "alice");
-	oidc_request_state_json_set(r, OIDC_REQUEST_STATE_KEY_IDTOKEN, id_token);
+	oidc_util_request_state_json_set(r, OIDC_REQUEST_STATE_KEY_IDTOKEN, id_token);
 	oidc_json_decref(id_token);
 
 	authz_status rc = oidc_authz_24_checker_claim(r, "claim sub:alice", NULL);
@@ -7178,7 +7178,7 @@ START_TEST(test_handle_authz_24_claims_expr_granted) {
 	request_rec *r = oidc_test_request_get();
 	r->user = apr_pstrdup(r->pool, "alice");
 	oidc_json_t *id_token = json_pack("{s:s,s:[s,s]}", "sub", "alice", "groups", "users", "admins");
-	oidc_request_state_json_set(r, OIDC_REQUEST_STATE_KEY_IDTOKEN, id_token);
+	oidc_util_request_state_json_set(r, OIDC_REQUEST_STATE_KEY_IDTOKEN, id_token);
 	oidc_json_decref(id_token);
 
 	/* NB: the Require line is split on unquoted whitespace by ap_getword_conf,
@@ -7193,7 +7193,7 @@ START_TEST(test_handle_authz_24_claims_expr_denied) {
 	request_rec *r = oidc_test_request_get();
 	r->user = apr_pstrdup(r->pool, "alice");
 	oidc_json_t *id_token = json_pack("{s:s}", "sub", "alice");
-	oidc_request_state_json_set(r, OIDC_REQUEST_STATE_KEY_IDTOKEN, id_token);
+	oidc_util_request_state_json_set(r, OIDC_REQUEST_STATE_KEY_IDTOKEN, id_token);
 	oidc_json_decref(id_token);
 
 	authz_status rc = oidc_authz_24_checker_claims_expr(r, ".sub==\"bob\"", NULL);
@@ -7220,7 +7220,7 @@ START_TEST(test_handle_authz_24_anonymous_skip_via_discovery_state) {
 	request_rec *r = oidc_test_request_get();
 	r->user = apr_pstrdup(r->pool, "");
 	/* discovery state set => skip_to_content_handler short-circuits to GRANTED */
-	oidc_request_state_set(r, OIDC_REQUEST_STATE_KEY_DISCOVERY, "1");
+	oidc_util_request_state_set(r, OIDC_REQUEST_STATE_KEY_DISCOVERY, "1");
 
 	authz_status rc = oidc_authz_24_checker_claim(r, "claim sub:nobody", NULL);
 	ck_assert_int_eq(rc, AUTHZ_GRANTED);
@@ -7289,7 +7289,7 @@ START_TEST(test_handle_authz_24_unautz_authenticate_redirects) {
 	ck_assert_ptr_null(apr_table_get(r->headers_out, "Location"));
 	/* oidc_util_html_send writes straight to the response body via ap_pass_brigade; the
 	 * test stub captures that under the "sent_body" request state key */
-	const char *body = oidc_request_state_get(r, "sent_body");
+	const char *body = oidc_util_request_state_get(r, "sent_body");
 	ck_assert_ptr_nonnull(body);
 	ck_assert_msg(_oidc_strstr(body, "https://idp.example.com/authorize") != NULL,
 		      "stepup body carries the authorization redirect");
@@ -7313,7 +7313,7 @@ START_TEST(test_handle_authz_24_unautz_authenticate_xhr_denied_401) {
 	authz_status rc = oidc_authz_24_checker_claim(r, "claim sub:bob", NULL);
 	ck_assert_int_eq(rc, AUTHZ_DENIED);
 	ck_assert_ptr_null(apr_table_get(r->headers_out, "Location"));
-	ck_assert_ptr_null(oidc_request_state_get(r, "sent_body"));
+	ck_assert_ptr_null(oidc_util_request_state_get(r, "sent_body"));
 }
 END_TEST
 
@@ -7337,7 +7337,7 @@ START_TEST(test_handle_authz_24_unautz_authenticate_expr_bypasses_xhr_check) {
 	authz_status rc = oidc_authz_24_checker_claim(r, "claim sub:bob", NULL);
 	ck_assert_int_eq(rc, AUTHZ_DENIED);
 	/* the XHR header did NOT stop the redirect: the stepup HTML-refresh page was sent */
-	const char *body = oidc_request_state_get(r, "sent_body");
+	const char *body = oidc_util_request_state_get(r, "sent_body");
 	ck_assert_ptr_nonnull(body);
 	ck_assert_msg(_oidc_strstr(body, "https://idp.example.com/authorize") != NULL,
 		      "stepup body carries the authorization redirect despite the XHR header");
@@ -7470,7 +7470,7 @@ START_TEST(test_handle_request_authenticate_user_discovery_and_static_metadata) 
 			 OK);
 	ck_assert_ptr_nonnull(r->user);
 	ck_assert_str_eq(r->user, "");
-	ck_assert_ptr_nonnull(oidc_request_state_get(r, OIDC_REQUEST_STATE_KEY_DISCOVERY));
+	ck_assert_ptr_nonnull(oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_DISCOVERY));
 	apr_dir_remove(tmpl, r->pool);
 }
 END_TEST
@@ -7576,7 +7576,7 @@ START_TEST(test_handle_content_handler_info_session_not_authenticated) {
 	ck_assert_int_eq(oidc_content_handler(r), HTTP_UNAUTHORIZED);
 
 	/* nothing was sent for any of them */
-	ck_assert_ptr_null(oidc_request_state_get(r, "sent_body"));
+	ck_assert_ptr_null(oidc_util_request_state_get(r, "sent_body"));
 }
 END_TEST
 
@@ -7593,7 +7593,7 @@ START_TEST(test_handle_content_handler_info_session_inherited) {
 	r->user = "alice";
 	r->ap_auth_type = "OpenID-Connect";
 	ck_assert_int_eq(oidc_content_handler(r), OK);
-	const char *body = oidc_request_state_get(r, "sent_body");
+	const char *body = oidc_util_request_state_get(r, "sent_body");
 	ck_assert_ptr_nonnull(body);
 	ck_assert_ptr_nonnull(_oidc_strstr(body, "\"" OIDC_HOOK_INFO_ACCES_TOKEN "\""));
 }
@@ -7618,7 +7618,7 @@ START_TEST(test_handle_content_handler_discovery_state) {
 	 * 302-to-external-page path rather than dereferencing a NULL metadata dir */
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCDiscoverURL);
 	ck_assert_ptr_null(oidc_cmd_dir_discover_url_set(cmd, dir_cfg, "https://disco.example.com/select"));
-	oidc_request_state_set(r, OIDC_REQUEST_STATE_KEY_DISCOVERY, "1");
+	oidc_util_request_state_set(r, OIDC_REQUEST_STATE_KEY_DISCOVERY, "1");
 	int rc = oidc_content_handler(r);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 }

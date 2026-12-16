@@ -230,13 +230,13 @@ void oidc_pass_tokens_to_request_state(request_rec *r, const oidc_session_t *ses
 	const char *scope = oidc_session_get_scope(r, session);
 
 	if (id_token != NULL)
-		oidc_request_state_json_set(r, OIDC_REQUEST_STATE_KEY_IDTOKEN, id_token);
+		oidc_util_request_state_json_set(r, OIDC_REQUEST_STATE_KEY_IDTOKEN, id_token);
 
 	if (claims != NULL)
-		oidc_request_state_json_set(r, OIDC_REQUEST_STATE_KEY_CLAIMS, claims);
+		oidc_util_request_state_json_set(r, OIDC_REQUEST_STATE_KEY_CLAIMS, claims);
 
 	if (scope != NULL)
-		oidc_request_state_set(r, OIDC_REQUEST_STATE_KEY_SCOPE, scope);
+		oidc_util_request_state_set(r, OIDC_REQUEST_STATE_KEY_SCOPE, scope);
 }
 
 /*

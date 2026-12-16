@@ -617,7 +617,7 @@ int oidc_discovery_response(request_rec *r, oidc_cfg_t *c) {
 	/* Only a CSRF-validated Discovery response may control scopes, authorization parameters or the method
 	 * of the original request, which oidc_request_original_method reads from this request state. */
 	if (csrf_valid == TRUE)
-		oidc_request_state_set(r, OIDC_REQUEST_STATE_KEY_DISCOVERY_CSRF, "");
+		oidc_util_request_state_set(r, OIDC_REQUEST_STATE_KEY_DISCOVERY_CSRF, "");
 	if (csrf_valid == FALSE) {
 		if ((path_scopes != NULL) || (auth_request_params != NULL))
 			oidc_warn(r,

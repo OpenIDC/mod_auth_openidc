@@ -1050,7 +1050,7 @@ int oidc_oauth_check_userid(request_rec *r, oidc_cfg_t *c, const char *access_to
 
 	/* store the parsed token (cq. the claims from the response) in the request state so it can be accessed by the
 	 * authz routines */
-	oidc_request_state_json_set(r, OIDC_REQUEST_STATE_KEY_CLAIMS, claims);
+	oidc_util_request_state_json_set(r, OIDC_REQUEST_STATE_KEY_CLAIMS, claims);
 
 	/* set the request user */
 	if (oidc_oauth_set_request_user(r, c, claims) == FALSE) {

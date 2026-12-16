@@ -85,15 +85,15 @@ static apr_hash_t *oidc_request_state(request_rec *rr) {
  * set a name/value pair in the mod_auth_openidc-specific request context
  * (used for passing state between various Apache request processing stages and hook callbacks)
  */
-void oidc_request_state_set(request_rec *r, const char *key, const char *value) {
-	oidc_request_state_set_bytes(r, key, value, (value != NULL) ? _oidc_strlen(value) : 0);
+void oidc_util_request_state_set(request_rec *r, const char *key, const char *value) {
+	oidc_util_request_state_set_bytes(r, key, value, (value != NULL) ? _oidc_strlen(value) : 0);
 }
 
 /*
  * set a name/value pair in the mod_auth_openidc-specific request context, where the value is a
  * (possibly binary) buffer of len bytes; a NULL value removes the entry
  */
-void oidc_request_state_set_bytes(request_rec *r, const char *key, const char *value, apr_size_t len) {
+void oidc_util_request_state_set_bytes(request_rec *r, const char *key, const char *value, apr_size_t len) {
 
 	/* get a handle to the global state, which is a hash table */
 	apr_hash_t *state = oidc_request_state(r);
@@ -112,7 +112,7 @@ void oidc_request_state_set_bytes(request_rec *r, const char *key, const char *v
  * get a name/value pair from the mod_auth_openidc-specific request context
  * (used for passing state between various Apache request processing stages and hook callbacks)
  */
-const char *oidc_request_state_get(request_rec *r, const char *key) {
+const char *oidc_util_request_state_get(request_rec *r, const char *key) {
 
 	/* get a handle to the global state, which is a hash table */
 	apr_hash_t *state = oidc_request_state(r);
@@ -125,7 +125,7 @@ const char *oidc_request_state_get(request_rec *r, const char *key) {
  * get a name/json object pair from the mod_auth_openidc-specific request context
  * (used for passing state between various Apache request processing stages and hook callbacks)
  */
-oidc_json_t *oidc_request_state_json_get(request_rec *r, const char *key) {
+oidc_json_t *oidc_util_request_state_json_get(request_rec *r, const char *key) {
 
 	/* get a handle to the global state, which is a hash table */
 	apr_hash_t *state = oidc_request_state(r);
@@ -137,7 +137,7 @@ oidc_json_t *oidc_request_state_json_get(request_rec *r, const char *key) {
 /*
  * APR pool cleanup callback that releases a request-state JSON object
  */
-static apr_status_t oidc_request_state_json_cleanup(void *json) {
+static apr_status_t oidc_util_request_state_json_cleanup(void *json) {
 	oidc_json_decref((oidc_json_t *)json);
 	return APR_SUCCESS;
 }
@@ -147,7 +147,7 @@ static apr_status_t oidc_request_state_json_cleanup(void *json) {
  * ownership of (i.e. "stealing", jansson-style "_new" semantics) the provided reference
  * (used for passing state between various Apache request processing stages and hook callbacks)
  */
-void oidc_request_state_json_set_new(request_rec *r, const char *key, oidc_json_t *value) {
+void oidc_util_request_state_json_set_new(request_rec *r, const char *key, oidc_json_t *value) {
 
 	/* get a handle to the global state, which is a hash table */
 	apr_hash_t *state = oidc_request_state(r);
@@ -155,7 +155,7 @@ void oidc_request_state_json_set_new(request_rec *r, const char *key, oidc_json_
 	/* register a cleanup for the json object on the pool of the (main) request that owns the
 	 * state hash: a subrequest pool would be destroyed while the state may still be in use */
 	request_rec *main_r = (r->main != NULL) ? r->main : r;
-	apr_pool_cleanup_register(main_r->pool, value, oidc_request_state_json_cleanup, apr_pool_cleanup_null);
+	apr_pool_cleanup_register(main_r->pool, value, oidc_util_request_state_json_cleanup, apr_pool_cleanup_null);
 
 	/* put the name/value pair in that hash table */
 	apr_hash_set(state, key, APR_HASH_KEY_STRING, value);
@@ -165,8 +165,8 @@ void oidc_request_state_json_set_new(request_rec *r, const char *key, oidc_json_
  * set a name/json object pair in the mod_auth_openidc-specific request context
  * (used for passing state between various Apache request processing stages and hook callbacks)
  */
-void oidc_request_state_json_set(request_rec *r, const char *key, const oidc_json_t *value) {
+void oidc_util_request_state_json_set(request_rec *r, const char *key, const oidc_json_t *value) {
 
 	/* make a copy of the json object because the session object in the caller will be cleared */
-	oidc_request_state_json_set_new(r, key, oidc_json_copy(value));
+	oidc_util_request_state_json_set_new(r, key, oidc_json_copy(value));
 }

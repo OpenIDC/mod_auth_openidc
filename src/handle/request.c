@@ -229,7 +229,7 @@ static int oidc_request_auth_send_get(request_rec *r, const struct oidc_provider
 
 	// NB: if a template is in use, we should not override
 	// OIDC_REQUEST_STATE_KEY_HTTP with OIDC_REQUEST_STATE_KEY_AUTHN_PRESERVE
-	if (oidc_request_state_get(r, OIDC_REQUEST_STATE_KEY_HTTP) != NULL)
+	if (oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_HTTP) != NULL)
 		return OK;
 
 	/* signal this to the content handler */
@@ -317,7 +317,7 @@ int oidc_request_authenticate_user(request_rec *r, oidc_cfg_t *c, oidc_provider_
 			 * No authentication done but request not allowed without authentication
 			 * by setting r->user
 			 */
-			oidc_request_state_set(r, OIDC_REQUEST_STATE_KEY_DISCOVERY, "");
+			oidc_util_request_state_set(r, OIDC_REQUEST_STATE_KEY_DISCOVERY, "");
 			oidc_debug(r, "defer discovery to the content handler, setting r->user=\"\"");
 			r->user = "";
 
@@ -430,7 +430,7 @@ const char *oidc_request_original_method(request_rec *r, oidc_cfg_t *cfg, apr_by
 			 * login, with the new session and from our own origin, turning a cross-site link into a
 			 * same-origin POST that SameSite cookies and Origin checks no longer stop
 			 */
-			if (oidc_request_state_get(r, OIDC_REQUEST_STATE_KEY_DISCOVERY_CSRF) != NULL)
+			if (oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_DISCOVERY_CSRF) != NULL)
 				method = OIDC_METHOD_FORM_POST;
 			else
 				oidc_warn(

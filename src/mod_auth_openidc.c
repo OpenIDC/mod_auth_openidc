@@ -428,7 +428,7 @@ static int oidc_redirect_uri_handle_info(request_rec *r, oidc_cfg_t *c, oidc_ses
 
 	// record whether the session was modified and needs to be saved in the cache
 	if (needs_save)
-		oidc_request_state_set(r, OIDC_REQUEST_STATE_KEY_SAVE, "");
+		oidc_util_request_state_set(r, OIDC_REQUEST_STATE_KEY_SAVE, "");
 
 	return rc;
 }

@@ -211,7 +211,7 @@ START_TEST(test_metrics_child_pool_cleanup_stops_and_flushes) {
 	apr_pool_destroy(pchild);
 	r->args = "format=internal&reset=false";
 	ck_assert_int_eq(oidc_metrics_handle_request(r), OK);
-	const char *body = oidc_request_state_get(r, "sent_body");
+	const char *body = oidc_util_request_state_get(r, "sent_body");
 	ck_assert_msg((body != NULL) && (_oidc_strstr(body, "\"200\"") != NULL), "flushed: [%.300s]", body);
 
 	metrics_subsystem_teardown(r);
@@ -231,7 +231,7 @@ START_TEST(test_metrics_handle_request_format_status) {
 	r->args = "format=status";
 	int rc = oidc_content_handler(r);
 	ck_assert_int_eq(rc, OK);
-	const char *body = oidc_request_state_get(r, "sent_body");
+	const char *body = oidc_util_request_state_get(r, "sent_body");
 	ck_assert_ptr_nonnull(body);
 	ck_assert_msg(_oidc_strncmp(body, "OK\n", 3) == 0, "body starts with [%.200s]", body);
 	const char *cache_ok = apr_psprintf(r->pool, "cache: %s: ok", oidc_test_cache_name());
@@ -251,7 +251,7 @@ START_TEST(test_metrics_readiness_not_collected) {
 	r->parsed_uri.path = "/metrics";
 	r->args = "format=status";
 	ck_assert_int_eq(oidc_content_handler(r), OK);
-	const char *body = oidc_request_state_get(r, "sent_body");
+	const char *body = oidc_util_request_state_get(r, "sent_body");
 	ck_assert_ptr_nonnull(body);
 	ck_assert_msg(_oidc_strncmp(body, "OK\n", 3) == 0, "body starts with [%.200s]", body);
 
@@ -439,7 +439,7 @@ START_TEST(test_metrics_handle_request_flushed_json_default_no_reset) {
 	/* the counter must still be there afterwards */
 	r->args = "format=status&server_name=www.example.com&counter=provider.http.response.code&value=200";
 	ck_assert_int_eq(oidc_metrics_handle_request(r), OK);
-	const char *body = oidc_request_state_get(r, "sent_body");
+	const char *body = oidc_util_request_state_get(r, "sent_body");
 	ck_assert_ptr_nonnull(body);
 	ck_assert_msg(_oidc_strstr(body, "OK: 1") != NULL,
 		      "expected the counter to survive a default format=json request, got: %s", body);
@@ -466,7 +466,7 @@ START_TEST(test_metrics_handle_request_flushed_reset_nested_counter) {
 	r->args = "format=status&server_name=www.example.com&counter=provider.http.response.code&value=200";
 	rc = oidc_metrics_handle_request(r);
 	ck_assert_int_eq(rc, OK);
-	const char *body = oidc_request_state_get(r, "sent_body");
+	const char *body = oidc_util_request_state_get(r, "sent_body");
 	ck_assert_ptr_nonnull(body);
 	ck_assert_msg(_oidc_strstr(body, "OK: 0") != NULL, "expected the reset counter to read back as 0, got: %s",
 		      body);
@@ -508,7 +508,7 @@ START_TEST(test_metrics_handle_request_flushed_reset_timing) {
 
 	r->args = "format=json&reset=false";
 	ck_assert_int_eq(oidc_metrics_handle_request(r), OK);
-	timing = e2e_metrics_json_provider_token(r, oidc_request_state_get(r, "sent_body"), &json);
+	timing = e2e_metrics_json_provider_token(r, oidc_util_request_state_get(r, "sent_body"), &json);
 	int n = 0;
 	for (void *iter = oidc_json_object_iter(timing); iter != NULL;
 	     iter = oidc_json_object_iter_next(timing, iter)) {
@@ -541,7 +541,7 @@ START_TEST(test_metrics_handle_request_flushed_counter_inc_twice_before_flush) {
 	r->args = "format=status&server_name=www.example.com&counter=provider.http.response.code&value=200";
 	int rc = oidc_metrics_handle_request(r);
 	ck_assert_int_eq(rc, OK);
-	const char *body = oidc_request_state_get(r, "sent_body");
+	const char *body = oidc_util_request_state_get(r, "sent_body");
 	ck_assert_ptr_nonnull(body);
 	ck_assert_msg(_oidc_strstr(body, "OK: 2") != NULL,
 		      "expected the twice-incremented counter to read back as 2, got: %s", body);
@@ -559,7 +559,7 @@ static const char *metrics_json_wait_for(request_rec *r, const char *needle, int
 	while (waited <= max_ms) {
 		r->args = "format=json&reset=false";
 		ck_assert_int_eq(oidc_metrics_handle_request(r), OK);
-		body = oidc_request_state_get(r, "sent_body");
+		body = oidc_util_request_state_get(r, "sent_body");
 		if ((body != NULL) && (_oidc_strstr(body, needle) != NULL))
 			return body;
 		apr_sleep(apr_time_from_msec(100));
@@ -617,7 +617,7 @@ START_TEST(test_metrics_flushed_twice_updates_entries) {
 	 * "200" counter must show the merged value of 2 */
 	r->args = "format=prometheus&reset=false";
 	ck_assert_int_eq(oidc_metrics_handle_request(r), OK);
-	body = oidc_request_state_get(r, "sent_body");
+	body = oidc_util_request_state_get(r, "sent_body");
 	ck_assert_ptr_nonnull(body);
 	ck_assert_msg(_oidc_strstr(body, "oidc_authn_request_error_url") != NULL, "body starts with [%.200s]", body);
 	ck_assert_msg(_oidc_strstr(body, "value=\"200\"} 2") != NULL, "body starts with [%.200s]", body);
@@ -629,7 +629,7 @@ START_TEST(test_metrics_flushed_twice_updates_entries) {
 	r->args = "format=status&server_name=www.example.com&counter=claim.id_token"
 		  "&name=email&value=alice%40example.com";
 	ck_assert_int_eq(oidc_metrics_handle_request(r), OK);
-	body = oidc_request_state_get(r, "sent_body");
+	body = oidc_util_request_state_get(r, "sent_body");
 	ck_assert_ptr_nonnull(body);
 	ck_assert_msg(_oidc_strstr(body, "OK: 2") != NULL, "body starts with [%.200s]", body);
 
@@ -659,7 +659,7 @@ START_TEST(test_metrics_prometheus_escapes_claim_labels) {
 
 	r->args = "format=prometheus&reset=false";
 	ck_assert_int_eq(oidc_metrics_handle_request(r), OK);
-	const char *body = oidc_request_state_get(r, "sent_body");
+	const char *body = oidc_util_request_state_get(r, "sent_body");
 	ck_assert_ptr_nonnull(body);
 	ck_assert_msg(_oidc_strstr(body, "name=\"display\\\"\\\\\\nname\"") != NULL, "body starts with [%.200s]", body);
 	ck_assert_msg(_oidc_strstr(body, "value=\"quote\\\"slash\\\\line\\nnext\"} 1") != NULL,
@@ -679,7 +679,7 @@ START_TEST(test_metrics_histogram_boundary_inclusive) {
 
 	r->args = "format=prometheus&reset=false";
 	ck_assert_int_eq(oidc_metrics_handle_request(r), OK);
-	const char *body = oidc_request_state_get(r, "sent_body");
+	const char *body = oidc_util_request_state_get(r, "sent_body");
 	ck_assert_ptr_nonnull(body);
 	ck_assert_msg(
 	    _oidc_strstr(body, "oidc_provider_token_seconds_bucket{le=\"0.001\",server_name=\"www.example.com\"} 1") !=
@@ -714,7 +714,7 @@ START_TEST(test_metrics_counter_mixed_default_and_values) {
 
 	r->args = "format=prometheus&reset=false";
 	ck_assert_int_eq(oidc_metrics_handle_request(r), OK);
-	const char *body = oidc_request_state_get(r, "sent_body");
+	const char *body = oidc_util_request_state_get(r, "sent_body");
 	ck_assert_ptr_nonnull(body);
 	ck_assert_msg(_oidc_strstr(body, "oidc_authz_error_oauth20{server_name=\"www.example.com\",value=\"_\"} 2") !=
 			  NULL,
@@ -735,16 +735,16 @@ START_TEST(test_metrics_counter_mixed_default_and_values) {
 	 * it did for as long as the counter was not recorded with values, and a labeled count by its value */
 	r->args = "format=status&server_name=www.example.com&counter=authz.error.oauth20";
 	ck_assert_int_eq(oidc_metrics_handle_request(r), OK);
-	ck_assert_str_eq(oidc_request_state_get(r, "sent_body"), "OK: 2\n");
+	ck_assert_str_eq(oidc_util_request_state_get(r, "sent_body"), "OK: 2\n");
 	r->args = "format=status&server_name=www.example.com&counter=authz.error.oauth20&value=exp";
 	ck_assert_int_eq(oidc_metrics_handle_request(r), OK);
-	ck_assert_str_eq(oidc_request_state_get(r, "sent_body"), "OK: 1\n");
+	ck_assert_str_eq(oidc_util_request_state_get(r, "sent_body"), "OK: 1\n");
 	/* a counter that is only recorded with values has no such count */
 	oidc_metrics_counter_inc(r, OM_PROVIDER_HTTP_RESPONSE_CODE, NULL, "200");
 	ck_assert_ptr_nonnull(metrics_json_wait_for(r, "\"200\"", 5000));
 	r->args = "format=status&server_name=www.example.com&counter=provider.http.response.code";
 	ck_assert_int_eq(oidc_metrics_handle_request(r), OK);
-	ck_assert_str_eq(oidc_request_state_get(r, "sent_body"), "OK\n");
+	ck_assert_str_eq(oidc_util_request_state_get(r, "sent_body"), "OK\n");
 
 	e2e_metrics_teardown_flushed(r);
 }
@@ -782,7 +782,7 @@ START_TEST(test_metrics_flushed_gap_counters) {
 
 	r->args = "format=prometheus&reset=false";
 	ck_assert_int_eq(oidc_metrics_handle_request(r), OK);
-	body = oidc_request_state_get(r, "sent_body");
+	body = oidc_util_request_state_get(r, "sent_body");
 	ck_assert_ptr_nonnull(body);
 	ck_assert_msg(_oidc_strstr(body, "oidc_provider_jwks_error") != NULL, "body starts with [%.200s]", body);
 	ck_assert_msg(_oidc_strstr(body, "oidc_provider_par_error") != NULL, "body starts with [%.200s]", body);
@@ -882,7 +882,7 @@ START_TEST(test_metrics_flush_errors_reported) {
 	while (waited <= 5000) {
 		r->args = "format=prometheus&reset=false";
 		ck_assert_int_eq(oidc_metrics_handle_request(r), OK);
-		body = oidc_request_state_get(r, "sent_body");
+		body = oidc_util_request_state_get(r, "sent_body");
 		if ((body != NULL) && (_oidc_strstr(body, "oidc_metrics_flush_errors 1") != NULL))
 			break;
 		apr_sleep(apr_time_from_msec(100));

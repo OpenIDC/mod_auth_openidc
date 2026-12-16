@@ -46,8 +46,8 @@
 /*
  * parse an Apache expression
  */
-char *oidc_util_apr_expr_parse(cmd_parms *cmd, const char *str, oidc_apr_expr_t **expr,
-			       oidc_apr_expr_result_t result_type) {
+char *oidc_util_expr_parse(cmd_parms *cmd, const char *str, oidc_apr_expr_t **expr,
+			   oidc_apr_expr_result_t result_type) {
 	char *rv = NULL;
 	if ((str == NULL) || (expr == NULL))
 		return NULL;
@@ -71,7 +71,7 @@ char *oidc_util_apr_expr_parse(cmd_parms *cmd, const char *str, oidc_apr_expr_t 
 /*
  * execute an Apache expression
  */
-const char *oidc_util_apr_expr_exec(request_rec *r, const oidc_apr_expr_t *expr, oidc_apr_expr_result_t result_type) {
+const char *oidc_util_expr_exec(request_rec *r, const oidc_apr_expr_t *expr, oidc_apr_expr_result_t result_type) {
 	const char *expr_result = NULL;
 	if (expr == NULL)
 		return NULL;

@@ -403,17 +403,17 @@ START_TEST(test_util_expr_parse) {
 	// NB: stub only
 
 	expr = NULL;
-	rv = oidc_util_apr_expr_parse(cmd, NULL, &expr, OIDC_APR_EXPR_RESULT_BOOLEAN);
+	rv = oidc_util_expr_parse(cmd, NULL, &expr, OIDC_APR_EXPR_RESULT_BOOLEAN);
 	ck_assert_ptr_null(rv);
 	ck_assert_ptr_null(expr);
 
 	//	expr = NULL;
-	//	rv = oidc_util_apr_expr_parse(cmd, "% ||| true)", &expr, FALSE);
+	//	rv = oidc_util_expr_parse(cmd, "% ||| true)", &expr, FALSE);
 	//	ck_assert_ptr_nonnull(rv);
 	//	ck_assert_ptr_null(expr);
 
 	expr = NULL;
-	rv = oidc_util_apr_expr_parse(cmd, "", &expr, OIDC_APR_EXPR_RESULT_STRING);
+	rv = oidc_util_expr_parse(cmd, "", &expr, OIDC_APR_EXPR_RESULT_STRING);
 	ck_assert_ptr_null(rv);
 	ck_assert_ptr_nonnull(expr);
 }
@@ -428,21 +428,21 @@ START_TEST(test_util_expr_exec) {
 
 	// NB: stub only
 	expr = NULL;
-	rv = oidc_util_apr_expr_parse(cmd, "true", &expr, OIDC_APR_EXPR_RESULT_BOOLEAN);
+	rv = oidc_util_expr_parse(cmd, "true", &expr, OIDC_APR_EXPR_RESULT_BOOLEAN);
 	ck_assert_ptr_null(rv);
 	ck_assert_ptr_nonnull(expr);
 
 	// NB: stub only
-	result = oidc_util_apr_expr_exec(r, expr, OIDC_APR_EXPR_RESULT_STRING);
+	result = oidc_util_expr_exec(r, expr, OIDC_APR_EXPR_RESULT_STRING);
 	ck_assert_ptr_nonnull(result);
 	ck_assert_str_eq(result, "true");
 	// NB: stub only
-	result = oidc_util_apr_expr_exec(r, expr, OIDC_APR_EXPR_RESULT_BOOLEAN);
+	result = oidc_util_expr_exec(r, expr, OIDC_APR_EXPR_RESULT_BOOLEAN);
 	ck_assert_ptr_null(result);
 
 	// NB: stub only
 	expr = NULL;
-	rv = oidc_util_apr_expr_parse(cmd, "#", &expr, OIDC_APR_EXPR_RESULT_BOOLEAN);
+	rv = oidc_util_expr_parse(cmd, "#", &expr, OIDC_APR_EXPR_RESULT_BOOLEAN);
 	ck_assert_ptr_nonnull(rv);
 	ck_assert_ptr_null(expr);
 }
@@ -759,7 +759,7 @@ START_TEST(test_util_html_content) {
 	rv = oidc_util_html_content_prep(r, "test_util_html_content", "test title", "test head", "onload", "test body");
 	ck_assert_msg(rv == OK, "oidc_util_html_content_prep did not return OK: %d", rv);
 	ck_assert_str_eq(r->user, "");
-	ck_assert_str_eq(oidc_request_state_get(r, "title"), "test title");
+	ck_assert_str_eq(oidc_util_request_state_get(r, "title"), "test title");
 
 	r->user = NULL;
 	rv = oidc_util_html_content_send(r);
@@ -795,9 +795,9 @@ START_TEST(test_util_html_template) {
 	ck_assert_msg(rv == OK, "oidc_util_html_send_in_template did not return OK: %d", rv);
 	ck_assert_int_eq(_oidc_strlen(template_contents), 489);
 	ck_assert_int_eq(_oidc_strncmp(template_contents, "<!DOCTYPE HTML PUBLIC", 10), 0);
-	ck_assert_str_eq(oidc_request_state_get(r, "data_len"), "493");
-	ck_assert_ptr_nonnull(_oidc_strstr(oidc_request_state_get(r, "data"), "window.location='arg2"));
-	ck_assert_str_eq(oidc_request_state_get(r, "content_type"), "text/html");
+	ck_assert_str_eq(oidc_util_request_state_get(r, "data_len"), "493");
+	ck_assert_ptr_nonnull(_oidc_strstr(oidc_util_request_state_get(r, "data"), "window.location='arg2"));
+	ck_assert_str_eq(oidc_util_request_state_get(r, "content_type"), "text/html");
 }
 END_TEST
 
@@ -826,7 +826,7 @@ START_TEST(test_util_html_template_escape_and_format) {
 	rv = oidc_util_html_send_in_template(r, path, &contents, "<script>", OIDC_POST_PRESERVE_ESCAPE_HTML, NULL,
 					     OIDC_POST_PRESERVE_ESCAPE_NONE);
 	ck_assert_int_eq(rv, OK);
-	ck_assert_str_eq(oidc_request_state_get(r, "data"), "100% <b>&lt;script&gt;</b>");
+	ck_assert_str_eq(oidc_util_request_state_get(r, "data"), "100% <b>&lt;script&gt;</b>");
 
 	/* a specifier that is neither "%s" nor "%%" is refused outright: passing e.g. "%n" on to
 	 * apr_psprintf is what the format check exists to prevent */
@@ -1724,9 +1724,9 @@ START_TEST(test_util_pcre_get_substring_error_arms) {
 	/* a pattern without a capture group matches, but group 1 can never be extracted;
 	 * the reported reason is mapped from the match rc the caller passes in - drive
 	 * each arm of that mapping */
-	struct oidc_pcre *pcre = oidc_pcre_compile(pool, "[a-z]+", &err);
+	struct oidc_pcre *pcre = oidc_util_pcre_compile(pool, "[a-z]+", &err);
 	ck_assert_ptr_nonnull(pcre);
-	ck_assert_int_gt(oidc_pcre_exec(pool, pcre, "abc", 3, &err), 0);
+	ck_assert_int_gt(oidc_util_pcre_exec(pool, pcre, "abc", 3, &err), 0);
 
 	const struct {
 		int rc;
@@ -1741,15 +1741,15 @@ START_TEST(test_util_pcre_get_substring_error_arms) {
 	for (unsigned int i = 0; i < sizeof(arms) / sizeof(arms[0]); i++) {
 		err = NULL;
 		sub = NULL;
-		ck_assert_int_lt(oidc_pcre_get_substring(pool, pcre, "abc", arms[i].rc, &sub, &err), 1);
+		ck_assert_int_lt(oidc_util_pcre_get_substring(pool, pcre, "abc", arms[i].rc, &sub, &err), 1);
 		ck_assert_ptr_null(sub);
 		ck_assert_ptr_nonnull(err);
 		ck_assert_msg(_oidc_strstr(err, arms[i].reason) != NULL, "expected \"%s\" in error, got: %s",
 			      arms[i].reason, err);
 	}
 
-	oidc_pcre_free_match(pcre);
-	oidc_pcre_free(pcre);
+	oidc_util_pcre_free_match(pcre);
+	oidc_util_pcre_free(pcre);
 }
 END_TEST
 
@@ -1770,13 +1770,13 @@ START_TEST(test_util_pcre_compile_failure_allocates_nothing) {
 	ck_assert_int_eq(apr_pool_create(&p, pool), APR_SUCCESS);
 
 	/* error_str is optional: the cache's build callback has no use for the message */
-	ck_assert_ptr_null(oidc_pcre_compile(p, "[unterminated", NULL));
+	ck_assert_ptr_null(oidc_util_pcre_compile(p, "[unterminated", NULL));
 
 	/* APR pools allocate by bumping a pointer, so two adjacent allocations of the same size are
 	 * exactly that size apart when nothing was allocated in between */
 	before = apr_palloc(p, 64);
 	for (int i = 0; i < 32; i++)
-		ck_assert_ptr_null(oidc_pcre_compile(p, "[unterminated", NULL));
+		ck_assert_ptr_null(oidc_util_pcre_compile(p, "[unterminated", NULL));
 	after = apr_palloc(p, 64);
 	ck_assert_msg((after - before) == 64,
 		      "32 failing compiles allocated %d bytes from the pool; they must allocate none",
@@ -1784,15 +1784,15 @@ START_TEST(test_util_pcre_compile_failure_allocates_nothing) {
 
 	/* asking for the message does allocate it, which is right for the per-request caller that
 	 * logs it out of a request pool */
-	ck_assert_ptr_null(oidc_pcre_compile(p, "[unterminated", &err));
+	ck_assert_ptr_null(oidc_util_pcre_compile(p, "[unterminated", &err));
 	ck_assert_ptr_nonnull(err);
 	ck_assert_msg(_oidc_strstr(err, "not a valid regular expression") != NULL, "got: %s", err);
 
 	/* a pattern that does compile still yields a usable program; the compiled program itself is
 	 * malloc'ed by pcre2 rather than taken from the pool, so it needs the explicit free */
-	struct oidc_pcre *compiled = oidc_pcre_compile(p, "[a-z]+", NULL);
+	struct oidc_pcre *compiled = oidc_util_pcre_compile(p, "[a-z]+", NULL);
 	ck_assert_ptr_nonnull(compiled);
-	oidc_pcre_free(compiled);
+	oidc_util_pcre_free(compiled);
 
 	apr_pool_destroy(p);
 }
@@ -2224,21 +2224,21 @@ START_TEST(test_util_request_state_subrequest_lifetime) {
 	sr->main = r;
 
 	const char *value = apr_pstrdup(sr->pool, "1762668000000000");
-	oidc_request_state_set(sr, "timer", value);
+	oidc_util_request_state_set(sr, "timer", value);
 	const char pixel[] = {'G', 'I', 'F', '\0', 'x'};
-	oidc_request_state_set_bytes(sr, "data", apr_pmemdup(sr->pool, pixel, sizeof(pixel)), sizeof(pixel));
+	oidc_util_request_state_set_bytes(sr, "data", apr_pmemdup(sr->pool, pixel, sizeof(pixel)), sizeof(pixel));
 	apr_pool_destroy(sr->pool);
 
-	const char *stored = oidc_request_state_get(r, "timer");
+	const char *stored = oidc_util_request_state_get(r, "timer");
 	ck_assert_ptr_nonnull(stored);
 	ck_assert_ptr_ne(stored, value);
 	ck_assert_str_eq(stored, "1762668000000000");
 	/* binary data keeps its length, embedded NUL included */
-	ck_assert_int_eq(memcmp(oidc_request_state_get(r, "data"), pixel, sizeof(pixel)), 0);
+	ck_assert_int_eq(memcmp(oidc_util_request_state_get(r, "data"), pixel, sizeof(pixel)), 0);
 
 	/* NULL still removes an entry */
-	oidc_request_state_set(r, "timer", NULL);
-	ck_assert_ptr_null(oidc_request_state_get(r, "timer"));
+	oidc_util_request_state_set(r, "timer", NULL);
+	ck_assert_ptr_null(oidc_util_request_state_get(r, "timer"));
 }
 END_TEST
 
@@ -2249,7 +2249,7 @@ START_TEST(test_util_set_trace_parent_flags) {
 	oidc_cmd_trace_parent_set(oidc_test_cmd_get(OIDCTraceParent), NULL, "generate");
 	oidc_cmd_metrics_hook_data_set(oidc_test_cmd_get(OIDCMetricsData), NULL, "authn");
 
-	oidc_request_state_set(r, OIDC_REQUEST_STATE_TRACE_ID, NULL);
+	oidc_util_request_state_set(r, OIDC_REQUEST_STATE_TRACE_ID, NULL);
 	oidc_http_hdr_set_trace_parent(r, c, NULL);
 
 	const char *tp = apr_table_get(r->headers_in, OIDC_HTTP_HDR_TRACE_PARENT);
@@ -2289,7 +2289,7 @@ START_TEST(test_util_set_trace_parent_span) {
 	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_cmd_trace_parent_set(oidc_test_cmd_get(OIDCTraceParent), NULL, "generate");
 
-	oidc_request_state_set(r, OIDC_REQUEST_STATE_TRACE_ID, NULL);
+	oidc_util_request_state_set(r, OIDC_REQUEST_STATE_TRACE_ID, NULL);
 	const char *request = test_util_trace_parent(r, c, NULL);
 	const char *span1 = test_util_trace_parent(r, c, "session-1");
 	const char *span2 = test_util_trace_parent(r, c, "session-2");
@@ -2304,7 +2304,7 @@ START_TEST(test_util_set_trace_parent_span) {
 	ck_assert_str_eq(test_util_trace_parent(r, c, "session-1"), span1);
 
 	/* a span on a request that has no trace-id yet still gets a traceparent, with a new trace-id */
-	oidc_request_state_set(r, OIDC_REQUEST_STATE_TRACE_ID, NULL);
+	oidc_util_request_state_set(r, OIDC_REQUEST_STATE_TRACE_ID, NULL);
 	const char *orphan = test_util_trace_parent(r, c, "session-1");
 	ck_assert_int_ne(_oidc_strncmp(orphan, span1, 35), 0);
 	ck_assert_str_eq(orphan + 36, span1 + 36);
