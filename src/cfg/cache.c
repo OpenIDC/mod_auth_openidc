@@ -49,7 +49,7 @@
  */
 const char *oidc_cmd_cache_type_set(cmd_parms *cmd, void *ptr, const char *arg) {
 	oidc_cfg_t *cfg = (oidc_cfg_t *)ap_get_module_config(cmd->server->module_config, &auth_openidc_module);
-	/* both the accepted values and the lookup come from the backend registry in cache/common.c, through the
+	/* both the accepted values and the lookup come from the backend registry in cache/cache.c, through the
 	 * vocabulary that the module registered */
 	const oidc_cfg_vocabulary_t *v = oidc_cfg_vocabulary_get();
 	const char *rv = (v != NULL) ? oidc_cfg_parse_is_valid_option(cmd->pool, arg, v->cache_backend_names(cmd->pool))

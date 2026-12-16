@@ -45,7 +45,7 @@ libauth_openidc_la_SOURCES = \
 	cfg/cmds.c \
 	cache/file.c \
 	cache/shm.c \
-	cache/common.c \
+	cache/cache.c \
 	handle/authz.c \
 	handle/content.c \
 	handle/discovery.c \
