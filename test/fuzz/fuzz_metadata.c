@@ -15,7 +15,7 @@
  * to oidc_metadata_provider_is_valid() and then to the three parsers in the
  * order oidc_metadata_get() applies them, so the same document stresses the
  * provider, conf and client key sets plus the url/array/boolean validators
- * they share (metadata/util.c, cfg/provider.c setters).
+ * they share (metadata/metadata.c, cfg/provider.c setters).
  */
 
 #include "fuzz.h"

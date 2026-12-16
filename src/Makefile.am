@@ -101,7 +101,6 @@ libauth_openidc_la_SOURCES = \
 	http/url.c \
 	session/session.c \
 	metadata/metadata.c \
-	metadata/util.c \
 	metadata/jwks.c \
 	metadata/provider.c \
 	metadata/oauth.c \

@@ -185,7 +185,7 @@
 	} while (0)
 
 /*
- * shared internal helpers (see src/metadata/util.c)
+ * shared internal helpers (see src/metadata/metadata.c)
  */
 apr_byte_t oidc_metadata_is_valid_uri(request_rec *r, const char *type, const char *issuer, const oidc_json_t *json,
 				      const char *key, char **value, apr_byte_t is_mandatory);
