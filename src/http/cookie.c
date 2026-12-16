@@ -286,10 +286,10 @@ char *oidc_http_cookie_chunked_get(request_rec *r, const char *cookieName, int c
 }
 
 /*
- * unset all chunked cookies, including the counter cookie, if they exist
+ * unset all chunked cookies, including the counter cookie, if the browser sent them; the cookie by the name itself,
+ * which holds a value that fits in one cookie, is left alone
  */
-static void oidc_http_clear_chunked_cookie(request_rec *r, const char *cookieName, apr_time_t expires,
-					   const char *ext) {
+void oidc_http_cookie_chunked_clear(request_rec *r, const char *cookieName, const char *ext) {
 	const int chunkCount = oidc_http_get_chunked_count(r, cookieName);
 	if (chunkCount == 0)
 		return;
@@ -298,9 +298,9 @@ static void oidc_http_clear_chunked_cookie(request_rec *r, const char *cookieNam
 	 * sent again */
 	if (chunkCount != OIDC_HTTP_COOKIE_CHUNKS_INVALID) {
 		for (int i = 0; i < chunkCount; i++)
-			oidc_http_cookie_set(r, oidc_http_get_chunk_cookie_name(r, cookieName, i), "", expires, ext);
+			oidc_http_cookie_set(r, oidc_http_get_chunk_cookie_name(r, cookieName, i), "", 0, ext);
 	}
-	oidc_http_cookie_set(r, oidc_http_get_chunk_count_name(r, cookieName), "", expires, ext);
+	oidc_http_cookie_set(r, oidc_http_get_chunk_count_name(r, cookieName), "", 0, ext);
 }
 
 /*
@@ -314,14 +314,14 @@ apr_byte_t oidc_http_cookie_chunked_set(request_rec *r, const char *cookieName, 
 	/* see if we need to chunk at all */
 	if ((chunkSize == 0) || ((cookieLength > 0) && (cookieLength < chunkSize))) {
 		oidc_http_cookie_set(r, cookieName, cookieValue, expires, ext);
-		oidc_http_clear_chunked_cookie(r, cookieName, expires, ext);
+		oidc_http_cookie_chunked_clear(r, cookieName, ext);
 		return TRUE;
 	}
 
 	/* see if we need to clear a possibly chunked cookie */
 	if (cookieLength == 0) {
 		oidc_http_cookie_set(r, cookieName, "", expires, ext);
-		oidc_http_clear_chunked_cookie(r, cookieName, expires, ext);
+		oidc_http_cookie_chunked_clear(r, cookieName, ext);
 		return TRUE;
 	}
 

@@ -591,6 +591,13 @@ apr_byte_t oidc_session_save(request_rec *r, oidc_session_t *z, oidc_session_sav
 			OIDC_METRICS_COUNTER_INC(r, c, OM_SESSION_FALLBACK_COOKIE);
 		/* store the session in a self-contained cookie */
 		rc = oidc_session_save_cookie(r, z, first_time);
+	} else if (oidc_cfg_session_cache_fallback_to_cookie_get(c)) {
+		/*
+		 * the session is in the cache now, or removed from it: do not leave the browser the copy that it
+		 * may hold in the cookie, in chunks, from when the cache did not take the session; a request that
+		 * finds no cache entry falls back to that copy, so a session would outlive its logout
+		 */
+		oidc_http_cookie_chunked_clear(r, oidc_cfg_dir_cookie_get(r), OIDC_HTTP_COOKIE_SAMESITE_NONE(c, r));
 	}
 
 	if (rc == TRUE)

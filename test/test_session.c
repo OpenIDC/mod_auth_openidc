@@ -628,6 +628,160 @@ START_TEST(test_session_save_cache_fallback_to_cookie) {
 }
 END_TEST
 
+/* what a browser makes of a response: a cookie that is set replaces the one it has by that name, one that is set to
+ * nothing is dropped, and the others stay; the result is the Cookie header of the next request */
+static void e2e_browser_cookies(request_rec *r) {
+	apr_table_t *jar = apr_table_make(r->pool, 8);
+	const char *sent = apr_table_get(r->headers_in, "Cookie");
+	char *last = NULL;
+	for (char *tok = apr_strtok(apr_pstrdup(r->pool, sent ? sent : ""), ";", &last); tok != NULL;
+	     tok = apr_strtok(NULL, ";", &last)) {
+		while (*tok == ' ')
+			tok++;
+		char *eq = strchr(tok, '=');
+		if (eq == NULL)
+			continue;
+		*eq = '\0';
+		apr_table_set(jar, tok, eq + 1);
+	}
+
+	const apr_array_header_t *arr = apr_table_elts(r->err_headers_out);
+	for (int i = 0; i < arr->nelts; i++) {
+		const apr_table_entry_t *e = &((const apr_table_entry_t *)arr->elts)[i];
+		if ((e->key == NULL) || (_oidc_strcmp(e->key, "Set-Cookie") != 0))
+			continue;
+		char *nv = apr_pstrdup(r->pool, e->val);
+		char *semi = strchr(nv, ';');
+		if (semi != NULL)
+			*semi = '\0';
+		char *eq = strchr(nv, '=');
+		if (eq == NULL)
+			continue;
+		*eq = '\0';
+		if (eq[1] == '\0')
+			apr_table_unset(jar, nv);
+		else
+			apr_table_set(jar, nv, eq + 1);
+	}
+	apr_table_unset(r->err_headers_out, "Set-Cookie");
+
+	char *cookie = NULL;
+	arr = apr_table_elts(jar);
+	for (int i = 0; i < arr->nelts; i++) {
+		const apr_table_entry_t *e = &((const apr_table_entry_t *)arr->elts)[i];
+		cookie = apr_psprintf(r->pool, "%s%s%s=%s", cookie ? cookie : "", cookie ? "; " : "", e->key, e->val);
+	}
+	if (cookie != NULL)
+		apr_table_set(r->headers_in, "Cookie", cookie);
+	else
+		apr_table_unset(r->headers_in, "Cookie");
+}
+
+/* the session cookies that the browser holds: the one by the name itself, its chunks and their counter */
+static const char *e2e_browser_session_cookies(request_rec *r) {
+	const char *name = oidc_cfg_dir_cookie_get(r);
+	const char *sent = apr_table_get(r->headers_in, "Cookie");
+	const char *found = NULL;
+	char *last = NULL;
+	for (char *tok = apr_strtok(apr_pstrdup(r->pool, sent ? sent : ""), ";", &last); tok != NULL;
+	     tok = apr_strtok(NULL, ";", &last)) {
+		while (*tok == ' ')
+			tok++;
+		if (_oidc_strncmp(tok, name, _oidc_strlen(name)) == 0)
+			found = apr_psprintf(r->pool, "%s%s%s", found ? found : "", found ? "; " : "", tok);
+	}
+	return found;
+}
+
+/* a session that went into the cookie because the cache did not take it, ends when it is killed: also when the
+ * cache has nothing to delete, which is no failure, so that nothing else is tried */
+START_TEST(test_session_kill_removes_cookie_fallback) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_session_t *z = NULL;
+
+	c->session_cache_fallback_to_cookie = 1;
+	z = e2e_session_too_large_for_cache(r);
+	ck_assert_int_eq(oidc_session_save(r, z, OIDC_SESSION_SAVE_NEW), TRUE);
+	oidc_session_free(r, z);
+	e2e_browser_cookies(r);
+
+	ck_assert_int_eq(oidc_session_load(r, &z), TRUE);
+	ck_assert_str_eq(z->remote_user, "dave");
+
+	/* a logout */
+	oidc_session_kill(r, z);
+	e2e_browser_cookies(r);
+	ck_assert_ptr_null(e2e_browser_session_cookies(r));
+
+	oidc_session_load(r, &z);
+	ck_assert_ptr_null(z->remote_user);
+	oidc_session_free(r, z);
+}
+END_TEST
+
+/* a cache that takes nothing and holds nothing */
+static apr_byte_t e2e_refusing_cache_get(request_rec *r, const char *section, const char *key, char **value) {
+	*value = NULL;
+	return TRUE;
+}
+
+static apr_byte_t e2e_refusing_cache_set(request_rec *r, const char *section, const char *key, const char *value,
+					 apr_time_t expiry) {
+	return FALSE;
+}
+
+static oidc_cache_t e2e_refusing_cache = {"refusing", 1, NULL, NULL, e2e_refusing_cache_get, e2e_refusing_cache_set,
+					  NULL};
+
+/* a session that went into the cookie while the cache was down, moves to the cache when that takes it again, and
+ * the copy in the cookie goes: left with the browser, it would bring the session back after the cache entry is
+ * removed without the browser, as a backchannel logout and a revoke_session request do */
+START_TEST(test_session_failback_removes_cookie_copy) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cache_t *impl = c->cache.impl;
+	oidc_session_t *z = NULL;
+
+	c->session_cache_fallback_to_cookie = 1;
+	c->session_cookie_chunk_size = 256;
+
+	/* the cache is down when the user logs in */
+	c->cache.impl = &e2e_refusing_cache;
+	oidc_session_load(r, &z);
+	z->remote_user = apr_pstrdup(r->pool, "dave");
+	z->expiry = apr_time_now() + apr_time_from_sec(3600);
+	oidc_session_set_issuer(r, z, "https://idp.example.com");
+	/* with a token that does not compress, so that the session takes a few cookies of the smallest size */
+	char *token = NULL;
+	ck_assert_int_eq(oidc_util_rand_str(r, &token, 1024), TRUE);
+	oidc_session_set_access_token(r, z, token);
+	ck_assert_int_eq(oidc_session_save(r, z, OIDC_SESSION_SAVE_NEW), TRUE);
+	ck_assert_ptr_nonnull(e2e_set_cookie_value(r, apr_psprintf(r->pool, "%s_chunks", oidc_cfg_dir_cookie_get(r))));
+	oidc_session_free(r, z);
+	e2e_browser_cookies(r);
+
+	/* and up again when the session is next saved */
+	c->cache.impl = impl;
+	ck_assert_int_eq(oidc_session_load(r, &z), TRUE);
+	ck_assert_str_eq(z->remote_user, "dave");
+	const char *uuid = apr_pstrdup(r->pool, z->uuid);
+	ck_assert_int_eq(oidc_session_save(r, z, OIDC_SESSION_SAVE_UPDATE), TRUE);
+	oidc_session_free(r, z);
+	e2e_browser_cookies(r);
+
+	/* the browser now has the key of the cache entry, and nothing else */
+	ck_assert_str_eq(e2e_browser_session_cookies(r),
+			 apr_psprintf(r->pool, "%s=%s", oidc_cfg_dir_cookie_get(r), uuid));
+
+	/* so that the session is gone when the cache entry is */
+	ck_assert_int_eq(oidc_cache_set_session(r, uuid, NULL, 0), TRUE);
+	oidc_session_load(r, &z);
+	ck_assert_ptr_null(z->remote_user);
+	oidc_session_free(r, z);
+}
+END_TEST
+
 /* corrupted cache entries: a non-object id_token claims value, an expired
  * session, and a session id mismatch */
 START_TEST(test_session_cache_corruption) {
@@ -946,7 +1100,9 @@ int main(void) {
 	/* needs a cache that cannot store the session, which shm is through its value-size bound */
 	if (oidc_test_cache_is_shm() == TRUE) {
 		tcase_add_test(c, test_session_save_cache_fallback_to_cookie);
+		tcase_add_test(c, test_session_kill_removes_cookie_fallback);
 	}
+	tcase_add_test(c, test_session_failback_removes_cookie_copy);
 	tcase_add_test(c, test_session_load_cache_value_as_cookie);
 	tcase_add_test(c, test_session_cache_corruption);
 	tcase_add_test(c, test_session_format_version);

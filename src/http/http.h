@@ -153,6 +153,7 @@ void oidc_http_cookie_set(request_rec *r, const char *cookieName, const char *co
 char *oidc_http_cookie_chunked_get(request_rec *r, const char *cookieName, int chunkSize);
 apr_byte_t oidc_http_cookie_chunked_set(request_rec *r, const char *cookieName, const char *cookieValue,
 					apr_time_t expires, int chunkSize, const char *ext);
+void oidc_http_cookie_chunked_clear(request_rec *r, const char *cookieName, const char *ext);
 
 const char **oidc_http_proxy_auth_options(void);
 unsigned long oidc_http_proxy_s2auth(const char *arg);

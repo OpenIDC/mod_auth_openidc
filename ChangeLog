@@ -1,4 +1,8 @@
 12/16/2026
+- session: with OIDCSessionCacheFallbackToCookie On, unset the chunks of the session cookie when the session is
+  removed, and when it is stored in the cache again: a session that had gone into the cookie in chunks because the
+  cache did not take it stayed with the browser in both cases, and a request that finds no cache entry falls back
+  to it, so that such a session outlived a logout
 - file cache: a write whose file cannot be closed fails, and leaves the entry as it was, instead of renaming a
   file into place that a quota or a file server may not have taken in full; and a delete no longer draws the
   random number that only the name of a file to write to needs, so that it cannot fail for want of one
