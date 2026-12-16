@@ -1453,6 +1453,43 @@ START_TEST(test_cache_file_delete_missing_and_rename_failure) {
 END_TEST
 
 /*
+ * a delete of an entry that a request is reading at that moment: the reader has the file open, the delete succeeds all
+ * the same, and so does one more delete of it (a logout deletes its session more than once, and so may another
+ * request). Windows used to keep a deleted file in its directory for as long as someone had it open, and to refuse a
+ * second delete of it, and a failed delete is an error since it stopped reporting success for an entry that is still
+ * there. Windows Server 2022 removes the name at once and passes this test; on a system that does not (an older
+ * Windows, a filesystem other than NTFS) this test is what shows it
+ */
+START_TEST(test_cache_file_delete_while_a_reader_has_it_open) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cache_t *prev = e2e_switch_to_file_backend(r);
+	apr_file_t *reader = NULL;
+	char *value = NULL;
+
+	apr_time_t future = apr_time_now() + apr_time_from_sec(60);
+	ck_assert_int_eq(oidc_cache_file.set(r, OIDC_CACHE_SECTION_SESSION, "being-read", "v", future), TRUE);
+	/* as the backend opens an entry to read it */
+	ck_assert_int_eq(apr_file_open(&reader, e2e_file_cache_path(r, OIDC_CACHE_SECTION_SESSION, "being-read"),
+				       APR_FOPEN_READ | APR_FOPEN_BUFFERED, APR_OS_DEFAULT, r->pool),
+			 APR_SUCCESS);
+
+	ck_assert_int_eq(oidc_cache_file.set(r, OIDC_CACHE_SECTION_SESSION, "being-read", NULL, 0), TRUE);
+	ck_assert_int_eq(oidc_cache_file.set(r, OIDC_CACHE_SECTION_SESSION, "being-read", NULL, 0), TRUE);
+
+	/* gone for the next reader, and no obstacle to a new entry under that key */
+	ck_assert_int_eq(oidc_cache_file.get(r, OIDC_CACHE_SECTION_SESSION, "being-read", &value), TRUE);
+	ck_assert_ptr_null(value);
+	ck_assert_int_eq(oidc_cache_file.set(r, OIDC_CACHE_SECTION_SESSION, "being-read", "w", future), TRUE);
+	ck_assert_int_eq(oidc_cache_file.get(r, OIDC_CACHE_SECTION_SESSION, "being-read", &value), TRUE);
+	ck_assert_str_eq(value, "w");
+
+	ck_assert_int_eq(apr_file_close(reader), APR_SUCCESS);
+	ck_assert_int_eq(oidc_cache_file.set(r, OIDC_CACHE_SECTION_SESSION, "being-read", NULL, 0), TRUE);
+	e2e_restore_cache_backend(prev);
+}
+END_TEST
+
+/*
  * RLIMIT_FSIZE simulates a failed write. Ignore SIGXFSZ so the write fails instead of killing
  * the process; the set must fail and remove its partial temp file.
  */
@@ -3041,6 +3078,7 @@ int main(void) {
 #endif
 	tcase_add_test(file, test_cache_file_missing_dir_fails_the_write);
 	tcase_add_test(file, test_cache_file_delete_missing_and_rename_failure);
+	tcase_add_test(file, test_cache_file_delete_while_a_reader_has_it_open);
 #ifndef _WIN32
 	tcase_add_test(file, test_cache_file_short_write_fails_the_set);
 #endif

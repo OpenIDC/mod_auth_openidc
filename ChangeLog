@@ -68,6 +68,9 @@
   misses a definition with a ";" in a comment between its parameters or an __attribute__ before its type, nor
   reports a static function that says static in a prototype or on the line before; the static functions of
   http/cookie.c and 39 tests are named after the functions as they are called now
+- test: a file cache entry is deleted while a reader has it open, and deleted once more: both succeed, also on
+  Windows Server 2022; an older Windows kept a deleted file in its directory until it was closed and refused a
+  second delete of it, which this test would show
 
 12/15/2026
 - answer the readiness probe, format=status without a counter on the OIDCMetricsPublish path, also when
