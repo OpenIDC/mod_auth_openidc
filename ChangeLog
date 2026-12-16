@@ -1,4 +1,6 @@
 12/16/2026
+- metrics: session.fallback-cookie no longer counts a session that could not be removed from the cache, e.g. on
+  a logout with OIDCSessionCacheFallbackToCookie On: nothing is stored in a cookie then, the cookie is cleared
 - cache: a delete that fails is logged as "could NOT delete the entry in <backend> cache backend ..." instead of
   "could NOT store 0 bytes in ...", and one that succeeds as deleted rather than as 0 bytes stored
 - log every message as the module's: json.c, jose/jose.c, jose/jwt.c and util/base64.c, file.c, key.c and rand.c

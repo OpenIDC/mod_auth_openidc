@@ -25,11 +25,14 @@
  *
  **************************************************************************/
 
+#include "cache/cache.h"
 #include "cfg/cfg.h"
+#include "cfg/cfg_int.h"
 #include "cfg/directives.h"
 #include "check_util.h"
 #include "handle/handle.h"
 #include "metrics/metrics.h"
+#include "session/session.h"
 #include "util.h"
 #include "util/request_state.h"
 
@@ -568,6 +571,60 @@ static const char *metrics_json_wait_for(request_rec *r, const char *needle, int
 	return body;
 }
 
+/* a cache that takes nothing: neither a session nor the removal of one */
+static apr_byte_t e2e_refusing_cache_get(request_rec *r, const char *section, const char *key, char **value) {
+	*value = NULL;
+	return TRUE;
+}
+
+static apr_byte_t e2e_refusing_cache_set(request_rec *r, const char *section, const char *key, const char *value,
+					 apr_time_t expiry) {
+	return FALSE;
+}
+
+static oidc_cache_t e2e_refusing_cache = {"refusing", 1, NULL, NULL, e2e_refusing_cache_get, e2e_refusing_cache_set,
+					  NULL};
+
+/* session.fallback-cookie counts the sessions that went into a cookie because the cache did not take them, and
+ * not the ones that the cache could not remove: for those the fallback only clears the cookie */
+START_TEST(test_metrics_session_fallback_cookie_counts_saves_only) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cache_t *impl = c->cache.impl;
+	oidc_json_t *json = NULL;
+	oidc_session_t *z = NULL;
+	e2e_metrics_setup_flushed(r);
+	c->session_cache_fallback_to_cookie = 1;
+	c->cache.impl = &e2e_refusing_cache;
+
+	/* a session without a state is one that is being removed */
+	oidc_session_load(r, &z);
+	ck_assert_ptr_null(z->state);
+	oidc_session_save(r, z, OIDC_SESSION_SAVE_UPDATE);
+
+	/* and one with a state is saved: in a cookie, since the cache refuses it */
+	z->remote_user = "dave";
+	z->expiry = apr_time_now() + apr_time_from_sec(60);
+	oidc_session_set_issuer(r, z, "https://idp.example.com");
+	ck_assert_int_eq(oidc_session_save(r, z, OIDC_SESSION_SAVE_NEW), TRUE);
+	c->cache.impl = impl;
+
+	const char *body = metrics_json_wait_for(r, "\"session.fallback-cookie\"", 5000);
+	ck_assert_ptr_nonnull(body);
+	ck_assert_int_eq(oidc_json_decode_object(r, body, &json), TRUE);
+	void *iter = oidc_json_object_iter(json);
+	ck_assert_ptr_nonnull(iter);
+	const oidc_json_t *counter = oidc_json_object_get(
+	    oidc_json_object_get(oidc_json_object_iter_value(iter), "counters"), "session.fallback-cookie");
+	ck_assert_ptr_nonnull(counter);
+	ck_assert_int_eq(oidc_json_integer_value(oidc_json_object_get(counter, "count")), 1);
+	oidc_json_decref(json);
+
+	oidc_session_free(r, z);
+	e2e_metrics_teardown_flushed(r);
+}
+END_TEST
+
 /* two flush rounds for the same metrics: the second round merges into the
  * existing shm entries via oidc_metrics_counter_update / timings_update, and
  * the prometheus formatter renders the plain, value-keyed and name+value
@@ -1018,6 +1075,7 @@ int main(void) {
 	tcase_add_test(flushed, test_metrics_handle_request_flushed_reset_timing);
 	tcase_add_test(flushed, test_metrics_handle_request_flushed_counter_inc_twice_before_flush);
 	tcase_add_test(flushed, test_metrics_flushed_twice_updates_entries);
+	tcase_add_test(flushed, test_metrics_session_fallback_cookie_counts_saves_only);
 	tcase_add_test(flushed, test_metrics_prometheus_escapes_claim_labels);
 	tcase_add_test(flushed, test_metrics_histogram_boundary_inclusive);
 	tcase_add_test(flushed, test_metrics_counter_mixed_default_and_values);
