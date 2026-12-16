@@ -45,6 +45,10 @@
   outgoing proxy, the remote user claims, the token expiry claim, the accepted token options), and
   check_directives.sh refuses a member of the server, cache, provider or OAuth configuration that is declared
   beside its member list and not named in its merge function, as it did for the directory configuration
+- test: compile the test programs with -fno-optimize-sibling-calls: a fault wrapper tells by its return address
+  who calls it, and a call of one in tail position from a function that a library calls back was passed on as
+  that library's own; fault.h says what is left of that for the code of the module, and why every armed fault is
+  followed by an assertion that it fired
 
 12/15/2026
 - answer the readiness probe, format=status without a counter on the OIDCMetricsPublish path, also when

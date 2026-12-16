@@ -34,6 +34,10 @@ endif
 # fault injection (fault.c): wrappers that make a library function fail when a test asks for it
 if HAVE_TEST_FAULTS
 AM_CPPFLAGS += -DOIDC_TEST_FAULTS
+# a wrapper tells by its return address who calls it: a call of one in tail position, compiled as a
+# jump, has the return address of the caller's caller, which for a function that a library calls
+# back is that library (test_util_fault_tail_call); for the test programs only, not for the module
+AM_CFLAGS += -fno-optimize-sibling-calls
 LIBADD += @DL_LIBS@
 endif
 

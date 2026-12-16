@@ -2351,6 +2351,28 @@ START_TEST(test_util_set_trace_parent_span) {
 END_TEST
 
 #ifdef OIDC_TEST_FAULTS
+/*
+ * A wrapper tells by its return address who calls it (fault.c). A call of one that is the last thing a function
+ * does is compiled as a jump, unless the compiler is told not to, and then that address is the one that the
+ * function itself returns to: the C library's here, which calls the function back, so that the call would be let
+ * through as a library's own. The test programs are compiled with -fno-optimize-sibling-calls for that reason
+ * (test/Makefile.am), and this holds the build to it.
+ */
+static apr_pool_t *test_util_fault_tail_pool = NULL;
+
+static int test_util_fault_tail_compare(const void *a, const void *b) {
+	return apr_file_remove(*(const char *const *)a, test_util_fault_tail_pool);
+}
+
+START_TEST(test_util_fault_tail_call) {
+	const char *paths[] = {"/nonexistent/a", "/nonexistent/b"};
+	test_util_fault_tail_pool = oidc_test_pool_get();
+	oidc_test_fault_arm("apr_file_remove", 0, -1);
+	qsort(paths, 2, sizeof(const char *), test_util_fault_tail_compare);
+	ck_assert_uint_ge(oidc_test_fault_fired("apr_file_remove"), 1);
+}
+END_TEST
+
 /* a file that is there but cannot be read: neither its size nor its contents */
 START_TEST(test_util_fault_file_read) {
 	request_rec *r = oidc_test_request_get();
@@ -2426,6 +2448,7 @@ int main(void) {
 	tcase_add_checked_fixture(c, oidc_test_setup, oidc_test_teardown);
 	tcase_add_test(c, test_util_file);
 #ifdef OIDC_TEST_FAULTS
+	tcase_add_test(c, test_util_fault_tail_call);
 	tcase_add_test(c, test_util_fault_file_read);
 	tcase_add_test(c, test_util_fault_no_randomness);
 #endif

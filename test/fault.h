@@ -54,6 +54,14 @@
  * function bind to the wrapper. A library's calls of its own functions do not, and the calls that a library makes of
  * another one (cjose of RAND_bytes) are passed on: arming a function makes only the calls of the module and the
  * tests fail.
+ *
+ * Whose call it is, a wrapper reads from its return address. That goes wrong for a call in tail position, which
+ * an optimizing compiler makes a jump: the wrapper then returns to the caller's caller. The test programs are
+ * compiled without that optimization. The module is not, since it is tested as it is built, so one case is left:
+ * a function of the module that a library calls back (a pool cleanup, a callback of libcurl) and that ends in
+ * the call of a wrapped function is taken for that library, and its call is passed on. Hence the rule that every
+ * oidc_test_fault_arm() is followed by an assertion on oidc_test_fault_fired(): a fault that was not delivered
+ * then fails the test, rather than passing it for a failure that the module never saw.
  */
 
 #ifdef OIDC_TEST_FAULTS
