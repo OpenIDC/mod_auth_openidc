@@ -1,3 +1,11 @@
+12/16/2026
+- name a file after the functions that it holds, and a function after the file that it lives in when its name
+  names one: jose/jws.c becomes jose/jwt.c, proto/auth.c proto/endpoint_auth.c, proto/id_token.c proto/idtoken.c,
+  cache/common.c cache/cache.c, util/random.c util/rand.c, handle/session_management.c handle/check_session.c,
+  metadata/util.c merges into metadata/metadata.c, the functions in util/ all start with oidc_util_ and those in
+  http/log.c, url.c, hdr.c and cookie.c with the name of their file; test/check_naming.sh refuses a name that
+  points to another file; no functional change, but the log lines of a renamed function carry its new name
+
 12/15/2026
 - answer the readiness probe, format=status without a counter on the OIDCMetricsPublish path, also when
   OIDCMetricsData is not set, so that a health check needs no metrics to be collected; other requests on that
