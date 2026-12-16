@@ -2367,9 +2367,9 @@ static int test_util_fault_tail_compare(const void *a, const void *b) {
 START_TEST(test_util_fault_tail_call) {
 	const char *paths[] = {"/nonexistent/a", "/nonexistent/b"};
 	test_util_fault_tail_pool = oidc_test_pool_get();
-	oidc_test_fault_arm("apr_file_remove", 0, -1);
+	oidc_test_fault_arm("apr_file_remove", 0, 1);
 	qsort(paths, 2, sizeof(const char *), test_util_fault_tail_compare);
-	ck_assert_uint_ge(oidc_test_fault_fired("apr_file_remove"), 1);
+	ck_assert_uint_eq(oidc_test_fault_fired("apr_file_remove"), 1);
 }
 END_TEST
 
@@ -2410,6 +2410,8 @@ START_TEST(test_util_fault_no_randomness) {
 	ck_assert_ptr_null(oidc_util_rand_hex_str(r, r->pool, 16));
 	ck_assert_ptr_null(oidc_util_rand_hex_str(NULL, r->pool, 16));
 	ck_assert_uint_eq(oidc_test_fault_fired("RAND_bytes"), 4);
+	/* not left armed for the teardown, which runs before the next test's setup disarms it */
+	oidc_test_fault_clear();
 }
 END_TEST
 #endif

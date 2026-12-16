@@ -2850,6 +2850,7 @@ START_TEST(test_cache_fault_file_delete_needs_no_randomness) {
 	    apr_stat(&fi, e2e_file_cache_path(r, OIDC_CACHE_SECTION_SESSION, "gone"), APR_FINFO_TYPE, r->pool),
 	    APR_SUCCESS);
 
+	oidc_test_fault_clear();
 	e2e_restore_cache_backend(prev);
 }
 END_TEST
