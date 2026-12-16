@@ -299,10 +299,4 @@ OIDC_CFG_MEMBER_FUNC_GET_DECL(filter_claims_expr, oidc_apr_expr_t *)
 
 extern const command_rec oidc_cfg_cmds[];
 
-#ifdef APLOG_USE_MODULE
-APLOG_USE_MODULE(auth_openidc);
-#else
-extern module AP_MODULE_DECLARE_DATA auth_openidc_module;
-#endif
-
 #endif // _MOD_AUTH_OPENIDC_CFG_CFG_H_

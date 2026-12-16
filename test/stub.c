@@ -503,10 +503,26 @@ static void oidc_test_log_errors_add(int level, const char *fmt, va_list ap) {
 	_oidc_test_log_errors[_oidc_test_log_errors_len] = '\0';
 }
 
+/* the messages logged, and the ones among them that do not tell the server which module they are from */
+static unsigned int _oidc_test_log_count = 0;
+static unsigned int _oidc_test_log_count_unnamed = 0;
+
+static void oidc_test_log_count_add(int module_index) {
+	_oidc_test_log_count++;
+	if (module_index == APLOG_NO_MODULE)
+		_oidc_test_log_count_unnamed++;
+}
+
+void oidc_test_log_count(unsigned int *logged, unsigned int *unnamed) {
+	*logged = _oidc_test_log_count;
+	*unnamed = _oidc_test_log_count_unnamed;
+}
+
 AP_DECLARE(void)
 ap_log_error_(const char *file, int line, int module_index, int level, apr_status_t status, const server_rec *s,
 	      const char *fmt, ...) {
 	va_list ap;
+	oidc_test_log_count_add(module_index);
 	va_start(ap, fmt);
 	oidc_test_log_errors_add(level, fmt, ap);
 	va_end(ap);
@@ -523,6 +539,7 @@ AP_DECLARE(void)
 ap_log_rerror_(const char *file, int line, int module_index, int level, apr_status_t status, const request_rec *r,
 	       const char *fmt, ...) {
 	va_list ap;
+	oidc_test_log_count_add(module_index);
 	va_start(ap, fmt);
 	oidc_test_log_errors_add(level, fmt, ap);
 	va_end(ap);

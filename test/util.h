@@ -110,6 +110,11 @@ void oidc_test_exec_line_prime(const char *output);
 void oidc_test_log_errors_start(void);
 const char *oidc_test_log_errors_stop(void);
 
+/* the number of messages logged so far, at any level that the server would write, and how many of those came
+ * without the module that they are from: such a message has no module name in the error log and follows the
+ * server's log level instead of the module's */
+void oidc_test_log_count(unsigned int *logged, unsigned int *unnamed);
+
 /* the first authz_provider the module registered, for driving its parse_require_line */
 const void *oidc_test_authz_provider_get(void);
 

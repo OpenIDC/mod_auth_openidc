@@ -71,9 +71,20 @@
 // clang-format off
 
 #include <httpd.h>
+#include <http_config.h>
 #include <http_log.h>
 
 // clang-format on
+
+/*
+ * tell the server which module a log message is from, in every file that logs: a file that does not say so logs
+ * without a module name, and at the server's log level rather than at the one set with "LogLevel auth_openidc:<level>"
+ */
+#ifdef APLOG_USE_MODULE
+APLOG_USE_MODULE(auth_openidc);
+#else
+extern module AP_MODULE_DECLARE_DATA auth_openidc_module;
+#endif
 
 #ifdef __STDC_LIB_EXT1__
 #define _oidc_memset(b, c, __len) memset_s(b, __len, c, __len)

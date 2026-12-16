@@ -591,6 +591,42 @@ START_TEST(test_util_file_read_too_large) {
 }
 END_TEST
 
+/*
+ * a message is logged as the module's, also by the files that need nothing of the configuration: one that does
+ * not tell the server which module it is from has no module name in the error log, and whether it is written is
+ * decided by the server's log level and not by the one in "LogLevel auth_openidc:<level>"
+ */
+START_TEST(test_util_log_names_the_module) {
+	request_rec *r = oidc_test_request_get();
+	char *result = NULL;
+	oidc_json_t *json = NULL;
+	unsigned int logged = 0;
+	unsigned int before = 0;
+	unsigned int unnamed = 0;
+
+	/* util/file.c */
+	oidc_test_log_count(&before, &unnamed);
+	ck_assert_int_eq(oidc_util_file_read(r, "/nonexistent/file", r->pool, &result), FALSE);
+	oidc_test_log_count(&logged, &unnamed);
+	ck_assert_uint_gt(logged, before);
+	ck_assert_uint_eq(unnamed, 0);
+
+	/* json.c */
+	before = logged;
+	ck_assert_int_eq(oidc_json_decode_object(r, "{", &json), FALSE);
+	oidc_test_log_count(&logged, &unnamed);
+	ck_assert_uint_gt(logged, before);
+	ck_assert_uint_eq(unnamed, 0);
+
+	/* jose/jwt.c */
+	before = logged;
+	ck_assert_ptr_null(oidc_jose_jwt_header_peek(r, "no-dot-in-here", NULL, NULL, NULL));
+	oidc_test_log_count(&logged, &unnamed);
+	ck_assert_uint_gt(logged, before);
+	ck_assert_uint_eq(unnamed, 0);
+}
+END_TEST
+
 /* oidc_util_file_read_server is the server-scoped (no request_rec) twin of oidc_util_file_read,
  * used at startup where there is no request yet; nothing in this (open-source) module calls it --
  * only the commercial license check does -- so exercise all four outcomes directly */
@@ -2401,6 +2437,7 @@ int main(void) {
 #endif
 	tcase_add_test(c, test_util_file_read_too_large);
 	tcase_add_test(c, test_util_file_read_server);
+	tcase_add_test(c, test_util_log_names_the_module);
 	tcase_add_test(c, test_util_file_write_rename_fails);
 #ifndef _WIN32
 	tcase_add_test(c, test_util_file_write_hard_failure);

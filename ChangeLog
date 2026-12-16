@@ -1,4 +1,9 @@
 12/16/2026
+- log every message as the module's: json.c, jose/jose.c, jose/jwt.c and util/base64.c, file.c, key.c and rand.c
+  did not tell the server which module their messages are from, so that those had no module name in the error
+  log ("[:error]" where the others have "[auth_openidc:error]") and their debug messages were not switched on by
+  "LogLevel auth_openidc:debug"; in 2.4.20.6 already for the files in util/, since the restructuring of 12/15
+  for json.c and jose/; the declaration now sits with the log macros in const.h, so that a file that can log has it
 - file cache: a delete that leaves the entry in place, e.g. one that the Apache user may not remove, fails
   instead of reporting success, as it does with memcache and Redis: a revoke_session request answers 500 rather
   than 200 for a session that is still there, and a logout that could not remove its session is counted as a
