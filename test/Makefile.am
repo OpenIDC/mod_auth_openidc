@@ -222,7 +222,15 @@ CODE_COVERAGE_BRANCH_COVERAGE = 1
 # treats what lcov reports as a warning ("line is hit but no branches on line have been
 # evaluated", which the -flto fat objects produce for a handful of lines) as a fatal error
 # and refuses to write the report at all.
-CODE_COVERAGE_LCOV_SHOPTS = --ignore-errors inconsistent --ignore-errors unused --rc branch_coverage=1
+#
+# "--filter branch" drops the branches on lines that have no condition in their source text. gcc
+# reports a branch for every test in a macro expansion and for the null checks of inlined helpers,
+# so a log call (oidc_debug and friends), a generated accessor or a curl_easy_setopt wrapper carries
+# branches that no test can, or should, take both ways: they were two thirds of all branches never
+# taken (4,631 of 6,798 at 2.4.21) and made the branch rate describe the macros rather than the code.
+# What remains is the branches of lines that do decide something. Needs lcov >= 2.0, as the
+# "inconsistent" category and the "branch_coverage" spelling here already do.
+CODE_COVERAGE_LCOV_SHOPTS = --ignore-errors inconsistent --ignore-errors unused --rc branch_coverage=1 --filter branch
 CODE_COVERAGE_GENHTML_OPTIONS = --ignore-errors inconsistent --rc branch_coverage=1
 
 # the live redis/memcache integration tcases (test_cache.c) register only when

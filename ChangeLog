@@ -5,6 +5,10 @@
   metadata/util.c merges into metadata/metadata.c, the functions in util/ all start with oidc_util_ and those in
   http/log.c, url.c, hdr.c and cookie.c with the name of their file; test/check_naming.sh refuses a name that
   points to another file; no functional change, but the log lines of a renamed function carry its new name
+- test: count branch coverage on the lines that hold a condition only (lcov --filter branch): the branches gcc
+  reports for log calls, generated accessors and the curl_easy_setopt wrapper, two thirds of the ones never
+  taken, made the rate describe the macros rather than the code; 57.9% becomes 79.2% for the same run, and the
+  CI floor moves from 54% to 78%
 
 12/15/2026
 - answer the readiness probe, format=status without a counter on the OIDCMetricsPublish path, also when
