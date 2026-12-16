@@ -4874,7 +4874,7 @@ START_TEST(test_handle_revoke_at_cache_remove_metadata_url) {
 END_TEST
 
 /*
- * Tests for handle/check_session.c — oidc_session_management entry point.
+ * Tests for handle/check_session.c — oidc_check_session_request entry point.
  */
 
 START_TEST(test_handle_session_management_no_cmd) {
@@ -4884,7 +4884,7 @@ START_TEST(test_handle_session_management_no_cmd) {
 	oidc_session_load(r, &session);
 
 	r->args = "";
-	int rc = oidc_session_management(r, c, session);
+	int rc = oidc_check_session_request(r, c, session);
 	ck_assert_int_eq(rc, HTTP_INTERNAL_SERVER_ERROR);
 
 	oidc_session_free(r, session);
@@ -4898,7 +4898,7 @@ START_TEST(test_handle_session_management_unknown_cmd) {
 	oidc_session_load(r, &session);
 
 	r->args = "session=something_unrecognized";
-	int rc = oidc_session_management(r, c, session);
+	int rc = oidc_check_session_request(r, c, session);
 	ck_assert_int_eq(rc, HTTP_INTERNAL_SERVER_ERROR);
 
 	oidc_session_free(r, session);
@@ -4913,7 +4913,7 @@ START_TEST(test_handle_session_management_logout) {
 
 	/* session=logout maps to oidc_logout_request with the OIDCDefaultSLOURL as the URL */
 	r->args = "session=logout";
-	int rc = oidc_session_management(r, c, session);
+	int rc = oidc_check_session_request(r, c, session);
 	/* no OIDCDefaultSLOURL configured => the logout helper renders the "Logged Out" HTML page */
 	ck_assert_int_eq(rc, OK);
 
@@ -4929,7 +4929,7 @@ START_TEST(test_handle_session_management_iframe_op_unconfigured) {
 
 	/* check_session_iframe not configured on the static provider => NOT_FOUND */
 	r->args = "session=iframe_op";
-	int rc = oidc_session_management(r, c, session);
+	int rc = oidc_check_session_request(r, c, session);
 	ck_assert_int_eq(rc, HTTP_NOT_FOUND);
 
 	oidc_session_free(r, session);
@@ -4946,7 +4946,7 @@ START_TEST(test_handle_session_management_iframe_op_configured) {
 	oidc_cfg_provider_check_session_iframe_set(r->pool, provider, "https://idp.example.com/check-session");
 
 	r->args = "session=iframe_op";
-	int rc = oidc_session_management(r, c, session);
+	int rc = oidc_check_session_request(r, c, session);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 	ck_assert_table_str(r->headers_out, "Location", "https://idp.example.com/check-session");
 
@@ -4965,7 +4965,7 @@ START_TEST(test_handle_session_management_iframe_rp_configured) {
 	/* client_id is already "client_id" by default => iframe_rp generates the JS body */
 
 	r->args = "session=iframe_rp";
-	int rc = oidc_session_management(r, c, session);
+	int rc = oidc_check_session_request(r, c, session);
 	ck_assert_int_eq(rc, OK);
 
 	oidc_session_free(r, session);
@@ -4985,7 +4985,7 @@ START_TEST(test_handle_session_management_check_uses_session_path_params) {
 	/* the silent session-management "check" re-authentication runs at the redirect URI (whose own per-path
 	 * config is empty here), so it must reuse the values persisted in the session rather than dropping them */
 	r->args = "session=check";
-	int rc = oidc_session_management(r, c, session);
+	int rc = oidc_check_session_request(r, c, session);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(loc);

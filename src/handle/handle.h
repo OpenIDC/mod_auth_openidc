@@ -169,7 +169,7 @@ int oidc_revoke_session(request_rec *r, const oidc_cfg_t *c);
 int oidc_revoke_at_cache_remove(request_rec *r, oidc_cfg_t *c);
 
 // check_session.c
-int oidc_session_management(request_rec *r, oidc_cfg_t *c, oidc_session_t *session);
+int oidc_check_session_request(request_rec *r, oidc_cfg_t *c, oidc_session_t *session);
 
 // userinfo.c
 void oidc_userinfo_store_claims(request_rec *r, const oidc_cfg_t *c, oidc_session_t *session,
