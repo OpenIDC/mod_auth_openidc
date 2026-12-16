@@ -62,6 +62,12 @@
   followed by an assertion that it fired
 - test: the lock that is set up while a step fails is checked to be there, or not, and gone once destroyed; the
   cleaning cycle test says why its failing close is the marker's; no test ends with a fault armed
+- test: check_naming.sh also checks the functions that a macro generates (the configuration accessors, a third of
+  what the module exports), by reading the objects of the build with nm when they are there: one of them was in
+  the wrong file, oidc_cfg_provider_metadata_refresh_interval_get, and moves to cfg/provider.c; it no longer
+  misses a definition with a ";" in a comment between its parameters or an __attribute__ before its type, nor
+  reports a static function that says static in a prototype or on the line before; the static functions of
+  http/cookie.c and 39 tests are named after the functions as they are called now
 
 12/15/2026
 - answer the readiness probe, format=status without a counter on the OIDCMetricsPublish path, also when
