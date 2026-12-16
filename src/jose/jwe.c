@@ -289,7 +289,7 @@ apr_byte_t oidc_jose_jwe_decrypt(apr_pool_t *pool, const char *input_json, apr_h
 /*
  * encrypt a JWT
  */
-apr_byte_t oidc_jose_jwt_encrypt(apr_pool_t *pool, oidc_jwt_t *jwe, const oidc_jwk_t *jwk, const char *payload,
+apr_byte_t oidc_jose_jwe_encrypt(apr_pool_t *pool, oidc_jwt_t *jwe, const oidc_jwk_t *jwk, const char *payload,
 				 int payload_len, char **serialized, oidc_jose_error_t *err) {
 
 	cjose_header_t *hdr = (cjose_header_t *)jwe->header.value.json;

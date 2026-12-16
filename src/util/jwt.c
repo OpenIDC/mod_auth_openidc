@@ -140,7 +140,7 @@ static apr_byte_t oidc_util_jwt_create_impl(request_rec *r, const oidc_crypto_pa
 	if (binding != NULL)
 		oidc_jose_jwt_hdr_set(jwe, OIDC_UTIL_JWT_HDR_BINDING, binding);
 
-	if (oidc_jose_jwt_encrypt(r->pool, jwe, jwk, cser, cser_len, compact_encoded_jwt, &err) == FALSE) {
+	if (oidc_jose_jwe_encrypt(r->pool, jwe, jwk, cser, cser_len, compact_encoded_jwt, &err) == FALSE) {
 		oidc_error(r, "encrypting JWT failed: %s", oidc_jose_e2s(r->pool, err));
 		goto end;
 	}

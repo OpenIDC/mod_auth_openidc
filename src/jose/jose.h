@@ -319,7 +319,7 @@ apr_byte_t oidc_jose_jwt_verify(apr_pool_t *pool, oidc_jwt_t *jwt, apr_hash_t *k
 /* perform compact serialization on a JWT and return the resulting string */
 char *oidc_jose_jwt_serialize(apr_pool_t *pool, oidc_jwt_t *jwt, oidc_jose_error_t *err);
 /* encrypt JWT */
-apr_byte_t oidc_jose_jwt_encrypt(apr_pool_t *pool, oidc_jwt_t *jwe, const oidc_jwk_t *jwk, const char *payload,
+apr_byte_t oidc_jose_jwe_encrypt(apr_pool_t *pool, oidc_jwt_t *jwe, const oidc_jwk_t *jwk, const char *payload,
 				 int payload_len, char **serialized, oidc_jose_error_t *err);
 
 /* create a new JWT */

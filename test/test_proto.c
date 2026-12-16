@@ -1464,7 +1464,7 @@ START_TEST(test_proto_idtoken_parse_symmetric_encryption_without_debug_logging) 
 		jwe->header.alg = apr_pstrdup(r->pool, algs[i]);
 		jwe->header.enc = apr_pstrdup(r->pool, "A256GCM");
 		ck_assert_int_eq(
-		    oidc_jose_jwt_encrypt(r->pool, jwe, jwk, id_token, (int)_oidc_strlen(id_token), &cser, &err), TRUE);
+		    oidc_jose_jwe_encrypt(r->pool, jwe, jwk, id_token, (int)_oidc_strlen(id_token), &cser, &err), TRUE);
 		oidc_jose_jwk_destroy(jwk);
 		oidc_jose_jwt_destroy(jwe);
 
@@ -3421,7 +3421,7 @@ START_TEST(test_proto_userinfo_response_encrypted_jwt) {
 	jwe->header.enc = apr_pstrdup(r->pool, "A256GCM");
 	char *plaintext = e2e_sign_userinfo_jwt(r, secret);
 	char *cser = NULL;
-	ck_assert_int_eq(oidc_jose_jwt_encrypt(r->pool, jwe, jwk, plaintext, (int)_oidc_strlen(plaintext), &cser, &err),
+	ck_assert_int_eq(oidc_jose_jwe_encrypt(r->pool, jwe, jwk, plaintext, (int)_oidc_strlen(plaintext), &cser, &err),
 			 TRUE);
 	oidc_jose_jwk_destroy(jwk);
 	oidc_jose_jwt_destroy(jwe);

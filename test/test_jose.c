@@ -710,9 +710,9 @@ START_TEST(test_jwt_sign_verify_and_encrypt_decrypt) {
 
 	char *serialized = NULL;
 	const char *payload = "this is a secret";
-	ck_assert_msg(oidc_jose_jwt_encrypt(pool, jwe, pub, payload, (int)_oidc_strlen(payload), &serialized, &err) ==
+	ck_assert_msg(oidc_jose_jwe_encrypt(pool, jwe, pub, payload, (int)_oidc_strlen(payload), &serialized, &err) ==
 			  TRUE,
-		      "oidc_jose_jwt_encrypt failed");
+		      "oidc_jose_jwe_encrypt failed");
 	ck_assert_ptr_nonnull(serialized);
 	oidc_jose_jwk_destroy(pub);
 	oidc_jose_jwt_destroy(jwe);
@@ -752,9 +752,9 @@ static char *_jose_test_build_jwe(apr_pool_t *pool, oidc_jwk_t **out_pub, oidc_j
 
 	char *serialized = NULL;
 	const char *payload = "this is a secret";
-	ck_assert_msg(oidc_jose_jwt_encrypt(pool, jwe, pub, payload, (int)_oidc_strlen(payload), &serialized, &err) ==
+	ck_assert_msg(oidc_jose_jwe_encrypt(pool, jwe, pub, payload, (int)_oidc_strlen(payload), &serialized, &err) ==
 			  TRUE,
-		      "oidc_jose_jwt_encrypt failed");
+		      "oidc_jose_jwe_encrypt failed");
 	oidc_jose_jwt_destroy(jwe);
 	oidc_jose_jwk_destroy(pub);
 
@@ -955,7 +955,7 @@ START_TEST(test_jwe_decrypt_refuses_truncated_gcm_tag) {
 	oidc_jwt_t *jwe = oidc_jose_jwt_new(pool, 1, 0);
 	jwe->header.alg = apr_pstrdup(pool, CJOSE_HDR_ALG_DIR);
 	jwe->header.enc = apr_pstrdup(pool, CJOSE_HDR_ENC_A256GCM);
-	ck_assert_int_eq(oidc_jose_jwt_encrypt(pool, jwe, sym, payload, (int)_oidc_strlen(payload), &serialized, &err),
+	ck_assert_int_eq(oidc_jose_jwe_encrypt(pool, jwe, sym, payload, (int)_oidc_strlen(payload), &serialized, &err),
 			 TRUE);
 	oidc_jose_jwt_destroy(jwe);
 
@@ -1317,7 +1317,7 @@ START_TEST(test_jwe_encrypt_decrypt_ecdh_es) {
 		jwe->header.alg = apr_pstrdup(pool, _jose_test_ecdh_es_algs[i]);
 		jwe->header.enc = apr_pstrdup(pool, CJOSE_HDR_ENC_A256GCM);
 		jwe->header.kid = apr_pstrdup(pool, ec->kid);
-		ck_assert_msg(oidc_jose_jwt_encrypt(pool, jwe, ec, _JOSE_TEST_ECDH_ES_PLAINTEXT,
+		ck_assert_msg(oidc_jose_jwe_encrypt(pool, jwe, ec, _JOSE_TEST_ECDH_ES_PLAINTEXT,
 						    (int)_oidc_strlen(_JOSE_TEST_ECDH_ES_PLAINTEXT), &serialized,
 						    &err) == TRUE,
 			      "%s: %s", _jose_test_ecdh_es_algs[i], err.text);
@@ -1347,7 +1347,7 @@ START_TEST(test_jwe_encrypt_decrypt_ecdh_es) {
 	jwe->header.alg = apr_pstrdup(pool, "ECDH-ES+A256KW");
 	jwe->header.enc = apr_pstrdup(pool, CJOSE_HDR_ENC_A256CBC_HS512);
 	jwe->header.kid = apr_pstrdup(pool, ec->kid);
-	ck_assert_int_eq(oidc_jose_jwt_encrypt(pool, jwe, ec, s_jwt, (int)_oidc_strlen(s_jwt), &s_jwe, &err), TRUE);
+	ck_assert_int_eq(oidc_jose_jwe_encrypt(pool, jwe, ec, s_jwt, (int)_oidc_strlen(s_jwt), &s_jwe, &err), TRUE);
 	oidc_jose_jwt_destroy(jwe);
 
 	oidc_jwt_t *parsed = NULL;

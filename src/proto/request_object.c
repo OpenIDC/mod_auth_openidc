@@ -372,7 +372,7 @@ static char *oidc_proto_request_object_encrypt(request_rec *r, oidc_cfg_t *cfg, 
 	/* NB: encrypt exactly the serialized bytes, without the trailing NUL: a JWE
 	 * plaintext that is a Nested JWT must be the bare compact JWS, or the OP's
 	 * base64url decode of the inner signature segment trips over the stray byte */
-	if (oidc_jose_jwt_encrypt(r->pool, jwe, ejwk, cser, (int)_oidc_strlen(cser), &serialized, &err) == FALSE) {
+	if (oidc_jose_jwe_encrypt(r->pool, jwe, ejwk, cser, (int)_oidc_strlen(cser), &serialized, &err) == FALSE) {
 		oidc_error(r, "encrypting JWT failed: %s", oidc_jose_e2s(r->pool, err));
 		serialized = NULL;
 	}

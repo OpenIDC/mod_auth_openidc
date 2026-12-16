@@ -5608,7 +5608,7 @@ static char *e2e_encrypt_symmetric(request_rec *r, const char *plaintext, const 
 	jwe->header.alg = apr_pstrdup(pool, "A256KW");
 	jwe->header.enc = apr_pstrdup(pool, "A256GCM");
 	char *cser = NULL;
-	ck_assert_int_eq(oidc_jose_jwt_encrypt(pool, jwe, jwk, plaintext, (int)_oidc_strlen(plaintext), &cser, &err),
+	ck_assert_int_eq(oidc_jose_jwe_encrypt(pool, jwe, jwk, plaintext, (int)_oidc_strlen(plaintext), &cser, &err),
 			 TRUE);
 	ck_assert_ptr_nonnull(cser);
 	oidc_jose_jwk_destroy(jwk);

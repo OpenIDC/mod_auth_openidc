@@ -1067,7 +1067,7 @@ START_TEST(test_oauth_check_userid_jwt_encrypted_decrypt_shared_keys) {
 	jwe->header.alg = apr_pstrdup(r->pool, OIDC_JOSE_HDR_ALG_DIR);
 	jwe->header.enc = apr_pstrdup(r->pool, OIDC_JOSE_HDR_ENC_A256GCM);
 	ck_assert_int_eq(
-	    oidc_jose_jwt_encrypt(r->pool, jwe, jwk, signed_jwt, (int)_oidc_strlen(signed_jwt), &access_token, &err),
+	    oidc_jose_jwe_encrypt(r->pool, jwe, jwk, signed_jwt, (int)_oidc_strlen(signed_jwt), &access_token, &err),
 	    TRUE);
 	ck_assert_ptr_nonnull(access_token);
 	oidc_jose_jwk_destroy(jwk);
