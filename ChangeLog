@@ -1,4 +1,6 @@
 12/16/2026
+- cache: a delete that fails is logged as "could NOT delete the entry in <backend> cache backend ..." instead of
+  "could NOT store 0 bytes in ...", and one that succeeds as deleted rather than as 0 bytes stored
 - log every message as the module's: json.c, jose/jose.c, jose/jwt.c and util/base64.c, file.c, key.c and rand.c
   did not tell the server which module their messages are from, so that those had no module name in the error
   log ("[:error]" where the others have "[auth_openidc:error]") and their debug messages were not switched on by

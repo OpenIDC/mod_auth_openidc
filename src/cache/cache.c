@@ -461,15 +461,17 @@ apr_byte_t oidc_cache_set(request_rec *r, const char *section, const char *key, 
 
 end:
 
-	/* log the result */
-	msg = apr_psprintf(r->pool, "%d bytes in %s cache backend for %skey %s", (value ? (int)_oidc_strlen(value) : 0),
+	/* log the result: a call without a value deletes the entry, which is not a write of 0 bytes */
+	msg = apr_psprintf(r->pool, "%s %s cache backend for %skey %s",
+			   (value != NULL) ? apr_psprintf(r->pool, "%d bytes in", (int)_oidc_strlen(value))
+					   : "the entry in",
 			   (cfg->cache.impl->name ? cfg->cache.impl->name : ""), (encrypted ? "encrypted " : ""),
 			   (key ? oidc_http_log_mask_value(r, key) : ""));
 	if (rc == TRUE) {
-		oidc_debug(r, "successfully stored %s", msg);
+		oidc_debug(r, "successfully %s %s", (value != NULL) ? "stored" : "deleted", msg);
 	} else {
 		OIDC_METRICS_COUNTER_INC_VALUE(r, cfg, OM_CACHE_ERROR, cfg->cache.impl->name);
-		oidc_warn(r, "could NOT store %s", msg);
+		oidc_warn(r, "could NOT %s %s", (value != NULL) ? "store" : "delete", msg);
 	}
 
 	return rc;
