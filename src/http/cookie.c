@@ -32,7 +32,7 @@
 /*
  * get the current path from the request in a normalized way
  */
-static char *oidc_http_get_path(request_rec *r) {
+static char *oidc_http_cookie_request_path(request_rec *r) {
 	size_t i;
 	const char *p;
 	p = r->parsed_uri.path;
@@ -47,9 +47,9 @@ static char *oidc_http_get_path(request_rec *r) {
 /*
  * get the cookie path setting and check that it matches the request path; cook it up if it is not set
  */
-static const char *oidc_http_get_cookie_path(request_rec *r) {
+static const char *oidc_http_cookie_path_get(request_rec *r) {
 	const char *rv = NULL;
-	char *requestPath = oidc_http_get_path(r);
+	char *requestPath = oidc_http_cookie_request_path(r);
 	const char *cookie_path = oidc_cfg_dir_cookie_path_get(r);
 	if (cookie_path != NULL) {
 		if (_oidc_strncmp(cookie_path, requestPath, _oidc_strlen(cookie_path)) == 0)
@@ -85,7 +85,7 @@ static const char *oidc_http_get_cookie_path(request_rec *r) {
  * obtain the value configured in the OIDC_SET_COOKIE_APPEND environment variable
  * which is to be added to the HTTP Set-Cookie response header
  */
-static const char *oidc_http_set_cookie_append_value(request_rec *r) {
+static const char *oidc_http_cookie_append_value_get(request_rec *r) {
 	const char *env_var_value = NULL;
 
 	if (r->subprocess_env != NULL)
@@ -128,7 +128,7 @@ void oidc_http_cookie_set(request_rec *r, const char *cookieName, const char *co
 	headerString = apr_psprintf(r->pool, "%s=%s", cookieName, cookieValue);
 
 	headerString =
-	    apr_psprintf(r->pool, "%s; %s=%s", headerString, OIDC_HTTP_COOKIE_FLAG_PATH, oidc_http_get_cookie_path(r));
+	    apr_psprintf(r->pool, "%s; %s=%s", headerString, OIDC_HTTP_COOKIE_FLAG_PATH, oidc_http_cookie_path_get(r));
 
 	if (expiresString != NULL)
 		headerString =
@@ -144,7 +144,7 @@ void oidc_http_cookie_set(request_rec *r, const char *cookieName, const char *co
 	if (oidc_cfg_cookie_http_only_get(c) != FALSE)
 		headerString = apr_psprintf(r->pool, "%s; %s", headerString, OIDC_HTTP_COOKIE_FLAG_HTTP_ONLY);
 
-	appendString = oidc_http_set_cookie_append_value(r);
+	appendString = oidc_http_cookie_append_value_get(r);
 	if (appendString != NULL)
 		headerString = apr_psprintf(r->pool, "%s; %s", headerString, appendString);
 	else if (ext != NULL)
@@ -216,13 +216,13 @@ char *oidc_http_cookie_get(request_rec *r, const char *cookieName) {
  * a decimal number, so this bounds both what is written and what is accepted on the way back in */
 #define OIDC_HTTP_COOKIE_CHUNKS_MAX 99
 
-/* what oidc_http_get_chunked_count returns for a counter cookie that holds a value that is not written here */
+/* what oidc_http_cookie_chunked_count_get returns for a counter cookie that holds a value that is not written here */
 #define OIDC_HTTP_COOKIE_CHUNKS_INVALID -1
 
 /*
  * get the name of the cookie that contains the number of chunks
  */
-static char *oidc_http_get_chunk_count_name(request_rec *r, const char *cookieName) {
+static char *oidc_http_cookie_chunk_count_name(request_rec *r, const char *cookieName) {
 	return apr_psprintf(r->pool, "%s%s%s", cookieName, OIDC_HTTP_COOKIE_CHUNKS_SEPARATOR,
 			    OIDC_HTTP_COOKIE_CHUNKS_POSTFIX);
 }
@@ -233,8 +233,8 @@ static char *oidc_http_get_chunk_count_name(request_rec *r, const char *cookieNa
  * from 0 to OIDC_HTTP_COOKIE_CHUNKS_MAX; the counter is sent by the client and the callers loop over what is
  * returned here, so it is checked here, for all of them
  */
-static int oidc_http_get_chunked_count(request_rec *r, const char *cookieName) {
-	const char *chunkCountValue = oidc_http_cookie_get(r, oidc_http_get_chunk_count_name(r, cookieName));
+static int oidc_http_cookie_chunked_count_get(request_rec *r, const char *cookieName) {
+	const char *chunkCountValue = oidc_http_cookie_get(r, oidc_http_cookie_chunk_count_name(r, cookieName));
 	int chunkCount = 0;
 	/* a counter without a value is what is sent to unset one: a client that returns it holds no chunks */
 	if ((chunkCountValue == NULL) || (*chunkCountValue == '\0'))
@@ -254,7 +254,7 @@ static int oidc_http_get_chunked_count(request_rec *r, const char *cookieName) {
 /*
  * get the name of a chunk
  */
-static char *oidc_http_get_chunk_cookie_name(request_rec *r, const char *cookieName, int i) {
+static char *oidc_http_cookie_chunk_name(request_rec *r, const char *cookieName, int i) {
 	return apr_psprintf(r->pool, "%s%s%d", cookieName, OIDC_HTTP_COOKIE_CHUNKS_SEPARATOR, i);
 }
 
@@ -267,13 +267,13 @@ char *oidc_http_cookie_chunked_get(request_rec *r, const char *cookieName, int c
 	int chunkCount = 0;
 	if (chunkSize == 0)
 		return oidc_http_cookie_get(r, cookieName);
-	chunkCount = oidc_http_get_chunked_count(r, cookieName);
+	chunkCount = oidc_http_cookie_chunked_count_get(r, cookieName);
 	if (chunkCount == 0)
 		return oidc_http_cookie_get(r, cookieName);
 	if (chunkCount == OIDC_HTTP_COOKIE_CHUNKS_INVALID)
 		return NULL;
 	for (int i = 0; i < chunkCount; i++) {
-		chunkValue = oidc_http_cookie_get(r, oidc_http_get_chunk_cookie_name(r, cookieName, i));
+		chunkValue = oidc_http_cookie_get(r, oidc_http_cookie_chunk_name(r, cookieName, i));
 		if (chunkValue == NULL) {
 			/* refuse a partial assembly: a truncated value would fail session decode (or worse)
 			 * and leave the browser stuck resubmitting the broken cookie set */
@@ -290,7 +290,7 @@ char *oidc_http_cookie_chunked_get(request_rec *r, const char *cookieName, int c
  * which holds a value that fits in one cookie, is left alone
  */
 void oidc_http_cookie_chunked_clear(request_rec *r, const char *cookieName, const char *ext) {
-	const int chunkCount = oidc_http_get_chunked_count(r, cookieName);
+	const int chunkCount = oidc_http_cookie_chunked_count_get(r, cookieName);
 	if (chunkCount == 0)
 		return;
 	/* a counter that is not a number, or one that is out of bounds, was not written here, so it does not tell
@@ -298,9 +298,9 @@ void oidc_http_cookie_chunked_clear(request_rec *r, const char *cookieName, cons
 	 * sent again */
 	if (chunkCount != OIDC_HTTP_COOKIE_CHUNKS_INVALID) {
 		for (int i = 0; i < chunkCount; i++)
-			oidc_http_cookie_set(r, oidc_http_get_chunk_cookie_name(r, cookieName, i), "", 0, ext);
+			oidc_http_cookie_set(r, oidc_http_cookie_chunk_name(r, cookieName, i), "", 0, ext);
 	}
-	oidc_http_cookie_set(r, oidc_http_get_chunk_count_name(r, cookieName), "", 0, ext);
+	oidc_http_cookie_set(r, oidc_http_cookie_chunk_count_name(r, cookieName), "", 0, ext);
 }
 
 /*
@@ -344,9 +344,9 @@ apr_byte_t oidc_http_cookie_chunked_set(request_rec *r, const char *cookieName, 
 	for (int i = 0; i < chunkCountValue; i++) {
 		chunkValue = apr_pstrndup(r->pool, ptr, chunkSize);
 		ptr += chunkSize;
-		oidc_http_cookie_set(r, oidc_http_get_chunk_cookie_name(r, cookieName, i), chunkValue, expires, ext);
+		oidc_http_cookie_set(r, oidc_http_cookie_chunk_name(r, cookieName, i), chunkValue, expires, ext);
 	}
-	oidc_http_cookie_set(r, oidc_http_get_chunk_count_name(r, cookieName),
+	oidc_http_cookie_set(r, oidc_http_cookie_chunk_count_name(r, cookieName),
 			     apr_psprintf(r->pool, "%d", chunkCountValue), expires, ext);
 	oidc_http_cookie_set(r, cookieName, "", expires, ext);
 
