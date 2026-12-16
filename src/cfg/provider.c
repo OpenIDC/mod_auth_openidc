@@ -807,6 +807,10 @@ void oidc_cfg_provider_merge(apr_pool_t *pool, oidc_provider_t *dst, const oidc_
 	dst->client_keys = oidc_jose_jwk_list_copy(pool, _oidc_cfg_merge_ptr(add->client_keys, base->client_keys));
 }
 
+oidc_provider_t *oidc_cfg_provider_get(oidc_cfg_t *cfg) {
+	return cfg->provider;
+}
+
 oidc_provider_t *oidc_cfg_provider_create(apr_pool_t *pool) {
 	oidc_provider_t *provider = apr_pcalloc(pool, sizeof(oidc_provider_t));
 	oidc_cfg_provider_init(provider);

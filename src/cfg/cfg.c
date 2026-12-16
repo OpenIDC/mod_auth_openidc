@@ -1020,10 +1020,6 @@ void oidc_cfg_pre_config_init(void) {
 #endif
 }
 
-oidc_provider_t *oidc_cfg_provider_get(oidc_cfg_t *cfg) {
-	return cfg->provider;
-}
-
 int oidc_cfg_merged_get(const oidc_cfg_t *cfg) {
 	return cfg->merged;
 }
