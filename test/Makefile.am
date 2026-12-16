@@ -247,8 +247,14 @@ CODE_COVERAGE_BRANCH_COVERAGE = 1
 # so a log call (oidc_debug and friends), a generated accessor or a curl_easy_setopt wrapper carries
 # branches that no test can, or should, take both ways: they were two thirds of all branches never
 # taken (4,631 of 6,798 at 2.4.21) and made the branch rate describe the macros rather than the code.
-# What remains is the branches of lines that do decide something. Needs lcov >= 2.0, as the
-# "inconsistent" category and the "branch_coverage" spelling here already do.
+# What remains is the branches of lines that do decide something. Not all that a macro or an inlined
+# helper adds is gone with that: the filter goes by the text of the line, so a "static inline" helper
+# whose own line holds the condition is kept, once for every place it is inlined in, and a decision
+# that is written as a macro is dropped with the rest. Needs lcov >= 2.0, as the "inconsistent"
+# category and the "branch_coverage" spelling here already do.
+# The filter is applied when the tracefile is written, so whatever reads test/coverage.info reads
+# the filtered rate, the CI's branch gate included: that floor is set for this filter, and a
+# tracefile captured without it would be held to it at some twenty points less.
 CODE_COVERAGE_LCOV_SHOPTS = --ignore-errors inconsistent --ignore-errors unused --rc branch_coverage=1 --filter branch
 CODE_COVERAGE_GENHTML_OPTIONS = --ignore-errors inconsistent --rc branch_coverage=1
 

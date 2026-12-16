@@ -385,7 +385,8 @@ jobs:
           CODE_COVERAGE_OUTPUT_DIRECTORY=coverage-report \
           2>&1 | tee coverage.log || { cat test/test-suite.log; exit 1; }
     # minimum-coverage gates: last measured 96.4% lines / 79.2% branches (2026-12-16, branches
-    # counted on lines that hold a condition only: see "--filter branch" in test/Makefile.am); the
+    # counted on lines that hold a condition only: see "--filter branch" in test/Makefile.am, which
+    # the capture above applies, so that the summaries below read the filtered tracefile); the
     # floors sit below that to absorb run-to-run wobble from the live redis/memcache tcases.
     # Bump them in the same PR that raises coverage meaningfully. NB: the line gate also
     # indirectly fails the job on test failures, which the AX_CODE_COVERAGE "-make -k check"
