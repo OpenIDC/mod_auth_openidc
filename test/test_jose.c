@@ -1047,6 +1047,9 @@ START_TEST(test_jwe_decrypt_skips_signing_keys) {
 	ck_assert_int_eq(oidc_jose_jwe_decrypt(pool, serialized, keys, &plaintext, &plaintext_len, &err, TRUE), TRUE);
 	ck_assert_str_eq(plaintext, payload);
 
+	/* the decrypt reports whether it left a plaintext, so one that is still there from the case before would
+	 * make this one pass whatever the key is used for */
+	plaintext = NULL;
 	sym->use = NULL;
 	ck_assert_int_eq(oidc_jose_jwe_decrypt(pool, serialized, keys, &plaintext, &plaintext_len, &err, TRUE), TRUE);
 	ck_assert_str_eq(plaintext, payload);

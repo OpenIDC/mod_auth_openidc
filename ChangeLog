@@ -38,6 +38,8 @@
 - test: check_naming.sh runs in the C locale: where the shell takes [A-Z] from the locale's collation (bash before
   5.0, /bin/sh on el7, el8 and SLES, in a UTF-8 locale) every name was skipped as one of another library and the
   check passed having checked none
+- test: the JWE decrypt test for a key without a "use" could not fail, since it still held the plaintext of the
+  case before it; the access token expiry test reads the clock again instead of allowing the call one second
 
 12/15/2026
 - answer the readiness probe, format=status without a counter on the OIDCMetricsPublish path, also when

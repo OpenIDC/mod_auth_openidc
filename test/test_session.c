@@ -330,12 +330,15 @@ START_TEST(test_session_last_refresh_timestamps) {
 	ck_assert_ptr_null(oidc_session_get_access_token_expires2str(r, z));
 	oidc_session_set_access_token_expires(r, z, -1);
 	ck_assert_ptr_null(oidc_session_get_access_token_expires2str(r, z));
-	const apr_time_t now = apr_time_sec(apr_time_now());
+	const apr_time_t before = apr_time_sec(apr_time_now());
 	oidc_session_set_access_token_expires(r, z, 3600);
+	/* the clock is read again rather than given a second: a builder under load holds a test up for longer */
+	const apr_time_t after = apr_time_sec(apr_time_now());
 	const char *expires = oidc_session_get_access_token_expires2str(r, z);
 	ck_assert_ptr_nonnull(expires);
 	const apr_int64_t at = apr_atoi64(expires);
-	ck_assert_msg((at >= now + 3600) && (at <= now + 3601), "expires %s, now %" APR_TIME_T_FMT, expires, now);
+	ck_assert_msg((at >= before + 3600) && (at <= after + 3600),
+		      "expires %s, set between %" APR_TIME_T_FMT " and %" APR_TIME_T_FMT, expires, before, after);
 
 	oidc_session_free(r, z);
 }
