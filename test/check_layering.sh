@@ -88,7 +88,7 @@ layer_of() {
 	const.h | config.h | names.h | types.h)
 		echo 0
 		;;
-	json.[ch] | util/base64.c | util/file.c | util/pcre.[ch] | util/random.c | util/request_state.[ch] | \
+	json.[ch] | util/base64.c | util/file.c | util/pcre.[ch] | util/rand.c | util/request_state.[ch] | \
 		util/util.[ch])
 		echo 1
 		;;

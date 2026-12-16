@@ -88,7 +88,7 @@ libauth_openidc_la_SOURCES = \
 	util/key.c \
 	util/pcre.c \
 	util/request_state.c \
-	util/random.c \
+	util/rand.c \
 	util/url.c \
 	util/util.c \
 	metrics/metrics.c \

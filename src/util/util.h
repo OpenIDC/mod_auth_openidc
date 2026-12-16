@@ -72,7 +72,7 @@ apr_byte_t oidc_util_file_read(request_rec *r, const char *path, apr_pool_t *poo
 apr_byte_t oidc_util_file_read_server(server_rec *s, const char *path, apr_pool_t *pool, char **result);
 apr_byte_t oidc_util_file_write(request_rec *r, const char *path, const char *data);
 
-// random.c
+// rand.c
 apr_byte_t oidc_util_rand_bytes(unsigned char *buf, apr_size_t length);
 unsigned int oidc_util_rand_int(unsigned int mod);
 apr_byte_t oidc_util_rand_str(request_rec *r, char **output, int len);
