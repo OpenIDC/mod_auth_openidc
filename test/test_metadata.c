@@ -1159,7 +1159,7 @@ START_TEST(test_metadata_signed_jwks_uri_keys_global_fallback) {
 END_TEST
 
 /*
- * Tests for oidc_oauth_metadata_provider_parse — populates cfg->oauth from
+ * Tests for oidc_metadata_oauth_provider_parse — populates cfg->oauth from
  * an AS metadata document.
  */
 
@@ -1169,7 +1169,7 @@ START_TEST(test_metadata_oauth_provider_parse) {
 
 	oidc_json_t *j = json_pack("{s:s,s:s,s:s}", "issuer", "https://as.example.com", "introspection_endpoint",
 				   "https://as.example.com/introspect", "jwks_uri", "https://as.example.com/jwks");
-	ck_assert_int_eq(oidc_oauth_metadata_provider_parse(r, c, j), TRUE);
+	ck_assert_int_eq(oidc_metadata_oauth_provider_parse(r, c, j), TRUE);
 
 	ck_assert_str_eq(oidc_cfg_oauth_introspection_endpoint_url_get(c), "https://as.example.com/introspect");
 	ck_assert_str_eq(oidc_cfg_oauth_verify_jwks_uri_get(c), "https://as.example.com/jwks");
@@ -1186,7 +1186,7 @@ START_TEST(test_metadata_oauth_provider_parse_invalid_urls) {
 
 	oidc_json_t *j = json_pack("{s:s,s:s,s:s}", "issuer", "https://as.example.com", "introspection_endpoint",
 				   "ftp://as.example.com/introspect", "jwks_uri", "not-a-url");
-	ck_assert_int_eq(oidc_oauth_metadata_provider_parse(r, c, j), TRUE);
+	ck_assert_int_eq(oidc_metadata_oauth_provider_parse(r, c, j), TRUE);
 
 	ck_assert_ptr_null(oidc_cfg_oauth_introspection_endpoint_url_get(c));
 	ck_assert_ptr_null(oidc_cfg_oauth_verify_jwks_uri_get(c));
@@ -1204,7 +1204,7 @@ START_TEST(test_metadata_oauth_provider_parse_no_supported_auth_method) {
 	oidc_json_t *j = json_pack("{s:s,s:s,s:[s]}", "issuer", "https://as.example.com", "introspection_endpoint",
 				   "https://as.example.com/introspect", "introspection_endpoint_auth_methods_supported",
 				   "telepathy_auth");
-	ck_assert_int_eq(oidc_oauth_metadata_provider_parse(r, c, j), FALSE);
+	ck_assert_int_eq(oidc_metadata_oauth_provider_parse(r, c, j), FALSE);
 
 	oidc_json_decref(j);
 }
@@ -1225,7 +1225,7 @@ START_TEST(test_metadata_oauth_provider_parse_mtls_invalid_alias_url) {
 	oidc_json_t *j = json_pack("{s:s,s:[s],s:{s:s}}", "issuer", "https://as.example.com",
 				   "introspection_endpoint_auth_methods_supported", "tls_client_auth",
 				   "mtls_endpoint_aliases", "introspection_endpoint", "not-a-url");
-	ck_assert_int_eq(oidc_oauth_metadata_provider_parse(r, c, j), TRUE);
+	ck_assert_int_eq(oidc_metadata_oauth_provider_parse(r, c, j), TRUE);
 	ck_assert_str_eq(oidc_cfg_oauth_introspection_endpoint_auth_get(c), "tls_client_auth");
 	ck_assert_ptr_null(oidc_cfg_oauth_introspection_endpoint_url_get(c));
 
@@ -1246,7 +1246,7 @@ START_TEST(test_metadata_oauth_provider_parse_mtls) {
 
 	/* without an introspection TLS client certificate: the client_secret_basic preference wins
 	 * and the conventional introspection endpoint is used */
-	ck_assert_int_eq(oidc_oauth_metadata_provider_parse(r, c, j), TRUE);
+	ck_assert_int_eq(oidc_metadata_oauth_provider_parse(r, c, j), TRUE);
 	ck_assert_str_eq(oidc_cfg_oauth_introspection_endpoint_auth_get(c), "client_secret_basic");
 	ck_assert_str_eq(oidc_cfg_oauth_introspection_endpoint_url_get(c), "https://as.example.com/introspect");
 
@@ -1255,7 +1255,7 @@ START_TEST(test_metadata_oauth_provider_parse_mtls) {
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCOAuthIntrospectionEndpointCert);
 	ck_assert_ptr_null(oidc_cmd_oauth_introspection_endpoint_tls_client_cert_set(
 	    cmd, NULL, apr_psprintf(r->pool, "%s/certificate.pem", dir)));
-	ck_assert_int_eq(oidc_oauth_metadata_provider_parse(r, c, j), TRUE);
+	ck_assert_int_eq(oidc_metadata_oauth_provider_parse(r, c, j), TRUE);
 	ck_assert_str_eq(oidc_cfg_oauth_introspection_endpoint_auth_get(c), "tls_client_auth");
 	ck_assert_str_eq(oidc_cfg_oauth_introspection_endpoint_url_get(c), "https://mtls.as.example.com/introspect");
 
@@ -1264,7 +1264,7 @@ START_TEST(test_metadata_oauth_provider_parse_mtls) {
 	 * conventional introspection endpoint is kept */
 	cmd = oidc_test_cmd_get(OIDCOAuthClientSecret);
 	ck_assert_ptr_null(oidc_cmd_oauth_client_secret_set(cmd, NULL, "secret"));
-	ck_assert_int_eq(oidc_oauth_metadata_provider_parse(r, c, j), TRUE);
+	ck_assert_int_eq(oidc_metadata_oauth_provider_parse(r, c, j), TRUE);
 	ck_assert_str_eq(oidc_cfg_oauth_introspection_endpoint_auth_get(c), "client_secret_basic");
 	ck_assert_str_eq(oidc_cfg_oauth_introspection_endpoint_url_get(c), "https://as.example.com/introspect");
 
@@ -1272,7 +1272,7 @@ START_TEST(test_metadata_oauth_provider_parse_mtls) {
 	 * be there for section 3 binding and the mTLS alias endpoint is used with client_secret_basic
 	 * authentication too (OIDCCertBoundAccessTokens defaults to "auto") */
 	oidc_json_object_set_new(j, "tls_client_certificate_bound_access_tokens", oidc_json_boolean(1));
-	ck_assert_int_eq(oidc_oauth_metadata_provider_parse(r, c, j), TRUE);
+	ck_assert_int_eq(oidc_metadata_oauth_provider_parse(r, c, j), TRUE);
 	ck_assert_str_eq(oidc_cfg_oauth_introspection_endpoint_auth_get(c), "client_secret_basic");
 	ck_assert_str_eq(oidc_cfg_oauth_introspection_endpoint_url_get(c), "https://mtls.as.example.com/introspect");
 

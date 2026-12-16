@@ -120,7 +120,7 @@ static oidc_cfg_t *oidc_oauth_provider_config(request_rec *r, oidc_cfg_t *c) {
 
 	/* parse into a private per-request view; on failure fall back to the (unmutated) shared config */
 	rc = oidc_cfg_request_view(r->pool, c);
-	if (oidc_oauth_metadata_provider_parse(r, rc, j_provider) == FALSE) {
+	if (oidc_metadata_oauth_provider_parse(r, rc, j_provider) == FALSE) {
 		oidc_error(r, "could not parse metadata from url: %s", oidc_cfg_oauth_metadata_url_get(c));
 		rc = c;
 	}
