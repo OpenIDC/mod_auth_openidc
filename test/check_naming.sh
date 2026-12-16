@@ -55,6 +55,13 @@
 
 set -eu
 
+# The patterns below hold ASCII ranges. A shell that takes a range from the
+# locale's collation (bash before 5.0, which is /bin/sh on el7, el8 and SLES,
+# in a UTF-8 locale) matches lowercase letters with [A-Z] too: every name would
+# be skipped as another library's, and the check would pass having checked none.
+LC_ALL=C
+export LC_ALL
+
 # Prefer $srcdir (exported by the Automake test harness, correct under
 # VPATH/distcheck where the test dir and the source root are siblings).
 dir="${srcdir:-}"

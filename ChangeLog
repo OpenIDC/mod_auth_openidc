@@ -35,6 +35,9 @@
   against them: setting up and taking the cache locks, the shared memory cache, reading and cleaning the file
   cache, Redis reconnecting, reading a file, a POST body, sending a response and a login without randomness;
   built where configure finds dlsym(RTLD_NEXT); branch coverage 81.3% -> 81.7%
+- test: check_naming.sh runs in the C locale: where the shell takes [A-Z] from the locale's collation (bash before
+  5.0, /bin/sh on el7, el8 and SLES, in a UTF-8 locale) every name was skipped as one of another library and the
+  check passed having checked none
 
 12/15/2026
 - answer the readiness probe, format=status without a counter on the OIDCMetricsPublish path, also when
