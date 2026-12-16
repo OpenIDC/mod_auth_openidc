@@ -60,6 +60,8 @@
   who calls it, and a call of one in tail position from a function that a library calls back was passed on as
   that library's own; fault.h says what is left of that for the code of the module, and why every armed fault is
   followed by an assertion that it fired
+- test: the lock that is set up while a step fails is checked to be there, or not, and gone once destroyed; the
+  cleaning cycle test says why its failing close is the marker's; no test ends with a fault armed
 
 12/15/2026
 - answer the readiness probe, format=status without a counter on the OIDCMetricsPublish path, also when

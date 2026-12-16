@@ -8074,6 +8074,8 @@ START_TEST(test_handle_fault_authenticate_without_randomness) {
 	}
 	/* the nonce and the code verifier at least */
 	ck_assert_uint_ge(skip, 2);
+	/* the last round did not get to its fault: not left armed for the teardown */
+	oidc_test_fault_clear();
 }
 END_TEST
 #endif

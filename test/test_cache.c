@@ -2648,7 +2648,13 @@ START_TEST(test_cache_fault_mutex_setup) {
 		ck_assert_msg(oidc_cache_mutex_post_config(pool, r->server, m, "fault") == FALSE,
 			      "the server-wide lock was set up although %s failed", global[i]);
 		ck_assert_uint_eq(oidc_test_fault_fired(global[i]), 1);
+		/* the last step fails with the lock created: that one is there to be destroyed, and gone afterwards;
+		 * for the steps before it there is nothing to destroy, which is not a failure */
+		const apr_byte_t created = (strcmp(global[i], "ap_unixd_set_global_mutex_perms") == 0);
+		ck_assert_msg((m->gmutex != NULL) == (created == TRUE), "%s failed: the lock %s", global[i],
+			      created ? "is not there" : "was created");
 		ck_assert_int_eq(oidc_cache_mutex_destroy(r->server, m), TRUE);
+		ck_assert_ptr_null(m->gmutex);
 	}
 
 	oidc_cache_mutex_t *m = oidc_cache_mutex_create(pool, FALSE);
@@ -2864,7 +2870,9 @@ START_TEST(test_cache_fault_file_clean_cycle) {
 
 	cfg->cache.file_clean_interval = 0;
 
-	/* the first write into the fresh directory creates the marker */
+	/* the first write into the fresh directory creates the marker, and the first close is the marker's: its
+	 * failure is logged and the write goes on; had it been the entry's close, the write would have failed
+	 * (test_cache_fault_file_close_fails) */
 	oidc_test_fault_arm("apr_file_close", 0, 1);
 	ck_assert_int_eq(oidc_cache_file.set(r, OIDC_CACHE_SECTION_SESSION, "first", "v", future), TRUE);
 	ck_assert_uint_eq(oidc_test_fault_fired("apr_file_close"), 1);
