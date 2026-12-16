@@ -144,11 +144,13 @@ static int oidc_test_fault_hit_from(const char *name, const void *caller) {
 /*
  * define the wrapper "rtype name params": unless this call is to fail, in which case it does "fail", it calls the
  * library's definition with "args"; that definition is looked up once, before main(), in oidc_test_fault_init
- * below, so that no two threads of a test race to fill it in
+ * below, so that no two threads of a test race to fill it in; never inlined, because its return address is what
+ * tells who calls it: with link-time optimization a wrapper inlined into a test returned the address the test
+ * returns to, in libcheck where that is a shared library, and the call was let through as a library's own
  */
 #define OIDC_TEST_FAULT_WRAP(rtype, name, params, args, fail)                                                          \
 	static rtype(*oidc_test_fault_next_##name) params = NULL;                                                      \
-	rtype name params {                                                                                            \
+	__attribute__((noinline)) rtype name params {                                                                  \
 		if (oidc_test_fault_hit_from(#name, __builtin_return_address(0))) {                                    \
 			fail;                                                                                          \
 		}                                                                                                      \
