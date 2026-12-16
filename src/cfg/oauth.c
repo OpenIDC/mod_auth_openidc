@@ -258,7 +258,7 @@ const char *oidc_cfg_oauth_remote_user_claim_name_get(const oidc_cfg_t *cfg) {
 const char *oidc_cmd_oauth_remote_user_claim_set(cmd_parms *cmd, void *ptr, const char *v1, const char *v2,
 						 const char *v3) {
 	oidc_cfg_t *cfg = (oidc_cfg_t *)ap_get_module_config(cmd->server->module_config, &auth_openidc_module);
-	const char *rv = oidc_parse_remote_user_claim(cmd->pool, v1, v2, v3, &cfg->oauth->remote_user_claim);
+	const char *rv = oidc_cfg_parse_remote_user_claim(cmd->pool, v1, v2, v3, &cfg->oauth->remote_user_claim);
 	return OIDC_CONFIG_DIR_RV(cmd, rv);
 }
 

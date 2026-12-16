@@ -1111,12 +1111,12 @@ START_TEST(test_cfg_parse_remote_user_claim) {
 	claim.reg_exp = NULL;
 	claim.replace = NULL;
 
-	ck_assert_ptr_null(oidc_parse_remote_user_claim(pool, "sub", NULL, NULL, &claim));
+	ck_assert_ptr_null(oidc_cfg_parse_remote_user_claim(pool, "sub", NULL, NULL, &claim));
 	ck_assert_str_eq(claim.claim_name, "sub");
 	ck_assert_ptr_null(claim.reg_exp);
 	ck_assert_ptr_null(claim.replace);
 
-	ck_assert_ptr_null(oidc_parse_remote_user_claim(pool, "preferred_username", "^([^@]+)@.*$", "\\1", &claim));
+	ck_assert_ptr_null(oidc_cfg_parse_remote_user_claim(pool, "preferred_username", "^([^@]+)@.*$", "\\1", &claim));
 	ck_assert_str_eq(claim.claim_name, "preferred_username");
 	ck_assert_str_eq(claim.reg_exp, "^([^@]+)@.*$");
 	ck_assert_str_eq(claim.replace, "\\1");

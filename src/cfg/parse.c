@@ -780,8 +780,8 @@ const char *oidc_cfg_parse_private_key_files(apr_pool_t *pool, const char *arg, 
 /*
  * parse a format of 3 provided config values into a remote_user_claim struct
  */
-const char *oidc_parse_remote_user_claim(apr_pool_t *pool, const char *v1, const char *v2, const char *v3,
-					 oidc_remote_user_claim_t *remote_user_claim) {
+const char *oidc_cfg_parse_remote_user_claim(apr_pool_t *pool, const char *v1, const char *v2, const char *v3,
+					     oidc_remote_user_claim_t *remote_user_claim) {
 	remote_user_claim->claim_name = v1;
 	if (v2)
 		remote_user_claim->reg_exp = v2;
