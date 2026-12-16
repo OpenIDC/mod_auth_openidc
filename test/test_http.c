@@ -142,7 +142,7 @@ START_TEST(test_url_encode_decode) {
 }
 END_TEST
 
-START_TEST(test_redact_body_for_log) {
+START_TEST(test_log_redact_body) {
 	request_rec *r = oidc_test_request_get();
 
 	// NULL body passes through as NULL
@@ -260,7 +260,7 @@ START_TEST(test_hdr_value_for_log) {
 }
 END_TEST
 
-START_TEST(test_redact_json_for_log) {
+START_TEST(test_log_redact_json) {
 	request_rec *r = oidc_test_request_get();
 
 	// NULL body passes through as NULL
@@ -427,7 +427,7 @@ START_TEST(test_hdr_out_location_and_traceparent) {
 }
 END_TEST
 
-START_TEST(test_set_cookie_and_chunked_set) {
+START_TEST(test_cookie_set_and_chunked_set) {
 	request_rec *r = oidc_test_request_get();
 	apr_time_t expires = apr_time_now() + apr_time_from_sec(3600);
 
@@ -469,7 +469,7 @@ END_TEST
  * a value that would need more chunks than oidc_http_cookie_chunked_get accepts on the way back in
  * must be refused outright rather than written out and dropped on the next request
  */
-START_TEST(test_set_chunked_cookie_too_many_chunks) {
+START_TEST(test_cookie_chunked_set_too_many_chunks) {
 	request_rec *r = oidc_test_request_get();
 	apr_time_t expires = apr_time_now() + apr_time_from_sec(3600);
 	/* 99 chunks of 100 is the maximum, so 9901 characters is the first length that needs 100 */
@@ -492,7 +492,7 @@ START_TEST(test_set_chunked_cookie_too_many_chunks) {
 END_TEST
 
 /* Exact multiples must not advertise a trailing empty cookie chunk. */
-START_TEST(test_set_chunked_cookie_exact_multiple_roundtrip) {
+START_TEST(test_cookie_chunked_set_exact_multiple_roundtrip) {
 	request_rec *r = oidc_test_request_get();
 	apr_time_t expires = apr_time_now() + apr_time_from_sec(3600);
 	char *value = apr_palloc(r->pool, 201);
@@ -563,7 +563,7 @@ START_TEST(test_forwarded_space_terminated) {
 }
 END_TEST
 
-START_TEST(test_form_encoded_data_empty) {
+START_TEST(test_url_form_encoded_empty) {
 	request_rec *r = oidc_test_request_get();
 	ck_assert_ptr_null(oidc_http_url_form_encoded(r, NULL));
 	apr_table_t *params = apr_table_make(r->pool, 1);
@@ -571,7 +571,7 @@ START_TEST(test_form_encoded_data_empty) {
 }
 END_TEST
 
-START_TEST(test_query_encoded_url_order_and_scale) {
+START_TEST(test_url_query_encoded_order_and_scale) {
 	request_rec *r = oidc_test_request_get();
 
 	/* byte-exact ordering and separators; URL-safe keys/values so encoding is the identity */
@@ -652,7 +652,7 @@ END_TEST
  * the OIDC_SET_COOKIE_APPEND environment variable replaces the ext parameter,
  * and an oversized cookie triggers the size warning (but is still set)
  */
-START_TEST(test_set_cookie_append_env_and_size_warn) {
+START_TEST(test_cookie_set_append_env_and_size_warn) {
 	request_rec *r = oidc_test_request_get();
 	apr_table_set(r->subprocess_env, "OIDC_SET_COOKIE_APPEND", "Partitioned");
 	oidc_http_cookie_set(r, "appck", "v", -1, "SameSite=Lax");
@@ -683,7 +683,7 @@ END_TEST
 /*
  * negative paths reading a chunked cookie back in
  */
-START_TEST(test_get_chunked_cookie_negatives) {
+START_TEST(test_cookie_chunked_get_negatives) {
 	request_rec *r = oidc_test_request_get();
 
 	/* chunkSize 0 falls back to the plain cookie */
@@ -727,7 +727,7 @@ END_TEST
 /*
  * clearing a previously chunked cookie unsets every chunk plus the counter cookie
  */
-START_TEST(test_set_chunked_cookie_clear) {
+START_TEST(test_cookie_chunked_set_clear) {
 	request_rec *r = oidc_test_request_get();
 	apr_table_set(r->headers_in, "Cookie", "big_chunks=2; big_0=AA; big_1=BB");
 	ck_assert(oidc_http_cookie_chunked_set(r, "big", "", 0, 100, NULL) == TRUE);
@@ -763,7 +763,7 @@ static int test_http_count_set_cookie(const request_rec *r, const char *starts_w
  * chunk that it announces: that is only done for a count that could have been written here, and a counter that
  * holds anything else is removed without touching a chunk
  */
-START_TEST(test_set_chunked_cookie_clear_count_out_of_bounds) {
+START_TEST(test_cookie_chunked_set_clear_count_out_of_bounds) {
 	request_rec *r = oidc_test_request_get();
 
 	/* the maximum is still honoured: 99 chunks and the counter, next to the cookie itself */
@@ -1736,9 +1736,9 @@ int main(void) {
 
 	tcase_add_test(accept, test_http_accept);
 	tcase_add_test(accept, test_url_encode_decode);
-	tcase_add_test(accept, test_redact_body_for_log);
+	tcase_add_test(accept, test_log_redact_body);
 	tcase_add_test(accept, test_hdr_value_for_log);
-	tcase_add_test(accept, test_redact_json_for_log);
+	tcase_add_test(accept, test_log_redact_json);
 	tcase_add_test(accept, test_hdr_getters_and_forwarded);
 	tcase_add_test(accept, test_hdr_normalize_query_form);
 	tcase_add_test(accept, test_cookies_and_chunking);
@@ -1748,20 +1748,20 @@ int main(void) {
 	tcase_add_test(accept, test_http_fault_client_gone);
 #endif
 	tcase_add_test(accept, test_hdr_out_location_and_traceparent);
-	tcase_add_test(accept, test_set_cookie_and_chunked_set);
-	tcase_add_test(accept, test_set_chunked_cookie_too_many_chunks);
-	tcase_add_test(accept, test_set_chunked_cookie_exact_multiple_roundtrip);
+	tcase_add_test(accept, test_cookie_set_and_chunked_set);
+	tcase_add_test(accept, test_cookie_chunked_set_too_many_chunks);
+	tcase_add_test(accept, test_cookie_chunked_set_exact_multiple_roundtrip);
 	tcase_add_test(accept, test_hdr_out_crlf_sanitized);
 	tcase_add_test(accept, test_forwarded_space_terminated);
-	tcase_add_test(accept, test_form_encoded_data_empty);
-	tcase_add_test(accept, test_query_encoded_url_order_and_scale);
+	tcase_add_test(accept, test_url_form_encoded_empty);
+	tcase_add_test(accept, test_url_query_encoded_order_and_scale);
 	tcase_add_test(accept, test_proxy_s2auth_negotiate);
 	tcase_add_test(accept, test_cookie_path_request_path_null);
 	tcase_add_test(accept, test_cookie_path_mismatch_warns);
-	tcase_add_test(accept, test_set_cookie_append_env_and_size_warn);
-	tcase_add_test(accept, test_get_chunked_cookie_negatives);
-	tcase_add_test(accept, test_set_chunked_cookie_clear);
-	tcase_add_test(accept, test_set_chunked_cookie_clear_count_out_of_bounds);
+	tcase_add_test(accept, test_cookie_set_append_env_and_size_warn);
+	tcase_add_test(accept, test_cookie_chunked_get_negatives);
+	tcase_add_test(accept, test_cookie_chunked_set_clear);
+	tcase_add_test(accept, test_cookie_chunked_set_clear_count_out_of_bounds);
 	tcase_add_test(accept, test_other_header_getters);
 	tcase_add_test(accept, test_init_and_cleanup_noop);
 

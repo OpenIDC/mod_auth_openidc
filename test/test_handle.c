@@ -4909,7 +4909,7 @@ END_TEST
  * Tests for handle/check_session.c — oidc_check_session_request entry point.
  */
 
-START_TEST(test_handle_session_management_no_cmd) {
+START_TEST(test_handle_check_session_no_cmd) {
 	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
@@ -4923,7 +4923,7 @@ START_TEST(test_handle_session_management_no_cmd) {
 }
 END_TEST
 
-START_TEST(test_handle_session_management_unknown_cmd) {
+START_TEST(test_handle_check_session_unknown_cmd) {
 	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
@@ -4937,7 +4937,7 @@ START_TEST(test_handle_session_management_unknown_cmd) {
 }
 END_TEST
 
-START_TEST(test_handle_session_management_logout) {
+START_TEST(test_handle_check_session_logout) {
 	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
@@ -4953,7 +4953,7 @@ START_TEST(test_handle_session_management_logout) {
 }
 END_TEST
 
-START_TEST(test_handle_session_management_iframe_op_unconfigured) {
+START_TEST(test_handle_check_session_iframe_op_unconfigured) {
 	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
@@ -4968,7 +4968,7 @@ START_TEST(test_handle_session_management_iframe_op_unconfigured) {
 }
 END_TEST
 
-START_TEST(test_handle_session_management_iframe_op_configured) {
+START_TEST(test_handle_check_session_iframe_op_configured) {
 	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_provider_t *provider = oidc_cfg_provider_get(c);
@@ -4986,7 +4986,7 @@ START_TEST(test_handle_session_management_iframe_op_configured) {
 }
 END_TEST
 
-START_TEST(test_handle_session_management_iframe_rp_configured) {
+START_TEST(test_handle_check_session_iframe_rp_configured) {
 	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_provider_t *provider = oidc_cfg_provider_get(c);
@@ -5004,7 +5004,7 @@ START_TEST(test_handle_session_management_iframe_rp_configured) {
 }
 END_TEST
 
-START_TEST(test_handle_session_management_check_uses_session_path_params) {
+START_TEST(test_handle_check_session_check_uses_session_path_params) {
 	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
@@ -8383,13 +8383,13 @@ int main(void) {
 
 	TCase *session_mgmt = tcase_create("session_mgmt");
 	tcase_add_checked_fixture(session_mgmt, oidc_test_setup, oidc_test_teardown);
-	tcase_add_test(session_mgmt, test_handle_session_management_no_cmd);
-	tcase_add_test(session_mgmt, test_handle_session_management_unknown_cmd);
-	tcase_add_test(session_mgmt, test_handle_session_management_logout);
-	tcase_add_test(session_mgmt, test_handle_session_management_iframe_op_unconfigured);
-	tcase_add_test(session_mgmt, test_handle_session_management_iframe_op_configured);
-	tcase_add_test(session_mgmt, test_handle_session_management_iframe_rp_configured);
-	tcase_add_test(session_mgmt, test_handle_session_management_check_uses_session_path_params);
+	tcase_add_test(session_mgmt, test_handle_check_session_no_cmd);
+	tcase_add_test(session_mgmt, test_handle_check_session_unknown_cmd);
+	tcase_add_test(session_mgmt, test_handle_check_session_logout);
+	tcase_add_test(session_mgmt, test_handle_check_session_iframe_op_unconfigured);
+	tcase_add_test(session_mgmt, test_handle_check_session_iframe_op_configured);
+	tcase_add_test(session_mgmt, test_handle_check_session_iframe_rp_configured);
+	tcase_add_test(session_mgmt, test_handle_check_session_check_uses_session_path_params);
 
 	TCase *request_uri = tcase_create("request_uri");
 	tcase_add_checked_fixture(request_uri, oidc_test_setup, oidc_test_teardown);

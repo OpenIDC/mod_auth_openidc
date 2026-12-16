@@ -785,7 +785,7 @@ START_TEST(test_proto_pkce_none) {
 }
 END_TEST
 
-START_TEST(test_proto_token_endpoint_auth_no_client_id) {
+START_TEST(test_proto_endpoint_auth_no_client_id) {
 	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *c = oidc_test_cfg_get();
 	apr_table_t *params = apr_table_make(r->pool, 1);
@@ -802,7 +802,7 @@ START_TEST(test_proto_token_endpoint_auth_no_client_id) {
 }
 END_TEST
 
-START_TEST(test_proto_token_endpoint_auth_basic_and_post) {
+START_TEST(test_proto_endpoint_auth_basic_and_post) {
 	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *c = oidc_test_cfg_get();
 	apr_table_t *params = NULL;
@@ -861,7 +861,7 @@ START_TEST(test_proto_token_endpoint_auth_basic_and_post) {
 }
 END_TEST
 
-START_TEST(test_proto_token_endpoint_auth_bearer) {
+START_TEST(test_proto_endpoint_auth_bearer) {
 	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *c = oidc_test_cfg_get();
 	apr_table_t *params = apr_table_make(r->pool, 1);
@@ -883,7 +883,7 @@ START_TEST(test_proto_token_endpoint_auth_bearer) {
 }
 END_TEST
 
-START_TEST(test_proto_token_endpoint_auth_mtls) {
+START_TEST(test_proto_endpoint_auth_mtls) {
 	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *c = oidc_test_cfg_get();
 	apr_table_t *params = NULL;
@@ -911,7 +911,7 @@ START_TEST(test_proto_token_endpoint_auth_mtls) {
 }
 END_TEST
 
-START_TEST(test_proto_token_endpoint_auth_unknown_method) {
+START_TEST(test_proto_endpoint_auth_unknown_method) {
 	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *c = oidc_test_cfg_get();
 	apr_table_t *params = apr_table_make(r->pool, 1);
@@ -925,7 +925,7 @@ START_TEST(test_proto_token_endpoint_auth_unknown_method) {
 }
 END_TEST
 
-START_TEST(test_proto_token_endpoint_auth_client_secret_jwt) {
+START_TEST(test_proto_endpoint_auth_client_secret_jwt) {
 	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *c = oidc_test_cfg_get();
 	apr_table_t *params = apr_table_make(r->pool, 2);
@@ -953,7 +953,7 @@ START_TEST(test_proto_token_endpoint_auth_client_secret_jwt) {
 END_TEST
 
 /* RFC 10070: a client assertion addressed to the issuer identifier is explicitly typed, any other is not */
-START_TEST(test_proto_token_endpoint_auth_client_assertion_typ) {
+START_TEST(test_proto_endpoint_auth_client_assertion_typ) {
 	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	char *basic = NULL;
@@ -1005,7 +1005,7 @@ START_TEST(test_proto_token_endpoint_auth_client_assertion_typ) {
 }
 END_TEST
 
-START_TEST(test_proto_token_endpoint_auth_private_key_jwt_no_keys) {
+START_TEST(test_proto_endpoint_auth_private_key_jwt_no_keys) {
 	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *c = oidc_test_cfg_get();
 	apr_table_t *params = apr_table_make(r->pool, 1);
@@ -1022,7 +1022,7 @@ START_TEST(test_proto_token_endpoint_auth_private_key_jwt_no_keys) {
 }
 END_TEST
 
-START_TEST(test_proto_token_endpoint_auth_private_key_jwt_with_rsa_key) {
+START_TEST(test_proto_endpoint_auth_private_key_jwt_with_rsa_key) {
 	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
@@ -1078,7 +1078,7 @@ START_TEST(test_proto_token_endpoint_auth_private_key_jwt_with_rsa_key) {
 }
 END_TEST
 
-START_TEST(test_proto_token_endpoint_auth_private_key_jwt_explicit_alg) {
+START_TEST(test_proto_endpoint_auth_private_key_jwt_explicit_alg) {
 	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
@@ -1185,7 +1185,7 @@ END_TEST
 
 /* a per-client signing key (client_keys) takes precedence over the module-wide configured
  * private keys (oidc_proto_endpoint_auth_pick_signing_key's client_keys != empty branch) */
-START_TEST(test_proto_token_endpoint_auth_private_key_jwt_client_keys) {
+START_TEST(test_proto_endpoint_auth_private_key_jwt_client_keys) {
 	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
@@ -1219,7 +1219,7 @@ END_TEST
 /* an empty (but non-NULL) client_secret bypasses the dispatcher's "no secret configured" short
  * circuit yet still cannot be turned into an HMAC key: cjose_jwk_create_oct_spec rejects the
  * zero-length key, so oidc_proto_endpoint_auth_client_secret_jwt's jwk-creation-failed branch fires */
-START_TEST(test_proto_token_endpoint_auth_client_secret_jwt_empty_secret) {
+START_TEST(test_proto_endpoint_auth_client_secret_jwt_empty_secret) {
 	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *c = oidc_test_cfg_get();
 	apr_table_t *params = apr_table_make(r->pool, 2);
@@ -1236,7 +1236,7 @@ END_TEST
 /* a client_keys entry that isn't RSA/EC (e.g. an OCT key, which oidc_util_key_list_first still
  * matches since it has no "use" set) is picked, but oidc_jose_jwk_default_jws_alg has no default alg
  * for it, so private_key_jwt without an explicit token_endpoint_auth_alg must fail */
-START_TEST(test_proto_token_endpoint_auth_private_key_jwt_unsupported_key_type) {
+START_TEST(test_proto_endpoint_auth_private_key_jwt_unsupported_key_type) {
 	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	oidc_jose_error_t err;
@@ -1295,7 +1295,7 @@ static const char *e2e_jwt_jti(request_rec *r, const char *s_jwt) {
 /* calling oidc_proto_endpoint_auth again on the same params table must replace the credentials
  * it added before (never add a 2nd copy) and mint a fresh assertion: this is what allows a retry
  * (the DPoP nonce retry in oidc_proto_token_endpoint_request) to re-authenticate with a new jti */
-START_TEST(test_proto_token_endpoint_auth_idempotent) {
+START_TEST(test_proto_endpoint_auth_idempotent) {
 	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
@@ -2300,7 +2300,7 @@ END_TEST
 /* internal helper exposed by src/proto/discovery.c for unit-testing the webfinger response parser */
 extern apr_byte_t oidc_proto_discovery_webfinger_issuer_get(request_rec *r, const char *response, char **issuer);
 
-START_TEST(test_proto_webfinger_response_get_issuer_happy) {
+START_TEST(test_proto_discovery_webfinger_issuer_get_happy) {
 	request_rec *r = oidc_test_request_get();
 	const char *resp = "{\"links\":[{\"href\":\"https://idp.example.com\"}]}";
 	char *issuer = NULL;
@@ -2309,7 +2309,7 @@ START_TEST(test_proto_webfinger_response_get_issuer_happy) {
 }
 END_TEST
 
-START_TEST(test_proto_webfinger_response_get_issuer_invalid_json) {
+START_TEST(test_proto_discovery_webfinger_issuer_get_invalid_json) {
 	request_rec *r = oidc_test_request_get();
 	char *issuer = NULL;
 	ck_assert_int_eq(oidc_proto_discovery_webfinger_issuer_get(r, "not json", &issuer), FALSE);
@@ -2317,7 +2317,7 @@ START_TEST(test_proto_webfinger_response_get_issuer_invalid_json) {
 }
 END_TEST
 
-START_TEST(test_proto_webfinger_response_get_issuer_missing_links) {
+START_TEST(test_proto_discovery_webfinger_issuer_get_missing_links) {
 	request_rec *r = oidc_test_request_get();
 	char *issuer = NULL;
 	ck_assert_int_eq(oidc_proto_discovery_webfinger_issuer_get(r, "{\"foo\":1}", &issuer), FALSE);
@@ -2325,7 +2325,7 @@ START_TEST(test_proto_webfinger_response_get_issuer_missing_links) {
 }
 END_TEST
 
-START_TEST(test_proto_webfinger_response_get_issuer_links_not_array) {
+START_TEST(test_proto_discovery_webfinger_issuer_get_links_not_array) {
 	request_rec *r = oidc_test_request_get();
 	char *issuer = NULL;
 	ck_assert_int_eq(oidc_proto_discovery_webfinger_issuer_get(r, "{\"links\":\"oops\"}", &issuer), FALSE);
@@ -2333,7 +2333,7 @@ START_TEST(test_proto_webfinger_response_get_issuer_links_not_array) {
 }
 END_TEST
 
-START_TEST(test_proto_webfinger_response_get_issuer_first_link_not_object) {
+START_TEST(test_proto_discovery_webfinger_issuer_get_first_link_not_object) {
 	request_rec *r = oidc_test_request_get();
 	char *issuer = NULL;
 	ck_assert_int_eq(oidc_proto_discovery_webfinger_issuer_get(r, "{\"links\":[\"oops\"]}", &issuer), FALSE);
@@ -2341,7 +2341,7 @@ START_TEST(test_proto_webfinger_response_get_issuer_first_link_not_object) {
 }
 END_TEST
 
-START_TEST(test_proto_webfinger_response_get_issuer_missing_href) {
+START_TEST(test_proto_discovery_webfinger_issuer_get_missing_href) {
 	request_rec *r = oidc_test_request_get();
 	char *issuer = NULL;
 	ck_assert_int_eq(oidc_proto_discovery_webfinger_issuer_get(r, "{\"links\":[{\"rel\":\"x\"}]}", &issuer), FALSE);
@@ -2349,7 +2349,7 @@ START_TEST(test_proto_webfinger_response_get_issuer_missing_href) {
 }
 END_TEST
 
-START_TEST(test_proto_webfinger_response_get_issuer_href_not_https) {
+START_TEST(test_proto_discovery_webfinger_issuer_get_href_not_https) {
 	request_rec *r = oidc_test_request_get();
 	const char *resp = "{\"links\":[{\"href\":\"http://idp.example.com\"}]}";
 	char *issuer = NULL;
@@ -5719,21 +5719,21 @@ int main(void) {
 	tcase_add_test(core, test_proto_profile_endpoint_auth_aud_setting);
 	tcase_add_test(core, test_proto_profile_token_endpoint_auth);
 	tcase_add_test(core, test_proto_pkce_none);
-	tcase_add_test(core, test_proto_token_endpoint_auth_no_client_id);
-	tcase_add_test(core, test_proto_token_endpoint_auth_basic_and_post);
-	tcase_add_test(core, test_proto_token_endpoint_auth_bearer);
-	tcase_add_test(core, test_proto_token_endpoint_auth_mtls);
-	tcase_add_test(core, test_proto_token_endpoint_auth_unknown_method);
-	tcase_add_test(core, test_proto_token_endpoint_auth_client_secret_jwt);
-	tcase_add_test(core, test_proto_token_endpoint_auth_client_assertion_typ);
-	tcase_add_test(core, test_proto_token_endpoint_auth_private_key_jwt_no_keys);
-	tcase_add_test(core, test_proto_token_endpoint_auth_private_key_jwt_with_rsa_key);
-	tcase_add_test(core, test_proto_token_endpoint_auth_private_key_jwt_explicit_alg);
+	tcase_add_test(core, test_proto_endpoint_auth_no_client_id);
+	tcase_add_test(core, test_proto_endpoint_auth_basic_and_post);
+	tcase_add_test(core, test_proto_endpoint_auth_bearer);
+	tcase_add_test(core, test_proto_endpoint_auth_mtls);
+	tcase_add_test(core, test_proto_endpoint_auth_unknown_method);
+	tcase_add_test(core, test_proto_endpoint_auth_client_secret_jwt);
+	tcase_add_test(core, test_proto_endpoint_auth_client_assertion_typ);
+	tcase_add_test(core, test_proto_endpoint_auth_private_key_jwt_no_keys);
+	tcase_add_test(core, test_proto_endpoint_auth_private_key_jwt_with_rsa_key);
+	tcase_add_test(core, test_proto_endpoint_auth_private_key_jwt_explicit_alg);
 	tcase_add_test(core, test_proto_profile_token_endpoint_auth_alg);
-	tcase_add_test(core, test_proto_token_endpoint_auth_private_key_jwt_client_keys);
-	tcase_add_test(core, test_proto_token_endpoint_auth_client_secret_jwt_empty_secret);
-	tcase_add_test(core, test_proto_token_endpoint_auth_private_key_jwt_unsupported_key_type);
-	tcase_add_test(core, test_proto_token_endpoint_auth_idempotent);
+	tcase_add_test(core, test_proto_endpoint_auth_private_key_jwt_client_keys);
+	tcase_add_test(core, test_proto_endpoint_auth_client_secret_jwt_empty_secret);
+	tcase_add_test(core, test_proto_endpoint_auth_private_key_jwt_unsupported_key_type);
+	tcase_add_test(core, test_proto_endpoint_auth_idempotent);
 	tcase_add_test(core, test_proto_jwt_validate_edge_cases);
 	tcase_add_test(core, test_proto_idtoken_parse_error_paths);
 	tcase_add_test(core, test_proto_idtoken_parse_symmetric_encryption_without_debug_logging);
@@ -5769,13 +5769,13 @@ int main(void) {
 	tcase_add_test(core, test_proto_discovery_account_no_at_sign);
 	tcase_add_test(core, test_proto_discovery_account_unreachable_endpoint);
 	tcase_add_test(core, test_proto_discovery_url_unreachable_endpoint);
-	tcase_add_test(core, test_proto_webfinger_response_get_issuer_happy);
-	tcase_add_test(core, test_proto_webfinger_response_get_issuer_invalid_json);
-	tcase_add_test(core, test_proto_webfinger_response_get_issuer_missing_links);
-	tcase_add_test(core, test_proto_webfinger_response_get_issuer_links_not_array);
-	tcase_add_test(core, test_proto_webfinger_response_get_issuer_first_link_not_object);
-	tcase_add_test(core, test_proto_webfinger_response_get_issuer_missing_href);
-	tcase_add_test(core, test_proto_webfinger_response_get_issuer_href_not_https);
+	tcase_add_test(core, test_proto_discovery_webfinger_issuer_get_happy);
+	tcase_add_test(core, test_proto_discovery_webfinger_issuer_get_invalid_json);
+	tcase_add_test(core, test_proto_discovery_webfinger_issuer_get_missing_links);
+	tcase_add_test(core, test_proto_discovery_webfinger_issuer_get_links_not_array);
+	tcase_add_test(core, test_proto_discovery_webfinger_issuer_get_first_link_not_object);
+	tcase_add_test(core, test_proto_discovery_webfinger_issuer_get_missing_href);
+	tcase_add_test(core, test_proto_discovery_webfinger_issuer_get_href_not_https);
 	tcase_add_test(core, test_proto_supported_flows_exhaustive);
 	tcase_add_test(core, test_proto_response_code_idtoken_missing_code);
 	tcase_add_test(core, test_proto_response_code_token_missing_code);
