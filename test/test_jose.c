@@ -102,6 +102,21 @@ START_TEST(test_jose_alg2kty) {
 }
 END_TEST
 
+/* the length of the key that an algorithm takes, for each one that has one */
+START_TEST(test_jose_alg2keysize) {
+	static const struct {
+		const char *alg;
+		unsigned int size;
+	} sizes[] = {{"A128KW", 16}, {"A192KW", 24}, {"A256KW", 32}, {"RS256", 32}, {"PS256", 32},
+		     {"HS256", 32},  {"RS384", 48},  {"PS384", 48},  {"HS384", 48}, {"RS512", 64},
+		     {"PS512", 64},  {"HS512", 64},  {"ES256", 0},   {"none", 0},   {"dir", 0}};
+	for (size_t i = 0; i < sizeof(sizes) / sizeof(sizes[0]); i++)
+		ck_assert_msg(oidc_jose_alg2keysize(sizes[i].alg) == sizes[i].size, "%s: %u, expected %u", sizes[i].alg,
+			      oidc_jose_alg2keysize(sizes[i].alg), sizes[i].size);
+	ck_assert_uint_eq(oidc_jose_alg2keysize(NULL), 0);
+}
+END_TEST
+
 START_TEST(test_jose_jwe_supported_algorithms) {
 	apr_array_header_t *arr = NULL;
 	arr = oidc_jose_jwe_supported_algorithms(oidc_test_pool_get());
@@ -150,6 +165,29 @@ START_TEST(test_jose_hash_and_base64_and_length) {
 		      "oidc_jose_hash_and_base64url_encode failed");
 	ck_assert_msg(b64 != NULL, "base64url output is NULL");
 	ck_assert_str_eq(b64, "LPJNul-wow4m6DsqxbninhsWHlwfp0JecwQzYpOLmCQ");
+
+	/* each algorithm hashes with the SHA-2 of its own size, and one without a hash does not hash */
+	static const struct {
+		const char *alg;
+		int len;
+	} lengths[] = {{"RS256", 32}, {"PS256", 32}, {"HS256", 32}, {"ES256", 32}, {"RS384", 48},
+		       {"PS384", 48}, {"HS384", 48}, {"ES384", 48}, {"RS512", 64}, {"PS512", 64},
+		       {"HS512", 64}, {"ES512", 64}, {"none", 0},   {"dir", 0}};
+	for (size_t i = 0; i < sizeof(lengths) / sizeof(lengths[0]); i++) {
+		ck_assert_msg(oidc_jose_hash_length(lengths[i].alg) == lengths[i].len, "%s: %d, expected %d",
+			      lengths[i].alg, oidc_jose_hash_length(lengths[i].alg), lengths[i].len);
+		hash_len = 0;
+		ck_assert_int_eq(oidc_jose_hash_string(pool, lengths[i].alg, "hello", &hash, &hash_len, &err),
+				 lengths[i].len > 0 ? TRUE : FALSE);
+		ck_assert_int_eq((int)hash_len, lengths[i].len);
+	}
+
+	/* a digest that OpenSSL does not know */
+	unsigned char *bytes = NULL;
+	hash_len = 0;
+	ck_assert_int_eq(
+	    oidc_jose_hash_bytes(pool, "no-such-digest", (const unsigned char *)"hello", 5, &bytes, &hash_len, &err),
+	    FALSE);
 }
 END_TEST
 
@@ -635,6 +673,47 @@ START_TEST(test_jwt_verify_kty_mismatch) {
 }
 END_TEST
 
+/*
+ * a JWT without a kid is verified with every key of the type that its algorithm takes, until one verifies
+ * it: the right key is found wherever it is in the list, e.g. during a key rollover
+ */
+START_TEST(test_jwt_verify_tries_every_key_of_its_type) {
+	apr_pool_t *pool = oidc_test_pool_get();
+	oidc_jose_error_t err;
+	static const char *const names[] = {"a", "b", "c"};
+	oidc_jwk_t *jwks[3];
+	unsigned char key[32];
+	for (int k = 0; k < 3; k++) {
+		for (int i = 0; i < 32; i++)
+			key[i] = (unsigned char)(i + 1 + (k * 32));
+		jwks[k] = oidc_jose_jwk_create_symmetric_key(pool, names[k], key, 32, TRUE, &err);
+		ck_assert_ptr_nonnull(jwks[k]);
+	}
+
+	for (int right = 0; right < 3; right++) {
+		oidc_jwt_t *jwt = oidc_jose_jwt_new(pool, 1, 1);
+		oidc_json_object_set_new(jwt->payload.value.json, "iss", oidc_json_string("unit-test"));
+		jwt->header.alg = apr_pstrdup(pool, CJOSE_HDR_ALG_HS256);
+		ck_assert_int_eq(oidc_jose_jwt_sign(pool, jwt, jwks[right], FALSE, &err), TRUE);
+
+		apr_hash_t *keys = apr_hash_make(pool);
+		for (int k = 0; k < 3; k++)
+			apr_hash_set(keys, names[k], APR_HASH_KEY_STRING, jwks[k]);
+		ck_assert_msg(oidc_jose_jwt_verify(pool, jwt, keys, &err) == TRUE, "signed with key \"%s\": %s",
+			      names[right], oidc_jose_e2s(pool, err));
+
+		/* and not with the other keys alone */
+		apr_hash_set(keys, names[right], APR_HASH_KEY_STRING, NULL);
+		ck_assert_int_eq(oidc_jose_jwt_verify(pool, jwt, keys, &err), FALSE);
+
+		oidc_jose_jwt_destroy(jwt);
+	}
+
+	for (int k = 0; k < 3; k++)
+		oidc_jose_jwk_destroy(jwks[k]);
+}
+END_TEST
+
 START_TEST(test_jwt_sign_verify_and_encrypt_decrypt) {
 	apr_pool_t *pool = oidc_test_pool_get();
 	oidc_jose_error_t err;
@@ -935,6 +1014,44 @@ START_TEST(test_jwe_decrypt_no_keys_configured) {
 			 FALSE);
 
 	oidc_jose_jwk_destroy(priv);
+}
+END_TEST
+
+/* a key that is meant for signatures is not used to decrypt, one meant for encryption or for nothing in particular is
+ */
+START_TEST(test_jwe_decrypt_skips_signing_keys) {
+	apr_pool_t *pool = oidc_test_pool_get();
+	oidc_jose_error_t err;
+	const unsigned char key[] = "0123456789abcdef0123456789abcdef";
+	const char *payload = "{\"sub\":\"joe\"}";
+	char *serialized = NULL;
+	char *plaintext = NULL;
+	int plaintext_len = 0;
+
+	oidc_jwk_t *sym = oidc_jose_jwk_create_symmetric_key(pool, NULL, key, sizeof(key) - 1, FALSE, &err);
+	ck_assert_ptr_nonnull(sym);
+	oidc_jwt_t *jwe = oidc_jose_jwt_new(pool, 1, 0);
+	jwe->header.alg = apr_pstrdup(pool, CJOSE_HDR_ALG_DIR);
+	jwe->header.enc = apr_pstrdup(pool, CJOSE_HDR_ENC_A256GCM);
+	ck_assert_int_eq(oidc_jose_jwe_encrypt(pool, jwe, sym, payload, (int)_oidc_strlen(payload), &serialized, &err),
+			 TRUE);
+	oidc_jose_jwt_destroy(jwe);
+
+	apr_hash_t *keys = apr_hash_make(pool);
+	apr_hash_set(keys, "1", APR_HASH_KEY_STRING, sym);
+
+	sym->use = apr_pstrdup(pool, "sig");
+	ck_assert_int_eq(oidc_jose_jwe_decrypt(pool, serialized, keys, &plaintext, &plaintext_len, &err, TRUE), FALSE);
+
+	sym->use = apr_pstrdup(pool, "enc");
+	ck_assert_int_eq(oidc_jose_jwe_decrypt(pool, serialized, keys, &plaintext, &plaintext_len, &err, TRUE), TRUE);
+	ck_assert_str_eq(plaintext, payload);
+
+	sym->use = NULL;
+	ck_assert_int_eq(oidc_jose_jwe_decrypt(pool, serialized, keys, &plaintext, &plaintext_len, &err, TRUE), TRUE);
+	ck_assert_str_eq(plaintext, payload);
+
+	oidc_jose_jwk_destroy(sym);
 }
 END_TEST
 
@@ -1471,6 +1588,23 @@ START_TEST(test_jwk_json_parse_and_jwks) {
 }
 END_TEST
 
+/* the certificate of the example in RFC 7517, appendix B */
+static const char *const _jose_test_x5c_cert =
+    "MIIDQjCCAiqgAwIBAgIGATz/"
+    "FuLiMA0GCSqGSIb3DQEBBQUAMGIxCzAJBgNVBAYTAlVTMQswCQYDVQQIEwJDTzEPMA0GA1UEBxMGRGVudmVyMRwwGgYDVQQKExNQaW5nIE"
+    "lkZW50aXR5IENvcnAuMRcwFQYDVQQDEw5CcmlhbiBDYW1wYmVsbDAeFw0xMzAyMjEyMzI5MTVaFw0xODA4MTQyMjI5MTVaMGIxCzAJBgNV"
+    "BAYTAlVTMQswCQYDVQQIEwJDTzEPMA0GA1UEBxMGRGVudmVyMRwwGgYDVQQKExNQaW5nIElkZW50aXR5IENvcnAuMRcwFQYDVQQDEw5Ccm"
+    "lhbiBDYW1wYmVsbDCCASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBAL64zn8/QnHYMeZ0LncoXaEde1fiLm1jHjmQsF/"
+    "449IYALM9if6amFtPDy2yvz3YlRij66s5gyLCyO7ANuVRJx1NbgizcAblIgjtdf/u3WG7K+IiZhtELto/"
+    "A7Fck9Ws6SQvzRvOE8uSirYbgmj6He4iO8NCyvaK0jIQRMMGQwsU1quGmFgHIXPLfnpnfajr1rVTAwtgV5LEZ4Iel+W1GC8ugMhyr4/"
+    "p1MtcIM42EA8BzE6ZQqC7VPqPvEjZ2dbZkaBhPbiZAS3YeYBRDWm1p1OZtWamT3cEvqqPpnjL1XyW+"
+    "oyVVkaZdklLQp2Btgt9qr21m42f4wTw+"
+    "Xrp6rCKNb0CAwEAATANBgkqhkiG9w0BAQUFAAOCAQEAh8zGlfSlcI0o3rYDPBB07aXNswb4ECNIKG0CETTUxmXl9KUL+"
+    "9gGlqCz5iWLOgWsnrcKcY0vXPG9J1r9AqBNTqNgHq2G03X09266X5CpOe1zFo+"
+    "Owb1zxtp3PehFdfQJ610CDLEaS9V9Rqp17hCyybEpOGVwe8fnk+fbEL2Bo3UPGrpsHzUoaGpDftmWssZkhpBJKVMJyf/"
+    "RuP2SmmaIzmnw9JiSlYhzo4tpzd5rFXhjRbg4zW9C+2qok+2+qDM1iJ684gPHMIY8aLWrdgQTxkumGmTqgawR+"
+    "N5MDtdPTEQ0XfIBc2cJEUyMTY5MPvACWpkA6SdS4xSvdXK3IVfOWA==";
+
 START_TEST(test_jwk_json_x5c_parse) {
 	apr_pool_t *pool = oidc_test_pool_get();
 	oidc_jwk_t *jwk = NULL;
@@ -1478,21 +1612,8 @@ START_TEST(test_jwk_json_x5c_parse) {
 	json_error_t json_err = {0, 0, 0, {'\0'}, {'\0'}};
 
 	// https://datatracker.ietf.org/doc/html/rfc7517#appendix-, n and e removed
-	const char *s_json =
-	    "{\"kty\":\"RSA\",\"use\":\"sig\",\"kid\":\"1b94c\",\"x5c\":[\"MIIDQjCCAiqgAwIBAgIGATz/"
-	    "FuLiMA0GCSqGSIb3DQEBBQUAMGIxCzAJBgNVBAYTAlVTMQswCQYDVQQIEwJDTzEPMA0GA1UEBxMGRGVudmVyMRwwGgYDVQQKExNQaW5nIE"
-	    "lkZW50aXR5IENvcnAuMRcwFQYDVQQDEw5CcmlhbiBDYW1wYmVsbDAeFw0xMzAyMjEyMzI5MTVaFw0xODA4MTQyMjI5MTVaMGIxCzAJBgNV"
-	    "BAYTAlVTMQswCQYDVQQIEwJDTzEPMA0GA1UEBxMGRGVudmVyMRwwGgYDVQQKExNQaW5nIElkZW50aXR5IENvcnAuMRcwFQYDVQQDEw5Ccm"
-	    "lhbiBDYW1wYmVsbDCCASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBAL64zn8/QnHYMeZ0LncoXaEde1fiLm1jHjmQsF/"
-	    "449IYALM9if6amFtPDy2yvz3YlRij66s5gyLCyO7ANuVRJx1NbgizcAblIgjtdf/u3WG7K+IiZhtELto/"
-	    "A7Fck9Ws6SQvzRvOE8uSirYbgmj6He4iO8NCyvaK0jIQRMMGQwsU1quGmFgHIXPLfnpnfajr1rVTAwtgV5LEZ4Iel+W1GC8ugMhyr4/"
-	    "p1MtcIM42EA8BzE6ZQqC7VPqPvEjZ2dbZkaBhPbiZAS3YeYBRDWm1p1OZtWamT3cEvqqPpnjL1XyW+"
-	    "oyVVkaZdklLQp2Btgt9qr21m42f4wTw+"
-	    "Xrp6rCKNb0CAwEAATANBgkqhkiG9w0BAQUFAAOCAQEAh8zGlfSlcI0o3rYDPBB07aXNswb4ECNIKG0CETTUxmXl9KUL+"
-	    "9gGlqCz5iWLOgWsnrcKcY0vXPG9J1r9AqBNTqNgHq2G03X09266X5CpOe1zFo+"
-	    "Owb1zxtp3PehFdfQJ610CDLEaS9V9Rqp17hCyybEpOGVwe8fnk+fbEL2Bo3UPGrpsHzUoaGpDftmWssZkhpBJKVMJyf/"
-	    "RuP2SmmaIzmnw9JiSlYhzo4tpzd5rFXhjRbg4zW9C+2qok+2+qDM1iJ684gPHMIY8aLWrdgQTxkumGmTqgawR+"
-	    "N5MDtdPTEQ0XfIBc2cJEUyMTY5MPvACWpkA6SdS4xSvdXK3IVfOWA==\"]}";
+	const char *s_json = apr_psprintf(pool, "{\"kty\":\"RSA\",\"use\":\"sig\",\"kid\":\"1b94c\",\"x5c\":[\"%s\"]}",
+					  _jose_test_x5c_cert);
 
 	oidc_json_t *j = json_loads(s_json, 0, &json_err);
 	ck_assert_ptr_nonnull(j);
@@ -2217,11 +2338,17 @@ START_TEST(test_jwk_parse_json_negatives) {
 	ck_assert_int_eq(oidc_jose_jwk_parse_json(pool, j, &jwk, &err), FALSE);
 	oidc_json_decref(j);
 
-	/* an x5c JWK with a kty that is neither RSA nor EC */
-	j = json_loads("{\"kty\":\"foo\",\"x5c\":[\"AAAA\"]}", 0, &je);
+	/* an x5c JWK with a kty that is neither RSA nor EC, with a certificate that parses */
+	j = json_loads(apr_psprintf(pool, "{\"kty\":\"oct\",\"x5c\":[\"%s\"]}", _jose_test_x5c_cert), 0, &je);
 	ck_assert_ptr_nonnull(j);
 	jwk = NULL;
 	ck_assert_int_eq(oidc_jose_jwk_parse_json(pool, j, &jwk, &err), FALSE);
+	oidc_json_decref(j);
+
+	/* a kty that is not a string does not make a JWK */
+	j = json_loads("{\"kty\":1}", 0, &je);
+	ck_assert_ptr_nonnull(j);
+	ck_assert_int_eq(oidc_jose_is_jwk(j), FALSE);
 	oidc_json_decref(j);
 }
 END_TEST
@@ -2236,6 +2363,13 @@ START_TEST(test_jwks_parse_json_negatives) {
 	json_error_t je;
 
 	oidc_json_t *j = json_loads("{\"nokeys\":true}", 0, &je);
+	ck_assert_ptr_nonnull(j);
+	ck_assert_int_eq(oidc_jose_is_jwks(j), FALSE);
+	ck_assert_int_eq(oidc_jose_jwks_parse_json(pool, j, &jwk_list, &err), FALSE);
+	oidc_json_decref(j);
+
+	/* nor does a "keys" member that is not an array */
+	j = json_loads("{\"keys\":{\"kty\":\"RSA\"}}", 0, &je);
 	ck_assert_ptr_nonnull(j);
 	ck_assert_int_eq(oidc_jose_is_jwks(j), FALSE);
 	ck_assert_int_eq(oidc_jose_jwks_parse_json(pool, j, &jwk_list, &err), FALSE);
@@ -2405,6 +2539,7 @@ int main(void) {
 	tcase_add_test(sup, test_jose_jws_supported_algorithms);
 	tcase_add_test(sup, test_jose_jws_algorithm_is_supported);
 	tcase_add_test(sup, test_jose_alg2kty);
+	tcase_add_test(sup, test_jose_alg2keysize);
 	tcase_add_test(sup, test_jose_ecdh_es_supported);
 	tcase_add_test(sup, test_jose_ml_dsa_supported);
 	tcase_add_test(sup, test_jose_jwe_supported_algorithms);
@@ -2444,6 +2579,8 @@ int main(void) {
 	tcase_add_test(core, test_jwe_decrypt_refuses_rsa1_5);
 	tcase_add_test(core, test_jwe_decrypt_no_keys_configured);
 	tcase_add_test(core, test_jwe_decrypt_refuses_truncated_gcm_tag);
+	tcase_add_test(core, test_jwe_decrypt_skips_signing_keys);
+	tcase_add_test(core, test_jwt_verify_tries_every_key_of_its_type);
 	tcase_add_test(core, test_jwe_decrypt_ecdh_es);
 	tcase_add_test(core, test_jwe_decrypt_ecdh_es_negatives);
 	tcase_add_test(core, test_jwe_encrypt_decrypt_ecdh_es);

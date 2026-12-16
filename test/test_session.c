@@ -230,6 +230,8 @@ START_TEST(test_session_cookie_roundtrip) {
 	 * and oidc_session_load_cookie */
 	c->session_type = OIDC_SESSION_TYPE_CLIENT_COOKIE;
 
+	c->cookie_same_site_session = OIDC_SAMESITE_COOKIE_STRICT;
+
 	oidc_session_t *z = NULL;
 	oidc_session_load(r, &z);
 	z->remote_user = apr_pstrdup(r->pool, "bob@idp.example.com");
@@ -237,6 +239,11 @@ START_TEST(test_session_cookie_roundtrip) {
 	oidc_session_set_issuer(r, z, "https://idp.example.com");
 	oidc_session_set_access_token(r, z, "AT-cookie");
 	ck_assert_int_eq(oidc_session_save(r, z, OIDC_SESSION_SAVE_NEW), TRUE);
+
+	/* the cookie follows OIDCCookieSameSite as a server-cache session cookie does: Lax right after login */
+	const char *set_cookie = apr_table_get(r->err_headers_out, "Set-Cookie");
+	ck_assert_ptr_nonnull(set_cookie);
+	ck_assert_msg(_oidc_strstr(set_cookie, "SameSite=Lax") != NULL, "first-time save uses Lax: %s", set_cookie);
 
 	replay_set_cookies(r);
 
@@ -318,6 +325,17 @@ START_TEST(test_session_last_refresh_timestamps) {
 	 * operands to 32-bit int, which mangles the microsecond timestamp into a (often negative) value */
 	oidc_session_reset_userinfo_last_refresh(r, z);
 	ck_assert(oidc_session_get_userinfo_last_refresh(r, z) > 0);
+
+	/* an access token without an expiry has none to pass on; one with an expiry passes on when, in seconds */
+	ck_assert_ptr_null(oidc_session_get_access_token_expires2str(r, z));
+	oidc_session_set_access_token_expires(r, z, -1);
+	ck_assert_ptr_null(oidc_session_get_access_token_expires2str(r, z));
+	const apr_time_t now = apr_time_sec(apr_time_now());
+	oidc_session_set_access_token_expires(r, z, 3600);
+	const char *expires = oidc_session_get_access_token_expires2str(r, z);
+	ck_assert_ptr_nonnull(expires);
+	const apr_int64_t at = apr_atoi64(expires);
+	ck_assert_msg((at >= now + 3600) && (at <= now + 3601), "expires %s, now %" APR_TIME_T_FMT, expires, now);
 
 	oidc_session_free(r, z);
 }
@@ -503,6 +521,40 @@ START_TEST(test_session_load_cache_fallback_to_cookie) {
 	ck_assert_str_eq(z3->remote_user, "carol");
 	oidc_session_free(r, z2);
 	oidc_session_free(r, z3);
+
+	/* the fallback is only that: a session that is in the cache loads from the cache */
+	oidc_session_t *z4 = NULL;
+	apr_table_unset(r->headers_in, "Cookie");
+	oidc_session_load(r, &z4);
+	z4->remote_user = apr_pstrdup(r->pool, "dave");
+	z4->expiry = apr_time_now() + apr_time_from_sec(3600);
+	oidc_session_set_issuer(r, z4, "https://idp.example.com");
+	ck_assert_int_eq(oidc_session_save(r, z4, OIDC_SESSION_SAVE_NEW), TRUE);
+	replay_set_cookies(r);
+	oidc_session_t *z5 = NULL;
+	ck_assert_int_eq(oidc_session_load(r, &z5), TRUE);
+	ck_assert_str_eq(z5->remote_user, "dave");
+	oidc_session_free(r, z4);
+	oidc_session_free(r, z5);
+}
+END_TEST
+
+/* without OIDCSessionCacheFallbackToCookie a cookie that misses the cache is deleted, so that the browser stops
+ * sending it */
+START_TEST(test_session_load_cache_miss_deletes_cookie) {
+	request_rec *r = oidc_test_request_get();
+	const char *name = oidc_cfg_dir_cookie_get(r);
+
+	apr_table_set(r->headers_in, "Cookie", apr_psprintf(r->pool, "%s=%s", name, "not-in-the-cache"));
+	apr_table_unset(r->err_headers_out, "Set-Cookie");
+	oidc_session_t *z = NULL;
+	ck_assert_int_eq(oidc_session_load(r, &z), FALSE);
+	ck_assert_ptr_null(z->remote_user);
+	const char *set_cookie = apr_table_get(r->err_headers_out, "Set-Cookie");
+	ck_assert_ptr_nonnull(set_cookie);
+	ck_assert_msg(_oidc_strstr(set_cookie, apr_psprintf(r->pool, "%s=;", name)) == set_cookie,
+		      "the session cookie is deleted: %s", set_cookie);
+	oidc_session_free(r, z);
 }
 END_TEST
 
@@ -748,6 +800,11 @@ START_TEST(test_session_sub_index_survives_older_session_kill) {
 	ck_assert_ptr_null(z3->state);
 	z3->uuid = apr_pstrdup(r->pool, uuid1);
 	z3->sub = apr_pstrdup(r->pool, sub);
+	z3->sid = apr_pstrdup(r->pool, "sid-device-a");
+	char *sid_uuid = NULL;
+	ck_assert_int_eq(oidc_cache_get_sid(r, z3->sid, &sid_uuid), TRUE);
+	ck_assert_ptr_nonnull(sid_uuid);
+	ck_assert_str_eq(sid_uuid, uuid1);
 	ck_assert_int_eq(oidc_session_save(r, z3, OIDC_SESSION_SAVE_NEW), TRUE);
 	oidc_session_free(r, z3);
 
@@ -755,6 +812,14 @@ START_TEST(test_session_sub_index_survives_older_session_kill) {
 	ck_assert_int_eq(oidc_cache_get_sub(r, sub, &sub_uuid), TRUE);
 	ck_assert_ptr_nonnull(sub_uuid);
 	ck_assert_str_eq(sub_uuid, uuid2);
+
+	/* its sid is its own, so that index entry goes with it, and B's stays */
+	sid_uuid = NULL;
+	oidc_cache_get_sid(r, "sid-device-a", &sid_uuid);
+	ck_assert_ptr_null(sid_uuid);
+	ck_assert_int_eq(oidc_cache_get_sid(r, "sid-device-b", &sid_uuid), TRUE);
+	ck_assert_ptr_nonnull(sid_uuid);
+	ck_assert_str_eq(sid_uuid, uuid2);
 
 	/* killing the session the slot points at does clear it */
 	oidc_session_t *z4 = NULL;
@@ -874,6 +939,7 @@ int main(void) {
 	tcase_add_test(c, test_session_cookie_no_crypto_passphrase);
 	tcase_add_test(c, test_session_cookie_samesite_variants);
 	tcase_add_test(c, test_session_load_cache_fallback_to_cookie);
+	tcase_add_test(c, test_session_load_cache_miss_deletes_cookie);
 	/* needs a cache that cannot store the session, which shm is through its value-size bound */
 	if (oidc_test_cache_is_shm() == TRUE) {
 		tcase_add_test(c, test_session_save_cache_fallback_to_cookie);

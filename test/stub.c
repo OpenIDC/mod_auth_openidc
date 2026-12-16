@@ -80,8 +80,15 @@ AP_DECLARE(const char *) ap_auth_type(request_rec *r) {
 	return stub_auth_type;
 }
 
+/* the AuthName reported to the module; default none, overridable per test via oidc_test_set_auth_name() */
+static const char *stub_auth_name = NULL;
+
+void oidc_test_set_auth_name(const char *auth_name) {
+	stub_auth_name = auth_name;
+}
+
 AP_DECLARE(const char *) ap_auth_name(request_rec *r) {
-	return NULL;
+	return stub_auth_name;
 }
 
 AP_DECLARE(long) ap_get_client_block(request_rec *r, char *buffer, apr_size_t bufsiz) {

@@ -7237,6 +7237,50 @@ START_TEST(test_handle_authz_24_anonymous_options_method) {
 }
 END_TEST
 
+/*
+ * the request states that send an anonymous request on to the content handler, one at a time: each of them
+ * grants on its own, and without any of them the request is not granted
+ */
+START_TEST(test_handle_authz_24_anonymous_skip_via_each_state) {
+	static const char *const keys[] = {OIDC_REQUEST_STATE_KEY_DISCOVERY, OIDC_REQUEST_STATE_KEY_AUTHN_POST,
+					   OIDC_REQUEST_STATE_KEY_AUTHN_PRESERVE, OIDC_REQUEST_STATE_KEY_HTTP,
+					   OIDC_REQUEST_STATE_KEY_HTML};
+	for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
+		request_rec *r = oidc_test_request_get();
+		r->user = apr_pstrdup(r->pool, "");
+		oidc_util_request_state_set(r, keys[i], "1");
+		ck_assert_msg(oidc_authz_24_checker_claim(r, "claim sub:nobody", NULL) == AUTHZ_GRANTED,
+			      "request state \"%s\" did not skip authorization", keys[i]);
+		oidc_util_request_state_set(r, keys[i], NULL);
+	}
+}
+END_TEST
+
+START_TEST(test_handle_authz_24_anonymous_without_skip_not_granted) {
+	request_rec *r = oidc_test_request_get();
+	r->user = apr_pstrdup(r->pool, "");
+
+	ck_assert_int_ne(oidc_authz_24_checker_claim(r, "claim sub:nobody", NULL), AUTHZ_GRANTED);
+}
+END_TEST
+
+/* OIDCUnAuthAction pass is about anonymous requests: an authenticated user still has to match the claims */
+START_TEST(test_handle_authz_24_authenticated_unauth_pass_still_checks_claims) {
+	request_rec *r = oidc_test_request_get();
+	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
+	cmd_parms *cmd = oidc_test_cmd_get(OIDCUnAuthAction);
+	ck_assert_ptr_null(oidc_cmd_dir_unauth_action_set(cmd, dir_cfg, "pass", NULL));
+
+	r->user = apr_pstrdup(r->pool, "alice");
+	oidc_json_t *id_token = json_pack("{s:s}", "sub", "alice");
+	oidc_util_request_state_json_set(r, OIDC_REQUEST_STATE_KEY_IDTOKEN, id_token);
+	oidc_json_decref(id_token);
+
+	ck_assert_int_ne(oidc_authz_24_checker_claim(r, "claim sub:bob", NULL), AUTHZ_GRANTED);
+	ck_assert_int_eq(oidc_authz_24_checker_claim(r, "claim sub:alice", NULL), AUTHZ_GRANTED);
+}
+END_TEST
+
 START_TEST(test_handle_authz_24_oauth20_denied) {
 	request_rec *r = oidc_test_request_get();
 	r->user = apr_pstrdup(r->pool, "alice");
@@ -8234,6 +8278,9 @@ int main(void) {
 	tcase_add_test(authz_24, test_handle_authz_24_anonymous_unauth_pass);
 	tcase_add_test(authz_24, test_handle_authz_24_anonymous_skip_via_discovery_state);
 	tcase_add_test(authz_24, test_handle_authz_24_anonymous_options_method);
+	tcase_add_test(authz_24, test_handle_authz_24_anonymous_skip_via_each_state);
+	tcase_add_test(authz_24, test_handle_authz_24_anonymous_without_skip_not_granted);
+	tcase_add_test(authz_24, test_handle_authz_24_authenticated_unauth_pass_still_checks_claims);
 	tcase_add_test(authz_24, test_handle_authz_24_oauth20_denied);
 	tcase_add_test(authz_24, test_handle_authz_24_oauth20_sets_bearer_scope_error);
 	tcase_add_test(authz_24, test_handle_authz_24_oidc_unautz_return_401);

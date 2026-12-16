@@ -66,6 +66,7 @@ const char *oidc_test_srcdir(void);
 void oidc_test_setenv(apr_pool_t *pool, const char *name, const char *value);
 void oidc_test_unsetenv(apr_pool_t *pool, const char *name);
 void oidc_test_set_auth_type(const char *auth_type);
+void oidc_test_set_auth_name(const char *auth_name);
 void oidc_test_crypto_passphrase_rederive(oidc_cfg_t *cfg);
 /*
  * make OpenSSL fetch FIPS approved algorithms only, or not, and return what it did before, for restoring it; -1

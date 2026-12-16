@@ -13,6 +13,13 @@
   value set in a vhost or location wins and an unset one is inherited, walking the same member lists that the
   merge functions expand; the provider, OAuth and directory lists move with their structs to cfg/cfg_int.h for
   that, where the server and cache ones already are; no functional change; branch coverage 79.2% -> 80.9%
+- test: add the tests that a mutation run of jose/, proto/, handle/authz.c and session/ (1,375 mutants: a
+  comparison or boolean operator flipped, a negation dropped, a constant inverted) showed missing: the digest
+  length and key size per algorithm, which keys a JWE and a JWT are tried with, at_hash and c_hash, a token
+  endpoint response overriding the front channel in the code flow, an unsigned id_token outside the back
+  channel, the DPoP proof claims, the request object's contents and encryption key, the WWW-Authenticate realm,
+  OIDCUnAuthAction pass with Require claim, a session cookie deleted on a cache miss and a sid index on logout;
+  mutants killed 78.9% -> 84.7%, what survives changes a log line only or cannot be told apart
 
 12/15/2026
 - answer the readiness probe, format=status without a counter on the OIDCMetricsPublish path, also when

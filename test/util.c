@@ -210,9 +210,10 @@ void oidc_test_setup(void) {
 	apr_initialize();
 	oidc_cfg_pre_config_init();
 	oidc_vocabulary_register();
-	/* reset the stubbed AuthType so a test that changed it does not leak into
+	/* reset the stubbed AuthType and AuthName so a test that changed them does not leak into
 	 * the next one under CK_FORK=no */
 	oidc_test_set_auth_type(NULL);
+	oidc_test_set_auth_name(NULL);
 	oidc_test_main_state_set(AP_SQ_MS_RUN_MPM);
 	apr_pool_create(&pool, NULL);
 	request = oidc_test_request_init(pool);
