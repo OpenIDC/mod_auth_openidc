@@ -323,3 +323,49 @@ apr_byte_t oidc_jose_jwt_encrypt(apr_pool_t *pool, oidc_jwt_t *jwe, const oidc_j
 
 	return TRUE;
 }
+
+/*
+ * return all supported content encryption key algorithms
+ */
+apr_array_header_t *oidc_jose_jwe_supported_algorithms(apr_pool_t *pool) {
+	apr_array_header_t *result = apr_array_make(pool, 8, sizeof(const char *));
+	APR_ARRAY_PUSH(result, const char *) = CJOSE_HDR_ALG_A128KW;
+	APR_ARRAY_PUSH(result, const char *) = CJOSE_HDR_ALG_A192KW;
+	APR_ARRAY_PUSH(result, const char *) = CJOSE_HDR_ALG_A256KW;
+	APR_ARRAY_PUSH(result, const char *) = CJOSE_HDR_ALG_RSA_OAEP;
+	if (oidc_jose_ecdh_es_supported()) {
+		APR_ARRAY_PUSH(result, const char *) = OIDC_JOSE_HDR_ALG_ECDH_ES;
+		APR_ARRAY_PUSH(result, const char *) = OIDC_JOSE_HDR_ALG_ECDH_ES_A128KW;
+		APR_ARRAY_PUSH(result, const char *) = OIDC_JOSE_HDR_ALG_ECDH_ES_A192KW;
+		APR_ARRAY_PUSH(result, const char *) = OIDC_JOSE_HDR_ALG_ECDH_ES_A256KW;
+	}
+	return result;
+}
+
+/*
+ * check if the provided content encryption key algorithm is supported
+ */
+apr_byte_t oidc_jose_jwe_algorithm_is_supported(apr_pool_t *pool, const char *alg) {
+	return oidc_jose_array_has_string(oidc_jose_jwe_supported_algorithms(pool), alg);
+}
+
+/*
+ * return all supported encryption algorithms
+ */
+apr_array_header_t *oidc_jose_jwe_supported_encryptions(apr_pool_t *pool) {
+	apr_array_header_t *result = apr_array_make(pool, 5, sizeof(const char *));
+	APR_ARRAY_PUSH(result, const char *) = CJOSE_HDR_ENC_A128CBC_HS256;
+	APR_ARRAY_PUSH(result, const char *) = CJOSE_HDR_ENC_A192CBC_HS384;
+	APR_ARRAY_PUSH(result, const char *) = CJOSE_HDR_ENC_A256CBC_HS512;
+#if (OIDC_JOSE_GCM_SUPPORT)
+	APR_ARRAY_PUSH(result, const char *) = CJOSE_HDR_ENC_A256GCM;
+#endif
+	return result;
+}
+
+/*
+ * check if the provided encryption algorithm is supported
+ */
+apr_byte_t oidc_jose_jwe_encryption_is_supported(apr_pool_t *pool, const char *enc) {
+	return oidc_jose_array_has_string(oidc_jose_jwe_supported_encryptions(pool), enc);
+}

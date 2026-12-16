@@ -113,7 +113,7 @@ apr_byte_t oidc_jose_hash_and_base64url_encode(apr_pool_t *pool, const char *ope
 /*
  * check if a string is an element of an array of strings
  */
-static apr_byte_t oidc_jose_array_has_string(apr_array_header_t *haystack, const char *needle) {
+apr_byte_t oidc_jose_array_has_string(apr_array_header_t *haystack, const char *needle) {
 	int i = 0;
 	while (i < haystack->nelts) {
 		if (_oidc_strcmp(APR_ARRAY_IDX(haystack, i, const char *), needle) == 0)
@@ -154,49 +154,60 @@ apr_byte_t oidc_jose_jws_algorithm_is_supported(apr_pool_t *pool, const char *al
 }
 
 /*
- * return all supported content encryption key algorithms
+ * return the key type for an algorithm
  */
-apr_array_header_t *oidc_jose_jwe_supported_algorithms(apr_pool_t *pool) {
-	apr_array_header_t *result = apr_array_make(pool, 8, sizeof(const char *));
-	APR_ARRAY_PUSH(result, const char *) = CJOSE_HDR_ALG_A128KW;
-	APR_ARRAY_PUSH(result, const char *) = CJOSE_HDR_ALG_A192KW;
-	APR_ARRAY_PUSH(result, const char *) = CJOSE_HDR_ALG_A256KW;
-	APR_ARRAY_PUSH(result, const char *) = CJOSE_HDR_ALG_RSA_OAEP;
-	if (oidc_jose_ecdh_es_supported()) {
-		APR_ARRAY_PUSH(result, const char *) = OIDC_JOSE_HDR_ALG_ECDH_ES;
-		APR_ARRAY_PUSH(result, const char *) = OIDC_JOSE_HDR_ALG_ECDH_ES_A128KW;
-		APR_ARRAY_PUSH(result, const char *) = OIDC_JOSE_HDR_ALG_ECDH_ES_A192KW;
-		APR_ARRAY_PUSH(result, const char *) = OIDC_JOSE_HDR_ALG_ECDH_ES_A256KW;
-	}
-	return result;
-}
-
-/*
- * check if the provided content encryption key algorithm is supported
- */
-apr_byte_t oidc_jose_jwe_algorithm_is_supported(apr_pool_t *pool, const char *alg) {
-	return oidc_jose_array_has_string(oidc_jose_jwe_supported_algorithms(pool), alg);
-}
-
-/*
- * return all supported encryption algorithms
- */
-apr_array_header_t *oidc_jose_jwe_supported_encryptions(apr_pool_t *pool) {
-	apr_array_header_t *result = apr_array_make(pool, 5, sizeof(const char *));
-	APR_ARRAY_PUSH(result, const char *) = CJOSE_HDR_ENC_A128CBC_HS256;
-	APR_ARRAY_PUSH(result, const char *) = CJOSE_HDR_ENC_A192CBC_HS384;
-	APR_ARRAY_PUSH(result, const char *) = CJOSE_HDR_ENC_A256CBC_HS512;
-#if (OIDC_JOSE_GCM_SUPPORT)
-	APR_ARRAY_PUSH(result, const char *) = CJOSE_HDR_ENC_A256GCM;
+int oidc_jose_alg2kty(const char *alg) {
+	if (_oidc_strcmp(alg, CJOSE_HDR_ALG_DIR) == 0)
+		return CJOSE_JWK_KTY_OCT;
+	if (_oidc_strncmp(alg, "RS", 2) == 0)
+		return CJOSE_JWK_KTY_RSA;
+	if (_oidc_strncmp(alg, "PS", 2) == 0)
+		return CJOSE_JWK_KTY_RSA;
+	if (_oidc_strncmp(alg, "HS", 2) == 0)
+		return CJOSE_JWK_KTY_OCT;
+#if (OIDC_JOSE_EC_SUPPORT)
+	if (_oidc_strncmp(alg, "ES", 2) == 0)
+		return CJOSE_JWK_KTY_EC;
 #endif
-	return result;
+	if ((_oidc_strcmp(alg, OIDC_JOSE_HDR_ALG_ECDH_ES) == 0) ||
+	    (_oidc_strcmp(alg, OIDC_JOSE_HDR_ALG_ECDH_ES_A128KW) == 0) ||
+	    (_oidc_strcmp(alg, OIDC_JOSE_HDR_ALG_ECDH_ES_A192KW) == 0) ||
+	    (_oidc_strcmp(alg, OIDC_JOSE_HDR_ALG_ECDH_ES_A256KW) == 0))
+		return oidc_jose_ecdh_es_supported() ? CJOSE_JWK_KTY_EC : -1;
+	if ((_oidc_strcmp(alg, CJOSE_HDR_ALG_A128KW) == 0) || (_oidc_strcmp(alg, CJOSE_HDR_ALG_A192KW) == 0) ||
+	    (_oidc_strcmp(alg, CJOSE_HDR_ALG_A256KW) == 0))
+		return CJOSE_JWK_KTY_OCT;
+	if (_oidc_strcmp(alg, CJOSE_HDR_ALG_RSA_OAEP) == 0)
+		return CJOSE_JWK_KTY_RSA;
+	return -1;
 }
 
 /*
- * check if the provided encryption algorithm is supported
+ * return the key size for an algorithm
  */
-apr_byte_t oidc_jose_jwe_encryption_is_supported(apr_pool_t *pool, const char *enc) {
-	return oidc_jose_array_has_string(oidc_jose_jwe_supported_encryptions(pool), enc);
+unsigned int oidc_jose_alg2keysize(const char *alg) {
+
+	if (alg == NULL)
+		return 0;
+
+	if (_oidc_strcmp(alg, CJOSE_HDR_ALG_A128KW) == 0)
+		return 16;
+	if (_oidc_strcmp(alg, CJOSE_HDR_ALG_A192KW) == 0)
+		return 24;
+	if (_oidc_strcmp(alg, CJOSE_HDR_ALG_A256KW) == 0)
+		return 32;
+
+	if ((_oidc_strcmp(alg, CJOSE_HDR_ALG_RS256) == 0) || (_oidc_strcmp(alg, CJOSE_HDR_ALG_PS256) == 0) ||
+	    (_oidc_strcmp(alg, CJOSE_HDR_ALG_HS256) == 0))
+		return 32;
+	if ((_oidc_strcmp(alg, CJOSE_HDR_ALG_RS384) == 0) || (_oidc_strcmp(alg, CJOSE_HDR_ALG_PS384) == 0) ||
+	    (_oidc_strcmp(alg, CJOSE_HDR_ALG_HS384) == 0))
+		return 48;
+	if ((_oidc_strcmp(alg, CJOSE_HDR_ALG_RS512) == 0) || (_oidc_strcmp(alg, CJOSE_HDR_ALG_PS512) == 0) ||
+	    (_oidc_strcmp(alg, CJOSE_HDR_ALG_HS512) == 0))
+		return 64;
+
+	return 0;
 }
 
 /*
@@ -678,42 +689,6 @@ int oidc_jose_hash_length(const char *alg) {
 	const char *digest = NULL;
 	int len = 0;
 	return _oidc_jose_alg_to_sha2(alg, &digest, &len) ? len : 0;
-}
-
-/*
- * return the compact-encoded JWT header contents
- */
-char *oidc_jose_jwt_header_peek(request_rec *r, const char *compact_encoded_jwt, char **alg, char **enc, char **kid) {
-	const char *input = NULL;
-	char *result = NULL;
-	const char *p = _oidc_strstr(compact_encoded_jwt ? compact_encoded_jwt : "", ".");
-	if (p == NULL) {
-		oidc_warn(r, "could not parse first element separated by \".\" from input");
-		return NULL;
-	}
-	input = apr_pstrmemdup(r->pool, compact_encoded_jwt, _oidc_strlen(compact_encoded_jwt) - _oidc_strlen(p));
-	if (oidc_util_base64url_decode(r->pool, &result, input) <= 0) {
-		oidc_warn(r, "oidc_base64url_decode returned an error");
-		return NULL;
-	}
-	/* Parse when kid alone is requested; otherwise a present key ID would be reported as absent. */
-	if ((alg != NULL) || (enc != NULL) || (kid != NULL)) {
-		oidc_json_t *json = NULL;
-		oidc_json_decode_object(r, result, &json);
-		if (json) {
-			if (alg)
-				*alg = apr_pstrdup(
-				    r->pool, oidc_json_string_value(oidc_json_object_get(json, OIDC_JOSE_HDR_ALG)));
-			if (enc)
-				*enc = apr_pstrdup(
-				    r->pool, oidc_json_string_value(oidc_json_object_get(json, OIDC_JOSE_HDR_ENC)));
-			if (kid)
-				*kid = apr_pstrdup(
-				    r->pool, oidc_json_string_value(oidc_json_object_get(json, OIDC_JOSE_HDR_KID)));
-		}
-		oidc_json_decref(json);
-	}
-	return result;
 }
 
 /*

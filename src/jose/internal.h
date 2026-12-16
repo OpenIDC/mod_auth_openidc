@@ -81,4 +81,7 @@ void _oidc_jose_error_set(oidc_jose_error_t *error, const char *source, const in
 /* whether the cjose version in use is deprecated */
 apr_byte_t oidc_jose_version_deprecated(apr_pool_t *pool);
 
+/* check if a string is an element of an array of strings */
+apr_byte_t oidc_jose_array_has_string(apr_array_header_t *haystack, const char *needle);
+
 #endif /* _MOD_AUTH_OPENIDC_JOSE_INTERNAL_H_ */

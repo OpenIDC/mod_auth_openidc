@@ -84,9 +84,9 @@ END_TEST
 
 /*
  * deliberately not guarded by OIDC_JOSE_EC_SUPPORT: that macro tests OPENSSL_VERSION_NUMBER, which
- * reads as 0 in a translation unit that sees no OpenSSL header - as happened to jose/jws.c when built
- * against cjose >= 0.8.0, whose public headers no longer include OpenSSL - and a guard here would
- * then skip the very assertions that catch it
+ * reads as 0 in a translation unit that sees no OpenSSL header - as happened to this function, then in
+ * jose/jws.c, when built against cjose >= 0.8.0, whose public headers no longer include OpenSSL - and a
+ * guard here would then skip the very assertions that catch it
  */
 START_TEST(test_jose_alg2kty) {
 	ck_assert_int_eq(oidc_jose_alg2kty("RS256"), OIDC_JOSE_JWK_KTY_RSA);
