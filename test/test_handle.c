@@ -4809,6 +4809,35 @@ START_TEST(test_handle_revoke_session_server_cache) {
 }
 END_TEST
 
+/* a cache that cannot delete: what the file cache reports for an entry that the server may not remove, and
+ * memcache and Redis for a server that is down */
+static apr_byte_t e2e_no_delete_cache_get(request_rec *r, const char *section, const char *key, char **value) {
+	*value = NULL;
+	return TRUE;
+}
+
+static apr_byte_t e2e_no_delete_cache_set(request_rec *r, const char *section, const char *key, const char *value,
+					  apr_time_t expiry) {
+	return (value != NULL);
+}
+
+static oidc_cache_t e2e_no_delete_cache = {"no-delete", 1, NULL, NULL, e2e_no_delete_cache_get, e2e_no_delete_cache_set,
+					   NULL};
+
+/* a session that could not be removed from the cache is not reported as revoked */
+START_TEST(test_handle_revoke_session_delete_fails) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cache_t *old_impl = (oidc_cache_t *)c->cache.impl;
+
+	r->args = "revoke_session=session-uuid-1";
+	c->cache.impl = &e2e_no_delete_cache;
+	int rc = oidc_revoke_session(r, c);
+	c->cache.impl = old_impl;
+	ck_assert_int_eq(rc, HTTP_INTERNAL_SERVER_ERROR);
+}
+END_TEST
+
 START_TEST(test_handle_revoke_at_cache_remove_no_token) {
 	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *c = oidc_test_cfg_get();
@@ -8345,6 +8374,7 @@ int main(void) {
 	tcase_add_checked_fixture(revoke, oidc_test_setup, oidc_test_teardown);
 	tcase_add_test(revoke, test_handle_revoke_session_no_id);
 	tcase_add_test(revoke, test_handle_revoke_session_server_cache);
+	tcase_add_test(revoke, test_handle_revoke_session_delete_fails);
 	tcase_add_test(revoke, test_handle_revoke_at_cache_remove_no_token);
 	tcase_add_test(revoke, test_handle_revoke_at_cache_remove_not_cached);
 	tcase_add_test(revoke, test_handle_revoke_at_cache_remove_cached);

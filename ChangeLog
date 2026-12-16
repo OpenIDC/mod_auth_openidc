@@ -40,6 +40,7 @@
   check passed having checked none
 - test: the JWE decrypt test for a key without a "use" could not fail, since it still held the plaintext of the
   case before it; the access token expiry test reads the clock again instead of allowing the call one second
+- test: a revoke_session request answers 500 when the cache cannot delete the session
 
 12/15/2026
 - answer the readiness probe, format=status without a counter on the OIDCMetricsPublish path, also when
