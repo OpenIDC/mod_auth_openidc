@@ -137,13 +137,13 @@ oidc_profile_oidc10_token_endpoint_auth_policy(apr_byte_t b_secret, apr_byte_t b
 }
 
 static const char *oidc_profile_oidc10_token_endpoint_auth(const oidc_cfg_t *cfg, const oidc_provider_t *provider) {
-	// NULL makes oidc_proto_token_endpoint_auth use client_secret_basic when a client secret is configured,
+	// NULL makes oidc_proto_endpoint_auth use client_secret_basic when a client secret is configured,
 	// or no client authentication at all (a public client) when it is not
 	return oidc_cfg_provider_token_endpoint_auth_get(provider);
 }
 
 static const char *oidc_profile_oidc10_token_endpoint_auth_alg(const oidc_cfg_t *cfg, const oidc_provider_t *provider) {
-	// NULL makes oidc_proto_token_endpoint_auth derive the algorithm from the signing key, i.e. RS256 for an
+	// NULL makes oidc_proto_endpoint_auth derive the algorithm from the signing key, i.e. RS256 for an
 	// RSA key (see oidc_jose_jwk_default_jws_alg)
 	return oidc_cfg_provider_token_endpoint_auth_alg_get(provider);
 }
@@ -451,7 +451,7 @@ const char *oidc_proto_profile_token_endpoint_auth_get(const oidc_cfg_t *cfg, co
 
 /*
  * returns whether the profile permits a token endpoint authentication method; NULL stands for the default
- * of oidc_proto_token_endpoint_auth (client_secret_basic, or a public client)
+ * of oidc_proto_endpoint_auth (client_secret_basic, or a public client)
  */
 apr_byte_t oidc_proto_profile_token_endpoint_auth_permitted(apr_pool_t *pool, const oidc_provider_t *provider,
 							    const char *method) {

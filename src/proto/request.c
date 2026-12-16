@@ -171,7 +171,7 @@ int oidc_proto_request_auth_push(request_rec *r, oidc_cfg_t *cfg, const struct o
 	}
 
 	/* add the token endpoint authentication credentials to the pushed authorization request */
-	if (oidc_proto_token_endpoint_auth(
+	if (oidc_proto_endpoint_auth(
 		r, cfg, oidc_proto_profile_token_endpoint_auth_get(cfg, provider),
 		oidc_proto_profile_token_endpoint_auth_alg_get(cfg, provider),
 		oidc_cfg_provider_client_id_get(provider), oidc_cfg_provider_client_secret_get(provider),

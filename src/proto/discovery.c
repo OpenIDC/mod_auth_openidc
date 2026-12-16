@@ -51,7 +51,7 @@
  * Non-static so unit tests can exercise the JSON validation paths directly without
  * needing a live HTTPS webfinger endpoint; not part of the public proto.h API.
  */
-apr_byte_t oidc_proto_webfinger_response_get_issuer(request_rec *r, const char *response, char **issuer) {
+apr_byte_t oidc_proto_discovery_webfinger_issuer_get(request_rec *r, const char *response, char **issuer) {
 
 	/* decode and see if it is not an error response somehow */
 	oidc_json_t *j_response = NULL;
@@ -121,7 +121,7 @@ static apr_byte_t oidc_proto_webfinger_discovery(request_rec *r, oidc_cfg_t *cfg
 		return FALSE;
 	}
 
-	if (oidc_proto_webfinger_response_get_issuer(r, response, issuer) == FALSE)
+	if (oidc_proto_discovery_webfinger_issuer_get(r, response, issuer) == FALSE)
 		return FALSE;
 
 	oidc_debug(r, "returning issuer \"%s\" for resource \"%s\" after doing successful webfinger-based discovery",

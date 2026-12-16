@@ -269,12 +269,11 @@ end:
  * Keep this idempotent: retries rebuild the authentication data to obtain a fresh client
  * assertion, so credentials must replace earlier values rather than create duplicates.
  */
-apr_byte_t oidc_proto_token_endpoint_auth(request_rec *r, oidc_cfg_t *cfg, const char *token_endpoint_auth,
-					  const char *token_endpoint_auth_alg, const char *client_id,
-					  const char *client_secret, const apr_array_header_t *client_keys,
-					  oidc_proto_endpoint_auth_aud_t audience, apr_table_t *params,
-					  const char *bearer_access_token, char **basic_auth_str,
-					  char **bearer_auth_str) {
+apr_byte_t oidc_proto_endpoint_auth(request_rec *r, oidc_cfg_t *cfg, const char *token_endpoint_auth,
+				    const char *token_endpoint_auth_alg, const char *client_id,
+				    const char *client_secret, const apr_array_header_t *client_keys,
+				    oidc_proto_endpoint_auth_aud_t audience, apr_table_t *params,
+				    const char *bearer_access_token, char **basic_auth_str, char **bearer_auth_str) {
 
 	oidc_debug(r, "token_endpoint_auth=%s", token_endpoint_auth);
 

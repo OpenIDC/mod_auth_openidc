@@ -126,12 +126,11 @@ apr_byte_t oidc_proto_profile_jws_alg_permitted(apr_pool_t *pool, const oidc_pro
 // endpoint_auth.c
 oidc_jwk_t *oidc_proto_endpoint_auth_pick_signing_key(const oidc_cfg_t *cfg, const apr_array_header_t *client_keys,
 						      const char **x5t);
-apr_byte_t oidc_proto_token_endpoint_auth(request_rec *r, oidc_cfg_t *cfg, const char *token_endpoint_auth,
-					  const char *token_endpoint_auth_alg, const char *client_id,
-					  const char *client_secret, const apr_array_header_t *client_keys,
-					  oidc_proto_endpoint_auth_aud_t audience, apr_table_t *params,
-					  const char *bearer_access_token, char **basic_auth_str,
-					  char **bearer_auth_str);
+apr_byte_t oidc_proto_endpoint_auth(request_rec *r, oidc_cfg_t *cfg, const char *token_endpoint_auth,
+				    const char *token_endpoint_auth_alg, const char *client_id,
+				    const char *client_secret, const apr_array_header_t *client_keys,
+				    oidc_proto_endpoint_auth_aud_t audience, apr_table_t *params,
+				    const char *bearer_access_token, char **basic_auth_str, char **bearer_auth_str);
 
 // discovery.c
 apr_byte_t oidc_proto_discovery_account_based(request_rec *r, oidc_cfg_t *cfg, const char *acct, char **issuer);
