@@ -20,6 +20,12 @@
   channel, the DPoP proof claims, the request object's contents and encryption key, the WWW-Authenticate realm,
   OIDCUnAuthAction pass with Require claim, a session cookie deleted on a cache miss and a sid index on logout;
   mutants killed 78.9% -> 84.7%, what survives changes a log line only or cannot be told apart
+- test: make the system fail the module where it does in production: test/fault.c wraps the library functions
+  concerned (shared memory, semaphores and locks, the temporary directory, file I/O, entropy, the Redis socket
+  options) and test/stub.c the Apache ones for a client that goes away, and a test arms one by its name; tested
+  against them: setting up and taking the cache locks, the shared memory cache, reading and cleaning the file
+  cache, Redis reconnecting, reading a file, a POST body, sending a response and a login without randomness;
+  built where configure finds dlsym(RTLD_NEXT); branch coverage 81.3% -> 81.7%
 
 12/15/2026
 - answer the readiness probe, format=status without a counter on the OIDCMetricsPublish path, also when

@@ -31,8 +31,15 @@ AM_CFLAGS += -DUSE_ZLIB @ZLIB_CFLAGS@
 LIBADD += @ZLIB_LIBS@
 endif
 
+# fault injection (fault.c): wrappers that make a library function fail when a test asks for it
+if HAVE_TEST_FAULTS
+AM_CPPFLAGS += -DOIDC_TEST_FAULTS
+LIBADD += @DL_LIBS@
+endif
+
 noinst_HEADERS = \
 	util.h \
+	fault.h \
 	check_util.h \
 	http_server.h \
 	fuzz/fuzz.h
@@ -44,6 +51,9 @@ test_cmd_SOURCES = \
 	test-cmd.c \
 	util.c \
 	stub.c
+if HAVE_TEST_FAULTS
+test_cmd_SOURCES += fault.c
+endif
 
 if HAVE_CHECK
 
@@ -60,6 +70,11 @@ libtest_la_SOURCES = \
 # call nothing, and keeping them in one archive makes the test link cyclic (see LDADD below)
 libteststub_la_CFLAGS = ${AM_CFLAGS} -fPIC
 libteststub_la_SOURCES = stub.c
+# the wrappers go with the stubs, behind the module in the link, so that the module's calls of the
+# functions they wrap bind to them rather than to the libraries
+if HAVE_TEST_FAULTS
+libteststub_la_SOURCES += fault.c
+endif
 
 AM_CFLAGS += @CHECK_CFLAGS@
 

@@ -222,6 +222,23 @@ AM_CONDITIONAL(HAVE_CHECK, [test x"$have_check" = "xyes"])
 AC_SUBST(CHECK_CFLAGS)
 AC_SUBST(CHECK_LIBS)
 
+# fault injection in the unit tests (test/fault.c) wraps library functions and reaches the real
+# ones through dlsym(RTLD_NEXT); without it the tests that inject faults are compiled out; the
+# library that has dlsym goes into DL_LIBS for the tests only, the module does not need it
+have_test_faults="no"
+oidc_save_LIBS="$LIBS"
+LIBS=""
+AC_SEARCH_LIBS([dlsym], [dl], [
+	DL_LIBS="$LIBS"
+	AC_CHECK_DECL([RTLD_NEXT], [have_test_faults="yes"], [], [[
+#define _GNU_SOURCE 1
+#include <dlfcn.h>
+]])
+])
+LIBS="$oidc_save_LIBS"
+AM_CONDITIONAL(HAVE_TEST_FAULTS, [test x"$have_test_faults" = "xyes"])
+AC_SUBST(DL_LIBS)
+
 # Create Makefile from Makefile.in
 AC_CONFIG_FILES([
 	Makefile

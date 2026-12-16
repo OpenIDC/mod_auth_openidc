@@ -46,6 +46,9 @@
 #include "http/http.h"
 #include "session/session.h"
 #include "util.h"
+#ifdef OIDC_TEST_FAULTS
+#include "fault.h"
+#endif
 #include "util/appinfo.h"
 #include "util/expr.h"
 #include "util/html.h"
@@ -2311,6 +2314,48 @@ START_TEST(test_util_set_trace_parent_span) {
 }
 END_TEST
 
+#ifdef OIDC_TEST_FAULTS
+/* a file that is there but cannot be read: neither its size nor its contents */
+START_TEST(test_util_fault_file_read) {
+	request_rec *r = oidc_test_request_get();
+	const char *dir = NULL;
+	char *read = NULL;
+
+	ck_assert_int_eq(apr_temp_dir_get(&dir, r->pool), APR_SUCCESS);
+	const char *path = apr_psprintf(r->pool, "%s/test-fault-%" APR_TIME_T_FMT ".tmp", dir, apr_time_now());
+	ck_assert_int_eq(oidc_util_file_write(r, path, "contents"), TRUE);
+
+	oidc_test_fault_arm("apr_file_info_get", 0, 1);
+	ck_assert_int_eq(oidc_util_file_read(r, path, r->pool, &read), FALSE);
+	ck_assert_uint_eq(oidc_test_fault_fired("apr_file_info_get"), 1);
+	oidc_test_fault_arm("apr_file_read_full", 0, 1);
+	ck_assert_int_eq(oidc_util_file_read(r, path, r->pool, &read), FALSE);
+	ck_assert_uint_eq(oidc_test_fault_fired("apr_file_read_full"), 1);
+
+	oidc_test_fault_clear();
+	ck_assert_int_eq(oidc_util_file_read(r, path, r->pool, &read), TRUE);
+	ck_assert_str_eq(read, "contents");
+	apr_file_remove(path, r->pool);
+}
+END_TEST
+
+/* without randomness no random value is made up out of whatever the buffer held */
+START_TEST(test_util_fault_no_randomness) {
+	request_rec *r = oidc_test_request_get();
+	unsigned char buf[16];
+	char *str = NULL;
+
+	oidc_test_fault_arm("RAND_bytes", 0, -1);
+	ck_assert_int_eq(oidc_util_rand_bytes(buf, sizeof(buf)), FALSE);
+	ck_assert_int_eq(oidc_util_rand_str(r, &str, 16), FALSE);
+	ck_assert_ptr_null(str);
+	ck_assert_ptr_null(oidc_util_rand_hex_str(r, r->pool, 16));
+	ck_assert_ptr_null(oidc_util_rand_hex_str(NULL, r->pool, 16));
+	ck_assert_uint_eq(oidc_test_fault_fired("RAND_bytes"), 4);
+}
+END_TEST
+#endif
+
 int main(void) {
 	TCase *c = NULL;
 	Suite *s = suite_create("util");
@@ -2344,6 +2389,10 @@ int main(void) {
 	c = tcase_create("file");
 	tcase_add_checked_fixture(c, oidc_test_setup, oidc_test_teardown);
 	tcase_add_test(c, test_util_file);
+#ifdef OIDC_TEST_FAULTS
+	tcase_add_test(c, test_util_fault_file_read);
+	tcase_add_test(c, test_util_fault_no_randomness);
+#endif
 #ifndef _WIN32
 	tcase_add_test(c, test_util_file_read_symlink);
 #endif

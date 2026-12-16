@@ -43,6 +43,9 @@
 
 #include "util.h"
 #include "cache/cache.h"
+#ifdef OIDC_TEST_FAULTS
+#include "fault.h"
+#endif
 #include "cfg/cfg_int.h"
 #include "cfg/dir.h"
 #include "http/http.h"
@@ -214,6 +217,10 @@ void oidc_test_setup(void) {
 	 * the next one under CK_FORK=no */
 	oidc_test_set_auth_type(NULL);
 	oidc_test_set_auth_name(NULL);
+#ifdef OIDC_TEST_FAULTS
+	/* and the faults that a test armed */
+	oidc_test_fault_clear();
+#endif
 	oidc_test_main_state_set(AP_SQ_MS_RUN_MPM);
 	apr_pool_create(&pool, NULL);
 	request = oidc_test_request_init(pool);

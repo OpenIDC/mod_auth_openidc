@@ -48,6 +48,9 @@
 #include "http/internal.h"
 #include "http_server.h"
 #include "util.h"
+#ifdef OIDC_TEST_FAULTS
+#include "fault.h"
+#endif
 #include <curl/curl.h>
 #include <jansson.h> /* this test builds JSON fixtures with the backend API directly (no longer pulled in via jose/jose.h) */
 
@@ -1704,6 +1707,29 @@ START_TEST(test_e2e_timeout_no_retry) {
 }
 END_TEST
 
+#ifdef OIDC_TEST_FAULTS
+/* a client that goes away in the middle of its request body, or before the response is sent */
+START_TEST(test_http_fault_client_gone) {
+	request_rec *r = oidc_test_request_get();
+	apr_table_t *params = apr_table_make(r->pool, 4);
+
+	r->method_number = M_POST;
+	apr_table_set(r->headers_in, "Content-Type", "application/x-www-form-urlencoded");
+	r->args = apr_pstrdup(r->pool, "a=b&c=d");
+	r->remaining = (apr_off_t)_oidc_strlen(r->args);
+	oidc_test_fault_arm("ap_get_client_block", 0, 1);
+	ck_assert_int_eq(oidc_http_read_post_params(r, params, FALSE, NULL), FALSE);
+	ck_assert_uint_eq(oidc_test_fault_fired("ap_get_client_block"), 1);
+	ck_assert_int_eq(apr_table_elts(params)->nelts, 0);
+
+	oidc_test_fault_arm("ap_pass_brigade", 0, 1);
+	ck_assert_int_eq(oidc_http_send(r, "data", 4, "text/plain", OK), HTTP_INTERNAL_SERVER_ERROR);
+	ck_assert_uint_eq(oidc_test_fault_fired("ap_pass_brigade"), 1);
+	ck_assert_int_eq(oidc_http_send(r, "data", 4, "text/plain", OK), OK);
+}
+END_TEST
+#endif
+
 int main(void) {
 	TCase *accept = tcase_create("accept");
 	tcase_add_checked_fixture(accept, oidc_test_setup, oidc_test_teardown);
@@ -1718,6 +1744,9 @@ int main(void) {
 	tcase_add_test(accept, test_cookies_and_chunking);
 	tcase_add_test(accept, test_proxy_options_and_s2auth);
 	tcase_add_test(accept, test_hdr_setters_and_cookie_set);
+#ifdef OIDC_TEST_FAULTS
+	tcase_add_test(accept, test_http_fault_client_gone);
+#endif
 	tcase_add_test(accept, test_hdr_out_location_and_traceparent);
 	tcase_add_test(accept, test_set_cookie_and_chunked_set);
 	tcase_add_test(accept, test_set_chunked_cookie_too_many_chunks);

@@ -41,6 +41,9 @@
 #include "session/session.h"
 #include "state/state.h"
 #include "util.h"
+#ifdef OIDC_TEST_FAULTS
+#include "fault.h"
+#endif
 #include "util/html.h"
 #include "util/key.h"
 #include "util/request_state.h"
@@ -8013,6 +8016,39 @@ START_TEST(test_handle_discovery_response_issuer_allowed) {
 }
 END_TEST
 
+#ifdef OIDC_TEST_FAULTS
+/*
+ * a login needs random values that an attacker cannot guess (the nonce, from which the state is derived, and the PKCE
+ * code verifier): without randomness each of them fails the login, rather than being sent out as whatever the buffer
+ * held
+ */
+START_TEST(test_handle_fault_authenticate_without_randomness) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_provider_t *provider = oidc_cfg_provider_get(c);
+	unsigned int skip = 0;
+
+	for (;; skip++) {
+		apr_table_clear(r->headers_out);
+		apr_table_clear(r->err_headers_out);
+		oidc_test_fault_arm("RAND_bytes", skip, 1);
+		int rc = oidc_request_authenticate_user(r, c, provider, "https://www.example.com/protected/x", NULL,
+							NULL, NULL, NULL, NULL);
+		if (oidc_test_fault_fired("RAND_bytes") == 0) {
+			/* every random value has failed once: with randomness the login starts */
+			ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
+			break;
+		}
+		ck_assert_msg(rc == HTTP_INTERNAL_SERVER_ERROR, "random value %u failed, the login returned %d", skip,
+			      rc);
+		ck_assert_ptr_null(apr_table_get(r->headers_out, "Location"));
+	}
+	/* the nonce and the code verifier at least */
+	ck_assert_uint_ge(skip, 2);
+}
+END_TEST
+#endif
+
 int main(void) {
 	TCase *userinfo = tcase_create("userinfo");
 	tcase_add_checked_fixture(userinfo, oidc_test_setup, oidc_test_teardown);
@@ -8369,6 +8405,9 @@ int main(void) {
 	tcase_add_checked_fixture(auth_request, oidc_test_setup, oidc_test_teardown);
 	tcase_add_test(auth_request, test_handle_request_check_cookie_domain);
 	tcase_add_test(auth_request, test_handle_request_authenticate_user_branches);
+#ifdef OIDC_TEST_FAULTS
+	tcase_add_test(auth_request, test_handle_fault_authenticate_without_randomness);
+#endif
 	tcase_add_test(auth_request, test_handle_request_authenticate_user_too_many_state_cookies);
 	tcase_add_test(auth_request, test_handle_request_authenticate_user_discovery_and_static_metadata);
 	tcase_add_test(auth_request, test_handle_request_authenticate_user_static_config_fails);

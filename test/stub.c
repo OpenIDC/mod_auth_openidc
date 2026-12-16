@@ -1,4 +1,7 @@
 #include "util/request_state.h"
+#ifdef OIDC_TEST_FAULTS
+#include "fault.h"
+#endif
 #include <apr_global_mutex.h>
 #include <apr_lib.h>
 #include <apr_strings.h>
@@ -64,6 +67,11 @@ ap_register_auth_provider(apr_pool_t *pool, const char *provider_group, const ch
 }
 
 AP_DECLARE(apr_status_t) ap_unixd_set_global_mutex_perms(apr_global_mutex_t *gmutex) {
+#ifdef OIDC_TEST_FAULTS
+	/* handing the mutex to the user that the children run as fails */
+	if (oidc_test_fault_hit("ap_unixd_set_global_mutex_perms"))
+		return APR_EACCES;
+#endif
 	return 0;
 }
 
@@ -92,6 +100,11 @@ AP_DECLARE(const char *) ap_auth_name(request_rec *r) {
 }
 
 AP_DECLARE(long) ap_get_client_block(request_rec *r, char *buffer, apr_size_t bufsiz) {
+#ifdef OIDC_TEST_FAULTS
+	/* the client went away in the middle of the request body */
+	if (oidc_test_fault_hit("ap_get_client_block"))
+		return -1;
+#endif
 	/* tests stash the POST body in r->args (and r->remaining tracks bytes left); copy
 	 * from there into the caller's buffer so oidc_util_read can drive the form parser */
 	if (r->args == NULL || r->remaining == 0)
@@ -545,6 +558,11 @@ extern void oidc_util_request_state_set(request_rec *r, const char *key, const c
 AP_DECLARE(apr_status_t) ap_pass_brigade(ap_filter_t *filter, apr_bucket_brigade *bucket) {
 	char *buf = NULL;
 	apr_size_t len = 0;
+#ifdef OIDC_TEST_FAULTS
+	/* the client went away before the response was sent */
+	if (oidc_test_fault_hit("ap_pass_brigade"))
+		return APR_ECONNABORTED;
+#endif
 	if ((filter != NULL) && (filter->r != NULL) &&
 	    (apr_brigade_pflatten(bucket, &buf, &len, filter->r->pool) == APR_SUCCESS) && (len > 0))
 		oidc_util_request_state_set(filter->r, "sent_body", apr_pstrmemdup(filter->r->pool, buf, len));

@@ -68,6 +68,10 @@
 #include "cache/redis.h"
 #endif
 
+#ifdef OIDC_TEST_FAULTS
+#include "fault.h"
+#endif
+
 #ifdef USE_MEMCACHE
 #include "cache/memcache.h"
 #endif
@@ -2615,6 +2619,285 @@ static void memcache_test_setup(void) {
 
 #endif /* USE_MEMCACHE */
 
+#ifdef OIDC_TEST_FAULTS
+
+/*
+ * what the cache does when the system fails it (see fault.h)
+ */
+
+/* the locks cannot be set up: no temporary directory for the file of the server-wide one, no semaphores left, or
+ * no handing it to the user that the children run as; and no memory for the process-wide one */
+START_TEST(test_cache_fault_mutex_setup) {
+	request_rec *r = oidc_test_request_get();
+	apr_pool_t *pool = oidc_test_pool_get();
+	static const char *const global[] = {"apr_temp_dir_get", "apr_global_mutex_create",
+#ifdef AP_NEED_SET_MUTEX_PERMS
+					     "ap_unixd_set_global_mutex_perms"
+#endif
+	};
+
+	for (size_t i = 0; i < sizeof(global) / sizeof(global[0]); i++) {
+		oidc_cache_mutex_t *m = oidc_cache_mutex_create(pool, TRUE);
+		oidc_test_fault_arm(global[i], 0, 1);
+		ck_assert_msg(oidc_cache_mutex_post_config(pool, r->server, m, "fault") == FALSE,
+			      "the server-wide lock was set up although %s failed", global[i]);
+		ck_assert_uint_eq(oidc_test_fault_fired(global[i]), 1);
+		ck_assert_int_eq(oidc_cache_mutex_destroy(r->server, m), TRUE);
+	}
+
+	oidc_cache_mutex_t *m = oidc_cache_mutex_create(pool, FALSE);
+	oidc_test_fault_arm("apr_thread_mutex_create", 0, 1);
+	ck_assert_int_eq(oidc_cache_mutex_post_config(pool, r->server, m, "fault"), FALSE);
+	ck_assert_uint_eq(oidc_test_fault_fired("apr_thread_mutex_create"), 1);
+}
+END_TEST
+
+/* a lock that cannot be taken or released is reported, for both kinds */
+START_TEST(test_cache_fault_mutex_lock) {
+	request_rec *r = oidc_test_request_get();
+	apr_pool_t *pool = oidc_test_pool_get();
+
+	for (int global = 0; global <= 1; global++) {
+		const char *lock = global ? "apr_global_mutex_lock" : "apr_thread_mutex_lock";
+		const char *unlock = global ? "apr_global_mutex_unlock" : "apr_thread_mutex_unlock";
+		oidc_cache_mutex_t *m = oidc_cache_mutex_create(pool, (apr_byte_t)global);
+		ck_assert_int_eq(oidc_cache_mutex_post_config(pool, r->server, m, "fault"), TRUE);
+
+		oidc_test_fault_arm(lock, 0, 1);
+		ck_assert_int_eq(oidc_cache_mutex_lock(pool, r->server, m), FALSE);
+		ck_assert_uint_eq(oidc_test_fault_fired(lock), 1);
+
+		ck_assert_int_eq(oidc_cache_mutex_lock(pool, r->server, m), TRUE);
+		oidc_test_fault_arm(unlock, 0, 1);
+		ck_assert_int_eq(oidc_cache_mutex_unlock(pool, r->server, m), FALSE);
+		ck_assert_uint_eq(oidc_test_fault_fired(unlock), 1);
+
+		ck_assert_int_eq(oidc_cache_mutex_destroy(r->server, m), TRUE);
+	}
+}
+END_TEST
+
+/* the shared memory cache cannot be set up: no room in /dev/shm, no randomness to key its hash with, or no lock */
+START_TEST(test_cache_fault_shm_post_config) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	void *prev = cfg->cache.cfg;
+	static const char *const faults[] = {"apr_shm_create", "RAND_bytes", "apr_global_mutex_create"};
+
+	for (size_t i = 0; i < sizeof(faults) / sizeof(faults[0]); i++) {
+		cfg->cache.cfg = NULL;
+		oidc_test_fault_arm(faults[i], 0, 1);
+		ck_assert_msg(oidc_cache_shm.post_config(r->server->process->pconf, r->server) ==
+				  HTTP_INTERNAL_SERVER_ERROR,
+			      "the shared memory cache was set up although %s failed", faults[i]);
+		ck_assert_uint_eq(oidc_test_fault_fired(faults[i]), 1);
+	}
+
+	cfg->cache.cfg = prev;
+}
+END_TEST
+
+/* the shared memory is not read or written without its lock, and a lock that cannot be released fails what was
+ * done under it */
+START_TEST(test_cache_fault_shm_lock) {
+	request_rec *r = oidc_test_request_get();
+	apr_time_t expiry = apr_time_now() + apr_time_from_sec(60);
+	char *value = NULL;
+	const char *error = NULL;
+
+	ck_assert_int_eq(oidc_cache_set(r, OIDC_CACHE_SECTION_SESSION, "locked", "v1", expiry), TRUE);
+
+	oidc_test_fault_arm("apr_global_mutex_lock", 0, 1);
+	ck_assert_int_eq(oidc_cache_get(r, OIDC_CACHE_SECTION_SESSION, "locked", &value), FALSE);
+	ck_assert_uint_eq(oidc_test_fault_fired("apr_global_mutex_lock"), 1);
+	oidc_test_fault_arm("apr_global_mutex_lock", 0, 1);
+	ck_assert_int_eq(oidc_cache_set(r, OIDC_CACHE_SECTION_SESSION, "locked", "v2", expiry), FALSE);
+	ck_assert_uint_eq(oidc_test_fault_fired("apr_global_mutex_lock"), 1);
+	oidc_test_fault_arm("apr_global_mutex_lock", 0, 1);
+	ck_assert_int_eq(oidc_cache_shm_validate(r, &error), FALSE);
+	ck_assert_uint_eq(oidc_test_fault_fired("apr_global_mutex_lock"), 1);
+
+	oidc_test_fault_arm("apr_global_mutex_unlock", 0, 1);
+	ck_assert_int_eq(oidc_cache_set(r, OIDC_CACHE_SECTION_SESSION, "locked", "v3", expiry), FALSE);
+	ck_assert_uint_eq(oidc_test_fault_fired("apr_global_mutex_unlock"), 1);
+	oidc_test_fault_arm("apr_global_mutex_unlock", 0, 1);
+	ck_assert_int_eq(oidc_cache_get(r, OIDC_CACHE_SECTION_SESSION, "locked", &value), FALSE);
+	ck_assert_uint_eq(oidc_test_fault_fired("apr_global_mutex_unlock"), 1);
+	oidc_test_fault_arm("apr_global_mutex_unlock", 0, 1);
+	ck_assert_int_eq(oidc_cache_shm_validate(r, &error), FALSE);
+	ck_assert_uint_eq(oidc_test_fault_fired("apr_global_mutex_unlock"), 1);
+
+	/* and with the lock back the cache is intact */
+	ck_assert_int_eq(oidc_cache_shm_validate(r, &error), TRUE);
+	value = NULL;
+	ck_assert_int_eq(oidc_cache_get(r, OIDC_CACHE_SECTION_SESSION, "locked", &value), TRUE);
+	ck_assert_ptr_nonnull(value);
+}
+END_TEST
+
+/* no temporary directory to keep the cache files in when none is configured */
+START_TEST(test_cache_fault_file_no_temp_dir) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	char *prev = cfg->cache.file_dir;
+
+	cfg->cache.file_dir = NULL;
+	oidc_test_fault_arm("apr_temp_dir_get", 0, 1);
+	ck_assert_int_eq(oidc_cache_file.post_config(r->server->process->pconf, r->server), HTTP_INTERNAL_SERVER_ERROR);
+	ck_assert_uint_eq(oidc_test_fault_fired("apr_temp_dir_get"), 1);
+
+	cfg->cache.file_dir = prev;
+}
+END_TEST
+
+/* a cache file that disappears after it was found is a miss, and one that cannot be read is an error */
+START_TEST(test_cache_fault_file_get) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cache_t *prev = e2e_switch_to_file_backend(r);
+	apr_time_t future = apr_time_now() + apr_time_from_sec(60);
+	char *value = NULL;
+
+	ck_assert_int_eq(oidc_cache_file.set(r, OIDC_CACHE_SECTION_SESSION, "entry", "the-value", future), TRUE);
+
+	oidc_test_fault_arm("apr_file_open", 0, 1);
+	ck_assert_int_eq(oidc_cache_file.get(r, OIDC_CACHE_SECTION_SESSION, "entry", &value), TRUE);
+	ck_assert_ptr_null(value);
+	ck_assert_uint_eq(oidc_test_fault_fired("apr_file_open"), 1);
+
+	/* its size, its header, its value */
+	oidc_test_fault_arm("apr_file_info_get", 0, 1);
+	ck_assert_int_eq(oidc_cache_file.get(r, OIDC_CACHE_SECTION_SESSION, "entry", &value), FALSE);
+	ck_assert_uint_eq(oidc_test_fault_fired("apr_file_info_get"), 1);
+	for (unsigned int skip = 0; skip <= 1; skip++) {
+		oidc_test_fault_arm("apr_file_read_full", skip, 1);
+		ck_assert_int_eq(oidc_cache_file.get(r, OIDC_CACHE_SECTION_SESSION, "entry", &value), FALSE);
+		ck_assert_uint_eq(oidc_test_fault_fired("apr_file_read_full"), 1);
+	}
+
+	oidc_test_fault_clear();
+	ck_assert_int_eq(oidc_cache_file.get(r, OIDC_CACHE_SECTION_SESSION, "entry", &value), TRUE);
+	ck_assert_str_eq(value, "the-value");
+
+	e2e_restore_cache_backend(prev);
+}
+END_TEST
+
+/* the cleaning cycle and the write that runs it get past a "last cleaned" marker that fails to close, an entry that
+ * cannot be opened and an entry that cannot be removed; the entries are left for the next cycle */
+START_TEST(test_cache_fault_file_clean_cycle) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	oidc_cache_t *prev = e2e_switch_to_file_backend(r);
+	apr_time_t future = apr_time_now() + apr_time_from_sec(60);
+	apr_finfo_t fi;
+
+	cfg->cache.file_clean_interval = 0;
+
+	/* the first write into the fresh directory creates the marker */
+	oidc_test_fault_arm("apr_file_close", 0, 1);
+	ck_assert_int_eq(oidc_cache_file.set(r, OIDC_CACHE_SECTION_SESSION, "first", "v", future), TRUE);
+	ck_assert_uint_eq(oidc_test_fault_fired("apr_file_close"), 1);
+	ck_assert_int_eq(apr_file_remove(e2e_file_cache_path(r, OIDC_CACHE_SECTION_SESSION, "first"), r->pool),
+			 APR_SUCCESS);
+
+	/* an entry too short to hold a header, which a cycle removes, but which is the only entry it looks at */
+	const char *corrupt = e2e_file_cache_path(r, OIDC_CACHE_SECTION_SESSION, "corrupt");
+	e2e_file_write_raw(r, corrupt, "xx", 2);
+
+	oidc_test_fault_arm("apr_file_open", 0, 1);
+	ck_assert_int_eq(oidc_cache_file.set(r, OIDC_CACHE_SECTION_SESSION, "second", "v", future), TRUE);
+	ck_assert_uint_eq(oidc_test_fault_fired("apr_file_open"), 1);
+	ck_assert_int_eq(apr_stat(&fi, corrupt, APR_FINFO_TYPE, r->pool), APR_SUCCESS);
+	ck_assert_int_eq(apr_file_remove(e2e_file_cache_path(r, OIDC_CACHE_SECTION_SESSION, "second"), r->pool),
+			 APR_SUCCESS);
+
+	oidc_test_fault_arm("apr_file_remove", 0, 1);
+	ck_assert_int_eq(oidc_cache_file.set(r, OIDC_CACHE_SECTION_SESSION, "third", "v", future), TRUE);
+	ck_assert_uint_eq(oidc_test_fault_fired("apr_file_remove"), 1);
+	ck_assert_int_eq(apr_stat(&fi, corrupt, APR_FINFO_TYPE, r->pool), APR_SUCCESS);
+
+	/* the next cycle that can, removes it */
+	ck_assert_int_eq(oidc_cache_file.set(r, OIDC_CACHE_SECTION_SESSION, "fourth", "v", future), TRUE);
+	ck_assert_int_ne(apr_stat(&fi, corrupt, APR_FINFO_TYPE, r->pool), APR_SUCCESS);
+
+	e2e_restore_cache_backend(prev);
+}
+END_TEST
+
+#ifdef USE_LIBHIREDIS
+/* point the cache at the live redis server, with fresh connections */
+static void redis_live_install(request_rec *r) {
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	cfg->cache.cfg = NULL;
+	cfg->cache.redis_server = apr_pstrdup(r->pool, getenv("OIDC_TEST_REDIS_SERVER"));
+	cfg->cache.impl = &oidc_cache_redis;
+	ck_assert_int_eq(oidc_cache_redis.post_config(r->server->process->pconf, r->server), OK);
+	ck_assert_int_eq(oidc_cache_redis_child_init(r->server->process->pconf, r->server), APR_SUCCESS);
+}
+
+/* a request of its own, with a pool of its own: a request keeps the connection it checked out until its pool goes */
+static request_rec *redis_live_request(request_rec *r, apr_pool_t **subpool) {
+	ck_assert_int_eq(apr_pool_create(subpool, r->pool), APR_SUCCESS);
+	request_rec *rr = apr_pmemdup(*subpool, r, sizeof(request_rec));
+	rr->pool = *subpool;
+	return rr;
+}
+
+/* a connection on which the keepalive or the timeout cannot be set is dropped and the command retried on a new one;
+ * when that fails on every connection, so does the command */
+START_TEST(test_cache_redis_live_fault_socket_options) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	oidc_cache_t *prev_impl = (oidc_cache_t *)cfg->cache.impl;
+	void *prev_cfg = cfg->cache.cfg;
+	char *prev_server = cfg->cache.redis_server;
+	static const char *const options[] = {"redisEnableKeepAlive", "redisSetTimeout"};
+	char *key = apr_psprintf(r->pool, "live-fault-%" APR_TIME_T_FMT, apr_time_now());
+	apr_time_t expiry = apr_time_now() + apr_time_from_sec(60);
+	apr_pool_t *subpool = NULL;
+	request_rec *rr = NULL;
+	char *value = NULL;
+
+	/* retry at once rather than after the default interval */
+	apr_table_set(r->subprocess_env, "OIDC_REDIS_RETRY_INTERVAL", "1");
+	redis_live_install(r);
+
+	for (size_t i = 0; i < sizeof(options) / sizeof(options[0]); i++) {
+		rr = redis_live_request(r, &subpool);
+		oidc_test_fault_arm(options[i], 0, 1);
+		ck_assert_msg(oidc_cache_redis_set(rr, OIDC_CACHE_SECTION_SESSION, key, options[i], expiry) == TRUE,
+			      "no retry after %s failed", options[i]);
+		ck_assert_uint_eq(oidc_test_fault_fired(options[i]), 1);
+		value = NULL;
+		ck_assert_int_eq(oidc_cache_redis_get(rr, OIDC_CACHE_SECTION_SESSION, key, &value), TRUE);
+		ck_assert_str_eq(value, options[i]);
+		apr_pool_destroy(subpool);
+		/* the connection that request returned is not one to set options on: let it go */
+		oidc_cache_redis.destroy(r->server->process->pconf, r->server);
+		redis_live_install(r);
+
+		rr = redis_live_request(r, &subpool);
+		oidc_test_fault_arm(options[i], 0, -1);
+		ck_assert_msg(oidc_cache_redis_set(rr, OIDC_CACHE_SECTION_SESSION, key, "never", expiry) == FALSE,
+			      "stored although %s failed on every connection", options[i]);
+		ck_assert_uint_eq(oidc_test_fault_fired(options[i]), 2);
+		oidc_test_fault_clear();
+		apr_pool_destroy(subpool);
+	}
+
+	rr = redis_live_request(r, &subpool);
+	ck_assert_int_eq(oidc_cache_redis_set(rr, OIDC_CACHE_SECTION_SESSION, key, NULL, 0), TRUE);
+	apr_pool_destroy(subpool);
+	oidc_cache_redis.destroy(r->server->process->pconf, r->server);
+	cfg->cache.impl = prev_impl;
+	cfg->cache.cfg = prev_cfg;
+	cfg->cache.redis_server = prev_server;
+}
+END_TEST
+#endif
+
+#endif
+
 int main(void) {
 	TCase *core = tcase_create("core");
 	tcase_add_checked_fixture(core, oidc_test_setup, oidc_test_teardown);
@@ -2653,6 +2936,13 @@ int main(void) {
 	tcase_add_test(core, test_cache_compression_enabled_set_get);
 	tcase_add_test(core, test_cache_compression_enabled_second_passphrase);
 	tcase_add_test(core, test_cache_compression_enabled_empty_secret2_fallback);
+#ifdef OIDC_TEST_FAULTS
+	tcase_add_test(core, test_cache_fault_mutex_setup);
+	tcase_add_test(core, test_cache_fault_mutex_lock);
+	tcase_add_test(core, test_cache_fault_shm_post_config);
+	if (oidc_test_cache_is_shm() == TRUE)
+		tcase_add_test(core, test_cache_fault_shm_lock);
+#endif
 
 	TCase *file = tcase_create("file");
 	tcase_add_checked_fixture(file, oidc_test_setup, oidc_test_teardown);
@@ -2674,6 +2964,11 @@ int main(void) {
 	tcase_add_test(file, test_cache_file_delete_missing_and_rename_failure);
 #ifndef _WIN32
 	tcase_add_test(file, test_cache_file_short_write_fails_the_set);
+#endif
+#ifdef OIDC_TEST_FAULTS
+	tcase_add_test(file, test_cache_fault_file_no_temp_dir);
+	tcase_add_test(file, test_cache_fault_file_get);
+	tcase_add_test(file, test_cache_fault_file_clean_cycle);
 #endif
 
 	Suite *s = suite_create("cache");
@@ -2710,6 +3005,9 @@ int main(void) {
 		tcase_add_test(redis_live, test_cache_redis_live_legacy_shared_connection);
 		tcase_add_test(redis_live, test_cache_redis_live_idle_pool);
 		tcase_add_test(redis_live, test_cache_redis_live_half_dead_server);
+#ifdef OIDC_TEST_FAULTS
+		tcase_add_test(redis_live, test_cache_redis_live_fault_socket_options);
+#endif
 		tcase_set_timeout(redis_live, 30);
 		suite_add_tcase(s, redis_live);
 	}
