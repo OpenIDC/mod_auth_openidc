@@ -1765,6 +1765,10 @@ END_TEST
  * "add" (the vhost or the nested location) wins, and an unset one falls back to "base". The fill
  * and check functions expand the lists themselves, so a member added to a list is checked here
  * without this test having to name it.
+ *
+ * A member that is declared beside its list is merged by hand, and named here by hand: these tests
+ * do not see one that is left out here. test/check_directives.sh does, at least when the merge
+ * function does not name it either.
  */
 
 /* a value of its own for every member: a fresh allocation for a pointer, which a merge copies
@@ -1783,6 +1787,26 @@ END_TEST
 #define TST_MERGE_BASE 101
 #define TST_MERGE_ADD 202
 
+/* a list of one key, whose kid tells which configuration it was set in: a merge copies a key list, and the
+ * cleanup of a configuration releases its keys, so that these have to be real ones */
+static apr_array_header_t *test_cfg_merge_keys(apr_pool_t *pool, int v) {
+	oidc_jose_error_t err;
+	apr_array_header_t *keys = apr_array_make(pool, 1, sizeof(oidc_jwk_t *));
+	oidc_jwk_t *jwk = oidc_jose_jwk_create_symmetric_key(pool, apr_psprintf(pool, "kid-%d", v),
+							     (const unsigned char *)"0123456789abcdef", 16, TRUE, &err);
+	ck_assert_ptr_nonnull(jwk);
+	ck_assert_ptr_nonnull(jwk->kid);
+	APR_ARRAY_PUSH(keys, oidc_jwk_t *) = jwk;
+	return keys;
+}
+
+/* the key of the configuration that wins, in a list of the merged configuration's own */
+#define TST_MERGE_CHECK_KEYS(name)                                                                                     \
+	ck_assert_msg((m->name != NULL) && (m->name != w->name) && (m->name->nelts == 1) &&                            \
+			  (_oidc_strcmp(APR_ARRAY_IDX(m->name, 0, const oidc_jwk_t *)->kid,                            \
+					APR_ARRAY_IDX(w->name, 0, const oidc_jwk_t *)->kid) == 0),                     \
+		      "%s: " #name " was not copied from %s", what, side);
+
 static void test_cfg_merge_fill_server(apr_pool_t *pool, oidc_cfg_t *tst, int v) {
 	OIDC_SVR_CFG_SIMPLE_MEMBERS(TST_MERGE_SET_PTR, TST_MERGE_SET_INT)
 	/* the members merged by hand beside the list, with the same helper */
@@ -1793,6 +1817,24 @@ static void test_cfg_merge_fill_server(apr_pool_t *pool, oidc_cfg_t *tst, int v)
 	tst->filter_claims_expr = apr_pcalloc(pool, 1);
 	tst->redirect_urls_allowed = apr_pcalloc(pool, 1);
 	tst->discover_issuers_allowed = apr_pcalloc(pool, 1);
+	/* the ones with a helper of their own: a key list is copied, and a setting of more than one member is taken
+	 * as a whole from the configuration that sets its first one */
+	tst->public_keys = test_cfg_merge_keys(pool, v);
+	tst->private_keys = test_cfg_merge_keys(pool, v);
+	tst->http_timeout_long.request_timeout = v;
+	tst->http_timeout_long.connect_timeout = v + 1;
+	tst->http_timeout_long.retries = v + 2;
+	tst->http_timeout_long.retry_interval = v + 3;
+	tst->http_timeout_short.request_timeout = v + 4;
+	tst->http_timeout_short.connect_timeout = v + 5;
+	tst->http_timeout_short.retries = v + 6;
+	tst->http_timeout_short.retry_interval = v + 7;
+	tst->remote_user_claim.claim_name = apr_pcalloc(pool, 1);
+	tst->remote_user_claim.reg_exp = apr_pcalloc(pool, 1);
+	tst->remote_user_claim.replace = apr_pcalloc(pool, 1);
+	tst->outgoing_proxy.host_port = apr_pcalloc(pool, 1);
+	tst->outgoing_proxy.username_password = apr_pcalloc(pool, 1);
+	tst->outgoing_proxy.auth_type = (unsigned long)v;
 }
 
 static void test_cfg_merge_check_server(const oidc_cfg_t *m, const oidc_cfg_t *w, const char *what, const char *side) {
@@ -1804,6 +1846,22 @@ static void test_cfg_merge_check_server(const oidc_cfg_t *m, const oidc_cfg_t *w
 	TST_MERGE_CHECK(filter_claims_expr)
 	TST_MERGE_CHECK(redirect_urls_allowed)
 	TST_MERGE_CHECK(discover_issuers_allowed)
+	TST_MERGE_CHECK_KEYS(public_keys)
+	TST_MERGE_CHECK_KEYS(private_keys)
+	TST_MERGE_CHECK(http_timeout_long.request_timeout)
+	TST_MERGE_CHECK(http_timeout_long.connect_timeout)
+	TST_MERGE_CHECK(http_timeout_long.retries)
+	TST_MERGE_CHECK(http_timeout_long.retry_interval)
+	TST_MERGE_CHECK(http_timeout_short.request_timeout)
+	TST_MERGE_CHECK(http_timeout_short.connect_timeout)
+	TST_MERGE_CHECK(http_timeout_short.retries)
+	TST_MERGE_CHECK(http_timeout_short.retry_interval)
+	TST_MERGE_CHECK(remote_user_claim.claim_name)
+	TST_MERGE_CHECK(remote_user_claim.reg_exp)
+	TST_MERGE_CHECK(remote_user_claim.replace)
+	TST_MERGE_CHECK(outgoing_proxy.host_port)
+	TST_MERGE_CHECK(outgoing_proxy.username_password)
+	TST_MERGE_CHECK(outgoing_proxy.auth_type)
 }
 
 static void test_cfg_merge_fill_cache(apr_pool_t *pool, struct oidc_cfg_cache_t *tst, int v) {
@@ -1823,6 +1881,9 @@ static void test_cfg_merge_fill_provider(apr_pool_t *pool, oidc_provider_t *tst,
 	tst->jwks_uri.uri = apr_pcalloc(pool, 1);
 	tst->jwks_uri.signed_uri = apr_pcalloc(pool, 1);
 	tst->jwks_uri.refresh_interval = v;
+	tst->jwks_uri.jwk_list = test_cfg_merge_keys(pool, v);
+	tst->verify_public_keys = test_cfg_merge_keys(pool, v);
+	tst->client_keys = test_cfg_merge_keys(pool, v);
 }
 
 static void test_cfg_merge_check_provider(const oidc_provider_t *m, const oidc_provider_t *w, const char *what,
@@ -1831,6 +1892,9 @@ static void test_cfg_merge_check_provider(const oidc_provider_t *m, const oidc_p
 	TST_MERGE_CHECK(jwks_uri.uri)
 	TST_MERGE_CHECK(jwks_uri.signed_uri)
 	TST_MERGE_CHECK(jwks_uri.refresh_interval)
+	TST_MERGE_CHECK_KEYS(jwks_uri.jwk_list)
+	TST_MERGE_CHECK_KEYS(verify_public_keys)
+	TST_MERGE_CHECK_KEYS(client_keys)
 }
 
 static void test_cfg_merge_fill_oauth(apr_pool_t *pool, oidc_oauth_t *tst, int v) {
@@ -1838,20 +1902,39 @@ static void test_cfg_merge_fill_oauth(apr_pool_t *pool, oidc_oauth_t *tst, int v
 	/* the pool cleanup of a server configuration empties these two: they have to be real hashes */
 	tst->verify_shared_keys = apr_hash_make(pool);
 	tst->decrypt_shared_keys = apr_hash_make(pool);
+	/* the members merged by hand beside the list */
+	tst->verify_public_keys = test_cfg_merge_keys(pool, v);
+	tst->introspection_token_expiry_claim_name = apr_pcalloc(pool, 1);
+	tst->introspection_token_expiry_claim_format = (oidc_oauth_introspection_token_expiry_claim_format_t)v;
+	tst->introspection_token_expiry_claim_required = (oidc_oauth_introspection_token_expiry_claim_required_t)v;
+	tst->remote_user_claim.claim_name = apr_pcalloc(pool, 1);
+	tst->remote_user_claim.reg_exp = apr_pcalloc(pool, 1);
+	tst->remote_user_claim.replace = apr_pcalloc(pool, 1);
 }
 
 static void test_cfg_merge_check_oauth(const oidc_oauth_t *m, const oidc_oauth_t *w, const char *what,
 				       const char *side) {
 	OIDC_OAUTH_CFG_SIMPLE_MEMBERS(TST_MERGE_CHECK_PTR, TST_MERGE_CHECK)
+	TST_MERGE_CHECK_KEYS(verify_public_keys)
+	TST_MERGE_CHECK(introspection_token_expiry_claim_name)
+	TST_MERGE_CHECK(introspection_token_expiry_claim_format)
+	TST_MERGE_CHECK(introspection_token_expiry_claim_required)
+	TST_MERGE_CHECK(remote_user_claim.claim_name)
+	TST_MERGE_CHECK(remote_user_claim.reg_exp)
+	TST_MERGE_CHECK(remote_user_claim.replace)
 }
 
 static void test_cfg_merge_fill_dir(apr_pool_t *pool, oidc_dir_cfg_t *tst, int v) {
 	OIDC_DIR_CFG_SIMPLE_MEMBERS(TST_MERGE_SET_PTR, TST_MERGE_SET_INT, TST_MERGE_SET_INT_OFF)
+	/* merged by hand beside the list: a table counts as set when it has an entry */
+	tst->oauth_accept_token_options = apr_hash_make(pool);
+	apr_hash_set(tst->oauth_accept_token_options, "option", APR_HASH_KEY_STRING, "value");
 }
 
 static void test_cfg_merge_check_dir(const oidc_dir_cfg_t *m, const oidc_dir_cfg_t *w, const char *what,
 				     const char *side) {
 	OIDC_DIR_CFG_SIMPLE_MEMBERS(TST_MERGE_CHECK_PTR, TST_MERGE_CHECK, TST_MERGE_CHECK)
+	TST_MERGE_CHECK(oauth_accept_token_options)
 }
 
 static oidc_cfg_t *test_cfg_merge_server_filled(apr_pool_t *pool, server_rec *s, int v) {
