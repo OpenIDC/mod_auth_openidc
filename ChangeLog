@@ -1,4 +1,8 @@
 12/16/2026
+- file cache: a delete that leaves the entry in place, e.g. one that the Apache user may not remove, fails
+  instead of reporting success, as it does with memcache and Redis: a revoke_session request answers 500 rather
+  than 200 for a session that is still there, and a logout that could not remove its session is counted as a
+  cache error; an entry that does not exist is still not an error
 - name a file after the functions that it holds, and a function after the file that it lives in when its name
   names one: jose/jws.c becomes jose/jwt.c, proto/auth.c proto/endpoint_auth.c, proto/id_token.c proto/idtoken.c,
   cache/common.c cache/cache.c, util/random.c util/rand.c, handle/session_management.c handle/check_session.c,

@@ -469,7 +469,8 @@ static apr_byte_t oidc_cache_file_set(request_rec *r, const char *section, const
 	oidc_cache_file_clean(r);
 
 	/* just remove cache file if value is NULL; an entry that does not exist is not an error, e.g. the one
-	 * that would have been stored under the previous passphrase */
+	 * that would have been stored under the previous passphrase, but one that is still there is: the caller
+	 * asked for it to be gone, e.g. a session on a logout, and must learn that it is not */
 	if (value == NULL) {
 		rc = apr_file_remove(target, r->pool);
 		if (APR_STATUS_IS_ENOENT(rc)) {
@@ -477,6 +478,7 @@ static apr_byte_t oidc_cache_file_set(request_rec *r, const char *section, const
 		} else if (rc != APR_SUCCESS) {
 			oidc_error(r, "could not delete cache file \"%s\" (%s)", target,
 				   apr_strerror(rc, s_err, sizeof(s_err)));
+			return FALSE;
 		}
 		return TRUE;
 	}

@@ -1419,7 +1419,8 @@ START_TEST(test_cache_file_missing_dir_fails_the_write) {
 END_TEST
 
 /*
- * deleting an entry that is not there, and a write whose atomic rename into place cannot happen
+ * deleting an entry that is not there, and a write whose atomic rename into place cannot happen, and a delete that
+ * cannot happen for the same reason
  */
 START_TEST(test_cache_file_delete_missing_and_rename_failure) {
 	request_rec *r = oidc_test_request_get();
@@ -1438,6 +1439,11 @@ START_TEST(test_cache_file_delete_missing_and_rename_failure) {
 
 	apr_time_t future = apr_time_now() + apr_time_from_sec(60);
 	ck_assert_int_eq(oidc_cache_file.set(r, OIDC_CACHE_SECTION_SESSION, "blocked", "v", future), FALSE);
+	ck_assert_int_eq(apr_stat(&fi, target, APR_FINFO_TYPE, r->pool), APR_SUCCESS);
+
+	/* nor can it be deleted, for root neither: a delete that leaves the entry in place fails, so that a logout or
+	 * a revoke_session request does not report a session gone that is still there */
+	ck_assert_int_eq(oidc_cache_file.set(r, OIDC_CACHE_SECTION_SESSION, "blocked", NULL, 0), FALSE);
 	ck_assert_int_eq(apr_stat(&fi, target, APR_FINFO_TYPE, r->pool), APR_SUCCESS);
 
 	apr_file_remove(apr_psprintf(r->pool, "%s/occupied", target), r->pool);
