@@ -63,10 +63,10 @@ libauth_openidc_la_SOURCES = \
 	handle/revoke.c \
 	handle/session_management.c \
 	handle/userinfo.c \
-	proto/auth.c \
+	proto/endpoint_auth.c \
 	proto/discovery.c \
 	proto/dpop.c \
-	proto/id_token.c \
+	proto/idtoken.c \
 	proto/jwks.c \
 	proto/jwt.c \
 	proto/pkce.c \
