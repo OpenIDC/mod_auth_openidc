@@ -15,11 +15,19 @@
 # static) is not named after where it lives, so that a name tells where to find
 # the code and a function that moves is renamed with it.
 #
-# The rule: an exported function is named oidc_<directory>_..., oidc_<file>_...
-# or oidc_<file>, after the directory or the file (without .c) that defines it;
-# a file at the top of src/ has only its own name. Exceptions:
-#  - jose/: oidc_jose_... only, whatever the file (oidc_jose_jwt_parse in
-#    jose/jose.c, oidc_jose_jwk_parse in jose/jwk.c)
+# The rule: an exported function is named oidc_<directory>_..., after the
+# directory that defines it, and when the word that follows is the name of a
+# file of that directory (without .c), that is the file that defines it. So
+# oidc_proto_token_refresh_request lives in proto/token.c, whatever words
+# follow, and oidc_proto_nonce_gen, which names no file, in proto/proto.c, the
+# directory's own file, or in any other file of proto/. Two places name their
+# functions after the file alone, oidc_<file>_... or oidc_<file>, where the
+# same holds for the word after oidc_:
+#  - the top of src/ (json.c: oidc_json_...)
+#  - handle/, the handlers of requests (handle/logout.c: oidc_logout_request);
+#    such a name must not begin with the name of another directory, where a
+#    reader would look for it first (oidc_session_... is in session/)
+# Exceptions:
 #  - cfg/: also oidc_cmd_..., the handlers of the configuration directives
 #  - mod_auth_openidc.c, the module itself, is not checked: its functions are
 #    the Apache hooks and what they call
@@ -83,6 +91,9 @@ trap 'rm -f "$tmp_files" "$tmp_nested" "$tmp_errors" "$tmp_names" "$tmp_skipped"
 		}
 	' "$tmp_nested" - | LC_ALL=C sort >"$tmp_files"
 
+# the directories of the module's own code
+dirs=$(sed -n 's|/.*||p' "$tmp_files" | LC_ALL=C sort -u)
+
 nfiles=0
 nfuncs=0
 while IFS= read -r f; do
@@ -90,12 +101,26 @@ while IFS= read -r f; do
 	nfiles=$((nfiles + 1))
 	d=$(dirname "$f")
 	b=$(basename "$f" .c)
-	# the prefixes the file's functions may have
+	# the names of the files of the same directory, without .c
+	if [ "$d" = "." ]; then
+		bases=$(grep -v / "$tmp_files" | sed 's|\.c$||')
+	else
+		bases=$(grep "^$d/" "$tmp_files" | sed -e "s|^$d/||" -e 's|\.c$||')
+	fi
+	# the prefixes the file's functions may have, and whether the name of the
+	# file alone will do
+	bare=0
 	case $d in
-	.) prefixes="oidc_${b}_" ;;
-	jose) prefixes="oidc_jose_" ;;
-	cfg) prefixes="oidc_cfg_ oidc_cmd_ oidc_${b}_" ;;
-	*) prefixes="oidc_${d}_ oidc_${b}_" ;;
+	.)
+		prefixes="oidc_${b}_"
+		bare=1
+		;;
+	handle)
+		prefixes="oidc_handle_ oidc_${b}_"
+		bare=1
+		;;
+	cfg) prefixes="oidc_cfg_ oidc_cmd_" ;;
+	*) prefixes="oidc_${d}_" ;;
 	esac
 	# the exported function definitions: name and line number
 	awk '
@@ -127,15 +152,55 @@ while IFS= read -r f; do
 		main | [A-Z]*) continue ;;
 		esac
 		echo "$name" >>"$tmp_names"
+		n=${name#_}
 		ok=0
-		[ "$name" = "oidc_$b" ] && ok=1
+		if [ "$bare" -eq 1 ] && [ "$n" = "oidc_$b" ]; then
+			ok=1
+		fi
+		if [ "$bare" -eq 0 ] && [ "$n" = "oidc_$d" ]; then
+			ok=1
+		fi
 		for p in $prefixes; do
-			case $name in
-			"$p"* | "_$p"*) ok=1 ;;
+			case $n in
+			"$p"*) ok=1 ;;
 			esac
 		done
 		if [ "$ok" -eq 0 ]; then
-			echo "ERROR: src/$f:$ln: $name is not named after its directory or file: use one of $prefixes" >>"$tmp_errors"
+			echo "ERROR: src/$f:$ln: $name is not named after where it lives: use one of $prefixes" >>"$tmp_errors"
+			continue
+		fi
+		# the word after the prefix: the file that it names, if any, the longest
+		# match (request_object before request), must be this one
+		case $n in
+		oidc_cmd_*) continue ;;
+		"oidc_${d}_"*) r=${n#"oidc_${d}_"} ;;
+		*) r=${n#oidc_} ;;
+		esac
+		best=""
+		for B in $bases; do
+			case $r in
+			"$B" | "${B}_"*)
+				if [ ${#B} -gt ${#best} ]; then
+					best=$B
+				fi
+				;;
+			esac
+		done
+		if [ -n "$best" ] && [ "$best" != "$b" ]; then
+			there="$d/$best.c"
+			[ "$d" = "." ] && there="$best.c"
+			echo "ERROR: src/$f:$ln: $name is named after src/$there: rename it, or move it there" >>"$tmp_errors"
+		fi
+		# a name after the file alone must not begin with the name of a directory
+		if [ "$bare" -eq 1 ]; then
+			for D in $dirs; do
+				[ "$D" = "$d" ] && continue
+				case $n in
+				"oidc_${D}_"* | "oidc_$D")
+					echo "ERROR: src/$f:$ln: $name begins with the name of the directory src/$D/, where a reader would look for it" >>"$tmp_errors"
+					;;
+				esac
+			done
 		fi
 	done
 done <"$tmp_files"
@@ -153,7 +218,7 @@ if [ -s "$tmp_errors" ]; then
 	exit 1
 fi
 
-echo "PASS: the $nfuncs exported functions of $nfiles source files are named after their directory or file"
+echo "PASS: the $nfuncs exported functions of $nfiles source files are named after where they live"
 if [ -s "$tmp_skipped" ]; then
 	echo "      not checked, as someone else's code: $(LC_ALL=C sort -u "$tmp_skipped" | tr '\n' ' ')"
 fi
