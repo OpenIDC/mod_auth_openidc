@@ -79,6 +79,10 @@ typedef struct oidc_test_fault_t {
 
 static oidc_test_fault_t oidc_test_faults[OIDC_TEST_FAULT_MAX];
 
+/* whether anything is armed at all: a wrapper has nothing to look up when nothing is, which is nearly always, and
+ * all that a program pays that only links this file */
+static int oidc_test_fault_any = 0;
+
 static oidc_test_fault_t *oidc_test_fault_find(const char *name) {
 	for (int i = 0; i < OIDC_TEST_FAULT_MAX; i++)
 		if ((oidc_test_faults[i].name != NULL) && (strcmp(oidc_test_faults[i].name, name) == 0))
@@ -99,6 +103,7 @@ void oidc_test_fault_arm(const char *name, unsigned int skip, int times) {
 	f->skip = skip;
 	f->times = times;
 	f->fired = 0;
+	oidc_test_fault_any = 1;
 }
 
 unsigned int oidc_test_fault_fired(const char *name) {
@@ -108,6 +113,7 @@ unsigned int oidc_test_fault_fired(const char *name) {
 
 void oidc_test_fault_clear(void) {
 	memset(oidc_test_faults, 0, sizeof(oidc_test_faults));
+	oidc_test_fault_any = 0;
 }
 
 int oidc_test_fault_hit(const char *name) {
@@ -134,7 +140,7 @@ static void *oidc_test_fault_ours = NULL;
  */
 static int oidc_test_fault_hit_from(const char *name, const void *caller) {
 	Dl_info info;
-	if (oidc_test_fault_find(name) == NULL)
+	if ((oidc_test_fault_any == 0) || (oidc_test_fault_find(name) == NULL))
 		return 0;
 	if ((dladdr(caller, &info) == 0) || (info.dli_fbase != oidc_test_fault_ours))
 		return 0;

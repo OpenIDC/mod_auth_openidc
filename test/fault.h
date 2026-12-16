@@ -62,6 +62,13 @@
  * the call of a wrapped function is taken for that library, and its call is passed on. Hence the rule that every
  * oidc_test_fault_arm() is followed by an assertion on oidc_test_fault_fired(): a fault that was not delivered
  * then fails the test, rather than passing it for a failure that the module never saw.
+ *
+ * The same jump can deliver a fault that was not meant: a library function that ends in the call of a wrapped one
+ * (libapr's apr_global_mutex_unlock ends in apr_thread_mutex_unlock) arrives with the return address of its own
+ * caller, which is the module's. It does so only where the library calls its own functions through the PLT; where
+ * it binds them directly, as Debian's and Ubuntu's libapr do, such a call never reaches a wrapper. So arm the
+ * function that the module calls, not one that a library may reach it through: a count from
+ * oidc_test_fault_fired() that is higher than the calls the test made is the sign of it.
  */
 
 #ifdef OIDC_TEST_FAULTS
