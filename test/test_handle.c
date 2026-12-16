@@ -4874,7 +4874,7 @@ START_TEST(test_handle_revoke_at_cache_remove_metadata_url) {
 END_TEST
 
 /*
- * Tests for handle/session_management.c — oidc_session_management entry point.
+ * Tests for handle/check_session.c — oidc_session_management entry point.
  */
 
 START_TEST(test_handle_session_management_no_cmd) {

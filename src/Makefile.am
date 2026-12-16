@@ -61,7 +61,7 @@ libauth_openidc_la_SOURCES = \
 	handle/request.c \
 	handle/response.c \
 	handle/revoke.c \
-	handle/session_management.c \
+	handle/check_session.c \
 	handle/userinfo.c \
 	proto/endpoint_auth.c \
 	proto/discovery.c \
