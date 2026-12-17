@@ -572,6 +572,16 @@ apr_byte_t oidc_session_save(request_rec *r, oidc_session_t *z, oidc_session_sav
 
 	apr_byte_t rc = FALSE;
 
+	/*
+	 * the identifier is a random value, and it is missing when none could be generated: a session without one
+	 * is not stored anywhere, since it would be stored under the text that a missing value prints as, in the
+	 * cache and in the cookie, where any browser that presents that text finds it
+	 */
+	if ((z->state != NULL) && (z->uuid == NULL)) {
+		oidc_error(r, "the session has no identifier: it is not saved");
+		return FALSE;
+	}
+
 	if (z->state != NULL) {
 		oidc_session_set_int(r, z, OIDC_SESSION_FORMAT_VERSION_KEY, OIDC_SESSION_FORMAT_VERSION);
 		oidc_session_set(r, z, OIDC_SESSION_REMOTE_USER_KEY, z->remote_user);

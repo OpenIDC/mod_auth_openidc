@@ -1,3 +1,7 @@
+12/17/2026
+- session: a session for which no identifier could be generated, for want of random bytes, is not saved, instead of
+  being stored under the text "(null)" in the cache and in the session cookie, where a browser presenting that value
+  would find it
 12/16/2026
 - session: with OIDCSessionCacheFallbackToCookie On, unset the chunks of the session cookie when the session is
   removed, and when it is stored in the cache again: a session that had gone into the cookie in chunks because the

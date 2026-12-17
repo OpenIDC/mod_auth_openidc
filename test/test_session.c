@@ -56,6 +56,10 @@
 #include "util/util.h"
 #include <jansson.h> /* json_pack for claim fixtures */
 
+#ifdef OIDC_TEST_FAULTS
+#include "fault.h"
+#endif
+
 /* copy every Set-Cookie written during a save into the request Cookie header so
  * the next load reads it back — bridges err_headers_out -> headers_in and works
  * regardless of how many chunks the (potentially chunked) session cookie spans */
@@ -1080,6 +1084,63 @@ START_TEST(test_session_set_new_on_empty_state) {
 }
 END_TEST
 
+#ifdef OIDC_TEST_FAULTS
+/* give the session something to store and save it: what a login does after it has the user; the cookies that the
+ * load set (the fixture's request presents a session cookie that is in no cache, which the load deletes) go first */
+static apr_byte_t test_session_fault_save(request_rec *r, oidc_session_t *z) {
+	apr_table_unset(r->err_headers_out, "Set-Cookie");
+	apr_table_unset(r->headers_out, "Set-Cookie");
+	z->remote_user = apr_pstrdup(r->pool, "eve");
+	z->expiry = apr_time_now() + apr_time_from_sec(3600);
+	oidc_session_set_issuer(r, z, "https://idp.example.com");
+	return oidc_session_save(r, z, OIDC_SESSION_SAVE_NEW);
+}
+
+/* nothing that a browser could present for a session that has none */
+static void test_session_fault_assert_not_stored(request_rec *r) {
+	char *s_json = NULL;
+	ck_assert_ptr_null(apr_table_get(r->err_headers_out, "Set-Cookie"));
+	ck_assert_ptr_null(apr_table_get(r->headers_out, "Set-Cookie"));
+	oidc_cache_get_session(r, "(null)", &s_json);
+	ck_assert_ptr_null(s_json);
+}
+
+/* a session takes its identifier from random bytes: when there are none, the session is not saved, in the cache nor
+ * in a cookie, also not where the cache would otherwise fall back to the cookie */
+START_TEST(test_session_fault_save_without_an_id) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_session_t *z = NULL;
+
+	for (int fallback = 0; fallback <= 1; fallback++) {
+		c->session_cache_fallback_to_cookie = fallback;
+
+		/* a request without a session: the one it starts with gets its identifier when it is loaded */
+		oidc_test_fault_arm("RAND_bytes", 0, -1);
+		oidc_session_load(r, &z);
+		ck_assert_uint_eq(oidc_test_fault_fired("RAND_bytes"), 1);
+		oidc_test_fault_clear();
+		ck_assert_ptr_null(z->uuid);
+		ck_assert_int_eq(test_session_fault_save(r, z), FALSE);
+		test_session_fault_assert_not_stored(r);
+		oidc_session_free(r, z);
+
+		/* a login replaces the session that the browser presented by a new one */
+		oidc_session_load(r, &z);
+		ck_assert_ptr_nonnull(z->uuid);
+		oidc_test_fault_arm("RAND_bytes", 0, -1);
+		oidc_session_reset(r, c, z);
+		ck_assert_uint_eq(oidc_test_fault_fired("RAND_bytes"), 1);
+		oidc_test_fault_clear();
+		ck_assert_ptr_null(z->uuid);
+		ck_assert_int_eq(test_session_fault_save(r, z), FALSE);
+		test_session_fault_assert_not_stored(r);
+		oidc_session_free(r, z);
+	}
+}
+END_TEST
+#endif
+
 int main(void) {
 	Suite *s = suite_create("session");
 
@@ -1113,6 +1174,9 @@ int main(void) {
 	tcase_add_test(c, test_session_claim_jq_filter);
 #endif
 	tcase_add_test(c, test_session_set_new_on_empty_state);
+#ifdef OIDC_TEST_FAULTS
+	tcase_add_test(c, test_session_fault_save_without_an_id);
+#endif
 	suite_add_tcase(s, c);
 
 	return oidc_test_suite_run(s);
