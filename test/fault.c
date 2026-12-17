@@ -61,7 +61,17 @@
 #include <apr_global_mutex.h>
 #include <apr_shm.h>
 #include <apr_thread_mutex.h>
+#include <cjose/cjose.h>
+#include <jansson.h>
+#include <openssl/bio.h>
+#include <openssl/evp.h>
+#include <openssl/pem.h>
 #include <openssl/rand.h>
+#include <openssl/x509.h>
+
+#ifdef USE_ZLIB
+#include <zlib.h>
+#endif
 
 #ifdef USE_LIBHIREDIS
 #include <hiredis/hiredis.h>
@@ -220,6 +230,121 @@ OIDC_TEST_FAULT_WRAP(apr_status_t, apr_file_close, (apr_file_t * file), (file),
 /* the random generator has no entropy, or is in an error state (a failed self-test of a FIPS provider) */
 OIDC_TEST_FAULT_WRAP(int, RAND_bytes, (unsigned char *buf, int num), (buf, num), return 0)
 
+/*
+ * OpenSSL runs out of memory, or its provider has no implementation of what is asked for (a FIPS provider that does
+ * not offer an algorithm): either way a NULL or a 0, with the reason on its error queue; only for OpenSSL 3, whose
+ * declarations these follow (some of them have lost or gained a const since 1.1)
+ */
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+OIDC_TEST_FAULT_WRAP(EVP_MD_CTX *, EVP_MD_CTX_new, (void), (), return NULL)
+OIDC_TEST_FAULT_WRAP(int, EVP_DigestInit_ex, (EVP_MD_CTX * ctx, const EVP_MD *type, ENGINE *impl), (ctx, type, impl),
+		     return 0)
+OIDC_TEST_FAULT_WRAP(int, EVP_DigestUpdate, (EVP_MD_CTX * ctx, const void *d, size_t cnt), (ctx, d, cnt), return 0)
+OIDC_TEST_FAULT_WRAP(int, EVP_DigestFinal, (EVP_MD_CTX * ctx, unsigned char *md, unsigned int *s), (ctx, md, s),
+		     return 0)
+OIDC_TEST_FAULT_WRAP(BIO *, BIO_new, (const BIO_METHOD *type), (type), return NULL)
+OIDC_TEST_FAULT_WRAP(BIO *, BIO_new_mem_buf, (const void *buf, int len), (buf, len), return NULL)
+OIDC_TEST_FAULT_WRAP(int, PEM_write_bio_X509, (BIO * out, const X509 *x), (out, x), return 0)
+OIDC_TEST_FAULT_WRAP(int, i2d_X509, (const X509 *a, unsigned char **out), (a, out), return -1)
+OIDC_TEST_FAULT_WRAP(EVP_PKEY *, X509_get_pubkey, (X509 * x), (x), return NULL)
+OIDC_TEST_FAULT_WRAP(int, EVP_PKEY_get_bn_param, (const EVP_PKEY *pkey, const char *key_name, BIGNUM **bn),
+		     (pkey, key_name, bn), return 0)
+OIDC_TEST_FAULT_WRAP(int, EVP_PKEY_get_utf8_string_param,
+		     (const EVP_PKEY *pkey, const char *key_name, char *str, size_t max_buf_sz, size_t *out_sz),
+		     (pkey, key_name, str, max_buf_sz, out_sz), return 0)
+#endif
+
+/* cjose runs out of memory: it says so in the error that the caller passes, when it passes one */
+static void oidc_test_fault_cjose_error(cjose_err *err) {
+	if (err == NULL)
+		return;
+	err->code = CJOSE_ERR_NO_MEMORY;
+	err->message = "out of memory";
+	err->function = "<fault>";
+	err->file = __FILE__;
+	err->line = __LINE__;
+}
+
+OIDC_TEST_FAULT_WRAP(bool, cjose_base64url_encode,
+		     (const uint8_t *input, const size_t inlen, char **output, size_t *outlen, cjose_err *err),
+		     (input, inlen, output, outlen, err), oidc_test_fault_cjose_error(err);
+		     return false)
+OIDC_TEST_FAULT_WRAP(bool, cjose_jwk_set_kid, (cjose_jwk_t * jwk, const char *kid, size_t len, cjose_err *err),
+		     (jwk, kid, len, err), oidc_test_fault_cjose_error(err);
+		     return false)
+OIDC_TEST_FAULT_WRAP(cjose_jwk_t *, cjose_jwk_create_RSA_spec, (const cjose_jwk_rsa_keyspec *spec, cjose_err *err),
+		     (spec, err), oidc_test_fault_cjose_error(err);
+		     return NULL)
+OIDC_TEST_FAULT_WRAP(cjose_jwk_t *, cjose_jwk_create_EC_spec, (const cjose_jwk_ec_keyspec *spec, cjose_err *err),
+		     (spec, err), oidc_test_fault_cjose_error(err);
+		     return NULL)
+OIDC_TEST_FAULT_WRAP(cjose_jwk_t *, cjose_jwk_create_oct_spec, (const uint8_t *data, size_t len, cjose_err *err),
+		     (data, len, err), oidc_test_fault_cjose_error(err);
+		     return NULL)
+OIDC_TEST_FAULT_WRAP(bool, cjose_jws_get_plaintext,
+		     (const cjose_jws_t *jws, uint8_t **plaintext, size_t *plaintext_len, cjose_err *err),
+		     (jws, plaintext, plaintext_len, err), oidc_test_fault_cjose_error(err);
+		     return false)
+OIDC_TEST_FAULT_WRAP(cjose_jwe_t *, cjose_jwe_encrypt,
+		     (const cjose_jwk_t *jwk, cjose_header_t *header, const uint8_t *plaintext, size_t plaintext_len,
+		      cjose_err *err),
+		     (jwk, header, plaintext, plaintext_len, err), oidc_test_fault_cjose_error(err);
+		     return NULL)
+OIDC_TEST_FAULT_WRAP(char *, cjose_jwe_export, (cjose_jwe_t * jwe, cjose_err *err), (jwe, err),
+		     oidc_test_fault_cjose_error(err);
+		     return NULL)
+OIDC_TEST_FAULT_WRAP(bool, cjose_jws_export, (cjose_jws_t * jws, const char **ser, cjose_err *err), (jws, ser, err),
+		     oidc_test_fault_cjose_error(err);
+		     return false)
+
+/* Jansson runs out of memory */
+static json_t *oidc_test_fault_json_error(json_error_t *error) {
+	if (error != NULL) {
+		memset(error, 0, sizeof(*error));
+		snprintf(error->text, sizeof(error->text), "%s", "out of memory");
+	}
+	return NULL;
+}
+
+OIDC_TEST_FAULT_WRAP(json_t *, json_loads, (const char *input, size_t flags, json_error_t *error),
+		     (input, flags, error), return oidc_test_fault_json_error(error))
+OIDC_TEST_FAULT_WRAP(char *, json_dumps, (const json_t *json, size_t flags), (json, flags), return NULL)
+
+#ifdef USE_ZLIB
+/*
+ * zlib runs out of memory for the state of a stream: as zlib does, fill in the allocator that the caller left out
+ * and leave the state alone, so that a caller that ends a stream that never started ends whatever was in it
+ */
+static voidpf oidc_test_fault_zalloc(voidpf opaque, uInt items, uInt size) {
+	return calloc(items, size);
+}
+
+static void oidc_test_fault_zfree(voidpf opaque, voidpf address) {
+	free(address);
+}
+
+static int oidc_test_fault_zlib_error(z_streamp strm) {
+	strm->msg = Z_NULL;
+	if (strm->zalloc == Z_NULL) {
+		strm->zalloc = oidc_test_fault_zalloc;
+		strm->opaque = Z_NULL;
+	}
+	if (strm->zfree == Z_NULL)
+		strm->zfree = oidc_test_fault_zfree;
+	return Z_MEM_ERROR;
+}
+
+OIDC_TEST_FAULT_WRAP(int, deflateInit2_,
+		     (z_streamp strm, int level, int method, int windowBits, int memLevel, int strategy,
+		      const char *version, int stream_size),
+		     (strm, level, method, windowBits, memLevel, strategy, version, stream_size),
+		     return oidc_test_fault_zlib_error(strm))
+/* the output does not fit, which deflate reports as an error when it is asked to finish */
+OIDC_TEST_FAULT_WRAP(int, deflate, (z_streamp strm, int flush), (strm, flush), return Z_BUF_ERROR)
+OIDC_TEST_FAULT_WRAP(int, inflateInit_, (z_streamp strm, const char *version, int stream_size),
+		     (strm, version, stream_size), return oidc_test_fault_zlib_error(strm))
+#endif
+
 #ifdef USE_LIBHIREDIS
 /* setsockopt(2) fails on the connection, which hiredis records in the context as an I/O error */
 static int oidc_test_fault_redis_error(redisContext *c) {
@@ -277,6 +402,35 @@ __attribute__((constructor)) static void oidc_test_fault_init(void) {
 	OIDC_TEST_FAULT_RESOLVE(apr_file_read_full);
 	OIDC_TEST_FAULT_RESOLVE(apr_file_close);
 	OIDC_TEST_FAULT_RESOLVE(RAND_bytes);
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+	OIDC_TEST_FAULT_RESOLVE(EVP_MD_CTX_new);
+	OIDC_TEST_FAULT_RESOLVE(EVP_DigestInit_ex);
+	OIDC_TEST_FAULT_RESOLVE(EVP_DigestUpdate);
+	OIDC_TEST_FAULT_RESOLVE(EVP_DigestFinal);
+	OIDC_TEST_FAULT_RESOLVE(BIO_new);
+	OIDC_TEST_FAULT_RESOLVE(BIO_new_mem_buf);
+	OIDC_TEST_FAULT_RESOLVE(PEM_write_bio_X509);
+	OIDC_TEST_FAULT_RESOLVE(i2d_X509);
+	OIDC_TEST_FAULT_RESOLVE(X509_get_pubkey);
+	OIDC_TEST_FAULT_RESOLVE(EVP_PKEY_get_bn_param);
+	OIDC_TEST_FAULT_RESOLVE(EVP_PKEY_get_utf8_string_param);
+#endif
+	OIDC_TEST_FAULT_RESOLVE(cjose_base64url_encode);
+	OIDC_TEST_FAULT_RESOLVE(cjose_jwk_set_kid);
+	OIDC_TEST_FAULT_RESOLVE(cjose_jwk_create_RSA_spec);
+	OIDC_TEST_FAULT_RESOLVE(cjose_jwk_create_EC_spec);
+	OIDC_TEST_FAULT_RESOLVE(cjose_jwk_create_oct_spec);
+	OIDC_TEST_FAULT_RESOLVE(cjose_jws_get_plaintext);
+	OIDC_TEST_FAULT_RESOLVE(cjose_jwe_encrypt);
+	OIDC_TEST_FAULT_RESOLVE(cjose_jwe_export);
+	OIDC_TEST_FAULT_RESOLVE(cjose_jws_export);
+	OIDC_TEST_FAULT_RESOLVE(json_loads);
+	OIDC_TEST_FAULT_RESOLVE(json_dumps);
+#ifdef USE_ZLIB
+	OIDC_TEST_FAULT_RESOLVE(deflateInit2_);
+	OIDC_TEST_FAULT_RESOLVE(deflate);
+	OIDC_TEST_FAULT_RESOLVE(inflateInit_);
+#endif
 #ifdef USE_LIBHIREDIS
 	OIDC_TEST_FAULT_RESOLVE(redisEnableKeepAlive);
 #if HIREDIS_MAJOR >= 1 && HIREDIS_MINOR >= 2
