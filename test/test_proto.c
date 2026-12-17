@@ -4931,6 +4931,62 @@ START_TEST(test_proto_request_object_encrypted_to_the_encryption_key) {
 }
 END_TEST
 
+/* the public JWK of the test RSA key, for encryption, as the provider's JWKS lists it */
+static const char *e2e_rsa_enc_jwk(request_rec *r, oidc_cfg_t *c) {
+	oidc_jose_error_t err;
+	const char *dir = oidc_test_srcdir();
+	ck_assert_ptr_null(oidc_cmd_private_keys_set(oidc_test_cmd_get(OIDCPrivateKeyFiles), NULL,
+						     apr_psprintf(r->pool, "rsa-enc#%s/private.pem", dir)));
+	char *s_pub = NULL;
+	ck_assert_int_eq(oidc_jose_jwk_to_public_json(
+			     r->pool, APR_ARRAY_IDX(oidc_cfg_private_keys_get(c), 0, oidc_jwk_t *), &s_pub, &err),
+			 TRUE);
+	oidc_json_t *j_enc = NULL;
+	ck_assert_int_eq(oidc_json_decode_object(r, s_pub, &j_enc), TRUE);
+	oidc_json_object_set_new(j_enc, "use", oidc_json_string("enc"));
+	oidc_json_object_set_new(j_enc, "kid", oidc_json_string("enc-only"));
+	const char *s = oidc_json_encode(r->pool, j_enc, OIDC_JSON_COMPACT);
+	oidc_json_decref(j_enc);
+	return s;
+}
+
+/*
+ * the key that a request object is encrypted to is found when it is the only one that the provider publishes; a
+ * cached JWKS without a "keys" array, which a fetch would never have stored, refuses the authorization request
+ */
+START_TEST(test_proto_request_object_encryption_jwks) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_provider_t *provider = oidc_cfg_provider_get(c);
+	const char *config =
+	    "{\"request_object_type\":\"request\",\"crypto\":{\"sign_alg\":\"none\",\"crypt_alg\":\"RSA-OAEP\"}}";
+
+	oidc_test_http_response_t resp = {.status_code = 200,
+					  .content_type = "application/json",
+					  .body = apr_psprintf(r->pool, "{\"keys\":[%s]}", e2e_rsa_enc_jwk(r, c))};
+	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
+	ck_assert_ptr_nonnull(srv);
+	ck_assert_ptr_null(oidc_cfg_provider_jwks_uri_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool)));
+	char *kid = NULL;
+	ck_assert_ptr_nonnull(oidc_jose_jwt_header_peek(
+	    r, e2e_request_object_by_value(r, e2e_request_object_location(r, c, provider, config, "state-ro-jwks-1")),
+	    NULL, NULL, &kid));
+	ck_assert_str_eq(kid, "enc-only");
+	(void)oidc_test_http_server_wait(srv);
+	oidc_test_http_server_stop(srv);
+
+	/* the forced fetch fails, and the cache holds a JWKS without keys for that URL */
+	oidc_test_http_response_t fail = {.status_code = 500, .content_type = "text/plain", .body = "down"};
+	srv = oidc_test_http_server_start(r->pool, &fail);
+	ck_assert_ptr_nonnull(srv);
+	const char *url = oidc_test_http_server_url(srv, r->pool);
+	ck_assert_ptr_null(oidc_cfg_provider_jwks_uri_set(r->pool, provider, url));
+	ck_assert_int_eq(oidc_cache_set_jwks(r, url, "{\"keys\":{}}", apr_time_now() + apr_time_from_sec(60)), TRUE);
+	e2e_request_object_refused(r, c, provider, config, "state-ro-jwks-2");
+	oidc_test_http_server_stop(srv);
+}
+END_TEST
+
 /* an unsupported crypt_alg maps to no key type: request object creation fails
  * and the authorization request is refused */
 START_TEST(test_proto_request_auth_with_request_object_encrypt_bad_alg) {
@@ -6484,6 +6540,7 @@ int main(void) {
 	tcase_add_test(e2e, test_proto_request_auth_with_request_object_encrypted_rsa);
 	tcase_add_test(e2e, test_proto_request_object_copies_the_named_parameters);
 	tcase_add_test(e2e, test_proto_request_object_encrypted_to_the_encryption_key);
+	tcase_add_test(e2e, test_proto_request_object_encryption_jwks);
 	tcase_add_test(e2e, test_proto_request_auth_with_request_object_encrypt_bad_alg);
 #ifdef OIDC_TEST_FAULTS
 	tcase_add_test(e2e, test_proto_fault_request_object);

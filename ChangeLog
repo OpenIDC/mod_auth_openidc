@@ -1,4 +1,6 @@
 12/17/2026
+- proto: release the provider's JWKS when it has no "keys" array as the encryption key of a request object is looked
+  up in it; it leaked, which only a cached JWKS that the module did not store itself could cause
 - proto: an authorization request sent by PAR is refused (500) when the response of the Pushed Authorization Request
   endpoint carries no request_uri, instead of the user being redirected to the authorization endpoint with an empty
   one
@@ -26,6 +28,7 @@
 - session: a session for which no identifier could be generated, for want of random bytes, is not saved, instead of
   being stored under the text "(null)" in the cache and in the session cookie, where a browser presenting that value
   would find it
+
 12/16/2026
 - session: with OIDCSessionCacheFallbackToCookie On, unset the chunks of the session cookie when the session is
   removed, and when it is stored in the cache again: a session that had gone into the cookie in chunks because the

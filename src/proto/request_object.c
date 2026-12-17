@@ -188,6 +188,7 @@ static apr_byte_t oidc_proto_request_object_encryption_jwk_by_type(request_rec *
 	const oidc_json_t *keys = oidc_json_object_get(j_jwks, OIDC_JOSE_JWKS_KEYS_STR);
 	if ((keys == NULL) || !(oidc_json_is_array(keys))) {
 		oidc_error(r, "\"%s\" array element is not a JSON array", OIDC_JOSE_JWKS_KEYS_STR);
+		oidc_json_decref(j_jwks);
 		return FALSE;
 	}
 
