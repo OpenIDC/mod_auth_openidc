@@ -53,8 +53,8 @@
 typedef struct oidc_proto_request_auth_params_ctx_t {
 	/* the authorization request parameters */
 	apr_table_t *params;
-	/* the keys either directive added, to tell them apart from the ones this module owns */
-	apr_table_t *added;
+	/* the parameters that this module set itself, before either directive added any */
+	const apr_table_t *ours;
 	/* the keys either directive forwarded from the query string with a "#" value */
 	apr_hash_t *forwarded;
 	/* the query string's parameters, indexed on the first "#" value */
@@ -100,8 +100,9 @@ static char *oidc_proto_request_auth_param_forward(request_rec *r, oidc_proto_re
 
 /*
  * Configured extras may replace module-owned parameters; request-supplied values, including
- * "#" forwards, may not. One shared "added" table distinguishes both directives' parameters
- * from module-owned ones, allowing repeats such as RFC 8707 "resource" across either directive.
+ * "#" forwards, may not. A module-owned parameter is sent once: of the values configured for
+ * it the last one wins. Other keys may repeat, within and across the directives, such as
+ * RFC 8707 "resource".
  */
 static void oidc_proto_request_auth_params_add(request_rec *r, oidc_proto_request_auth_params_ctx_t *ctx,
 					       const char *auth_request_params, apr_byte_t configured) {
@@ -125,7 +126,7 @@ static void oidc_proto_request_auth_params_add(request_rec *r, oidc_proto_reques
 				continue;
 			from_request = TRUE;
 		}
-		if ((apr_table_get(ctx->params, key) != NULL) && (apr_table_get(ctx->added, key) == NULL)) {
+		if (apr_table_get(ctx->ours, key) != NULL) {
 			if ((configured == FALSE) || (from_request == TRUE)) {
 				oidc_warn(r,
 					  "dropping authorization request parameter \"%s\": it would duplicate one "
@@ -134,11 +135,9 @@ static void oidc_proto_request_auth_params_add(request_rec *r, oidc_proto_reques
 				continue;
 			}
 			apr_table_set(ctx->params, key, val);
-			apr_table_setn(ctx->added, key, "");
 			continue;
 		}
 		apr_table_add(ctx->params, key, val);
-		apr_table_setn(ctx->added, key, "");
 	}
 }
 
@@ -313,11 +312,14 @@ apr_byte_t oidc_proto_request_auth_params_set(request_rec *r, oidc_cfg_t *cfg, c
 	if (prompt != NULL)
 		apr_table_setn(params, OIDC_PROTO_PROMPT, prompt);
 
-	/* shared between the invocations of the two directives below, so that a parameter that the
-	 * first one added is not mistaken for one this module owns by the second, and a key that the
-	 * first one forwarded is not forwarded again by the second */
-	oidc_proto_request_auth_params_ctx_t ctx = {
-	    .params = params, .added = apr_table_make(r->pool, 4), .forwarded = apr_hash_make(r->pool), .query = NULL};
+	/* shared between the invocations of the two directives below; this module's own parameters are
+	 * taken before either adds any, so that a parameter that the first one added is not mistaken for
+	 * one this module owns by the second, and a key that the first one forwarded is not forwarded
+	 * again by the second */
+	oidc_proto_request_auth_params_ctx_t ctx = {.params = params,
+						    .ours = apr_table_copy(r->pool, params),
+						    .forwarded = apr_hash_make(r->pool),
+						    .query = NULL};
 
 	/* add any statically configured custom authorization request parameters */
 	oidc_proto_request_auth_params_add(r, &ctx, oidc_cfg_provider_auth_request_params_get(provider), TRUE);

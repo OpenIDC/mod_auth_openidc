@@ -5513,6 +5513,42 @@ START_TEST(test_proto_auth_request_params_forward_once) {
 END_TEST
 
 /*
+ * a parameter that this module sets itself is sent once: of the values that OIDCAuthRequestParams
+ * gives it the last one wins, and a value of the per-path directive does not come in next to it;
+ * a key that is not ours still repeats, within and across the directives
+ */
+START_TEST(test_proto_auth_request_params_configured_override_last_wins) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_provider_t *provider = oidc_cfg_provider_create(r->pool);
+
+	oidc_cfg_provider_issuer_set(r->pool, provider, "https://idp.example.com");
+	oidc_cfg_provider_authorization_endpoint_url_set(r->pool, provider, "https://idp.example.com/authorize");
+	oidc_cfg_provider_client_id_set(r->pool, provider, "client_id");
+	/* NB: written unescaped because the ap_unescape_url stub does not decode */
+	const char *configured = "scope=openid profile&resource=urn:example:a&"
+				 "scope=openid phone&resource=urn:example:b&"
+				 "scope=openid email";
+	ck_assert_ptr_null(oidc_cfg_provider_auth_request_params_set(r->pool, provider, configured));
+
+	oidc_proto_state_t *ps = e2e_make_proto_state(r);
+	int rc = oidc_request_auth(r, c, provider, NULL, "https://www.example.com/protected/", "state-last-wins", ps,
+				   NULL, NULL, "scope=evil&resource=urn:example:c", NULL);
+	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
+	const char *loc = apr_table_get(r->headers_out, "Location");
+	ck_assert_ptr_nonnull(loc);
+
+	ck_assert_int_eq(test_proto_count_occurrences(loc, "scope="), 1);
+	ck_assert_msg(_oidc_strstr(loc, "scope=openid%20email") != NULL, "the last configured value wins: %s", loc);
+	ck_assert_msg(_oidc_strstr(loc, "evil") == NULL,
+		      "a per-path value does not come in next to a configured override: %s", loc);
+	ck_assert_int_eq(test_proto_count_occurrences(loc, "resource=urn%3Aexample%3Aa"), 1);
+	ck_assert_int_eq(test_proto_count_occurrences(loc, "resource=urn%3Aexample%3Ab"), 1);
+	ck_assert_int_eq(test_proto_count_occurrences(loc, "resource=urn%3Aexample%3Ac"), 1);
+}
+END_TEST
+
+/*
  * a Pushed Authorization Request that cannot be made: the OP never advertised the endpoint, or it
  * answers with an error. Either way the user must get an error page rather than a redirect to an
  * authorization request that was never pushed.
@@ -6853,6 +6889,7 @@ int main(void) {
 	tcase_add_test(e2e, test_proto_auth_request_params_configured_forward_of_ours);
 	tcase_add_test(e2e, test_proto_auth_request_params_repeated_key);
 	tcase_add_test(e2e, test_proto_auth_request_params_forward_once);
+	tcase_add_test(e2e, test_proto_auth_request_params_configured_override_last_wins);
 	tcase_add_test(e2e, test_proto_auth_request_params_across_directives);
 	tcase_add_test(e2e, test_proto_request_auth_par_failures);
 	tcase_add_test(e2e, test_proto_request_auth_post_html);

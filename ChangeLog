@@ -1,4 +1,7 @@
 12/17/2026
+- proto: a parameter of the authorization request that this module sets itself, such as scope, is sent once: of the
+  values that OIDCAuthRequestParams gives it the last one wins, instead of the second and later ones being sent next
+  to the first, and OIDCPathAuthRequestParams no longer adds one next to that configured value
 - proto: release the provider's JWKS when it has no "keys" array as the encryption key of a request object is looked
   up in it; it leaked, which only a cached JWKS that the module did not store itself could cause
 - proto: an authorization request sent by PAR is refused (500) when the response of the Pushed Authorization Request
