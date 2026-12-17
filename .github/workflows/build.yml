@@ -162,19 +162,19 @@ jobs:
     #
     # cjose is 1.0.0 because that is the version that does its cryptography through the EVP
     # interface, so in the provider: 0.8.1 and older call low-level functions of OpenSSL
-    # that go around it, and pass because of that. It is the main branch of cisco/cjose plus
-    # the change that sets the digest of an RSASSA-PSS signature before its padding
-    # (cisco/cjose#210): without it a PS256 signature is refused by this provider, and with
-    # it a DPoP proof that is made with an RSA key and a private_key_jwt client assertion
-    # that is signed with PS256. Name cisco/cjose and a commit of its main branch, or the
-    # tag, once that is merged.
+    # that go around it, and pass because of that. It is the main branch of cisco/cjose,
+    # pinned to a commit that has the change that sets the digest of an RSASSA-PSS
+    # signature before its padding (cisco/cjose#210): without it a PS256 signature is
+    # refused by this provider, and with it a DPoP proof that is made with an RSA key and a
+    # private_key_jwt client assertion that is signed with PS256. Move the pin with that
+    # branch, and name the tag once there is one.
     runs-on: ubuntu-latest
     env:
       OPENSSL_FIPS_VERSION: 3.5.9
       OPENSSL_FIPS_SHA256: 603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a
       CJOSE_VERSION: 1.0.0
-      CJOSE_REPO: OpenIDC/cjose
-      CJOSE_COMMIT: 0d0e3446fd1c5f176adc5c50f36408bf73d936ec
+      CJOSE_REPO: cisco/cjose
+      CJOSE_COMMIT: e9938d0989335aa81bb4aec07dae7fc3e97a6e43
     steps:
     - uses: actions/checkout@v5
     - name: Dependencies
