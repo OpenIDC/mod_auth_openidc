@@ -1022,7 +1022,6 @@ static oidc_cache_t *e2e_switch_to_file_backend(request_rec *r) {
 }
 
 static void e2e_restore_cache_backend(oidc_cache_t *prev) {
-	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	cfg->cache.impl = prev;
 }
