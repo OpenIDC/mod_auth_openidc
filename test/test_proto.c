@@ -792,6 +792,15 @@ START_TEST(test_proto_pkce_none) {
 }
 END_TEST
 
+/* the PKCE method of a configured name: "plain" and "none" by name, S256 for any other (the default) */
+START_TEST(test_proto_pkce_get) {
+	ck_assert_ptr_eq(oidc_proto_pkce_get(OIDC_PKCE_METHOD_PLAIN), &oidc_pkce_plain);
+	ck_assert_ptr_eq(oidc_proto_pkce_get(OIDC_PKCE_METHOD_NONE), &oidc_pkce_none);
+	ck_assert_ptr_eq(oidc_proto_pkce_get(OIDC_PKCE_METHOD_S256), &oidc_pkce_s256);
+	ck_assert_ptr_eq(oidc_proto_pkce_get(NULL), &oidc_pkce_s256);
+}
+END_TEST
+
 START_TEST(test_proto_endpoint_auth_no_client_id) {
 	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *c = oidc_test_cfg_get();
@@ -2191,6 +2200,15 @@ START_TEST(test_proto_return_www_authenticate_header) {
 	ck_assert_int_eq(oidc_proto_return_www_authenticate(r, "invalid_token", NULL), HTTP_UNAUTHORIZED);
 	ck_assert_str_eq(apr_table_get(r->err_headers_out, "WWW-Authenticate"),
 			 "Bearer realm=\"protected area\", error=\"invalid_token\"");
+
+	/* a token that is accepted in Basic authentication only is asked for in that scheme */
+	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
+	ck_assert_ptr_null(
+	    oidc_cmd_dir_accept_oauth_token_in_set(oidc_test_cmd_get("OIDCOAuthAcceptTokenAs"), dir_cfg, "basic"));
+	apr_table_clear(r->err_headers_out);
+	ck_assert_int_eq(oidc_proto_return_www_authenticate(r, "invalid_token", NULL), HTTP_UNAUTHORIZED);
+	ck_assert_str_eq(apr_table_get(r->err_headers_out, "WWW-Authenticate"),
+			 "Basic realm=\"protected area\", error=\"invalid_token\"");
 }
 END_TEST
 
@@ -2380,6 +2398,13 @@ START_TEST(test_proto_dpop_use_nonce_missing_header) {
 	oidc_json_t *result = json_pack("{s:s}", "error", "use_dpop_nonce");
 	apr_hash_t *hdrs = apr_hash_make(r->pool); /* no DPoP-Nonce entry */
 	char *dpop = NULL;
+	ck_assert_int_eq(oidc_proto_dpop_use_nonce(r, c, result, hdrs, "https://idp.example.com/token", "POST",
+						   "access-token", &dpop),
+			 FALSE);
+	ck_assert_ptr_null(dpop);
+
+	/* with the nonce, but no key to sign a proof with: no retry */
+	apr_hash_set(hdrs, OIDC_HTTP_HDR_DPOP_NONCE, APR_HASH_KEY_STRING, "the-nonce");
 	ck_assert_int_eq(oidc_proto_dpop_use_nonce(r, c, result, hdrs, "https://idp.example.com/token", "POST",
 						   "access-token", &dpop),
 			 FALSE);
@@ -5610,6 +5635,8 @@ START_TEST(test_proto_jwks_uri_keys_selection_cached) {
 	force_refresh = FALSE;
 	ck_assert_int_eq(oidc_proto_jwks_uri_keys(r, c, jwt, &uri, 0, cached, &force_refresh), TRUE);
 	ck_assert_int_eq(apr_hash_count(cached), 1);
+	/* a key was found: no refresh was forced */
+	ck_assert_int_eq(force_refresh, FALSE);
 	/* the cache stores the selection serialized, so what comes back is this request's own copy,
 	 * parsed out of it and owned exactly like the first pass's result - destroyed the same way */
 	ck_assert_ptr_nonnull(apr_hash_get(cached, "k1", APR_HASH_KEY_STRING));
@@ -6316,6 +6343,11 @@ START_TEST(test_proto_dpop_create_with_rsa_private_key) {
 	ck_assert_str_eq(oidc_json_string_value(oidc_json_object_get(payload, "ath")),
 			 "uby9Z8Gb_H_x4fPjwNzgu794b860ifwPsbwnlfNiCFs");
 	ck_assert_str_eq(oidc_json_string_value(oidc_json_object_get(payload, "nonce")), "the-dpop-nonce");
+	/* and made now */
+	ck_assert_ptr_nonnull(oidc_json_object_get(payload, "iat"));
+	oidc_json_int_t iat = oidc_json_integer_value(oidc_json_object_get(payload, "iat"));
+	oidc_json_int_t now = (oidc_json_int_t)apr_time_sec(apr_time_now());
+	ck_assert_msg((iat <= now) && (iat >= now - 5), "iat %lld, now %lld", (long long)iat, (long long)now);
 	oidc_json_decref(payload);
 }
 END_TEST
@@ -6634,6 +6666,7 @@ int main(void) {
 	tcase_add_test(core, test_proto_profile_endpoint_auth_aud_setting);
 	tcase_add_test(core, test_proto_profile_token_endpoint_auth);
 	tcase_add_test(core, test_proto_pkce_none);
+	tcase_add_test(core, test_proto_pkce_get);
 	tcase_add_test(core, test_proto_endpoint_auth_no_client_id);
 	tcase_add_test(core, test_proto_endpoint_auth_basic_and_post);
 	tcase_add_test(core, test_proto_endpoint_auth_bearer);
