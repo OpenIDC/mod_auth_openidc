@@ -4884,6 +4884,123 @@ START_TEST(test_proto_request_object_copies_the_named_parameters) {
 }
 END_TEST
 
+/*
+ * the request object names the client as its issuer and the provider as its audience, lives for "ttl" seconds (30
+ * when not configured), carries the "static" claims and the parameters it is told to copy, is signed with the
+ * configured algorithm, and the parameters it is told to remove are left out of the authorization request
+ */
+START_TEST(test_proto_request_object_claims) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_provider_t *provider = oidc_cfg_provider_get(c);
+	const char *secret = "jar-signing-shared-secret-0123456789";
+	oidc_jose_error_t err;
+	const struct {
+		const char *ttl;
+		int lifetime;
+	} cases[] = {{",\"ttl\":60", 60}, {"", 30}};
+	oidc_cfg_provider_client_secret_set(r->pool, provider, secret);
+
+	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+		oidc_cfg_provider_request_object_set(
+		    r->pool, provider,
+		    apr_psprintf(r->pool,
+				 "{\"request_object_type\":\"request\",\"copy_from_request\":[\"scope\"],"
+				 "\"copy_and_remove_from_request\":[\"acr_values\"],\"static\":{\"foo\":\"bar\"}%s,"
+				 "\"crypto\":{\"sign_alg\":\"HS256\"}}",
+				 cases[i].ttl));
+		apr_table_unset(r->headers_out, "Location");
+		ck_assert_int_eq(oidc_request_auth(r, c, provider, NULL, "https://www.example.com/protected/",
+						   apr_psprintf(r->pool, "state-ro-claims-%d", (int)i),
+						   e2e_make_proto_state(r), NULL, NULL, "acr_values=urn:mfa", NULL),
+				 HTTP_MOVED_TEMPORARILY);
+		const char *loc = apr_table_get(r->headers_out, "Location");
+		ck_assert_ptr_nonnull(loc);
+		ck_assert_msg(_oidc_strstr(loc, "scope=openid") != NULL, "a copied parameter stays: %s", loc);
+		ck_assert_msg(_oidc_strstr(loc, "acr_values") == NULL, "a removed parameter is gone: %s", loc);
+
+		const char *jws = e2e_request_object_by_value(r, loc);
+		oidc_jwt_t *jwt = NULL;
+		oidc_jwk_t *jwk = NULL;
+		/* the key that the module signs with, with a kid to be listed under */
+		ck_assert_int_eq(oidc_util_key_symmetric_create(r, secret, 0, NULL, TRUE, &jwk), TRUE);
+		ck_assert_msg(oidc_jose_jwt_parse(r->pool, jws, &jwt, NULL, FALSE, &err) == TRUE, "%s",
+			      oidc_jose_e2s(r->pool, err));
+		ck_assert_str_eq(jwt->header.alg, "HS256");
+		ck_assert_msg(
+		    oidc_jose_jwt_verify(r->pool, jwt, oidc_util_key_symmetric_merge(r->pool, NULL, jwk), &err) == TRUE,
+		    "%s", oidc_jose_e2s(r->pool, err));
+		oidc_jose_jwk_destroy(jwk);
+		oidc_jose_jwt_destroy(jwt);
+
+		oidc_json_t *payload = e2e_request_object_payload(r, jws);
+		ck_assert_str_eq(oidc_json_string_value(oidc_json_object_get(payload, "iss")),
+				 oidc_cfg_provider_client_id_get(provider));
+		ck_assert_str_eq(oidc_json_string_value(oidc_json_object_get(payload, "aud")),
+				 oidc_cfg_provider_issuer_get(provider));
+		oidc_json_int_t iat = oidc_json_integer_value(oidc_json_object_get(payload, "iat"));
+		oidc_json_int_t now = apr_time_sec(apr_time_now());
+		ck_assert_msg((iat <= now) && (iat >= now - 5), "iat %lld, now %lld", (long long)iat, (long long)now);
+		ck_assert_msg(oidc_json_integer_value(oidc_json_object_get(payload, "nbf")) == iat, "nbf");
+		ck_assert_msg(oidc_json_integer_value(oidc_json_object_get(payload, "exp")) == iat + cases[i].lifetime,
+			      "exp %lld, iat %lld",
+			      (long long)oidc_json_integer_value(oidc_json_object_get(payload, "exp")), (long long)iat);
+		ck_assert_str_eq(oidc_json_string_value(oidc_json_object_get(payload, "foo")), "bar");
+		ck_assert_str_eq(oidc_json_string_value(oidc_json_object_get(payload, "scope")), "openid");
+		ck_assert_str_eq(oidc_json_string_value(oidc_json_object_get(payload, "acr_values")), "urn:mfa");
+		oidc_json_decref(payload);
+	}
+}
+END_TEST
+
+/*
+ * an encrypted request object is a nested JWT, encrypted with a key derived from the client secret of the size that
+ * its "alg" takes, by default with A128CBC-HS256, and decrypts to the whole of the signed request object
+ */
+START_TEST(test_proto_request_object_encrypted_symmetric_decrypts) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_provider_t *provider = oidc_cfg_provider_get(c);
+	const char *secret = "jar-encryption-shared-secret-0123456789";
+	static const char *const algs[] = {"A128KW", "A256KW"};
+	oidc_jose_error_t err;
+	oidc_cfg_provider_client_secret_set(r->pool, provider, secret);
+
+	for (size_t i = 0; i < sizeof(algs) / sizeof(algs[0]); i++) {
+		const char *loc = e2e_request_object_location(
+		    r, c, provider,
+		    apr_psprintf(r->pool,
+				 "{\"request_object_type\":\"request\",\"crypto\":{\"sign_alg\":\"HS256\","
+				 "\"crypt_alg\":\"%s\"}}",
+				 algs[i]),
+		    apr_psprintf(r->pool, "state-ro-sym-%d", (int)i));
+		const char *jwe = e2e_request_object_by_value(r, loc);
+		char *alg = NULL, *enc = NULL;
+		ck_assert_ptr_nonnull(oidc_jose_jwt_header_peek(r, jwe, &alg, &enc, NULL));
+		ck_assert_str_eq(alg, algs[i]);
+		ck_assert_str_eq(enc, "A128CBC-HS256");
+
+		oidc_jwk_t *jwk = NULL;
+		/* the key that the module encrypts with, with a kid to be listed under */
+		ck_assert_int_eq(oidc_util_key_symmetric_create(r, secret, oidc_jose_alg2keysize(algs[i]),
+								OIDC_JOSE_ALG_SHA256, TRUE, &jwk),
+				 TRUE);
+		char *plaintext = NULL;
+		int plaintext_len = 0;
+		ck_assert_msg(oidc_jose_jwe_decrypt(r->pool, jwe, oidc_util_key_symmetric_merge(r->pool, NULL, jwk),
+						    &plaintext, &plaintext_len, &err, TRUE) == TRUE,
+			      "%s: %s", algs[i], oidc_jose_e2s(r->pool, err));
+		oidc_jose_jwk_destroy(jwk);
+		ck_assert_int_eq(plaintext_len, (int)_oidc_strlen(plaintext));
+
+		oidc_json_t *payload = e2e_request_object_payload(r, plaintext);
+		ck_assert_str_eq(oidc_json_string_value(oidc_json_object_get(payload, "iss")),
+				 oidc_cfg_provider_client_id_get(provider));
+		oidc_json_decref(payload);
+	}
+}
+END_TEST
+
 /* a request object is encrypted with the provider's encryption key, not with a signing key listed before it,
  * and names that key */
 START_TEST(test_proto_request_object_encrypted_to_the_encryption_key) {
@@ -6539,6 +6656,8 @@ int main(void) {
 	tcase_add_test(e2e, test_proto_request_auth_with_request_object_encrypted_symmetric);
 	tcase_add_test(e2e, test_proto_request_auth_with_request_object_encrypted_rsa);
 	tcase_add_test(e2e, test_proto_request_object_copies_the_named_parameters);
+	tcase_add_test(e2e, test_proto_request_object_claims);
+	tcase_add_test(e2e, test_proto_request_object_encrypted_symmetric_decrypts);
 	tcase_add_test(e2e, test_proto_request_object_encrypted_to_the_encryption_key);
 	tcase_add_test(e2e, test_proto_request_object_encryption_jwks);
 	tcase_add_test(e2e, test_proto_request_auth_with_request_object_encrypt_bad_alg);
