@@ -4458,12 +4458,80 @@ START_TEST(test_proto_request_auth_par_redirect) {
 		      "redirect includes the PAR-issued request_uri");
 	/* OpenID Connect requires scope=openid beside it */
 	ck_assert_msg(_oidc_strstr(loc, "scope=openid") != NULL, "redirect includes scope=openid: %s", loc);
+	/* and the client, but nothing of what went into the pushed request */
+	ck_assert_msg(_oidc_strstr(loc, "client_id=client_id") != NULL, "%s", loc);
+	ck_assert_msg(_oidc_strstr(loc, "response_type=") == NULL, "%s", loc);
+	ck_assert_msg(_oidc_strstr(loc, "state=") == NULL, "%s", loc);
 
 	const oidc_test_http_captured_t *cap = oidc_test_http_server_wait(srv);
 	ck_assert_str_eq(cap->method, "POST");
 	ck_assert_msg(_oidc_strstr(cap->body, "response_type=code") != NULL,
 		      "PAR POST body carries response_type=code");
 
+	oidc_test_http_server_stop(srv);
+}
+END_TEST
+
+/*
+ * a pushed authorization request that the client cannot authenticate is not sent, and a response that carries no
+ * usable request_uri refuses the authorization request, instead of the user being sent to the provider without one
+ */
+START_TEST(test_proto_request_auth_par_refused) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_provider_t *provider = oidc_cfg_provider_get(c);
+	const char *bodies[] = {"{\"expires_in\":60}", "{\"request_uri\":42,\"expires_in\":60}",
+				"{\"request_uri\":\"\",\"expires_in\":60}"};
+
+	oidc_cfg_provider_issuer_set(r->pool, provider, "https://idp.example.com");
+	oidc_cfg_provider_authorization_endpoint_url_set(r->pool, provider, "https://idp.example.com/authorize");
+	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
+	oidc_cfg_provider_auth_request_method_int_set(provider, OIDC_AUTH_REQUEST_METHOD_PAR);
+
+	for (size_t i = 0; i < sizeof(bodies) / sizeof(bodies[0]); i++) {
+		oidc_test_http_response_t resp = {
+		    .status_code = 201, .content_type = "application/json", .body = bodies[i]};
+		oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
+		ck_assert_ptr_nonnull(srv);
+		oidc_cfg_provider_pushed_authorization_request_endpoint_url_set(
+		    r->pool, provider, oidc_test_http_server_url(srv, r->pool));
+		apr_table_unset(r->headers_out, "Location");
+		int rc = oidc_request_auth(r, c, provider, NULL, "https://rp.example.com/cb", "state-par-refused",
+					   e2e_make_proto_state(r), NULL, NULL, NULL, NULL);
+		ck_assert_msg(rc == HTTP_INTERNAL_SERVER_ERROR, "%s: %d", bodies[i], rc);
+		ck_assert_msg(apr_table_get(r->headers_out, "Location") == NULL, "%s: %s", bodies[i],
+			      apr_table_get(r->headers_out, "Location"));
+		ck_assert_int_eq(oidc_test_http_server_request_count(srv), 1);
+		oidc_test_http_server_stop(srv);
+	}
+
+	/* private_key_jwt without a key to sign the assertion with: nothing is pushed; the server is scripted for the
+	 * one request that follows, authenticated with the client secret */
+	oidc_test_http_response_t ok = {
+	    .status_code = 201,
+	    .content_type = "application/json",
+	    .body = "{\"request_uri\":\"urn:ietf:params:oauth:request_uri:x\",\"expires_in\":60}"};
+	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &ok);
+	ck_assert_ptr_nonnull(srv);
+	oidc_cfg_provider_pushed_authorization_request_endpoint_url_set(r->pool, provider,
+									oidc_test_http_server_url(srv, r->pool));
+	ck_assert_ptr_null(oidc_cfg_provider_token_endpoint_auth_set(r->pool, c, provider, "private_key_jwt"));
+	apr_array_header_t *fixture_keys = (apr_array_header_t *)oidc_cfg_private_keys_get(c);
+	c->private_keys = NULL;
+	apr_table_unset(r->headers_out, "Location");
+	ck_assert_int_eq(oidc_request_auth(r, c, provider, NULL, "https://rp.example.com/cb", "state-par-noauth",
+					   e2e_make_proto_state(r), NULL, NULL, NULL, NULL),
+			 HTTP_INTERNAL_SERVER_ERROR);
+	c->private_keys = fixture_keys;
+	ck_assert_ptr_null(apr_table_get(r->headers_out, "Location"));
+
+	oidc_cfg_provider_client_secret_set(r->pool, provider, "par-client-secret");
+	ck_assert_ptr_null(oidc_cfg_provider_token_endpoint_auth_set(r->pool, c, provider, "client_secret_basic"));
+	ck_assert_int_eq(oidc_request_auth(r, c, provider, NULL, "https://rp.example.com/cb", "state-par-ok",
+					   e2e_make_proto_state(r), NULL, NULL, NULL, NULL),
+			 HTTP_MOVED_TEMPORARILY);
+	ck_assert_int_eq(oidc_test_http_server_request_count(srv), 1);
+	ck_assert_ptr_nonnull(_oidc_strstr(oidc_test_http_server_wait(srv)->body, "state=state-par-ok"));
 	oidc_test_http_server_stop(srv);
 }
 END_TEST
@@ -6405,6 +6473,7 @@ int main(void) {
 	tcase_add_test(e2e, test_proto_userinfo_request_dpop_plain_error);
 	tcase_add_test(e2e, test_proto_userinfo_request_dpop_retry_garbage);
 	tcase_add_test(e2e, test_proto_request_auth_par_redirect);
+	tcase_add_test(e2e, test_proto_request_auth_par_refused);
 	tcase_add_test(e2e, test_proto_private_keys_load_from_pem);
 	tcase_add_test(e2e, test_proto_request_auth_with_request_object_none);
 	tcase_add_test(e2e, test_proto_request_auth_with_request_object_rs256);

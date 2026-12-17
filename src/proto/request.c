@@ -200,8 +200,14 @@ int oidc_proto_request_auth_push(request_rec *r, oidc_cfg_t *cfg, const struct o
 		goto out;
 	}
 
-	/* get the request_uri from the parsed response */
+	/* get the request_uri from the parsed response: without one the authorization request refers to nothing */
 	oidc_json_object_get_string(r->pool, j_result, OIDC_PROTO_REQUEST_URI, &request_uri, NULL);
+	if ((request_uri == NULL) || (*request_uri == '\0')) {
+		oidc_error(r, "the response of the Pushed Authorization Request endpoint carries no \"%s\"",
+			   OIDC_PROTO_REQUEST_URI);
+		OIDC_METRICS_COUNTER_INC(r, cfg, OM_PROVIDER_PAR_ERROR);
+		goto out;
+	}
 
 	/* get the expires_in value from the parsed response */
 	oidc_json_object_get_int(j_result, OIDC_PROTO_EXPIRES_IN, &expires_in, 60);

@@ -1,4 +1,7 @@
 12/17/2026
+- proto: an authorization request sent by PAR is refused (500) when the response of the Pushed Authorization Request
+  endpoint carries no request_uri, instead of the user being redirected to the authorization endpoint with an empty
+  one
 - proto: an authorization request whose OIDCRequestObject cannot be made, e.g. without a key for its sign_alg, is
   refused (500) instead of being sent without it and without the parameters that were moved into it; a request_uri
   whose request object cannot be stored in the cache, or a request object that cannot be serialized, is refused as
