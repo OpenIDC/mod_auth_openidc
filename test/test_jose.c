@@ -997,6 +997,11 @@ START_TEST(test_jwe_decrypt_use_mismatch) {
 	int plaintext_len = 0;
 	ck_assert_int_eq(oidc_jose_jwe_decrypt(pool, serialized, keys, &plaintext, &plaintext_len, &err, TRUE), FALSE);
 
+	/* one for encryption is used */
+	priv->use = apr_pstrdup(pool, OIDC_JOSE_JWK_ENC_STR);
+	ck_assert_int_eq(oidc_jose_jwe_decrypt(pool, serialized, keys, &plaintext, &plaintext_len, &err, TRUE), TRUE);
+	ck_assert_str_eq(plaintext, "this is a secret");
+
 	oidc_jose_jwk_list_destroy_hash(keys);
 }
 END_TEST
@@ -1010,12 +1015,14 @@ START_TEST(test_jwe_decrypt_no_keys_configured) {
 	char *plaintext = NULL;
 	int plaintext_len = 0;
 	ck_assert_int_eq(oidc_jose_jwe_decrypt(pool, serialized, NULL, &plaintext, &plaintext_len, &err, TRUE), FALSE);
+	ck_assert_str_eq(err.text, "no decryption keys configured");
 
 	apr_hash_t *empty_keys = apr_hash_make(pool);
 	plaintext = NULL;
 	plaintext_len = 0;
 	ck_assert_int_eq(oidc_jose_jwe_decrypt(pool, serialized, empty_keys, &plaintext, &plaintext_len, &err, TRUE),
 			 FALSE);
+	ck_assert_str_eq(err.text, "no decryption keys configured");
 
 	oidc_jose_jwk_destroy(priv);
 }
@@ -1046,6 +1053,18 @@ START_TEST(test_jwe_decrypt_skips_signing_keys) {
 
 	sym->use = apr_pstrdup(pool, "sig");
 	ck_assert_int_eq(oidc_jose_jwe_decrypt(pool, serialized, keys, &plaintext, &plaintext_len, &err, TRUE), FALSE);
+	ck_assert_msg(_oidc_strstr(err.text, "none of the 1 configured keys is compatible") != NULL, "%s", err.text);
+
+	/* the error says when a key was tried, and failed */
+	const unsigned char other[] = "fedcba9876543210fedcba9876543210";
+	oidc_jwk_t *wrong = oidc_jose_jwk_create_symmetric_key(pool, NULL, other, sizeof(other) - 1, FALSE, &err);
+	ck_assert_ptr_nonnull(wrong);
+	apr_hash_t *wrong_keys = apr_hash_make(pool);
+	apr_hash_set(wrong_keys, "1", APR_HASH_KEY_STRING, wrong);
+	ck_assert_int_eq(oidc_jose_jwe_decrypt(pool, serialized, wrong_keys, &plaintext, &plaintext_len, &err, TRUE),
+			 FALSE);
+	ck_assert_msg(_oidc_strstr(err.text, "with any of the 1 compatible keys") != NULL, "%s", err.text);
+	oidc_jose_jwk_destroy(wrong);
 
 	sym->use = apr_pstrdup(pool, "enc");
 	ck_assert_int_eq(oidc_jose_jwe_decrypt(pool, serialized, keys, &plaintext, &plaintext_len, &err, TRUE), TRUE);
@@ -1059,6 +1078,57 @@ START_TEST(test_jwe_decrypt_skips_signing_keys) {
 	ck_assert_str_eq(plaintext, payload);
 
 	oidc_jose_jwk_destroy(sym);
+}
+END_TEST
+
+/* the Authentication Tag of AES CBC with HMAC SHA-2 is longer than that of AES GCM, e.g. 32 bytes with
+ * A256CBC-HS512, and not held to the length of the latter; the content type of an encrypted JWT, "JWT" for one
+ * that holds a signed JWT, is in its header */
+START_TEST(test_jwe_encrypt_decrypt_cbc_hs_cty) {
+	apr_pool_t *pool = oidc_test_pool_get();
+	oidc_jose_error_t err;
+	const char *dir = oidc_test_srcdir();
+	const char *encs[] = {CJOSE_HDR_ENC_A128CBC_HS256, CJOSE_HDR_ENC_A192CBC_HS384, CJOSE_HDR_ENC_A256CBC_HS512};
+	const char *payload = "this is a secret";
+	oidc_jwk_t *pub = NULL;
+	oidc_jwk_t *priv = NULL;
+	ck_assert_int_eq(
+	    oidc_jose_jwk_parse_pem_public_key(pool, NULL, apr_psprintf(pool, "%s/public.pem", dir), &pub, &err), TRUE);
+	ck_assert_int_eq(
+	    oidc_jose_jwk_parse_pem_private_key(pool, NULL, apr_psprintf(pool, "%s/private.pem", dir), &priv, &err),
+	    TRUE);
+	apr_hash_t *keys = apr_hash_make(pool);
+	apr_hash_set(keys, priv->kid, APR_HASH_KEY_STRING, priv);
+
+	for (size_t i = 0; i < sizeof(encs) / sizeof(encs[0]); i++) {
+		oidc_jwt_t *jwe = oidc_jose_jwt_new(pool, 1, 0);
+		jwe->header.alg = apr_pstrdup(pool, CJOSE_HDR_ALG_RSA_OAEP);
+		jwe->header.enc = apr_pstrdup(pool, encs[i]);
+		jwe->header.kid = apr_pstrdup(pool, pub->kid);
+		jwe->header.cty = apr_pstrdup(pool, "JWT");
+		char *serialized = NULL;
+		ck_assert_int_eq(
+		    oidc_jose_jwe_encrypt(pool, jwe, pub, payload, (int)_oidc_strlen(payload), &serialized, &err),
+		    TRUE);
+		oidc_jose_jwt_destroy(jwe);
+
+		cjose_err cjose_err;
+		cjose_jwe_t *imported = cjose_jwe_import(serialized, _oidc_strlen(serialized), &cjose_err);
+		ck_assert_ptr_nonnull(imported);
+		const char *cty = cjose_header_get(cjose_jwe_get_protected(imported), CJOSE_HDR_CTY, &cjose_err);
+		ck_assert_msg(_oidc_strcmp(cty, "JWT") == 0, "%s: cty is %s", encs[i], cty ? cty : "absent");
+		cjose_jwe_release(imported);
+
+		char *plaintext = NULL;
+		int plaintext_len = 0;
+		ck_assert_msg(oidc_jose_jwe_decrypt(pool, serialized, keys, &plaintext, &plaintext_len, &err, TRUE) ==
+				  TRUE,
+			      "%s: %s", encs[i], err.text);
+		ck_assert_str_eq(plaintext, payload);
+	}
+
+	oidc_jose_jwk_destroy(pub);
+	oidc_jose_jwk_list_destroy_hash(keys);
 }
 END_TEST
 
@@ -1582,11 +1652,12 @@ START_TEST(test_jwk_json_parse_and_jwks) {
 	oidc_json_t *jwks = oidc_json_object();
 	oidc_json_t *arr = oidc_json_array();
 	oidc_json_array_append_new(arr, oidc_json_deep_copy(j));
+	oidc_json_array_append_new(arr, oidc_json_deep_copy(j));
 	oidc_json_object_set_new(jwks, "keys", arr);
 	apr_array_header_t *jwk_list = NULL;
 	ck_assert_msg(oidc_jose_jwks_parse_json(pool, jwks, &jwk_list, &err) == TRUE,
 		      "oidc_jose_jwks_parse_json failed");
-	ck_assert_msg(jwk_list != NULL && jwk_list->nelts == 1, "jwks parse returned wrong number of keys");
+	ck_assert_msg(jwk_list != NULL && jwk_list->nelts == 2, "jwks parse returned wrong number of keys");
 	ck_assert_msg(oidc_jose_is_jwks(jwks) == TRUE, "oidc_jose_is_jwks false for jwks json");
 
 	oidc_json_decref(j);
@@ -1618,9 +1689,11 @@ START_TEST(test_jwk_json_x5c_parse) {
 	oidc_jose_error_t err = {{'\0'}, 0, {'\0'}, {'\0'}};
 	json_error_t json_err = {0, 0, 0, {'\0'}, {'\0'}};
 
-	// https://datatracker.ietf.org/doc/html/rfc7517#appendix-, n and e removed
-	const char *s_json = apr_psprintf(pool, "{\"kty\":\"RSA\",\"use\":\"sig\",\"kid\":\"1b94c\",\"x5c\":[\"%s\"]}",
-					  _jose_test_x5c_cert);
+	// https://datatracker.ietf.org/doc/html/rfc7517#appendix-, n and e removed, the chain of one certificate
+	// made one of two
+	const char *s_json = apr_psprintf(
+	    pool, "{\"kty\":\"RSA\",\"use\":\"sig\",\"alg\":\"RS256\",\"kid\":\"1b94c\",\"x5c\":[\"%s\",\"%s\"]}",
+	    _jose_test_x5c_cert, _jose_test_x5c_cert);
 
 	oidc_json_t *j = json_loads(s_json, 0, &json_err);
 	ck_assert_ptr_nonnull(j);
@@ -1629,10 +1702,55 @@ START_TEST(test_jwk_json_x5c_parse) {
 	jwk = oidc_jose_jwk_parse(pool, j, &err);
 	ck_assert_msg(jwk != NULL, "oidc_jose_jwk_parse failed: %s", oidc_jose_e2s(pool, err));
 	ck_assert_ptr_nonnull(jwk->kid);
-	ck_assert_int_eq(jwk->x5c->nelts, 1);
+	ck_assert_str_eq(jwk->use, "sig");
+	ck_assert_str_eq(jwk->alg, "RS256");
+	ck_assert_int_eq(jwk->x5c->nelts, 2);
+	oidc_json_decref(j);
+
+	/* and they are what it is written as */
+	char *s_out = NULL;
+	ck_assert_int_eq(oidc_jose_jwk_to_json(pool, jwk, &s_out, &err), TRUE);
+	j = json_loads(s_out, 0, &json_err);
+	ck_assert_ptr_nonnull(j);
+	ck_assert_str_eq(json_string_value(json_object_get(j, "use")), "sig");
+	ck_assert_str_eq(json_string_value(json_object_get(j, "alg")), "RS256");
+	ck_assert_uint_eq(json_array_size(json_object_get(j, "x5c")), 2);
+	oidc_jose_jwk_destroy(jwk);
+
+	/* an empty chain is not written: RFC 7517 has the key in the first certificate */
+	json_object_set_new(j, "x5c", json_array());
+	jwk = oidc_jose_jwk_parse(pool, j, &err);
+	ck_assert_msg(jwk != NULL, "oidc_jose_jwk_parse failed: %s", oidc_jose_e2s(pool, err));
+	oidc_json_decref(j);
+	ck_assert_int_eq(oidc_jose_jwk_to_json(pool, jwk, &s_out, &err), TRUE);
+	j = json_loads(s_out, 0, &json_err);
+	ck_assert_ptr_nonnull(j);
+	ck_assert_ptr_null(json_object_get(j, "x5c"));
+	oidc_json_decref(j);
+	oidc_jose_jwk_destroy(jwk);
+}
+END_TEST
+
+/* an EC key can be given by its certificate alone too */
+START_TEST(test_jwk_json_x5c_parse_ec) {
+	apr_pool_t *pool = oidc_test_pool_get();
+	oidc_jose_error_t err = {{'\0'}, 0, {'\0'}, {'\0'}};
+	oidc_jwk_t *cert = NULL;
+	ck_assert_int_eq(oidc_jose_jwk_parse_pem_public_key(
+			     pool, NULL, apr_psprintf(pool, "%s/eccert.pem", oidc_test_srcdir()), &cert, &err),
+			 TRUE);
+	ck_assert_int_eq(cert->x5c->nelts, 1);
+
+	oidc_json_t *j = json_pack("{s:s,s:s,s:[s]}", "kty", "EC", "kid", "ec-x5c", "x5c",
+				   APR_ARRAY_IDX(cert->x5c, 0, const char *));
+	oidc_jwk_t *jwk = oidc_jose_jwk_parse(pool, j, &err);
+	ck_assert_msg(jwk != NULL, "oidc_jose_jwk_parse failed: %s", oidc_jose_e2s(pool, err));
+	ck_assert_int_eq(jwk->kty, OIDC_JOSE_JWK_KTY_EC);
+	ck_assert_str_eq(oidc_jose_jwk_default_jws_alg(jwk), "ES512");
 
 	oidc_json_decref(j);
 	oidc_jose_jwk_destroy(jwk);
+	oidc_jose_jwk_destroy(cert);
 }
 END_TEST
 
@@ -2536,6 +2654,18 @@ START_TEST(test_jwk_default_jws_alg_curves) {
 	ck_assert_str_eq(oidc_jose_jwk_default_jws_alg(jwk), "ES384");
 	oidc_jose_jwk_destroy(jwk);
 	oidc_json_decref(j);
+
+	/* P-256: the public EC JWK of RFC 7517, appendix A.1 */
+	j = json_loads("{\"kty\":\"EC\",\"crv\":\"P-256\","
+		       "\"x\":\"MKBCTNIcKUSDii11ySs3526iDZ8AiTo7Tu6KPAqv7D4\","
+		       "\"y\":\"4Etl6SRW2YiLUrN5vfvVHuhp7x8PxltmWWlbbM4IFyM\"}",
+		       0, &je);
+	ck_assert_ptr_nonnull(j);
+	jwk = NULL;
+	ck_assert_int_eq(oidc_jose_jwk_parse_json(pool, j, &jwk, &err), TRUE);
+	ck_assert_str_eq(oidc_jose_jwk_default_jws_alg(jwk), "ES256");
+	oidc_jose_jwk_destroy(jwk);
+	oidc_json_decref(j);
 }
 END_TEST
 
@@ -2917,6 +3047,7 @@ int main(void) {
 	tcase_add_test(core, test_jwe_decrypt_no_keys_configured);
 	tcase_add_test(core, test_jwe_decrypt_refuses_truncated_gcm_tag);
 	tcase_add_test(core, test_jwe_decrypt_skips_signing_keys);
+	tcase_add_test(core, test_jwe_encrypt_decrypt_cbc_hs_cty);
 	tcase_add_test(core, test_jwt_verify_tries_every_key_of_its_type);
 	tcase_add_test(core, test_jwe_decrypt_ecdh_es);
 	tcase_add_test(core, test_jwe_decrypt_ecdh_es_negatives);
@@ -2927,6 +3058,7 @@ int main(void) {
 	tcase_add_test(core, test_jwk_list_destroy);
 	tcase_add_test(core, test_alg2keysize_and_hdr_get_and_jwt_parse);
 	tcase_add_test(core, test_jwk_json_x5c_parse);
+	tcase_add_test(core, test_jwk_json_x5c_parse_ec);
 	tcase_add_test(core, test_jwk_public_key_parse);
 	tcase_add_test(core, test_jwk_private_key_parse);
 	tcase_add_test(core, test_jose_version);
