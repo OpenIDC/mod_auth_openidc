@@ -2404,9 +2404,12 @@ START_TEST(test_util_fault_jwt) {
 	request_rec *r = oidc_test_request_get();
 	oidc_crypto_passphrase_t passphrase = {"secret1", NULL};
 	char *cser = NULL;
-	const char *create[] = {"cjose_jwk_create_oct_spec", "cjose_jwe_encrypt", "cjose_jwe_export",
+	const char *create[] = {"cjose_jwk_create_oct_spec",
+				"cjose_jwe_encrypt",
+				"cjose_jwe_export",
 #ifdef USE_ZLIB
-				"deflateInit2_", "deflate",
+				"deflateInit2_",
+				"deflate",
 #endif
 				NULL};
 	const char *verify[] = {"cjose_jwk_create_oct_spec", "json_loads",

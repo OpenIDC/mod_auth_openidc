@@ -2570,7 +2570,8 @@ static void test_jose_fault_sweep(apr_pool_t *pool, const char *name, test_jose_
 		unsigned int fired = oidc_test_fault_fired(name);
 		oidc_test_fault_clear();
 		if (fired == 0) {
-			ck_assert_msg(rc == TRUE, "%s: failed while none of its %u calls did: %s", name, skip, err.text);
+			ck_assert_msg(rc == TRUE, "%s: failed while none of its %u calls did: %s", name, skip,
+				      err.text);
 			break;
 		}
 		if (rc == FALSE) {
@@ -2714,7 +2715,8 @@ START_TEST(test_jose_fault_pem_rsa) {
 			      "cjose_jwk_set_kid",
 			      NULL};
 	test_jose_fault_pem(pool, "certificate.pem", test_jose_fault_op_pem_public, cert);
-	const char *key[] = {"BIO_new", "EVP_PKEY_get_bn_param", "cjose_jwk_create_RSA_spec", "cjose_jwk_set_kid", NULL};
+	const char *key[] = {"BIO_new", "EVP_PKEY_get_bn_param", "cjose_jwk_create_RSA_spec", "cjose_jwk_set_kid",
+			     NULL};
 	test_jose_fault_pem(pool, "public.pem", test_jose_fault_op_pem_public, key);
 	test_jose_fault_pem(pool, "private.pem", test_jose_fault_op_pem_private, key);
 }
@@ -2745,12 +2747,13 @@ static apr_byte_t test_jose_fault_op_x5c(apr_pool_t *pool, oidc_jose_error_t *er
 START_TEST(test_jose_fault_x5c) {
 	apr_pool_t *pool = oidc_test_pool_get();
 	json_error_t json_err;
-	test_jose_fault_json = json_loads(apr_psprintf(pool, "{\"kty\":\"RSA\",\"use\":\"sig\",\"kid\":\"1b94c\",\"x5c\":[\"%s\"]}",
-						       _jose_test_x5c_cert),
-					  0, &json_err);
+	test_jose_fault_json =
+	    json_loads(apr_psprintf(pool, "{\"kty\":\"RSA\",\"use\":\"sig\",\"kid\":\"1b94c\",\"x5c\":[\"%s\"]}",
+				    _jose_test_x5c_cert),
+		       0, &json_err);
 	ck_assert_ptr_nonnull(test_jose_fault_json);
-	const char *names[] = {"json_dumps",  "BIO_new_mem_buf",       "X509_get_pubkey",           "BIO_new",
-			       "i2d_X509",    "EVP_PKEY_get_bn_param", "cjose_jwk_create_RSA_spec", "cjose_jwk_set_kid",
+	const char *names[] = {"json_dumps", "BIO_new_mem_buf",	      "X509_get_pubkey",	   "BIO_new",
+			       "i2d_X509",   "EVP_PKEY_get_bn_param", "cjose_jwk_create_RSA_spec", "cjose_jwk_set_kid",
 			       NULL};
 	for (int i = 0; names[i] != NULL; i++)
 		test_jose_fault_sweep(pool, names[i], test_jose_fault_op_x5c);

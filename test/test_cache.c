@@ -913,7 +913,6 @@ START_TEST(test_cache_compression_enabled_set_get) {
 	ck_assert_int_eq(oidc_cache_get(r, OIDC_CACHE_SECTION_SESSION, "c_k1", &value), TRUE);
 	ck_assert_ptr_nonnull(value);
 	ck_assert_str_eq(value, "c_v1");
-
 }
 END_TEST
 

@@ -5793,8 +5793,8 @@ START_TEST(test_proto_fault_jwt_without_jti) {
 	ck_assert_int_eq(oidc_proto_endpoint_auth(r, c, OIDC_PROTO_PRIVATE_KEY_JWT, NULL, "myclient", NULL, NULL,
 						  test_aud_token, params, NULL, &basic, &bearer),
 			 TRUE);
-	ck_assert_ptr_nonnull(oidc_test_jwt_part_str_get(r->pool, apr_table_get(params, OIDC_PROTO_CLIENT_ASSERTION),
-							 1, OIDC_CLAIM_JTI));
+	ck_assert_ptr_nonnull(
+	    oidc_test_jwt_part_str_get(r->pool, apr_table_get(params, OIDC_PROTO_CLIENT_ASSERTION), 1, OIDC_CLAIM_JTI));
 	ck_assert_int_eq(oidc_proto_dpop_create(r, c, "https://idp.example.com/token", "POST", NULL, NULL, &dpop),
 			 TRUE);
 	ck_assert_ptr_nonnull(oidc_test_jwt_part_str_get(r->pool, dpop, 1, OIDC_CLAIM_JTI));
