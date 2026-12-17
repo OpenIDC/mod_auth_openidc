@@ -58,6 +58,8 @@
 
 #ifdef OIDC_TEST_FAULTS
 #include "fault.h"
+/* the version of OpenSSL, which the wrappers of fault.c are there for */
+#include <openssl/opensslv.h>
 #endif
 
 /* client assertion audiences passed to oidc_proto_endpoint_auth */
@@ -5743,6 +5745,83 @@ START_TEST(test_proto_fault_jwt_without_jti) {
 	ck_assert_ptr_nonnull(oidc_test_jwt_part_str_get(r->pool, dpop, 1, OIDC_CLAIM_JTI));
 }
 END_TEST
+
+/* each call of "name" that a DPoP proof makes fails in turn: no proof is made, until none is left to fail */
+static void test_proto_fault_dpop_sweep(request_rec *r, oidc_cfg_t *c, const char *name, const char *access_token) {
+	unsigned int skip = 0;
+	for (;; skip++) {
+		char *dpop = NULL;
+		oidc_test_fault_arm(name, skip, 1);
+		apr_byte_t rc = oidc_proto_dpop_create(r, c, "https://idp.example.com/token", "POST", access_token,
+						       "a-nonce", &dpop);
+		unsigned int fired = oidc_test_fault_fired(name);
+		oidc_test_fault_clear();
+		if (fired == 0) {
+			ck_assert_msg(rc == TRUE, "%s: no proof while none of its %u calls failed", name, skip);
+			ck_assert_ptr_nonnull(dpop);
+			break;
+		}
+		ck_assert_msg(rc == FALSE, "a proof with call %u of %s failing", skip + 1, name);
+		ck_assert_ptr_null(dpop);
+	}
+	ck_assert_msg(skip > 0, "%s is not called", name);
+}
+
+/* the client assertions and the DPoP proof, when a library under the JOSE layer fails */
+START_TEST(test_proto_fault_jose) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *c = oidc_test_cfg_get();
+	apr_table_t *params = apr_table_make(r->pool, 2);
+	char *basic = NULL;
+	char *bearer = NULL;
+
+	cmd_parms *cmd = oidc_test_cmd_get(OIDCPrivateKeyFiles);
+	ck_assert_ptr_null(oidc_cmd_private_keys_set(
+	    cmd, NULL, apr_pstrdup(r->pool, apr_psprintf(r->pool, "rsa-1#%s/private.pem", oidc_test_srcdir()))));
+
+	/* a client assertion that cannot be serialized: the request does not go out without one */
+	const char *names[] = {"cjose_jws_export", "cjose_jwk_create_oct_spec", NULL};
+	for (int i = 0; names[i] != NULL; i++) {
+		oidc_test_fault_arm(names[i], 0, 1);
+		ck_assert_int_eq(oidc_proto_endpoint_auth(r, c, OIDC_PROTO_CLIENT_SECRET_JWT, NULL, "myclient",
+							  "mysecretmysecretmysecretmysecret", NULL, test_aud_token,
+							  params, NULL, &basic, &bearer),
+				 FALSE);
+		ck_assert_uint_eq(oidc_test_fault_fired(names[i]), 1);
+		oidc_test_fault_clear();
+		ck_assert_ptr_null(apr_table_get(params, OIDC_PROTO_CLIENT_ASSERTION));
+	}
+	oidc_test_fault_arm("cjose_jws_export", 0, 1);
+	ck_assert_int_eq(oidc_proto_endpoint_auth(r, c, OIDC_PROTO_PRIVATE_KEY_JWT, NULL, "myclient", NULL, NULL,
+						  test_aud_token, params, NULL, &basic, &bearer),
+			 FALSE);
+	ck_assert_uint_eq(oidc_test_fault_fired("cjose_jws_export"), 1);
+	oidc_test_fault_clear();
+	ck_assert_ptr_null(apr_table_get(params, OIDC_PROTO_CLIENT_ASSERTION));
+	ck_assert_int_eq(oidc_proto_endpoint_auth(r, c, OIDC_PROTO_CLIENT_SECRET_JWT, NULL, "myclient",
+						  "mysecretmysecretmysecretmysecret", NULL, test_aud_token, params,
+						  NULL, &basic, &bearer),
+			 TRUE);
+	ck_assert_ptr_nonnull(apr_table_get(params, OIDC_PROTO_CLIENT_ASSERTION));
+
+	/* the public key in the header of a proof, its signature, and the hash of the access token it is for */
+	test_proto_fault_dpop_sweep(r, c, "json_loads", NULL);
+	test_proto_fault_dpop_sweep(r, c, "cjose_jws_export", NULL);
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+	test_proto_fault_dpop_sweep(r, c, "EVP_DigestInit_ex", "an-access-token");
+
+	/* the S256 challenge of PKCE */
+	char *state = NULL;
+	char *challenge = NULL;
+	ck_assert_int_eq(oidc_pkce_s256.state(r, &state), TRUE);
+	oidc_test_fault_arm("EVP_DigestInit_ex", 0, 1);
+	ck_assert_int_eq(oidc_pkce_s256.challenge(r, state, &challenge), FALSE);
+	ck_assert_uint_eq(oidc_test_fault_fired("EVP_DigestInit_ex"), 1);
+	oidc_test_fault_clear();
+	ck_assert_int_eq(oidc_pkce_s256.challenge(r, state, &challenge), TRUE);
+#endif
+}
+END_TEST
 #endif
 
 int main(void) {
@@ -5838,6 +5917,7 @@ int main(void) {
 	tcase_add_test(core, test_proto_dpop_create_no_access_token_no_nonce);
 #ifdef OIDC_TEST_FAULTS
 	tcase_add_test(core, test_proto_fault_jwt_without_jti);
+	tcase_add_test(core, test_proto_fault_jose);
 #endif
 
 	TCase *e2e = tcase_create("e2e_proto");

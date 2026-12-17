@@ -161,12 +161,13 @@ static apr_byte_t oidc_proto_endpoint_auth_client_secret_jwt(request_rec *r, con
 
 	jwt->header.alg = apr_pstrdup(r->pool, OIDC_PROTO_JWT_ASSERTION_SYMMETRIC_ALG);
 
-	oidc_proto_jwt_sign_and_add(r, params, jwt, jwk);
+	/* without it the request would go out without any client authentication */
+	apr_byte_t rv = oidc_proto_jwt_sign_and_add(r, params, jwt, jwk);
 
 	oidc_jose_jwt_destroy(jwt);
 	oidc_jose_jwk_destroy(jwk);
 
-	return TRUE;
+	return rv;
 }
 
 /*
