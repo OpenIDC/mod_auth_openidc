@@ -3695,6 +3695,7 @@ START_TEST(test_handle_authz_specs_quoting) {
 	_authz_assert_specs_are(r, "a\\40b a\\tb", "a", "b", "a", "b", NULL);
 	_authz_assert_specs_are(r, "\\\"a b\\\" c", "a b", "c", NULL);
 	_authz_assert_specs_are(r, "\\42a b\\42 c", "a b", "c", NULL);
+	_authz_assert_specs_are(r, "\\47a b\\47 c", "a b", "c", NULL);
 	_authz_assert_specs_are(r, "\"a\\\\\\\" b\" c", "a\" b", "c", NULL);
 	_authz_assert_specs_are(r, "'a\\\\\\' b' c", "a' b", "c", NULL);
 	_authz_assert_specs_are(r, "a\\101b", "aAb", NULL);
@@ -3720,6 +3721,9 @@ START_TEST(test_handle_authz_specs_variables) {
 	_authz_assert_specs_are(r, "\"dept:%{HTTP:X-Dept}\" sub:a", "dept:sales", "sub:a", NULL);
 	_authz_assert_specs_are(r, "dept:%{HTTP:X-Dept} sub:a", "dept:sales", "sub:a", NULL);
 	_authz_assert_specs_are(r, "dept:\\%{HTTP:X-Dept}", "dept:%{HTTP:X-Dept}", NULL);
+	/* text after a NUL character is cut off up to the next variable, which an escaped percent does not start */
+	_authz_assert_specs_are(r, "a\\0b %{HTTP:X-Dept} c", "asales", "c", NULL);
+	_authz_assert_specs_are(r, "a\\0b\\%{HTTP:X-Dept} c", "a", NULL);
 	_authz_assert_specs_are(r, "x:%{HTTP:%{HTTP:X-Dept}} \"y %{HTTP:X\\}} z\"", "x:", "y  z", NULL);
 
 	/* whitespace and quotes in it do not start another specification */
@@ -3932,6 +3936,7 @@ START_TEST(test_handle_legacy_authz_worker) {
 			     "\"somebool\":false},"
 			     "\"somearray\":[\"one\",\"two\",\"three\"],"
 			     "\"somebool\":false,"
+			     "\"sometrue\":true,"
 			     "\"realm_access\":{\"roles\":[\"someRole1\",\"someRole2\"]},"
 			     "\"resource_access\":{\"someClient\":{\"roles\":[\"someRole3\",\"someRole4\"]}},"
 			     "\"https://test.com/pay\":\"alot\","
@@ -3968,6 +3973,9 @@ START_TEST(test_handle_legacy_authz_worker) {
 	ck_assert_int_eq(_legacy_authz(r, json, "Require claim nested.level1.level2~zan."), AUTHZ_DENIED);
 	ck_assert_int_eq(_legacy_authz(r, json, "Require claim nested.nestedarray~."), AUTHZ_GRANTED);
 	ck_assert_int_eq(_legacy_authz(r, json, "Require claim nested.nestedarray~.b"), AUTHZ_DENIED);
+	/* every string in an array is tried, the first and the ones after it */
+	ck_assert_int_eq(_legacy_authz(r, json, "Require claim nested.nestedarray~^b$"), AUTHZ_GRANTED);
+	ck_assert_int_eq(_legacy_authz(r, json, "Require claim nested.nestedarray~^c$"), AUTHZ_GRANTED);
 	ck_assert_int_eq(_legacy_authz(r, json, "Require claim email~...$"), AUTHZ_DENIED);
 	ck_assert_int_eq(_legacy_authz(r, json, "Require claim sub~...$"), AUTHZ_GRANTED);
 	/* repeated evaluation of the same pattern exercises the compiled-pattern cache hit path */
@@ -3982,6 +3990,37 @@ START_TEST(test_handle_legacy_authz_worker) {
 	ck_assert_int_eq(_legacy_authz(r, json, "Require claim anegativeint:-99"), AUTHZ_GRANTED);
 	ck_assert_int_eq(_legacy_authz(r, json, "Require claim anegativeint:$99"), AUTHZ_DENIED);
 	ck_assert_int_eq(_legacy_authz(r, json, "Require claim aminusoneint:-1"), AUTHZ_GRANTED);
+	ck_assert_int_eq(_legacy_authz(r, json, "Require claim anull:x"), AUTHZ_DENIED);
+
+	/* true and false are matched by that word only */
+	ck_assert_int_eq(_legacy_authz(r, json, "Require claim sometrue:true"), AUTHZ_GRANTED);
+	ck_assert_int_eq(_legacy_authz(r, json, "Require claim sometrue:false"), AUTHZ_DENIED);
+	ck_assert_int_eq(_legacy_authz(r, json, "Require claim somebool:false"), AUTHZ_GRANTED);
+	ck_assert_int_eq(_legacy_authz(r, json, "Require claim somebool:true"), AUTHZ_DENIED);
+
+	/* a value in an array is matched by its type, but an array in an array is not looked into */
+	ck_assert_int_eq(_legacy_authz(r, json, "Require claim nested.nestedarray:true"), AUTHZ_GRANTED);
+	ck_assert_int_eq(_legacy_authz(r, json, "Require claim nested.nestedarray:d"), AUTHZ_DENIED);
+
+	oidc_json_decref(json);
+}
+END_TEST
+
+/* a line that is denied is added to OIDC_AUTHZ_ERROR, for an error document to tell what was required */
+START_TEST(test_handle_authz_error_env) {
+	request_rec *r = oidc_test_request_get();
+	r->user = "dummy";
+	oidc_json_t *json = json_pack("{s:s}", "sub", "alice");
+
+	ck_assert_ptr_null(apr_table_get(r->subprocess_env, "OIDC_AUTHZ_ERROR"));
+	ck_assert_int_eq(_legacy_authz(r, json, "sub:bob"), AUTHZ_DENIED);
+	ck_assert_table_str(r->subprocess_env, "OIDC_AUTHZ_ERROR", "sub:bob");
+	ck_assert_int_eq(_legacy_authz(r, json, "sub:carol email~x"), AUTHZ_DENIED);
+	ck_assert_table_str(r->subprocess_env, "OIDC_AUTHZ_ERROR", "sub:bob,sub:carol email~x");
+
+	/* a line that is granted adds nothing */
+	ck_assert_int_eq(_legacy_authz(r, json, "sub:alice"), AUTHZ_GRANTED);
+	ck_assert_table_str(r->subprocess_env, "OIDC_AUTHZ_ERROR", "sub:bob,sub:carol email~x");
 
 	oidc_json_decref(json);
 }
@@ -7497,6 +7536,47 @@ START_TEST(test_handle_authz_24_oidc_unautz_return_302) {
 
 	authz_status rc = oidc_authz_24_checker_claim(r, "claim sub:bob", NULL);
 	ck_assert_int_eq(rc, AUTHZ_DENIED);
+	/* the redirect is a refresh in the page that is sent, with only its headers */
+	ck_assert_int_eq(r->header_only, 1);
+	const char *body = oidc_util_request_state_get(r, "sent_body");
+	ck_assert_ptr_nonnull(body);
+	ck_assert_msg(_oidc_strstr(body, "url=https://www.example.com/denied") != NULL, "refresh to the URL: %s", body);
+}
+END_TEST
+
+/* with OIDCMetadataDir the provider is chosen on the discovery page that the content handler sends, so the
+ * request is let through to it, with an empty user */
+START_TEST(test_handle_authz_24_unautz_authenticate_discovery) {
+	request_rec *r = oidc_test_request_get();
+	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
+	r->user = apr_pstrdup(r->pool, "alice");
+	r->ap_auth_type = apr_pstrdup(r->pool, OIDC_AUTH_TYPE_OPENID_CONNECT);
+	ck_assert_ptr_null(oidc_cmd_dir_unautz_action_set(oidc_test_cmd_get(OIDCUnAutzAction), dir_cfg, "auth", NULL));
+	apr_table_set(r->headers_in, "Accept", "text/html");
+	e2e_discovery_set_empty_metadata_dir(r);
+
+	ck_assert_int_eq(oidc_authz_24_checker_claim(r, "claim sub:bob", NULL), AUTHZ_GRANTED);
+	ck_assert_str_eq(r->user, "");
+	ck_assert_ptr_nonnull(oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_DISCOVERY));
+	ck_assert_ptr_null(apr_table_get(r->headers_out, "Location"));
+}
+END_TEST
+
+/* a step-up authentication request that cannot be made, here for want of the provider's metadata, is denied */
+START_TEST(test_handle_authz_24_unautz_authenticate_fails) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
+	r->user = apr_pstrdup(r->pool, "alice");
+	r->ap_auth_type = apr_pstrdup(r->pool, OIDC_AUTH_TYPE_OPENID_CONNECT);
+	ck_assert_ptr_null(oidc_cmd_dir_unautz_action_set(oidc_test_cmd_get(OIDCUnAutzAction), dir_cfg, "auth", NULL));
+	apr_table_set(r->headers_in, "Accept", "text/html");
+	ck_assert_ptr_null(
+	    oidc_cfg_provider_metadata_url_set(r->pool, oidc_cfg_provider_get(c), "http://127.0.0.1:1/metadata"));
+
+	ck_assert_int_eq(oidc_authz_24_checker_claim(r, "claim sub:bob", NULL), AUTHZ_DENIED);
+	ck_assert_str_eq(r->user, "alice");
+	ck_assert_ptr_null(oidc_util_request_state_get(r, "sent_body"));
 }
 END_TEST
 
@@ -8282,6 +8362,7 @@ int main(void) {
 	TCase *legacy = tcase_create("legacy");
 	tcase_add_checked_fixture(legacy, oidc_test_setup, oidc_test_teardown);
 	tcase_add_test(legacy, test_handle_legacy_authz_worker);
+	tcase_add_test(legacy, test_handle_authz_error_env);
 	tcase_add_test(legacy, test_handle_authz_specs_quoting);
 	tcase_add_test(legacy, test_handle_authz_specs_variables);
 	tcase_add_test(legacy, test_handle_authz_specs_as_before);
@@ -8410,6 +8491,8 @@ int main(void) {
 	tcase_add_test(authz_24, test_handle_authz_24_unautz_authenticate_redirects);
 	tcase_add_test(authz_24, test_handle_authz_24_unautz_authenticate_xhr_denied_401);
 	tcase_add_test(authz_24, test_handle_authz_24_unautz_authenticate_expr_bypasses_xhr_check);
+	tcase_add_test(authz_24, test_handle_authz_24_unautz_authenticate_discovery);
+	tcase_add_test(authz_24, test_handle_authz_24_unautz_authenticate_fails);
 
 	TCase *checkuid = tcase_create("check_user_id");
 	tcase_add_checked_fixture(checkuid, oidc_test_setup, oidc_test_teardown);
