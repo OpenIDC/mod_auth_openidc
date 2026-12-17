@@ -337,6 +337,9 @@ static apr_byte_t oidc_jose_zlib_compress(apr_pool_t *pool, const char *input, i
 	apr_byte_t rv = FALSE;
 	int status = Z_OK;
 	z_stream zlib;
+	/* with no state, ending a stream whose initialization failed does nothing: zlib does not reset the
+	 * state when it has no memory for it */
+	_oidc_memset(&zlib, 0, sizeof(zlib));
 
 	zlib.zalloc = Z_NULL;
 	zlib.zfree = Z_NULL;
@@ -392,6 +395,9 @@ static apr_byte_t oidc_jose_zlib_uncompress(apr_pool_t *pool, const char *input,
 	char *tmp = NULL;
 	char *buf = apr_pcalloc(pool, len);
 	z_stream zlib;
+	/* with no state, ending a stream whose initialization failed does nothing: zlib does not reset the
+	 * state when it has no memory for it */
+	_oidc_memset(&zlib, 0, sizeof(zlib));
 
 	/* whether inflation was stopped at the output cap: the one failure that must not be passed
 	 * through as "not a zlib stream after all" - see the caller */
@@ -597,6 +603,10 @@ apr_byte_t oidc_jose_hash_bytes(apr_pool_t *pool, const char *s_digest, const un
 	unsigned char md_value[EVP_MAX_MD_SIZE];
 	const EVP_MD *evp_digest = NULL;
 	EVP_MD_CTX *ctx = EVP_MD_CTX_new();
+	if (ctx == NULL) {
+		oidc_jose_error_openssl(err, "EVP_MD_CTX_new");
+		return FALSE;
+	}
 	EVP_MD_CTX_init(ctx);
 
 	if ((evp_digest = EVP_get_digestbyname(s_digest)) == NULL) {

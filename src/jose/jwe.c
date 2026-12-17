@@ -314,6 +314,7 @@ apr_byte_t oidc_jose_jwe_encrypt(apr_pool_t *pool, oidc_jwt_t *jwe, const oidc_j
 	char *cser = cjose_jwe_export(cjose_jwe, &cjose_err);
 	if (cser == NULL) {
 		oidc_jose_error(err, "cjose_jwe_export failed: %s", oidc_cjose_e2s(pool, cjose_err));
+		cjose_jwe_release(cjose_jwe);
 		return FALSE;
 	}
 

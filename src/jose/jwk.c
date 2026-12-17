@@ -924,6 +924,11 @@ apr_byte_t oidc_jose_jwk_pem_bio_to_jwk(apr_pool_t *pool, BIO *input, const char
 
 end:
 
+	/* no half-made key for the caller: one that failed after its key was made, when setting its kid, has none */
+	if ((rv == FALSE) && ((*oidc_jwk)->cjose_jwk != NULL)) {
+		cjose_jwk_release((*oidc_jwk)->cjose_jwk);
+		(*oidc_jwk)->cjose_jwk = NULL;
+	}
 	if (pkey)
 		EVP_PKEY_free(pkey);
 	if (x509)

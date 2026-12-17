@@ -1,4 +1,8 @@
 12/17/2026
+- jose: handle a failing library: a digest for which OpenSSL has no memory and a compression or decompression for
+  which zlib has none no longer crash, a JWE whose serialization fails is released, and a JWK from a PEM key or an
+  "x5c" that fails after its key was made, e.g. when setting its kid, no longer keeps that key: a PEM key leaked it,
+  an "x5c" JWK was accepted without a kid
 - proto: a client assertion, a DPoP proof and the userinfo passed on as a signed JWT are no longer made without a jti,
   the claim by which a server refuses a JWT it has seen before, when no random bytes can be had for it: the token
   request then fails, the userinfo is not passed on as a JWT, and a request goes without a DPoP proof, or fails where
