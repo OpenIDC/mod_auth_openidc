@@ -30,8 +30,14 @@
 #include <apr_strings.h>
 #include <apr_thread_proc.h>
 
+#include <openssl/ssl.h>
+
+#include <limits.h>
 #include <stdio.h>
 #include <string.h>
+
+/* below OpenSSL 1.1.0 nothing initializes libssl or makes it safe for a second thread in the test programs */
+#define OIDC_TEST_SRV_TLS (OPENSSL_VERSION_NUMBER >= 0x10100000L)
 
 #define OIDC_TEST_SRV_READ_BUF 8192
 #define OIDC_TEST_SRV_BACKLOG 1
@@ -46,14 +52,120 @@ struct oidc_test_http_server_t {
 	oidc_test_http_captured_t *captured; /* one slot per scripted response */
 	int captured_count;		     /* number of requests actually handled */
 	int stopped;
+	SSL_CTX *tls; /* NULL for plaintext */
 };
 
+/*
+ * one accepted connection; with TLS, OpenSSL reads from and writes to memory, and the data goes through the APR
+ * socket, so that the timeout set on it holds for TLS as well (APR implements it with a non-blocking socket, which
+ * OpenSSL would have to be driven around if it used the socket itself)
+ */
+typedef struct srv_conn_t {
+	apr_socket_t *sock;
+	SSL *ssl; /* NULL for plaintext */
+	BIO *in;  /* what came in on the socket, for OpenSSL to read */
+	BIO *out; /* what OpenSSL wrote, to go out on the socket */
+} srv_conn_t;
+
+static apr_status_t srv_send_all(apr_socket_t *sock, const char *buf, apr_size_t len) {
+	while (len > 0) {
+		apr_size_t n = len;
+		apr_status_t rv = apr_socket_send(sock, buf, &n);
+		if (rv != APR_SUCCESS)
+			return rv;
+		buf += n;
+		len -= n;
+	}
+	return APR_SUCCESS;
+}
+
+/* send what OpenSSL wrote */
+static apr_status_t srv_tls_flush(srv_conn_t *c) {
+	char buf[OIDC_TEST_SRV_READ_BUF];
+	int n = 0;
+	while ((n = BIO_read(c->out, buf, sizeof(buf))) > 0) {
+		apr_status_t rv = srv_send_all(c->sock, buf, (apr_size_t)n);
+		if (rv != APR_SUCCESS)
+			return rv;
+	}
+	return APR_SUCCESS;
+}
+
+/* as apr_socket_recv: up to *len bytes, *len set to what was read; with TLS the first call does the handshake */
+static apr_status_t srv_recv(srv_conn_t *c, char *buf, apr_size_t *len) {
+	if (c->ssl == NULL)
+		return apr_socket_recv(c->sock, buf, len);
+	int want = (*len > INT_MAX) ? INT_MAX : (int)*len;
+	*len = 0;
+	for (;;) {
+		int n = SSL_read(c->ssl, buf, want);
+		if (n > 0) {
+			*len = (apr_size_t)n;
+			return APR_SUCCESS;
+		}
+		/* not even an alert goes out after an error: the client may have closed its end, e.g. after refusing
+		 * the certificate, and a write would raise SIGPIPE */
+		if (SSL_get_error(c->ssl, n) != SSL_ERROR_WANT_READ)
+			return APR_EGENERAL;
+		/* in the handshake OpenSSL has written before it wants to read, and the client waits for it */
+		apr_status_t rv = srv_tls_flush(c);
+		if (rv != APR_SUCCESS)
+			return rv;
+		char in[OIDC_TEST_SRV_READ_BUF];
+		apr_size_t got = sizeof(in);
+		rv = apr_socket_recv(c->sock, in, &got);
+		if (rv != APR_SUCCESS)
+			return rv;
+		if ((got == 0) || (BIO_write(c->in, in, (int)got) != (int)got))
+			return APR_EGENERAL;
+	}
+}
+
+/* with TLS, what is sent here goes out when the connection is closed, together with the close_notify that follows it:
+ * the client waits for all of it, so nothing is written after it may have closed its end */
+static void srv_send(srv_conn_t *c, const char *buf, apr_size_t len) {
+	if (c->ssl == NULL)
+		(void)srv_send_all(c->sock, buf, len);
+	else if (len <= INT_MAX)
+		(void)SSL_write(c->ssl, buf, (int)len);
+}
+
+static int srv_tls_open(oidc_test_http_server_t *s, srv_conn_t *c) {
+	c->ssl = SSL_new(s->tls);
+	c->in = BIO_new(BIO_s_mem());
+	c->out = BIO_new(BIO_s_mem());
+	if ((c->ssl == NULL) || (c->in == NULL) || (c->out == NULL)) {
+		BIO_free(c->in);
+		BIO_free(c->out);
+		SSL_free(c->ssl);
+		c->ssl = NULL;
+		return 0;
+	}
+	/* the SSL owns the BIOs from here */
+	SSL_set_bio(c->ssl, c->in, c->out);
+	SSL_set_accept_state(c->ssl);
+	return 1;
+}
+
+/* served: whether a response was sent, which then goes out, followed by a close_notify */
+static void srv_close(srv_conn_t *c, int served) {
+	if (c->ssl != NULL) {
+		if (served) {
+			(void)SSL_shutdown(c->ssl);
+			(void)srv_tls_flush(c);
+		}
+		SSL_free(c->ssl);
+		c->ssl = NULL;
+	}
+	apr_socket_close(c->sock);
+}
+
 /* read until \r\n\r\n; on success returns header length (incl. terminator), -1 on failure */
-static apr_ssize_t srv_read_headers(apr_socket_t *sock, char *buf, apr_size_t cap, apr_size_t *received_total) {
+static apr_ssize_t srv_read_headers(srv_conn_t *conn, char *buf, apr_size_t cap, apr_size_t *received_total) {
 	apr_size_t total = 0;
 	while (total < cap) {
 		apr_size_t want = cap - total;
-		apr_status_t rv = apr_socket_recv(sock, buf + total, &want);
+		apr_status_t rv = srv_recv(conn, buf + total, &want);
 		if (rv != APR_SUCCESS || want == 0)
 			return -1;
 		total += want;
@@ -71,7 +183,7 @@ static apr_ssize_t srv_read_headers(apr_socket_t *sock, char *buf, apr_size_t ca
 }
 
 static void srv_parse_request(apr_pool_t *p, oidc_test_http_captured_t *cap, char *headers, apr_size_t headers_len,
-			      const char *trailing_body, apr_size_t trailing_body_len, apr_socket_t *sock) {
+			      const char *trailing_body, apr_size_t trailing_body_len, srv_conn_t *conn) {
 	cap->headers = apr_table_make(p, 16);
 
 	/* request line: METHOD<sp>PATH<sp>HTTP/1.x\r\n */
@@ -125,7 +237,7 @@ static void srv_parse_request(apr_pool_t *p, oidc_test_http_captured_t *cap, cha
 		}
 		while (got < content_length) {
 			apr_size_t want = content_length - got;
-			apr_status_t rv = apr_socket_recv(sock, body + got, &want);
+			apr_status_t rv = srv_recv(conn, body + got, &want);
 			if (rv != APR_SUCCESS || want == 0)
 				break;
 			got += want;
@@ -175,7 +287,7 @@ static int srv_append_hdr(void *rec, const char *key, const char *value) {
 	return 1;
 }
 
-static void srv_send_response(oidc_test_http_server_t *s, const oidc_test_http_response_t *r, apr_socket_t *sock) {
+static void srv_send_response(oidc_test_http_server_t *s, const oidc_test_http_response_t *r, srv_conn_t *conn) {
 	apr_size_t body_len = r->body ? strlen(r->body) : 0;
 	srv_hdr_acc_t acc = {s->pool, NULL};
 	if (r->extra_headers != NULL)
@@ -199,12 +311,9 @@ static void srv_send_response(oidc_test_http_server_t *s, const oidc_test_http_r
 		    "Connection: close\r\n\r\n", NULL);
 	}
 
-	apr_size_t hl = strlen(head);
-	apr_socket_send(sock, head, &hl);
-	if (body_len > 0) {
-		apr_size_t bl = body_len;
-		apr_socket_send(sock, r->body, &bl);
-	}
+	srv_send(conn, head, strlen(head));
+	if (body_len > 0)
+		srv_send(conn, r->body, body_len);
 }
 
 static void *APR_THREAD_FUNC srv_run(apr_thread_t *t, void *data) {
@@ -224,11 +333,18 @@ static void *APR_THREAD_FUNC srv_run(apr_thread_t *t, void *data) {
 		/* short timeouts so a misbehaving test doesn't hang the suite */
 		apr_socket_timeout_set(conn, apr_time_from_sec(5));
 
+		srv_conn_t c = {conn, NULL, NULL, NULL};
+		if ((s->tls != NULL) && (srv_tls_open(s, &c) == 0)) {
+			apr_socket_close(conn);
+			break;
+		}
+
 		char *buf = apr_palloc(s->pool, OIDC_TEST_SRV_READ_BUF);
 		apr_size_t received_total = 0;
-		apr_ssize_t hdr_end = srv_read_headers(conn, buf, OIDC_TEST_SRV_READ_BUF, &received_total);
+		/* with TLS this is where a client that refuses the certificate gives up */
+		apr_ssize_t hdr_end = srv_read_headers(&c, buf, OIDC_TEST_SRV_READ_BUF, &received_total);
 		if (hdr_end < 0) {
-			apr_socket_close(conn);
+			srv_close(&c, 0);
 			break;
 		}
 		/* NUL-terminate inside the header block (replacing the final '\n' of the
@@ -239,29 +355,30 @@ static void *APR_THREAD_FUNC srv_run(apr_thread_t *t, void *data) {
 		const char *trailing = (trailing_len > 0) ? (buf + hdr_end) : NULL;
 
 		oidc_test_http_captured_t *cap = &s->captured[i];
-		srv_parse_request(s->pool, cap, buf, (apr_size_t)hdr_end, trailing, trailing_len, conn);
+		srv_parse_request(s->pool, cap, buf, (apr_size_t)hdr_end, trailing, trailing_len, &c);
 		if ((cap->method != NULL) && (cap->path != NULL))
 			s->captured_count = i + 1;
 
 		if (s->responses[i].on_request != NULL)
 			s->responses[i].on_request(s->responses[i].on_request_data);
 
-		srv_send_response(s, &s->responses[i], conn);
+		srv_send_response(s, &s->responses[i], &c);
 
-		apr_socket_close(conn);
+		srv_close(&c, 1);
 	}
 
 	apr_thread_exit(t, APR_SUCCESS);
 	return NULL;
 }
 
-oidc_test_http_server_t *oidc_test_http_server_start_seq(apr_pool_t *pool, const oidc_test_http_response_t *responses,
-							 int n_responses) {
+static oidc_test_http_server_t *srv_start(apr_pool_t *pool, const oidc_test_http_response_t *responses, int n_responses,
+					  SSL_CTX *tls) {
 	if ((responses == NULL) || (n_responses < 1))
 		return NULL;
 
 	oidc_test_http_server_t *s = apr_pcalloc(pool, sizeof(*s));
 	s->pool = pool;
+	s->tls = tls;
 	s->responses = responses;
 	s->n_responses = n_responses;
 	s->captured = apr_pcalloc(pool, sizeof(oidc_test_http_captured_t) * n_responses);
@@ -288,6 +405,40 @@ oidc_test_http_server_t *oidc_test_http_server_start_seq(apr_pool_t *pool, const
 	return s;
 }
 
+oidc_test_http_server_t *oidc_test_http_server_start_seq(apr_pool_t *pool, const oidc_test_http_response_t *responses,
+							 int n_responses) {
+	return srv_start(pool, responses, n_responses, NULL);
+}
+
+#if OIDC_TEST_SRV_TLS
+static apr_status_t srv_tls_ctx_free(void *data) {
+	SSL_CTX_free((SSL_CTX *)data);
+	return APR_SUCCESS;
+}
+#endif
+
+oidc_test_http_server_t *oidc_test_http_server_start_tls(apr_pool_t *pool, const oidc_test_http_response_t *responses,
+							 int n_responses, const char *cert_file, const char *key_file) {
+#if OIDC_TEST_SRV_TLS
+	SSL_CTX *ctx = SSL_CTX_new(TLS_server_method());
+	if (ctx == NULL)
+		return NULL;
+	/* freed with the pool, after the server thread that uses it has been joined by stop() */
+	apr_pool_cleanup_register(pool, ctx, srv_tls_ctx_free, apr_pool_cleanup_null);
+	if ((SSL_CTX_use_certificate_file(ctx, cert_file, SSL_FILETYPE_PEM) != 1) ||
+	    (SSL_CTX_use_PrivateKey_file(ctx, key_file, SSL_FILETYPE_PEM) != 1))
+		return NULL;
+	return srv_start(pool, responses, n_responses, ctx);
+#else
+	(void)pool;
+	(void)responses;
+	(void)n_responses;
+	(void)cert_file;
+	(void)key_file;
+	return NULL;
+#endif
+}
+
 oidc_test_http_server_t *oidc_test_http_server_start(apr_pool_t *pool, const oidc_test_http_response_t *response) {
 	return oidc_test_http_server_start_seq(pool, response, 1);
 }
@@ -299,7 +450,7 @@ int oidc_test_http_server_port(const oidc_test_http_server_t *s) {
 const char *oidc_test_http_server_url(const oidc_test_http_server_t *s, apr_pool_t *pool) {
 	if (s == NULL)
 		return NULL;
-	return apr_psprintf(pool, "http://127.0.0.1:%d", (int)s->port);
+	return apr_psprintf(pool, "%s://127.0.0.1:%d", (s->tls != NULL) ? "https" : "http", (int)s->port);
 }
 
 const oidc_test_http_captured_t *oidc_test_http_server_wait(oidc_test_http_server_t *s) {

@@ -44,7 +44,8 @@
  *     // assert on cap->method, cap->path, cap->headers, cap->body
  *     oidc_test_http_server_stop(srv);
  *
- * Plaintext only — TLS coverage is out of scope for this fixture.
+ * oidc_test_http_server_start_tls serves the same over TLS, for the requests that the module sends to an https URL
+ * only (WebFinger); the client has to be told not to validate the server's certificate, which is self-signed.
  */
 
 #ifndef _MOD_AUTH_OPENIDC_TEST_HTTP_SERVER_H_
@@ -89,10 +90,17 @@ oidc_test_http_server_t *oidc_test_http_server_start(apr_pool_t *pool, const oid
 oidc_test_http_server_t *oidc_test_http_server_start_seq(apr_pool_t *pool, const oidc_test_http_response_t *responses,
 							 int n_responses);
 
+/*
+ * As oidc_test_http_server_start_seq, over TLS: the server presents the certificate and the private key in the PEM
+ * files given. Returns NULL also when they cannot be loaded.
+ */
+oidc_test_http_server_t *oidc_test_http_server_start_tls(apr_pool_t *pool, const oidc_test_http_response_t *responses,
+							 int n_responses, const char *cert_file, const char *key_file);
+
 /* The kernel-assigned port the server bound to. */
 int oidc_test_http_server_port(const oidc_test_http_server_t *s);
 
-/* "http://127.0.0.1:<port>" allocated in `pool`. */
+/* "http://127.0.0.1:<port>", or "https://127.0.0.1:<port>" for a TLS server, allocated in `pool`. */
 const char *oidc_test_http_server_url(const oidc_test_http_server_t *s, apr_pool_t *pool);
 
 /*

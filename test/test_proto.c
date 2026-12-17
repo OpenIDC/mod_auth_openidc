@@ -2417,6 +2417,78 @@ START_TEST(test_proto_discovery_account_unreachable_endpoint) {
 }
 END_TEST
 
+#if OPENSSL_VERSION_NUMBER >= 0x10100000L
+#define E2E_WEBFINGER_REL "&rel=http%3A%2F%2Fopenid.net%2Fspecs%2Fconnect%2F1.0%2Fissuer"
+
+/* OpenID Connect Discovery 1.0 section 2: the issuer of an account or a URL is asked of its host, at an https URL */
+START_TEST(test_proto_discovery_webfinger) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_provider_t *provider = oidc_cfg_provider_get(c);
+	const char *cert = apr_psprintf(r->pool, "%s/certificate.pem", oidc_test_srcdir());
+	const char *key = apr_psprintf(r->pool, "%s/private.pem", oidc_test_srcdir());
+	oidc_test_http_response_t resp = {.status_code = 200,
+					  .content_type = "application/jrd+json",
+					  .body = "{\"links\":[{\"rel\":\"http://openid.net/specs/connect/1.0/"
+						  "issuer\",\"href\":\"https://op.example.com\"}]}"};
+	oidc_test_http_server_t *srv = NULL;
+	char *issuer = NULL;
+	int port = 0;
+
+	/* the server's certificate is self-signed */
+	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
+
+	/* an account: the resource is "acct:" and the account, the host what follows its "@" */
+	srv = oidc_test_http_server_start_tls(r->pool, &resp, 1, cert, key);
+	ck_assert_ptr_nonnull(srv);
+	port = oidc_test_http_server_port(srv);
+	ck_assert_int_eq(
+	    oidc_proto_discovery_account_based(r, c, apr_psprintf(r->pool, "alice@127.0.0.1:%d", port), &issuer), TRUE);
+	ck_assert_str_eq(issuer, "https://op.example.com");
+	ck_assert_int_eq(oidc_test_http_server_request_count(srv), 1);
+	ck_assert_str_eq(oidc_test_http_server_wait(srv)->method, "GET");
+	ck_assert_str_eq(oidc_test_http_server_wait(srv)->path,
+			 apr_psprintf(r->pool, "/.well-known/webfinger?resource=acct%%3Aalice%%40127.0.0.1%%3A%d%s",
+				      port, E2E_WEBFINGER_REL));
+	oidc_test_http_server_stop(srv);
+
+	/* a URL: the resource is the URL, the host that of the URL, with its port */
+	srv = oidc_test_http_server_start_tls(r->pool, &resp, 1, cert, key);
+	ck_assert_ptr_nonnull(srv);
+	port = oidc_test_http_server_port(srv);
+	issuer = NULL;
+	ck_assert_int_eq(
+	    oidc_proto_discovery_url_based(r, c, apr_psprintf(r->pool, "https://127.0.0.1:%d/joe", port), &issuer),
+	    TRUE);
+	ck_assert_str_eq(issuer, "https://op.example.com");
+	ck_assert_int_eq(oidc_test_http_server_request_count(srv), 1);
+	ck_assert_str_eq(oidc_test_http_server_wait(srv)->path,
+			 apr_psprintf(r->pool,
+				      "/.well-known/webfinger?resource=https%%3A%%2F%%2F127.0.0.1%%3A%d%%2Fjoe%s", port,
+				      E2E_WEBFINGER_REL));
+	oidc_test_http_server_stop(srv);
+
+	/* with validation on, the self-signed certificate is refused and no request is made; without a retry, which
+	 * would wait for a server that has given up */
+	oidc_http_timeout_t *timeout = oidc_cfg_http_timeout_short_get(c);
+	int retries = timeout->retries;
+	timeout->retries = 0;
+	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 1);
+	srv = oidc_test_http_server_start_tls(r->pool, &resp, 1, cert, key);
+	ck_assert_ptr_nonnull(srv);
+	port = oidc_test_http_server_port(srv);
+	issuer = NULL;
+	ck_assert_int_eq(
+	    oidc_proto_discovery_account_based(r, c, apr_psprintf(r->pool, "alice@127.0.0.1:%d", port), &issuer),
+	    FALSE);
+	ck_assert_ptr_null(issuer);
+	ck_assert_int_eq(oidc_test_http_server_request_count(srv), 0);
+	oidc_test_http_server_stop(srv);
+	timeout->retries = retries;
+}
+END_TEST
+#endif
+
 /* internal helper exposed by src/proto/discovery.c for unit-testing the webfinger response parser */
 extern apr_byte_t oidc_proto_discovery_webfinger_issuer_get(request_rec *r, const char *response, char **issuer);
 
@@ -6612,6 +6684,9 @@ int main(void) {
 	tcase_add_test(core, test_proto_dpop_use_nonce_missing_header);
 	tcase_add_test(core, test_proto_discovery_account_no_at_sign);
 	tcase_add_test(core, test_proto_discovery_account_unreachable_endpoint);
+#if OPENSSL_VERSION_NUMBER >= 0x10100000L
+	tcase_add_test(core, test_proto_discovery_webfinger);
+#endif
 	tcase_add_test(core, test_proto_discovery_url_unreachable_endpoint);
 	tcase_add_test(core, test_proto_discovery_webfinger_issuer_get_happy);
 	tcase_add_test(core, test_proto_discovery_webfinger_issuer_get_invalid_json);
