@@ -344,7 +344,14 @@ static int oidc_config_ensure_crypto_passphrase(server_rec *s, oidc_cfg_t *cfg, 
 	if (oidc_cfg_crypto_passphrase_secret1_get(cfg) == NULL) {
 		if (!auto_generate)
 			return OK;
-		oidc_cfg_crypto_passphrase_secret1_set(cfg, oidc_util_rand_hex_str(NULL, s->process->pool, 32));
+		const char *generated = oidc_util_rand_hex_str(NULL, s->process->pool, 32);
+		/* refused here, by name: without it the server would start, and fail every request that needs it */
+		if (generated == NULL) {
+			oidc_check_serror(s, "'" OIDCCryptoPassphrase
+					     "' is not set and no passphrase could be generated: no random bytes");
+			return HTTP_INTERNAL_SERVER_ERROR;
+		}
+		oidc_cfg_crypto_passphrase_secret1_set(cfg, generated);
 	}
 
 	/* a passphrase that is too short to derive a key from in FIPS mode, the previous one included: refused
