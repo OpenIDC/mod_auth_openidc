@@ -3439,35 +3439,36 @@ START_TEST(test_proto_response_code_token_response_checked) {
 	const char *secret = "code-flow-shared-secret-token-response-checked";
 
 	/* each attempt has a nonce of its own: a nonce that was seen before is refused as a replay, whatever else
-	 * may be wrong with the response */
+	 * may be wrong with the response; and none that another test uses, since a cache that is not shm keeps
+	 * them across tests */
 	oidc_test_http_response_t resps[4] = {
 	    /* an at_hash of another access token */
 	    {.status_code = 200,
 	     .content_type = "application/json",
 	     .body = apr_psprintf(r->pool, "{\"access_token\":\"AT-1\",\"token_type\":\"Bearer\",\"id_token\":\"%s\"}",
-				  e2e_sign_hybrid_idtoken(r, secret, "nonce-1", NULL, "AT-OTHER"))},
+				  e2e_sign_hybrid_idtoken(r, secret, "nonce-tr-1", NULL, "AT-OTHER"))},
 	    /* a c_hash of another code */
 	    {.status_code = 200,
 	     .content_type = "application/json",
 	     .body = apr_psprintf(r->pool, "{\"access_token\":\"AT-2\",\"token_type\":\"Bearer\",\"id_token\":\"%s\"}",
-				  e2e_sign_hybrid_idtoken(r, secret, "nonce-2", "code-other", "AT-2"))},
+				  e2e_sign_hybrid_idtoken(r, secret, "nonce-tr-2", "code-other", "AT-2"))},
 	    /* no access token */
 	    {.status_code = 200,
 	     .content_type = "application/json",
 	     .body = apr_psprintf(r->pool, "{\"token_type\":\"Bearer\",\"id_token\":\"%s\"}",
-				  e2e_sign_hybrid_idtoken(r, secret, "nonce-3", NULL, NULL))},
+				  e2e_sign_hybrid_idtoken(r, secret, "nonce-tr-3", NULL, NULL))},
 	    /* all is well */
 	    {.status_code = 200,
 	     .content_type = "application/json",
 	     .body = apr_psprintf(r->pool,
 				  "{\"access_token\":\"AT-4\",\"token_type\":\"Bearer\",\"expires_in\":3600,"
 				  "\"scope\":\"openid email\",\"id_token\":\"%s\"}",
-				  e2e_sign_hybrid_idtoken(r, secret, "nonce-4", "code-4", "AT-4"))}};
+				  e2e_sign_hybrid_idtoken(r, secret, "nonce-tr-4", "code-4", "AT-4"))}};
 	oidc_test_http_server_t *srv = oidc_test_http_server_start_seq(r->pool, resps, 4);
 	ck_assert_ptr_nonnull(srv);
 	oidc_proto_state_t *ps[4];
 	for (int i = 0; i < 4; i++)
-		ps[i] = e2e_make_hybrid_proto_state(r, c, "code", apr_psprintf(r->pool, "nonce-%d", i + 1), secret);
+		ps[i] = e2e_make_hybrid_proto_state(r, c, "code", apr_psprintf(r->pool, "nonce-tr-%d", i + 1), secret);
 	oidc_cfg_provider_token_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 	oidc_jwt_t *jwt = NULL;
@@ -5271,11 +5272,14 @@ START_TEST(test_proto_fault_request_object) {
 	ck_assert_uint_eq(oidc_test_fault_fired("RAND_bytes"), 1);
 	oidc_test_fault_clear();
 
-	/* it cannot be stored under that reference: the provider would find nothing behind it */
-	oidc_test_fault_arm("apr_global_mutex_lock", 0, 1);
-	e2e_request_object_refused(r, c, provider, by_reference, "state-rof-2");
-	ck_assert_uint_eq(oidc_test_fault_fired("apr_global_mutex_lock"), 1);
-	oidc_test_fault_clear();
+	/* it cannot be stored under that reference: the provider would find nothing behind it; the store is made to
+	 * fail through the lock of the shm cache, which another cache backend does not take */
+	if (oidc_test_cache_is_shm() == TRUE) {
+		oidc_test_fault_arm("apr_global_mutex_lock", 0, 1);
+		e2e_request_object_refused(r, c, provider, by_reference, "state-rof-2");
+		ck_assert_uint_eq(oidc_test_fault_fired("apr_global_mutex_lock"), 1);
+		oidc_test_fault_clear();
+	}
 
 	/* it cannot be serialized, unsigned or signed; nor encrypted then, which used to go on with nothing to
 	 * encrypt */
