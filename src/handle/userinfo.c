@@ -275,6 +275,31 @@ static int oidc_userinfo_signed_jwt_cache_ttl(const request_rec *r) {
 }
 
 /*
+ * add the claims that a signed JWT carries when the userinfo claims do not set them: a jti, the time it is issued
+ * at, and the expiry of the access token or a default one; returns FALSE when no jti can be generated
+ */
+static apr_byte_t oidc_userinfo_signed_jwt_defaults_set(request_rec *r, const oidc_session_t *session,
+							oidc_json_t *payload) {
+	if (oidc_json_object_get(payload, OIDC_CLAIM_JTI) == NULL) {
+		const char *jti = oidc_proto_jti_gen(r);
+		if (jti == NULL)
+			return FALSE;
+		oidc_json_object_set_new(payload, OIDC_CLAIM_JTI, oidc_json_string(jti));
+	}
+	if (oidc_json_object_get(payload, OIDC_CLAIM_IAT) == NULL)
+		oidc_json_object_set_new(payload, OIDC_CLAIM_IAT, oidc_json_integer(apr_time_sec(apr_time_now())));
+	if (oidc_json_object_get(payload, OIDC_CLAIM_EXP) == NULL) {
+		const apr_time_t access_token_expires = oidc_session_get_access_token_expires(r, session);
+		oidc_json_object_set_new(
+		    payload, OIDC_CLAIM_EXP,
+		    oidc_json_integer(access_token_expires > 0
+					  ? apr_time_sec(access_token_expires)
+					  : apr_time_sec(apr_time_now()) + OIDC_USERINFO_SIGNED_JWT_EXP_DEFAULT));
+	}
+	return TRUE;
+}
+
+/*
  * create a signed JWT with s_claims payload and return the serialized form in cser
  */
 static apr_byte_t oidc_userinfo_create_signed_jwt(request_rec *r, oidc_cfg_t *cfg, const oidc_session_t *session,
@@ -283,7 +308,6 @@ static apr_byte_t oidc_userinfo_create_signed_jwt(request_rec *r, oidc_cfg_t *cf
 	oidc_jwt_t *jwt = NULL;
 	oidc_jwk_t *jwk = NULL;
 	oidc_jose_error_t err;
-	apr_time_t access_token_expires = -1;
 	char *key = NULL;
 	int ttl = 0;
 	int exp = 0;
@@ -317,24 +341,8 @@ static apr_byte_t oidc_userinfo_create_signed_jwt(request_rec *r, oidc_cfg_t *cf
 		goto end;
 	}
 
-	if (oidc_json_object_get(jwt->payload.value.json, OIDC_CLAIM_JTI) == NULL) {
-		const char *jti = oidc_proto_jti_gen(r);
-		if (jti == NULL)
-			goto end;
-		oidc_json_object_set_new(jwt->payload.value.json, OIDC_CLAIM_JTI, oidc_json_string(jti));
-	}
-	if (oidc_json_object_get(jwt->payload.value.json, OIDC_CLAIM_IAT) == NULL) {
-		oidc_json_object_set_new(jwt->payload.value.json, OIDC_CLAIM_IAT,
-					 oidc_json_integer(apr_time_sec(apr_time_now())));
-	}
-	if (oidc_json_object_get(jwt->payload.value.json, OIDC_CLAIM_EXP) == NULL) {
-		access_token_expires = oidc_session_get_access_token_expires(r, session);
-		oidc_json_object_set_new(
-		    jwt->payload.value.json, OIDC_CLAIM_EXP,
-		    oidc_json_integer(access_token_expires > 0
-					  ? apr_time_sec(access_token_expires)
-					  : apr_time_sec(apr_time_now()) + OIDC_USERINFO_SIGNED_JWT_EXP_DEFAULT));
-	}
+	if (oidc_userinfo_signed_jwt_defaults_set(r, session, jwt->payload.value.json) == FALSE)
+		goto end;
 
 	if (oidc_proto_jwt_sign_and_serialize(r, jwk, jwt, cser) == FALSE)
 		goto end;
