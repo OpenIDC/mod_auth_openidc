@@ -41,6 +41,7 @@
  *
  **************************************************************************/
 
+#include <limits.h>
 #include <openssl/evp.h>
 #include <openssl/hmac.h>
 
@@ -2482,6 +2483,8 @@ START_TEST(test_proto_token_endpoint_request_success) {
 	apr_table_setn(params, OIDC_PROTO_GRANT_TYPE, OIDC_PROTO_GRANT_TYPE_AUTHZ_CODE);
 	apr_table_setn(params, OIDC_PROTO_CODE, "the-code");
 	apr_table_setn(params, OIDC_PROTO_REDIRECT_URI, "https://rp.example.com/cb");
+	/* OIDCProviderTokenEndpointParams, with nothing to decode in it: the ap_unescape_url stub does not decode */
+	oidc_cfg_provider_token_endpoint_params_set(r->pool, provider, "audience=api&extra=x");
 
 	char *id_token = NULL, *access_token = NULL, *token_type = NULL, *refresh_token = NULL, *scope = NULL;
 	int expires_in = -1;
@@ -2498,6 +2501,8 @@ START_TEST(test_proto_token_endpoint_request_success) {
 	ck_assert_str_eq(cap->method, "POST");
 	ck_assert_msg(_oidc_strstr(cap->body, "grant_type=authorization_code") != NULL, "grant_type sent in form body");
 	ck_assert_msg(_oidc_strstr(cap->body, "code=the-code") != NULL, "code sent in form body");
+	ck_assert_msg(_oidc_strstr(cap->body, "audience=api") != NULL, "%s", cap->body);
+	ck_assert_msg(_oidc_strstr(cap->body, "extra=x") != NULL, "%s", cap->body);
 
 	oidc_test_http_server_stop(srv);
 }
@@ -2559,6 +2564,7 @@ START_TEST(test_proto_token_refresh_request_success) {
 	ck_assert_msg(_oidc_strstr(cap->body, "grant_type=refresh_token") != NULL,
 		      "refresh grant_type sent in form body");
 	ck_assert_msg(_oidc_strstr(cap->body, "refresh_token=OLD-RT") != NULL, "old refresh_token sent in form body");
+	ck_assert_msg(_oidc_strstr(cap->body, "scope=openid") != NULL, "scope sent in form body: %s", cap->body);
 
 	oidc_test_http_server_stop(srv);
 }
@@ -2610,6 +2616,62 @@ START_TEST(test_proto_token_endpoint_request_unsupported_token_type) {
 	ck_assert_str_eq(token_type, "bearer");
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
+
+	/* and so is a DPoP token */
+	resp.body = "{\"access_token\":\"AT-DPOP\",\"token_type\":\"DPoP\",\"id_token\":\"dummy\"}";
+	srv = oidc_test_http_server_start(r->pool, &resp);
+	ck_assert_ptr_nonnull(srv);
+	oidc_cfg_provider_token_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
+	ck_assert_int_eq(oidc_proto_token_endpoint_request(r, c, provider, params, &id_token, &access_token,
+							   &token_type, &expires_in, &refresh_token, &scope),
+			 TRUE);
+	ck_assert_str_eq(access_token, "AT-DPOP");
+	ck_assert_str_eq(token_type, "DPoP");
+	(void)oidc_test_http_server_wait(srv);
+	oidc_test_http_server_stop(srv);
+}
+END_TEST
+
+/* "expires_in" as a number, as a string (as old Entra ID / Azure AD versions send it), absent and out of range */
+START_TEST(test_proto_token_endpoint_request_expires_in) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_provider_t *provider = oidc_cfg_provider_get(c);
+	const struct {
+		const char *value;
+		int expected;
+	} cases[] = {
+	    {"3599", 3599},	      {"\"3598\"", 3598},	 {NULL, -1},	 {"\"soon\"", -1},
+	    {"99999999999", INT_MAX}, {"-99999999999", INT_MIN}, {"[3600]", -1},
+	};
+
+	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+		oidc_test_http_response_t resp = {
+		    .status_code = 200,
+		    .content_type = "application/json",
+		    .body = cases[i].value
+				? apr_psprintf(r->pool,
+					       "{\"access_token\":\"AT\",\"token_type\":\"Bearer\",\"expires_in\":%s}",
+					       cases[i].value)
+				: "{\"access_token\":\"AT\",\"token_type\":\"Bearer\"}"};
+		oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
+		ck_assert_ptr_nonnull(srv);
+		oidc_cfg_provider_token_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
+		oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
+
+		apr_table_t *params = apr_table_make(r->pool, 2);
+		apr_table_setn(params, OIDC_PROTO_GRANT_TYPE, OIDC_PROTO_GRANT_TYPE_AUTHZ_CODE);
+		apr_table_setn(params, OIDC_PROTO_CODE, "the-code");
+		char *id_token = NULL, *access_token = NULL, *token_type = NULL, *refresh_token = NULL, *scope = NULL;
+		int expires_in = 42;
+		ck_assert_int_eq(oidc_proto_token_endpoint_request(r, c, provider, params, &id_token, &access_token,
+								   &token_type, &expires_in, &refresh_token, &scope),
+				 TRUE);
+		ck_assert_msg(expires_in == cases[i].expected, "%s: %d", cases[i].value ? cases[i].value : "(none)",
+			      expires_in);
+		(void)oidc_test_http_server_wait(srv);
+		oidc_test_http_server_stop(srv);
+	}
 }
 END_TEST
 
@@ -2833,14 +2895,14 @@ static const char *e2e_half_hash_b64url(request_rec *r, const char *value) {
 
 /* build an HS256-signed id_token for the hybrid flows: standard claims plus
  * nonce and optional c_hash/at_hash values */
-static char *e2e_sign_hybrid_idtoken(request_rec *r, const char *secret, const char *nonce, const char *code,
-				     const char *access_token) {
+static char *e2e_hybrid_idtoken(request_rec *r, const char *secret, const char *nonce, const char *code,
+				const char *access_token, apr_byte_t sign) {
 	oidc_jose_error_t err;
 	oidc_jwk_t *jwk = NULL;
 	ck_assert_int_eq(oidc_util_key_symmetric_create(r, secret, 0, NULL, TRUE, &jwk), TRUE);
 
 	oidc_jwt_t *jwt = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
-	jwt->header.alg = apr_pstrdup(r->pool, "HS256");
+	jwt->header.alg = apr_pstrdup(r->pool, sign ? "HS256" : "none");
 	apr_time_t now = apr_time_sec(apr_time_now());
 	oidc_json_object_set_new(jwt->payload.value.json, "iss", oidc_json_string("https://idp.example.com"));
 	oidc_json_object_set_new(jwt->payload.value.json, "aud", oidc_json_string("client_id"));
@@ -2859,12 +2921,18 @@ static char *e2e_sign_hybrid_idtoken(request_rec *r, const char *secret, const c
 	jwt->payload.iat = now;
 	jwt->payload.exp = now + 600;
 
-	ck_assert_int_eq(oidc_jose_jwt_sign(r->pool, jwt, jwk, FALSE, &err), TRUE);
+	if (sign)
+		ck_assert_int_eq(oidc_jose_jwt_sign(r->pool, jwt, jwk, FALSE, &err), TRUE);
 	char *cser = oidc_jose_jwt_serialize(r->pool, jwt, &err);
 	ck_assert_ptr_nonnull(cser);
 	oidc_jose_jwk_destroy(jwk);
 	oidc_jose_jwt_destroy(jwt);
 	return cser;
+}
+
+static char *e2e_sign_hybrid_idtoken(request_rec *r, const char *secret, const char *nonce, const char *code,
+				     const char *access_token) {
+	return e2e_hybrid_idtoken(r, secret, nonce, code, access_token, TRUE);
 }
 
 /* common setup for the hybrid tests: client secret, PKCE off, unique nonce */
@@ -3037,6 +3105,190 @@ START_TEST(test_proto_response_code_mismatch_refused_before_redeeming) {
 	oidc_test_http_server_stop(srv);
 	oidc_jose_jwt_destroy(jwt);
 	oidc_proto_state_destroy(ps);
+}
+END_TEST
+
+/* the token request of the code flow carries the grant type, the code, the redirect URI and, with PKCE, the code
+ * verifier; the state only with OIDCMetadataDir, where it tells the providers apart */
+START_TEST(test_proto_response_code_token_request) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_provider_t *provider = oidc_cfg_provider_get(c);
+	const char *secret = "code-flow-shared-secret-token-request";
+	const char *nonce = "nonce-token-request";
+	const char *verifier = "the-code-verifier-0123456789-0123456789-0123";
+
+	oidc_proto_state_t *ps = e2e_make_hybrid_proto_state(r, c, "code", nonce, secret);
+	ck_assert_ptr_null(oidc_cfg_provider_pkce_set(r->pool, provider, "S256"));
+	oidc_proto_state_set_pkce_state(ps, verifier);
+	oidc_test_http_response_t resp = {
+	    .status_code = 200,
+	    .content_type = "application/json",
+	    .body =
+		apr_psprintf(r->pool, "{\"access_token\":\"AT-TR-1\",\"token_type\":\"Bearer\",\"id_token\":\"%s\"}",
+			     e2e_sign_hybrid_idtoken(r, secret, nonce, NULL, "AT-TR-1"))};
+	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
+	ck_assert_ptr_nonnull(srv);
+	oidc_cfg_provider_token_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
+	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
+
+	oidc_jwt_t *jwt = NULL;
+	ck_assert_int_eq(
+	    oidc_proto_response_code(r, c, ps, provider, e2e_code_response_params(r, "code-tr", NULL), "query", &jwt),
+	    TRUE);
+
+	const char *body = oidc_test_http_server_wait(srv)->body;
+	ck_assert_ptr_nonnull(_oidc_strstr(body, "grant_type=authorization_code"));
+	ck_assert_ptr_nonnull(_oidc_strstr(body, "code=code-tr"));
+	ck_assert_ptr_nonnull(_oidc_strstr(body, "redirect_uri=https%3A%2F%2Fwww.example.com%2Fprotected%2F"));
+	ck_assert_ptr_nonnull(_oidc_strstr(body, apr_pstrcat(r->pool, "code_verifier=", verifier, NULL)));
+	ck_assert_msg(_oidc_strstr(body, "state=") == NULL, "%s", body);
+
+	oidc_test_http_server_stop(srv);
+	oidc_jose_jwt_destroy(jwt);
+	oidc_proto_state_destroy(ps);
+}
+END_TEST
+
+typedef apr_byte_t (*e2e_response_handler_t)(request_rec *, oidc_cfg_t *, const oidc_proto_state_t *, oidc_provider_t *,
+					     apr_table_t *, const char *, oidc_jwt_t **);
+
+/* the authorization response of a hybrid or implicit flow, with the given id_token in it */
+static apr_table_t *e2e_front_channel_params(request_rec *r, apr_byte_t with_code, const char *id_token,
+					     apr_byte_t with_access_token, const char *iss) {
+	apr_table_t *params = apr_table_make(r->pool, 8);
+	apr_table_setn(params, OIDC_PROTO_STATE, "s-1");
+	if (with_code)
+		apr_table_setn(params, OIDC_PROTO_CODE, "the-front-code");
+	if (id_token != NULL)
+		apr_table_setn(params, OIDC_PROTO_ID_TOKEN, id_token);
+	if (with_access_token) {
+		apr_table_setn(params, OIDC_PROTO_ACCESS_TOKEN, "FRONT-AT");
+		apr_table_setn(params, OIDC_PROTO_TOKEN_TYPE, "Bearer");
+	}
+	if (iss != NULL)
+		apr_table_setn(params, OIDC_PROTO_ISS, iss);
+	/* what only the token endpoint returns */
+	apr_table_setn(params, OIDC_PROTO_REFRESH_TOKEN, "FRONT-RT");
+	return params;
+}
+
+/*
+ * the authorization response of a hybrid or implicit flow is refused in another response mode, or without "iss"
+ * when OIDCProviderResponseRequireIss is On, before its code is redeemed, and when its id_token does not carry
+ * the hash of its access token; of the one that fits, what only the token endpoint returns is not taken from it
+ */
+START_TEST(test_proto_response_front_channel_flows) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_provider_t *provider = oidc_cfg_provider_get(c);
+	const char *iss = "https://idp.example.com";
+	const struct {
+		const char *response_type;
+		e2e_response_handler_t handler;
+		apr_byte_t code;	   /* a code, redeemed at the token endpoint */
+		apr_byte_t front_id_token; /* an id_token in the authorization response */
+		apr_byte_t front_at;	   /* an access token in the authorization response */
+	} flows[] = {
+	    {"code id_token", oidc_proto_response_code_idtoken, TRUE, TRUE, FALSE},
+	    {"code token", oidc_proto_response_code_token, TRUE, FALSE, TRUE},
+	    {"code id_token token", oidc_proto_response_code_idtoken_token, TRUE, TRUE, TRUE},
+	    {"id_token token", oidc_proto_response_idtoken_token, FALSE, TRUE, TRUE},
+	    {"id_token", oidc_proto_response_idtoken, FALSE, TRUE, FALSE},
+	};
+
+	ck_assert_ptr_null(oidc_cfg_provider_response_require_iss_set(r->pool, provider, 1));
+
+	for (size_t i = 0; i < sizeof(flows) / sizeof(flows[0]); i++) {
+		const char *rt = flows[i].response_type;
+		const char *secret = apr_psprintf(r->pool, "front-channel-flow-secret-%d-0123456789", (int)i);
+		const char *nonce = apr_psprintf(r->pool, "nonce-front-%d", (int)i);
+		const char *code = flows[i].code ? "the-front-code" : NULL;
+		const char *at = flows[i].front_at ? "FRONT-AT" : NULL;
+		oidc_proto_state_t *ps = e2e_make_hybrid_proto_state(r, c, rt, nonce, secret);
+		const char *id_token =
+		    flows[i].front_id_token ? e2e_sign_hybrid_idtoken(r, secret, nonce, code, at) : NULL;
+		oidc_test_http_server_t *srv = NULL;
+		oidc_jwt_t *jwt = NULL;
+
+		/* scripted for one token request: the one of the response that fits */
+		if (flows[i].code) {
+			oidc_test_http_response_t resp = {
+			    .status_code = 200,
+			    .content_type = "application/json",
+			    .body = flows[i].front_id_token
+					? "{\"access_token\":\"BACK-AT\",\"token_type\":\"Bearer\"}"
+					: apr_psprintf(r->pool,
+						       "{\"access_token\":\"BACK-AT\",\"token_type\":\"Bearer\","
+						       "\"id_token\":\"%s\"}",
+						       e2e_sign_hybrid_idtoken(r, secret, nonce, NULL, "BACK-AT"))};
+			srv = oidc_test_http_server_start(r->pool, &resp);
+			ck_assert_ptr_nonnull(srv);
+			oidc_cfg_provider_token_endpoint_url_set(r->pool, provider,
+								 oidc_test_http_server_url(srv, r->pool));
+			oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
+		}
+
+		ck_assert_msg(
+		    flows[i].handler(r, c, ps, provider,
+				     e2e_front_channel_params(r, flows[i].code, id_token, flows[i].front_at, iss),
+				     "query", &jwt) == FALSE,
+		    "%s: accepted in the query", rt);
+		ck_assert_msg(
+		    flows[i].handler(r, c, ps, provider,
+				     e2e_front_channel_params(r, flows[i].code, id_token, flows[i].front_at, NULL),
+				     "fragment", &jwt) == FALSE,
+		    "%s: accepted without iss", rt);
+
+		/* an unsigned id_token, with the hashes of the code and the access token, under a nonce of its own:
+		 * the code flow takes one only from the token endpoint */
+		if (flows[i].front_id_token) {
+			const char *other_nonce = apr_psprintf(r->pool, "nonce-front-unsigned-%d", (int)i);
+			oidc_proto_state_t *other = e2e_make_hybrid_proto_state(r, c, rt, other_nonce, secret);
+			ck_assert_msg(flows[i].handler(r, c, other, provider,
+						       e2e_front_channel_params(
+							   r, flows[i].code,
+							   e2e_hybrid_idtoken(r, secret, other_nonce, code, at, FALSE),
+							   flows[i].front_at, iss),
+						       "fragment", &jwt) == FALSE,
+				      "%s: accepted an unsigned id_token", rt);
+			oidc_proto_state_destroy(other);
+			oidc_jose_jwt_destroy(jwt);
+			jwt = NULL;
+		}
+
+		/* an id_token with the hash of another access token, under a nonce of its own: it is parsed */
+		if (flows[i].front_id_token && flows[i].front_at) {
+			const char *other_nonce = apr_psprintf(r->pool, "nonce-front-other-%d", (int)i);
+			oidc_proto_state_t *other = e2e_make_hybrid_proto_state(r, c, rt, other_nonce, secret);
+			ck_assert_msg(
+			    flows[i].handler(r, c, other, provider,
+					     e2e_front_channel_params(
+						 r, flows[i].code,
+						 e2e_sign_hybrid_idtoken(r, secret, other_nonce, code, "ANOTHER-AT"),
+						 flows[i].front_at, iss),
+					     "fragment", &jwt) == FALSE,
+			    "%s: accepted with the at_hash of another access token", rt);
+			oidc_proto_state_destroy(other);
+			/* that one is left to the caller to destroy, as oidc_response_flows does */
+			oidc_jose_jwt_destroy(jwt);
+			jwt = NULL;
+		}
+
+		apr_table_t *params = e2e_front_channel_params(r, flows[i].code, id_token, flows[i].front_at, iss);
+		ck_assert_msg(flows[i].handler(r, c, ps, provider, params, "fragment", &jwt) == TRUE, "%s: refused",
+			      rt);
+		ck_assert_ptr_nonnull(jwt);
+		ck_assert_msg(apr_table_get(params, OIDC_PROTO_REFRESH_TOKEN) == NULL,
+			      "%s: front-channel refresh token", rt);
+
+		if (srv != NULL) {
+			ck_assert_int_eq(oidc_test_http_server_request_count(srv), 1);
+			oidc_test_http_server_stop(srv);
+		}
+		oidc_jose_jwt_destroy(jwt);
+		oidc_proto_state_destroy(ps);
+	}
 }
 END_TEST
 
@@ -3531,6 +3783,23 @@ START_TEST(test_proto_userinfo_request_dpop) {
 
 	oidc_test_http_server_stop(srv);
 	oidc_json_decref(userinfo_claims);
+
+	/* the token in a POST body: the proof names that method */
+	oidc_cfg_provider_userinfo_token_method_int_set(provider, OIDC_USER_INFO_TOKEN_METHOD_POST);
+	srv = oidc_test_http_server_start(r->pool, &resp);
+	ck_assert_ptr_nonnull(srv);
+	oidc_cfg_provider_userinfo_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
+	userinfo_claims = NULL;
+	ck_assert_int_eq(oidc_proto_userinfo_request(r, c, provider, "alice", "AT-DPOP", "DPoP", &s_userinfo,
+						     &userinfo_jwt, &userinfo_claims, &response_code),
+			 TRUE);
+	cap = oidc_test_http_server_wait(srv);
+	ck_assert_str_eq(cap->method, "POST");
+	proof = _dpop_payload(r, apr_table_get(cap->headers, OIDC_HTTP_HDR_DPOP));
+	ck_assert_str_eq(oidc_json_string_value(oidc_json_object_get(proof, "htm")), "POST");
+	oidc_json_decref(proof);
+	oidc_test_http_server_stop(srv);
+	oidc_json_decref(userinfo_claims);
 }
 END_TEST
 
@@ -3841,50 +4110,55 @@ START_TEST(test_proto_userinfo_response_signed_jwt_bad_signature) {
 END_TEST
 
 /* an encrypted (JWE) userinfo response is decrypted with the client-secret-derived
- * key before the inner signed JWT is verified */
+ * key, of the size that its "alg" takes, before the inner signed JWT is verified */
 START_TEST(test_proto_userinfo_response_encrypted_jwt) {
 	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const char *secret = "userinfo-jwt-response-secret-32-bytes!";
+	static const char *const algs[] = {"A128KW", "A192KW", "A256KW"};
 	oidc_cfg_provider_client_secret_set(r->pool, provider, secret);
 	ck_assert_ptr_null(oidc_cfg_provider_userinfo_signed_response_alg_set(r->pool, provider, "HS256"));
-	ck_assert_ptr_null(oidc_cfg_provider_userinfo_encrypted_response_alg_set(r->pool, provider, "A256KW"));
 
-	/* wrap the signed JWT in a symmetric JWE the same way the module derives its key */
-	oidc_jose_error_t err;
-	oidc_jwk_t *jwk = NULL;
-	ck_assert_int_eq(oidc_util_key_symmetric_create(r, secret, oidc_jose_alg2keysize("A256KW"),
-							OIDC_JOSE_ALG_SHA256, TRUE, &jwk),
-			 TRUE);
-	oidc_jwt_t *jwe = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
-	jwe->header.alg = apr_pstrdup(r->pool, "A256KW");
-	jwe->header.enc = apr_pstrdup(r->pool, "A256GCM");
-	char *plaintext = e2e_sign_userinfo_jwt(r, secret);
-	char *cser = NULL;
-	ck_assert_int_eq(oidc_jose_jwe_encrypt(r->pool, jwe, jwk, plaintext, (int)_oidc_strlen(plaintext), &cser, &err),
-			 TRUE);
-	oidc_jose_jwk_destroy(jwk);
-	oidc_jose_jwt_destroy(jwe);
+	for (size_t i = 0; i < sizeof(algs) / sizeof(algs[0]); i++) {
+		ck_assert_ptr_null(oidc_cfg_provider_userinfo_encrypted_response_alg_set(r->pool, provider, algs[i]));
 
-	oidc_test_http_response_t resp = {.status_code = 200, .content_type = "application/jwt", .body = cser};
-	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
-	ck_assert_ptr_nonnull(srv);
-	oidc_cfg_provider_userinfo_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
-	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
+		/* wrap the signed JWT in a symmetric JWE the same way the module derives its key */
+		oidc_jose_error_t err;
+		oidc_jwk_t *jwk = NULL;
+		ck_assert_int_eq(oidc_util_key_symmetric_create(r, secret, oidc_jose_alg2keysize(algs[i]),
+								OIDC_JOSE_ALG_SHA256, TRUE, &jwk),
+				 TRUE);
+		oidc_jwt_t *jwe = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
+		jwe->header.alg = apr_pstrdup(r->pool, algs[i]);
+		jwe->header.enc = apr_pstrdup(r->pool, "A256GCM");
+		char *plaintext = e2e_sign_userinfo_jwt(r, secret);
+		char *cser = NULL;
+		ck_assert_int_eq(
+		    oidc_jose_jwe_encrypt(r->pool, jwe, jwk, plaintext, (int)_oidc_strlen(plaintext), &cser, &err),
+		    TRUE);
+		oidc_jose_jwk_destroy(jwk);
+		oidc_jose_jwt_destroy(jwe);
 
-	char *s_userinfo = NULL, *userinfo_jwt = NULL;
-	oidc_json_t *userinfo_claims = NULL;
-	long response_code = 0;
-	ck_assert_int_eq(oidc_proto_userinfo_request(r, c, provider, "alice", "AT", "Bearer", &s_userinfo,
-						     &userinfo_jwt, &userinfo_claims, &response_code),
-			 TRUE);
-	ck_assert_ptr_nonnull(userinfo_claims);
-	ck_assert_str_eq(oidc_json_string_value(oidc_json_object_get(userinfo_claims, "sub")), "alice");
+		oidc_test_http_response_t resp = {.status_code = 200, .content_type = "application/jwt", .body = cser};
+		oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
+		ck_assert_ptr_nonnull(srv);
+		oidc_cfg_provider_userinfo_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
+		oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 
-	oidc_json_decref(userinfo_claims);
-	(void)oidc_test_http_server_wait(srv);
-	oidc_test_http_server_stop(srv);
+		char *s_userinfo = NULL, *userinfo_jwt = NULL;
+		oidc_json_t *userinfo_claims = NULL;
+		long response_code = 0;
+		ck_assert_msg(oidc_proto_userinfo_request(r, c, provider, "alice", "AT", "Bearer", &s_userinfo,
+							  &userinfo_jwt, &userinfo_claims, &response_code) == TRUE,
+			      "%s", algs[i]);
+		ck_assert_ptr_nonnull(userinfo_claims);
+		ck_assert_str_eq(oidc_json_string_value(oidc_json_object_get(userinfo_claims, "sub")), "alice");
+
+		oidc_json_decref(userinfo_claims);
+		(void)oidc_test_http_server_wait(srv);
+		oidc_test_http_server_stop(srv);
+	}
 }
 END_TEST
 
@@ -3983,6 +4257,8 @@ START_TEST(test_proto_userinfo_request_dpop_nonce_retry_still_error) {
 	ck_assert_ptr_nonnull(srv);
 	oidc_cfg_provider_userinfo_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
+	/* a response without "sub" is allowed, so that only the error in it can refuse it */
+	apr_table_setn(r->subprocess_env, "OIDC_NO_USERINFO_SUB", "");
 
 	char *s_userinfo = NULL, *userinfo_jwt = NULL;
 	oidc_json_t *userinfo_claims = NULL;
@@ -3990,7 +4266,9 @@ START_TEST(test_proto_userinfo_request_dpop_nonce_retry_still_error) {
 	ck_assert_int_eq(oidc_proto_userinfo_request(r, c, provider, "alice", "AT-DPOP", "DPoP", &s_userinfo,
 						     &userinfo_jwt, &userinfo_claims, &response_code),
 			 FALSE);
+	ck_assert_int_eq(oidc_test_http_server_request_count(srv), 2);
 
+	apr_table_unset(r->subprocess_env, "OIDC_NO_USERINFO_SUB");
 	oidc_test_http_server_stop(srv);
 }
 END_TEST
@@ -6085,12 +6363,15 @@ int main(void) {
 	tcase_add_test(e2e, test_proto_token_endpoint_request_error);
 	tcase_add_test(e2e, test_proto_token_refresh_request_success);
 	tcase_add_test(e2e, test_proto_token_endpoint_request_unsupported_token_type);
+	tcase_add_test(e2e, test_proto_token_endpoint_request_expires_in);
 	tcase_add_test(e2e, test_proto_token_endpoint_request_dpop_required_but_bearer);
 	tcase_add_test(e2e, test_proto_token_endpoint_request_dpop_required_but_missing_token_type);
 	tcase_add_test(e2e, test_proto_token_endpoint_request_dpop_nonce_retry_new_assertion);
 	tcase_add_test(e2e, test_proto_response_code_missing_access_token);
 	tcase_add_test(e2e, test_proto_response_code_idtoken_happy);
 	tcase_add_test(e2e, test_proto_response_code_iss_required);
+	tcase_add_test(e2e, test_proto_response_code_token_request);
+	tcase_add_test(e2e, test_proto_response_front_channel_flows);
 	tcase_add_test(e2e, test_proto_response_code_mismatch_refused_before_redeeming);
 	tcase_add_test(e2e, test_proto_response_code_token_response_checked);
 	tcase_add_test(e2e, test_proto_response_code_idtoken_c_hash_checked);
