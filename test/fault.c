@@ -343,6 +343,8 @@ OIDC_TEST_FAULT_WRAP(int, deflateInit2_,
 OIDC_TEST_FAULT_WRAP(int, deflate, (z_streamp strm, int flush), (strm, flush), return Z_BUF_ERROR)
 OIDC_TEST_FAULT_WRAP(int, inflateInit_, (z_streamp strm, const char *version, int stream_size),
 		     (strm, version, stream_size), return oidc_test_fault_zlib_error(strm))
+/* inflate allocates its window when it first writes output, and has no memory for it */
+OIDC_TEST_FAULT_WRAP(int, inflate, (z_streamp strm, int flush), (strm, flush), return Z_MEM_ERROR)
 #endif
 
 #ifdef USE_LIBHIREDIS
@@ -430,6 +432,7 @@ __attribute__((constructor)) static void oidc_test_fault_init(void) {
 	OIDC_TEST_FAULT_RESOLVE(deflateInit2_);
 	OIDC_TEST_FAULT_RESOLVE(deflate);
 	OIDC_TEST_FAULT_RESOLVE(inflateInit_);
+	OIDC_TEST_FAULT_RESOLVE(inflate);
 #endif
 #ifdef USE_LIBHIREDIS
 	OIDC_TEST_FAULT_RESOLVE(redisEnableKeepAlive);

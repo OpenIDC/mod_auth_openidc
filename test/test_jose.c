@@ -2648,19 +2648,27 @@ START_TEST(test_jose_fault_compress) {
 	test_jose_fault_sweep(pool, "deflateInit2_", test_jose_fault_op_compress);
 	test_jose_fault_sweep(pool, "deflate", test_jose_fault_op_compress);
 
-	/* a value that cannot be inflated is taken as one that was not compressed: what looks like a zlib header
-	 * may be a coincidence; so is one for which there is no memory */
+	/* a value that cannot be inflated is taken as one that was not compressed, since what looks like a zlib
+	 * header may be a coincidence; but not one for which there is no memory: that would return the compressed
+	 * data as the value */
 	char *cmp = NULL, *out = NULL;
 	int cmp_len = 0, out_len = 0;
+	const char *names[] = {"inflateInit_", "inflate"};
 	ck_assert_int_eq(oidc_jose_compress(pool, TEST_JOSE_FAULT_TEXT, (int)_oidc_strlen(TEST_JOSE_FAULT_TEXT), &cmp,
 					    &cmp_len, &err),
 			 TRUE);
-	oidc_test_fault_arm("inflateInit_", 0, 1);
+	for (int i = 0; i < 2; i++) {
+		out = NULL;
+		oidc_test_fault_arm(names[i], 0, 1);
+		ck_assert_msg(oidc_jose_uncompress(pool, cmp, cmp_len, &out, &out_len, &err) == FALSE,
+			      "%s had no memory, yet the value was returned", names[i]);
+		ck_assert_uint_eq(oidc_test_fault_fired(names[i]), 1);
+		oidc_test_fault_clear();
+		ck_assert_ptr_null(out);
+	}
 	ck_assert_int_eq(oidc_jose_uncompress(pool, cmp, cmp_len, &out, &out_len, &err), TRUE);
-	ck_assert_uint_eq(oidc_test_fault_fired("inflateInit_"), 1);
-	oidc_test_fault_clear();
-	ck_assert_int_eq(out_len, cmp_len);
-	ck_assert_int_eq(memcmp(out, cmp, cmp_len), 0);
+	ck_assert_int_eq(out_len, (int)_oidc_strlen(TEST_JOSE_FAULT_TEXT));
+	ck_assert_int_eq(memcmp(out, TEST_JOSE_FAULT_TEXT, out_len), 0);
 }
 END_TEST
 #endif

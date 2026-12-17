@@ -388,7 +388,7 @@ end:
  * inflate using zlib
  */
 static apr_byte_t oidc_jose_zlib_uncompress(apr_pool_t *pool, const char *input, int input_len, char **output,
-					    int *output_len, apr_byte_t *capped, oidc_jose_error_t *err) {
+					    int *output_len, apr_byte_t *fatal, oidc_jose_error_t *err) {
 	apr_byte_t rv = FALSE;
 	int status = Z_OK;
 	size_t len = OIDC_CJOSE_UNCOMPRESS_CHUNK;
@@ -399,9 +399,9 @@ static apr_byte_t oidc_jose_zlib_uncompress(apr_pool_t *pool, const char *input,
 	 * state when it has no memory for it */
 	_oidc_memset(&zlib, 0, sizeof(zlib));
 
-	/* whether inflation was stopped at the output cap: the one failure that must not be passed
-	 * through as "not a zlib stream after all" - see the caller */
-	*capped = FALSE;
+	/* whether inflation failed for another reason than the input: the output cap, or no memory; such a
+	 * failure must not be passed through as "not a zlib stream after all" - see the caller */
+	*fatal = FALSE;
 
 	zlib.zalloc = Z_NULL;
 	zlib.zfree = Z_NULL;
@@ -412,6 +412,8 @@ static apr_byte_t oidc_jose_zlib_uncompress(apr_pool_t *pool, const char *input,
 
 	status = inflateInit(&zlib);
 	if (status != Z_OK) {
+		/* it has not looked at the input yet */
+		*fatal = TRUE;
 		oidc_jose_error(err, "inflateInit() failed: %d", status);
 		goto end;
 	}
@@ -420,7 +422,7 @@ static apr_byte_t oidc_jose_zlib_uncompress(apr_pool_t *pool, const char *input,
 		/* Double pooled buffers; fixed growth retains old allocations and becomes quadratic. */
 		if (zlib.total_out >= len) {
 			if (len >= OIDC_CJOSE_UNCOMPRESS_MAX) {
-				*capped = TRUE;
+				*fatal = TRUE;
 				oidc_jose_error(err, "inflate() output would exceed %d bytes",
 						OIDC_CJOSE_UNCOMPRESS_MAX);
 				goto end;
@@ -437,6 +439,8 @@ static apr_byte_t oidc_jose_zlib_uncompress(apr_pool_t *pool, const char *input,
 	}
 
 	if (status != Z_STREAM_END) {
+		if (status == Z_MEM_ERROR)
+			*fatal = TRUE;
 		oidc_jose_error(err, "inflate() failed: %d", status);
 		goto end;
 	}
@@ -492,12 +496,13 @@ apr_byte_t oidc_jose_uncompress(apr_pool_t *pool, const char *input, int input_l
 #ifdef USE_ZLIB
 		/*
 		 * The zlib header test has false positives for arbitrary cache values. Treat inflate
-		 * errors as uncompressed input; only the decompression-size cap is a hard failure.
+		 * errors as uncompressed input; only the decompression-size cap and a lack of memory are
+		 * hard failures: passed through, compressed data would be returned as the payload.
 		 */
-		apr_byte_t capped = FALSE;
-		if (oidc_jose_zlib_uncompress(pool, input, input_len, output, output_len, &capped, err) == TRUE)
+		apr_byte_t fatal = FALSE;
+		if (oidc_jose_zlib_uncompress(pool, input, input_len, output, output_len, &fatal, err) == TRUE)
 			return TRUE;
-		if (capped == TRUE)
+		if (fatal == TRUE)
 			return FALSE;
 #endif
 		/* Without zlib support, pass possible zlib input through for downstream validation. */

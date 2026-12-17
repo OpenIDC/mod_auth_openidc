@@ -2373,6 +2373,59 @@ END_TEST
 
 #ifdef OIDC_TEST_FAULTS
 /*
+ * the encrypted JWT of the state cookie, the client-cookie session and an encrypted cache value, when a library
+ * under it fails: each call that can fail fails in turn, and makes the operation fail rather than produce something
+ */
+static void test_util_fault_jwt_sweep(request_rec *r, const oidc_crypto_passphrase_t *passphrase, const char *name,
+				      const char *cser) {
+	const char *str = "{ \"key\": \"value\" }";
+	char *result = NULL;
+	apr_byte_t rv = FALSE;
+	int skip = 0;
+	for (;; skip++) {
+		result = NULL;
+		oidc_test_fault_arm(name, skip, 1);
+		rv = (cser == NULL) ? oidc_util_jwt_create(r, passphrase, str, &result)
+				    : oidc_util_jwt_verify(r, passphrase, cser, &result);
+		const unsigned int fired = oidc_test_fault_fired(name);
+		oidc_test_fault_clear();
+		if (fired == 0)
+			break;
+		ck_assert_msg(rv == FALSE, "%s with call %d of %s failing succeeded: \"%s\"",
+			      (cser == NULL) ? "create" : "verify", skip + 1, name, result ? result : "(null)");
+	}
+	ck_assert_msg(skip > 0, "%s was not called", name);
+	ck_assert_int_eq(rv, TRUE);
+	if (cser != NULL)
+		ck_assert_str_eq(result, str);
+}
+
+START_TEST(test_util_fault_jwt) {
+	request_rec *r = oidc_test_request_get();
+	oidc_crypto_passphrase_t passphrase = {"secret1", NULL};
+	char *cser = NULL;
+	const char *create[] = {"cjose_jwk_create_oct_spec", "cjose_jwe_encrypt", "cjose_jwe_export",
+#ifdef USE_ZLIB
+				"deflateInit2_", "deflate",
+#endif
+				NULL};
+	const char *verify[] = {"cjose_jwk_create_oct_spec", "json_loads",
+#ifdef USE_ZLIB
+				"inflateInit_", "inflate",
+#endif
+				NULL};
+
+	ck_assert_int_eq(oidc_cfg_passphrase_derive_keys(&passphrase), TRUE);
+	for (int i = 0; create[i] != NULL; i++)
+		test_util_fault_jwt_sweep(r, &passphrase, create[i], NULL);
+
+	ck_assert_int_eq(oidc_util_jwt_create(r, &passphrase, "{ \"key\": \"value\" }", &cser), TRUE);
+	for (int i = 0; verify[i] != NULL; i++)
+		test_util_fault_jwt_sweep(r, &passphrase, verify[i], cser);
+}
+END_TEST
+
+/*
  * A wrapper tells by its return address who calls it (fault.c). A call of one that is the last thing a function
  * does is compiled as a jump, unless the compiler is told not to, and then that address is the one that the
  * function itself returns to: the C library's here, which calls the function back, so that the call would be let
@@ -2513,6 +2566,9 @@ int main(void) {
 	tcase_add_checked_fixture(c, oidc_test_setup, oidc_test_teardown);
 	tcase_add_test(c, test_util_request_state_subrequest_lifetime);
 	tcase_add_test(c, test_util_jwt);
+#ifdef OIDC_TEST_FAULTS
+	tcase_add_test(c, test_util_fault_jwt);
+#endif
 	tcase_add_test(c, test_util_jwt_bound);
 	tcase_add_test(c, test_util_jwt_passphrase_rotation);
 	tcase_add_test(c, test_util_jwt_without_derived_keys);

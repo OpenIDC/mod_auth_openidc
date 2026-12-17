@@ -1,4 +1,6 @@
 12/17/2026
+- jose: a compressed state cookie, client-cookie session or encrypted cache value that zlib has no memory to inflate
+  fails, instead of its compressed data being returned as its value
 - cache: an entry whose key cannot be hashed, as an encrypted entry and one with a long key are stored, is neither
   stored nor looked up, instead of every such key naming the same entry, so that one key could find the value stored
   for another
