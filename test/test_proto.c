@@ -1487,6 +1487,29 @@ static char *proto_sign_idtoken_hs256(request_rec *r, const char *sub, const cha
 	return cser;
 }
 
+/* an HS256 signed id_token for "alice" from the given issuer for the given audience, issued and expiring the given
+ * number of seconds from now */
+static char *proto_sign_idtoken_claims_hs256(request_rec *r, const char *secret, const char *iss, const char *aud,
+					     int iat_offset, int exp_offset) {
+	oidc_jose_error_t err;
+	oidc_jwk_t *jwk = NULL;
+	ck_assert_int_eq(oidc_util_key_symmetric_create(r, secret, 0, NULL, TRUE, &jwk), TRUE);
+	oidc_jwt_t *jwt = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
+	jwt->header.alg = apr_pstrdup(r->pool, "HS256");
+	const apr_time_t now = apr_time_sec(apr_time_now());
+	oidc_json_object_set_new(jwt->payload.value.json, "iss", oidc_json_string(iss));
+	oidc_json_object_set_new(jwt->payload.value.json, "aud", oidc_json_string(aud));
+	oidc_json_object_set_new(jwt->payload.value.json, "sub", oidc_json_string("alice"));
+	oidc_json_object_set_new(jwt->payload.value.json, "iat", oidc_json_integer(now + iat_offset));
+	oidc_json_object_set_new(jwt->payload.value.json, "exp", oidc_json_integer(now + exp_offset));
+	ck_assert_int_eq(oidc_jose_jwt_sign(r->pool, jwt, jwk, FALSE, &err), TRUE);
+	char *cser = oidc_jose_jwt_serialize(r->pool, jwt, &err);
+	ck_assert_ptr_nonnull(cser);
+	oidc_jose_jwk_destroy(jwk);
+	oidc_jose_jwt_destroy(jwt);
+	return cser;
+}
+
 /* build an unsigned (alg=none) id_token for the fixture provider; there is no signing step,
  * oidc_jose_jwt_serialize emits the "<hdr>.<payload>." compact form for alg "none" itself */
 static char *proto_unsigned_idtoken(request_rec *r, const char *sub, const char *nonce) {
@@ -1640,6 +1663,50 @@ START_TEST(test_proto_idtoken_parse_error_paths) {
 }
 END_TEST
 
+/* what an id_token says about itself is checked when it is parsed: who issued it, unless OIDCValidateIssuer is
+ * Off, for whom, when, within OIDCIDTokenIatSlack (600 seconds by default), and until when it is valid */
+START_TEST(test_proto_idtoken_parse_claims) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_provider_t *provider = oidc_cfg_provider_get(c);
+	const char *secret = "idtoken-claims-secret-long-enough-1";
+	const char *iss = "https://idp.example.com";
+	oidc_jwt_t *jwt = NULL;
+	static const struct {
+		const char *iss;
+		const char *aud;
+		int iat;
+		int exp;
+		apr_byte_t valid;
+		const char *what;
+	} cases[] = {
+	    {NULL, "client_id", 0, 600, TRUE, "valid"},
+	    {NULL, "client_id", -300, 600, TRUE, "issued within the slack"},
+	    {NULL, "client_id", -900, 600, FALSE, "issued before the slack"},
+	    {NULL, "client_id", 900, 1200, FALSE, "issued after the slack"},
+	    {NULL, "client_id", -300, -60, FALSE, "expired"},
+	    {"https://other.example.com", "client_id", 0, 600, FALSE, "from another issuer"},
+	    {NULL, "other_client_id", 0, 600, FALSE, "for another audience"},
+	};
+
+	oidc_cfg_provider_client_secret_set(r->pool, provider, secret);
+	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+		const char *s = proto_sign_idtoken_claims_hs256(r, secret, cases[i].iss ? cases[i].iss : iss,
+								cases[i].aud, cases[i].iat, cases[i].exp);
+		ck_assert_msg(oidc_proto_idtoken_parse(r, c, provider, s, NULL, &jwt, TRUE) == cases[i].valid,
+			      "an id_token %s", cases[i].what);
+		oidc_jose_jwt_destroy(jwt);
+		jwt = NULL;
+	}
+
+	/* the issuer is not checked with OIDCValidateIssuer Off */
+	ck_assert_ptr_null(oidc_cfg_provider_validate_issuer_set(r->pool, provider, 0));
+	const char *s = proto_sign_idtoken_claims_hs256(r, secret, "https://other.example.com", "client_id", 0, 600);
+	ck_assert_int_eq(oidc_proto_idtoken_parse(r, c, provider, s, NULL, &jwt, TRUE), TRUE);
+	oidc_jose_jwt_destroy(jwt);
+}
+END_TEST
+
 /*
  * a signature failure on a JWT without a kid triggers a forced JWKs refresh, but only when the keys
  * came from a JWKs URI in the first place: a symmetric signature never does, so a bad HS256 token from
@@ -1746,6 +1813,13 @@ START_TEST(test_proto_jwt_verify_paths) {
 	ck_assert_int_eq(
 	    oidc_proto_jwt_verify(r, c, jwt, &jwks_uri, 1, oidc_util_key_symmetric_merge(r->pool, NULL, jwk), NULL),
 	    TRUE);
+	/* ... and with that algorithm configured, but not with another one, although the key would verify it */
+	ck_assert_int_eq(
+	    oidc_proto_jwt_verify(r, c, jwt, &jwks_uri, 1, oidc_util_key_symmetric_merge(r->pool, NULL, jwk), "HS256"),
+	    TRUE);
+	ck_assert_int_eq(
+	    oidc_proto_jwt_verify(r, c, jwt, &jwks_uri, 1, oidc_util_key_symmetric_merge(r->pool, NULL, jwk), "RS256"),
+	    FALSE);
 	oidc_jose_jwt_destroy(jwt);
 	oidc_jose_jwk_destroy(jwk);
 
@@ -5097,6 +5171,34 @@ START_TEST(test_proto_jwt_verify_no_kid_rollover_refresh) {
 }
 END_TEST
 
+/* ... and when the refreshed JWKs do not verify it either, it is refused */
+START_TEST(test_proto_jwt_verify_no_kid_refresh_fails) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *c = oidc_test_cfg_get();
+
+	oidc_test_http_response_t resps[2] = {
+	    {.status_code = 200,
+	     .content_type = "application/json",
+	     .body = apr_psprintf(r->pool, "{\"keys\":[%s]}", e2e_rsa_public_jwk_json(r, TRUE))},
+	    {.status_code = 200,
+	     .content_type = "application/json",
+	     .body = apr_psprintf(r->pool, "{\"keys\":[%s]}", e2e_rsa_public_jwk_json(r, TRUE))}};
+	oidc_test_http_server_t *srv = oidc_test_http_server_start_seq(r->pool, resps, 2);
+	ck_assert_ptr_nonnull(srv);
+
+	oidc_jwks_uri_t jwks_uri = {0};
+	jwks_uri.uri = oidc_test_http_server_url(srv, r->pool);
+	jwks_uri.refresh_interval = 3600;
+
+	oidc_jwt_t *jwt = e2e_rs256_jwt_without_kid(r);
+	ck_assert_int_eq(oidc_proto_jwt_verify(r, c, jwt, &jwks_uri, 0, NULL, NULL), FALSE);
+	ck_assert_int_eq(oidc_test_http_server_request_count(srv), 2);
+
+	oidc_test_http_server_stop(srv);
+	oidc_jose_jwt_destroy(jwt);
+}
+END_TEST
+
 /* without a jwks_uri an asymmetric signature is verified with the statically configured keys alone */
 START_TEST(test_proto_jwt_verify_static_keys_without_jwks_uri) {
 	request_rec *r = oidc_test_request_get();
@@ -5919,6 +6021,7 @@ int main(void) {
 	tcase_add_test(core, test_proto_endpoint_auth_idempotent);
 	tcase_add_test(core, test_proto_jwt_validate_edge_cases);
 	tcase_add_test(core, test_proto_idtoken_parse_error_paths);
+	tcase_add_test(core, test_proto_idtoken_parse_claims);
 	tcase_add_test(core, test_proto_idtoken_parse_symmetric_encryption_without_debug_logging);
 	tcase_add_test(core, test_proto_idtoken_parse_alg_none);
 	tcase_add_test(core, test_proto_jwt_verify_paths);
@@ -6053,6 +6156,7 @@ int main(void) {
 	tcase_add_test(e2e, test_proto_jwks_uri_keys_no_match_after_refresh);
 	tcase_add_test(e2e, test_proto_jwks_uri_keys_rollover_refresh);
 	tcase_add_test(e2e, test_proto_jwt_verify_no_kid_rollover_refresh);
+	tcase_add_test(e2e, test_proto_jwt_verify_no_kid_refresh_fails);
 	tcase_add_test(e2e, test_proto_jwt_verify_static_keys_without_jwks_uri);
 	tcase_add_test(e2e, test_proto_jwks_uri_keys_http_failure);
 	tcase_add_test(e2e, test_proto_jwks_uri_keys_no_kid_no_kid_field);
