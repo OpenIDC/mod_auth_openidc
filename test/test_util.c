@@ -940,6 +940,27 @@ START_TEST(test_util_json) {
 	ck_assert_msg(oidc_json_array_has_value(r, json, "ho") == FALSE, "result for \"ho\" is not FALSE");
 	ck_assert_msg(oidc_json_array_has_value(r, json, "hi") == TRUE, "result for \"hi\" is not TRUE");
 	oidc_json_decref(json);
+	/* nothing to look in, and an object in place of an array */
+	ck_assert_int_eq(oidc_json_array_has_value(r, NULL, "hi"), FALSE);
+	json = json_loads("{ \"hi\": \"hi\" }", 0, &json_error);
+	ck_assert_int_eq(oidc_json_array_has_value(r, json, "hi"), FALSE);
+	oidc_json_decref(json);
+
+	/* no string to parse */
+	char *s_err = NULL;
+	ck_assert_int_eq(oidc_json_parse(pool, NULL, 0, &json, &s_err), FALSE);
+	ck_assert_ptr_null(json);
+	ck_assert_str_eq(s_err, "input string is NULL");
+	ck_assert_int_eq(oidc_json_parse(pool, NULL, 0, &json, NULL), FALSE);
+
+	/* an integer that does not fit in an int is held to its range */
+	json = json_loads("{ \"big\": 4294967296, \"small\": -4294967296 }", 0, &json_error);
+	ck_assert_ptr_nonnull(json);
+	ck_assert_int_eq(oidc_json_object_get_int(json, "big", &v, 0), TRUE);
+	ck_assert_int_eq(v, INT_MAX);
+	ck_assert_int_eq(oidc_json_object_get_int(json, "small", &v, 0), TRUE);
+	ck_assert_int_eq(v, INT_MIN);
+	oidc_json_decref(json);
 
 	json = json_loads("{ \"myarr\": [ \"hi\", \"ho\" ] }", 0, &json_error);
 	ck_assert_ptr_nonnull(json);
