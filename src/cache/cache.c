@@ -321,7 +321,8 @@ static inline apr_byte_t oidc_cache_get_key(request_rec *r, const char *s_key, c
 	} else {
 		*r_key = s_key;
 	}
-	return TRUE;
+	/* a key that could not be hashed is no key: as NULL, every such key would name the same entry */
+	return (*r_key != NULL);
 }
 
 #define OIDC_CACHE_PREFIX_ENV_VAR "OIDC_CACHE_PREFIX"

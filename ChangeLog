@@ -1,4 +1,7 @@
 12/17/2026
+- cache: an entry whose key cannot be hashed, as an encrypted entry and one with a long key are stored, is neither
+  stored nor looked up, instead of every such key naming the same entry, so that one key could find the value stored
+  for another
 - proto: a client_secret_jwt assertion that cannot be signed fails the token request, instead of the request going out
   without any client authentication
 - jose: handle a failing library: a digest for which OpenSSL has no memory and a compression or decompression for

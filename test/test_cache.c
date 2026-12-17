@@ -70,6 +70,8 @@
 
 #ifdef OIDC_TEST_FAULTS
 #include "fault.h"
+/* the version of OpenSSL, which the wrappers of fault.c are there for */
+#include <openssl/opensslv.h>
 #endif
 
 #ifdef USE_MEMCACHE
@@ -2800,6 +2802,31 @@ START_TEST(test_cache_fault_file_no_temp_dir) {
 END_TEST
 
 /* a cache file that disappears after it was found is a miss, and one that cannot be read is an error */
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+/* an entry whose key cannot be hashed is neither stored nor found: as a missing key every such key would name the
+ * same entry, and one key would find the value stored for another */
+START_TEST(test_cache_fault_key_hash) {
+	request_rec *r = oidc_test_request_get();
+	apr_time_t future = apr_time_now() + apr_time_from_sec(60);
+	char *value = NULL;
+
+	oidc_test_fault_arm("EVP_DigestInit_ex", 0, -1);
+	ck_assert_int_eq(oidc_cache_set(r, OIDC_CACHE_SECTION_SESSION, "key-a", "value-a", future), FALSE);
+	ck_assert_int_eq(oidc_cache_get(r, OIDC_CACHE_SECTION_SESSION, "key-b", &value), FALSE);
+	ck_assert_ptr_null(value);
+	ck_assert_uint_eq(oidc_test_fault_fired("EVP_DigestInit_ex"), 2);
+	oidc_test_fault_clear();
+
+	ck_assert_int_eq(oidc_cache_set(r, OIDC_CACHE_SECTION_SESSION, "key-a", "value-a", future), TRUE);
+	ck_assert_int_eq(oidc_cache_get(r, OIDC_CACHE_SECTION_SESSION, "key-a", &value), TRUE);
+	ck_assert_str_eq(value, "value-a");
+	value = NULL;
+	ck_assert_int_eq(oidc_cache_get(r, OIDC_CACHE_SECTION_SESSION, "key-b", &value), TRUE);
+	ck_assert_ptr_null(value);
+}
+END_TEST
+#endif
+
 START_TEST(test_cache_fault_file_get) {
 	request_rec *r = oidc_test_request_get();
 	oidc_cache_t *prev = e2e_switch_to_file_backend(r);
@@ -3058,6 +3085,9 @@ int main(void) {
 	tcase_add_test(core, test_cache_fault_shm_post_config);
 	if (oidc_test_cache_is_shm() == TRUE)
 		tcase_add_test(core, test_cache_fault_shm_lock);
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+	tcase_add_test(core, test_cache_fault_key_hash);
+#endif
 #endif
 
 	TCase *file = tcase_create("file");
