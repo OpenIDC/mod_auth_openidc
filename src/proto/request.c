@@ -254,13 +254,14 @@ static void oidc_proto_request_auth_scope_set(request_rec *r, const struct oidc_
 }
 
 /*
- * assemble all parameters that go into the authentication request
+ * assemble all parameters that go into the authentication request; returns FALSE when the request must not be
+ * sent, i.e. when the configured request object could not be added
  */
-void oidc_proto_request_auth_params_set(request_rec *r, oidc_cfg_t *cfg, const struct oidc_provider_t *provider,
-					const char *login_hint, const char *redirect_uri, const char *state,
-					const oidc_proto_state_t *proto_state, const char *id_token_hint,
-					const char *code_challenge, const char *auth_request_params,
-					const char *path_scope, apr_table_t *params) {
+apr_byte_t oidc_proto_request_auth_params_set(request_rec *r, oidc_cfg_t *cfg, const struct oidc_provider_t *provider,
+					      const char *login_hint, const char *redirect_uri, const char *state,
+					      const oidc_proto_state_t *proto_state, const char *id_token_hint,
+					      const char *code_challenge, const char *auth_request_params,
+					      const char *path_scope, apr_table_t *params) {
 
 	/* add the response type */
 	apr_table_setn(params, OIDC_PROTO_RESPONSE_TYPE, oidc_proto_state_get_response_type(proto_state));
@@ -320,5 +321,7 @@ void oidc_proto_request_auth_params_set(request_rec *r, oidc_cfg_t *cfg, const s
 
 	/* add request parameter (request or request_uri) if set */
 	if (oidc_cfg_provider_request_object_get(provider) != NULL)
-		oidc_proto_request_object_param_add(r, cfg, provider, redirect_uri, params);
+		return oidc_proto_request_object_param_add(r, cfg, provider, redirect_uri, params);
+
+	return TRUE;
 }

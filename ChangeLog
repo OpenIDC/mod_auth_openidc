@@ -1,4 +1,8 @@
 12/17/2026
+- proto: an authorization request whose OIDCRequestObject cannot be made, e.g. without a key for its sign_alg, is
+  refused (500) instead of being sent without it and without the parameters that were moved into it; a request_uri
+  whose request object cannot be stored in the cache, or a request object that cannot be serialized, is refused as
+  well
 - jose: a compressed state cookie, client-cookie session or encrypted cache value that zlib has no memory to inflate
   fails, instead of its compressed data being returned as its value
 - cache: an entry whose key cannot be hashed, as an encrypted entry and one with a long key are stored, is neither

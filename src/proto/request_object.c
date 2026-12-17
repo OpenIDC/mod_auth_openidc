@@ -428,6 +428,10 @@ static char *oidc_proto_request_object_create(request_rec *r, oidc_cfg_t *cfg, c
 	oidc_json_object_get_string(r->pool, crypto, OIDC_REQUEST_OBJECT_CRYPTO_CRYPT_ENC, &jwe->header.enc, NULL);
 
 	char *cser = oidc_jose_jwt_serialize(r->pool, request_object, &err);
+	if (cser == NULL) {
+		oidc_error(r, "serializing the request object failed: %s", oidc_jose_e2s(r->pool, err));
+		goto out;
+	}
 
 	/* see if we need to encrypt the request object */
 	if (jwe->header.alg != NULL) {
@@ -481,10 +485,13 @@ static char *oidc_proto_request_uri_create(request_rec *r, oidc_cfg_t *cfg, cons
 	if (serialized_request_object != NULL) {
 		char *request_ref = NULL;
 		if (oidc_util_rand_str(r, &request_ref, OIDC_PROTO_REQUEST_URI_REF_LEN) == TRUE) {
-			oidc_cache_set_request_uri(r, request_ref, serialized_request_object,
-						   apr_time_now() + apr_time_from_sec(ttl));
-			request_uri = apr_psprintf(r->pool, "%s?%s=%s", resolver_url, OIDC_PROTO_REQUEST_URI,
-						   oidc_http_url_encode(r, request_ref));
+			/* the provider would find nothing behind a reference to a request object that was not stored */
+			if (oidc_cache_set_request_uri(r, request_ref, serialized_request_object,
+						       apr_time_now() + apr_time_from_sec(ttl)) == TRUE)
+				request_uri = apr_psprintf(r->pool, "%s?%s=%s", resolver_url, OIDC_PROTO_REQUEST_URI,
+							   oidc_http_url_encode(r, request_ref));
+			else
+				oidc_error(r, "could not store the request object in the cache");
 		}
 	}
 
@@ -492,15 +499,19 @@ static char *oidc_proto_request_uri_create(request_rec *r, oidc_cfg_t *cfg, cons
 }
 
 /*
- * Generic function to generate request/request_object parameter with value
+ * Generic function to generate request/request_object parameter with value; returns FALSE when the configured
+ * request object could not be added, in which case the authorization request must not be sent: it would go out
+ * without the protection that the request object gives it, and without the parameters that were moved into it
  */
-void oidc_proto_request_object_param_add(request_rec *r, oidc_cfg_t *cfg, const struct oidc_provider_t *provider,
-					 const char *redirect_uri, apr_table_t *params) {
+apr_byte_t oidc_proto_request_object_param_add(request_rec *r, oidc_cfg_t *cfg, const struct oidc_provider_t *provider,
+					       const char *redirect_uri, apr_table_t *params) {
+
+	apr_byte_t rv = FALSE;
 
 	/* parse the request object configuration from a string in to a JSON structure */
 	oidc_json_t *request_object_config = NULL;
 	if (oidc_json_decode_object(r, oidc_cfg_provider_request_object_get(provider), &request_object_config) == FALSE)
-		return;
+		return FALSE;
 
 	/* request_uri is used as default parameter for sending Request Object */
 	const char *parameter = OIDC_PROTO_REQUEST_URI;
@@ -536,15 +547,18 @@ void oidc_proto_request_object_param_add(request_rec *r, oidc_cfg_t *cfg, const 
 		value = oidc_proto_request_object_create(r, cfg, provider, request_object_config, params, ttl);
 	}
 
-	/* don't add an empty parameter when creating the request object failed */
-	if (value != NULL)
+	if (value != NULL) {
 		apr_table_set(params, parameter, value);
-	else
-		oidc_warn(r, "creating the \"%s\" parameter value failed; the authorization request is sent without it",
-			  parameter);
+		rv = TRUE;
+	} else {
+		oidc_error(r, "creating the \"%s\" parameter value failed: the authorization request is not sent",
+			   parameter);
+	}
 
 end:
 
 	/* the configuration object is owned here: none of the helpers above keeps a reference */
 	oidc_json_decref(request_object_config);
+
+	return rv;
 }

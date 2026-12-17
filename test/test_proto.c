@@ -4231,10 +4231,25 @@ static const char *e2e_request_object_location(request_rec *r, oidc_cfg_t *c, oi
 	return loc;
 }
 
+/* drive one authorization request with the given OIDCRequestObject config, which must be refused: no request is
+ * sent, rather than one without its request object and without the parameters that were moved into it */
+static void e2e_request_object_refused(request_rec *r, oidc_cfg_t *c, oidc_provider_t *provider,
+				       const char *request_object_config, const char *state) {
+	oidc_cfg_provider_request_object_set(r->pool, provider, request_object_config);
+	oidc_proto_state_t *ps = e2e_make_proto_state(r);
+	/* the request_rec is shared by the calls of a test: a redirect of an earlier one is no answer to this one */
+	apr_table_unset(r->headers_out, "Location");
+	int rc = oidc_request_auth(r, c, provider, NULL, "https://www.example.com/protected/", state, ps, NULL, NULL,
+				   "acr_values=urn:mfa", NULL);
+	ck_assert_msg(rc == HTTP_INTERNAL_SERVER_ERROR, "%s: the request must be refused, got %d", state, rc);
+	ck_assert_msg(apr_table_get(r->headers_out, "Location") == NULL, "%s: no request may be sent: %s", state,
+		      apr_table_get(r->headers_out, "Location"));
+}
+
 /*
  * "request_object_type":"request" embeds the JWT in the authorization request itself instead of
  * publishing it behind a request_uri, and the two ways of getting that setting wrong -- a
- * non-string and an unknown value -- must leave the request object off rather than guess
+ * non-string and an unknown value -- refuse the authorization request rather than guess
  */
 START_TEST(test_proto_request_auth_request_object_type) {
 	request_rec *r = oidc_test_request_get();
@@ -4254,22 +4269,20 @@ START_TEST(test_proto_request_auth_request_object_type) {
 	ck_assert_msg(_oidc_strstr(loc, "request_uri=") != NULL, "request_uri= must appear: %s", loc);
 
 	/* not a string */
-	loc = e2e_request_object_location(
-	    r, c, provider, "{\"request_object_type\":42,\"crypto\":{\"sign_alg\":\"none\"}}", "state-rot-3");
-	ck_assert_msg(_oidc_strstr(loc, "request") == NULL, "no request object may be attached: %s", loc);
+	e2e_request_object_refused(r, c, provider, "{\"request_object_type\":42,\"crypto\":{\"sign_alg\":\"none\"}}",
+				   "state-rot-3");
 
 	/* a string, but not one of the two accepted values */
-	loc = e2e_request_object_location(r, c, provider,
-					  "{\"request_object_type\":\"telepathy\",\"crypto\":{\"sign_alg\":\"none\"}}",
-					  "state-rot-4");
-	ck_assert_msg(_oidc_strstr(loc, "request") == NULL, "no request object may be attached: %s", loc);
+	e2e_request_object_refused(r, c, provider,
+				   "{\"request_object_type\":\"telepathy\",\"crypto\":{\"sign_alg\":\"none\"}}",
+				   "state-rot-4");
 }
 END_TEST
 
 /*
  * choosing the key to sign the request object with: the symmetric case, and the three ways it can
- * find no key at all. A failure here must leave the request object off the authorization request
- * rather than sending an unsigned one in its place.
+ * find no key at all. A failure here must refuse the authorization request rather than send it
+ * unsigned, or without the request object and the parameters that were to be moved into it.
  */
 START_TEST(test_proto_request_auth_request_object_signing_keys) {
 	request_rec *r = oidc_test_request_get();
@@ -4282,21 +4295,19 @@ START_TEST(test_proto_request_auth_request_object_signing_keys) {
 	loc = e2e_request_object_location(r, c, provider, "{\"crypto\":{\"sign_alg\":\"HS256\"}}", "state-rosk-1");
 	ck_assert_msg(_oidc_strstr(loc, "request_uri=") != NULL, "an HS256 request object must be produced: %s", loc);
 
-	/* RS256 with a key list that is present but holds no usable signing key */
-	loc = e2e_request_object_location(r, c, provider, "{\"crypto\":{\"sign_alg\":\"RS256\"}}", "state-rosk-2");
-	ck_assert_msg(_oidc_strstr(loc, "request") == NULL,
-		      "without a usable signing key no request object may be attached: %s", loc);
+	/* RS256 with a key list that is present but holds no usable signing key; with the acr_values that were to
+	 * go in the request object only, which used to be sent neither in it nor in the request */
+	e2e_request_object_refused(
+	    r, c, provider, "{\"crypto\":{\"sign_alg\":\"RS256\"},\"copy_and_remove_from_request\":[\"acr_values\"]}",
+	    "state-rosk-2");
 
 	/* an algorithm with no key type behind it at all */
-	loc = e2e_request_object_location(r, c, provider, "{\"crypto\":{\"sign_alg\":\"XY123\"}}", "state-rosk-3");
-	ck_assert_msg(_oidc_strstr(loc, "request") == NULL, "an unsupported alg may not produce one either: %s", loc);
+	e2e_request_object_refused(r, c, provider, "{\"crypto\":{\"sign_alg\":\"XY123\"}}", "state-rosk-3");
 
 	/* with neither key list configured at all, which is a refusal of its own */
 	apr_array_header_t *fixture_keys = (apr_array_header_t *)oidc_cfg_private_keys_get(c);
 	c->private_keys = NULL;
-	loc = e2e_request_object_location(r, c, provider, "{\"crypto\":{\"sign_alg\":\"RS256\"}}", "state-rosk-4");
-	ck_assert_msg(_oidc_strstr(loc, "request") == NULL,
-		      "without any configured keys no request object may be attached: %s", loc);
+	e2e_request_object_refused(r, c, provider, "{\"crypto\":{\"sign_alg\":\"RS256\"}}", "state-rosk-4");
 	c->private_keys = fixture_keys;
 
 	/* per-provider client keys are preferred over the global list */
@@ -4501,25 +4512,69 @@ START_TEST(test_proto_request_object_encrypted_to_the_encryption_key) {
 END_TEST
 
 /* an unsupported crypt_alg maps to no key type: request object creation fails
- * and the authorization request is sent without a request_uri parameter */
+ * and the authorization request is refused */
 START_TEST(test_proto_request_auth_with_request_object_encrypt_bad_alg) {
 	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 
-	oidc_cfg_provider_request_object_set(r->pool, provider,
-					     "{\"crypto\":{\"sign_alg\":\"none\",\"crypt_alg\":\"BOGUS\"}}");
-
-	oidc_proto_state_t *ps = e2e_make_proto_state(r);
-	int rc = oidc_request_auth(r, c, provider, NULL, "https://www.example.com/protected/", "state-ro-enc-3", ps,
-				   NULL, NULL, NULL, NULL);
-	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
-	const char *loc = apr_table_get(r->headers_out, "Location");
-	ck_assert_ptr_nonnull(loc);
-	ck_assert_msg(_oidc_strstr(loc, "request_uri=") == NULL,
-		      "request_uri= must NOT appear when request object encryption fails: %s", loc);
+	e2e_request_object_refused(r, c, provider, "{\"crypto\":{\"sign_alg\":\"none\",\"crypt_alg\":\"BOGUS\"}}",
+				   "state-ro-enc-3");
 }
 END_TEST
+
+#ifdef OIDC_TEST_FAULTS
+/* a request object that cannot be made, or published, refuses the authorization request */
+START_TEST(test_proto_fault_request_object) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_provider_t *provider = oidc_cfg_provider_get(c);
+	const char *by_reference = "{\"crypto\":{\"sign_alg\":\"none\"}}";
+	const char *by_value_unsigned = "{\"request_object_type\":\"request\",\"crypto\":{\"sign_alg\":\"none\"}}";
+	const char *by_value_signed = "{\"request_object_type\":\"request\",\"crypto\":{\"sign_alg\":\"HS256\"}}";
+	const char *by_value_encrypted =
+	    "{\"request_object_type\":\"request\",\"crypto\":{\"sign_alg\":\"none\",\"crypt_alg\":\"A128KW\"}}";
+	oidc_cfg_provider_client_secret_set(r->pool, provider, "jar-signing-shared-secret-0123456789");
+
+	/* no random bytes for the reference under which it is published */
+	oidc_test_fault_arm("RAND_bytes", 0, 1);
+	e2e_request_object_refused(r, c, provider, by_reference, "state-rof-1");
+	ck_assert_uint_eq(oidc_test_fault_fired("RAND_bytes"), 1);
+	oidc_test_fault_clear();
+
+	/* it cannot be stored under that reference: the provider would find nothing behind it */
+	oidc_test_fault_arm("apr_global_mutex_lock", 0, 1);
+	e2e_request_object_refused(r, c, provider, by_reference, "state-rof-2");
+	ck_assert_uint_eq(oidc_test_fault_fired("apr_global_mutex_lock"), 1);
+	oidc_test_fault_clear();
+
+	/* it cannot be serialized, unsigned or signed; nor encrypted then, which used to go on with nothing to
+	 * encrypt */
+	oidc_test_fault_arm("cjose_base64url_encode", 0, -1);
+	e2e_request_object_refused(r, c, provider, by_value_unsigned, "state-rof-3");
+	ck_assert_uint_gt(oidc_test_fault_fired("cjose_base64url_encode"), 0);
+	oidc_test_fault_clear();
+	oidc_test_fault_arm("cjose_base64url_encode", 0, 1);
+	e2e_request_object_refused(r, c, provider, by_value_encrypted, "state-rof-3e");
+	ck_assert_uint_eq(oidc_test_fault_fired("cjose_base64url_encode"), 1);
+	oidc_test_fault_clear();
+	oidc_test_fault_arm("cjose_jws_export", 0, 1);
+	e2e_request_object_refused(r, c, provider, by_value_signed, "state-rof-4");
+	ck_assert_uint_eq(oidc_test_fault_fired("cjose_jws_export"), 1);
+	oidc_test_fault_clear();
+
+	/* and each of them is sent when nothing fails */
+	const char *loc = e2e_request_object_location(r, c, provider, by_reference, "state-rof-5");
+	ck_assert_msg(_oidc_strstr(loc, "request_uri=") != NULL, "request_uri= must appear: %s", loc);
+	loc = e2e_request_object_location(r, c, provider, by_value_unsigned, "state-rof-6");
+	ck_assert_msg(_oidc_strstr(loc, "&request=") != NULL, "request= must appear: %s", loc);
+	loc = e2e_request_object_location(r, c, provider, by_value_signed, "state-rof-7");
+	ck_assert_msg(_oidc_strstr(loc, "&request=") != NULL, "request= must appear: %s", loc);
+	loc = e2e_request_object_location(r, c, provider, by_value_encrypted, "state-rof-8");
+	ck_assert_msg(_oidc_strstr(loc, "&request=") != NULL, "request= must appear: %s", loc);
+}
+END_TEST
+#endif
 
 START_TEST(test_proto_auth_request_params_cannot_duplicate_ours) {
 	request_rec *r = oidc_test_request_get();
@@ -5977,6 +6032,9 @@ int main(void) {
 	tcase_add_test(e2e, test_proto_request_object_copies_the_named_parameters);
 	tcase_add_test(e2e, test_proto_request_object_encrypted_to_the_encryption_key);
 	tcase_add_test(e2e, test_proto_request_auth_with_request_object_encrypt_bad_alg);
+#ifdef OIDC_TEST_FAULTS
+	tcase_add_test(e2e, test_proto_fault_request_object);
+#endif
 	tcase_add_test(e2e, test_proto_request_auth_with_copy_and_remove_from_request);
 	tcase_add_test(e2e, test_proto_request_auth_request_object_copy_param_types);
 	tcase_add_test(e2e, test_proto_userinfo_request_signed_jwt_response);

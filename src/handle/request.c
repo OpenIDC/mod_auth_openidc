@@ -262,8 +262,12 @@ int oidc_request_auth(request_rec *r, oidc_cfg_t *cfg, const struct oidc_provide
 
 	/* assemble parameters to call the authorization endpoint */
 	apr_table_t *params = apr_table_make(r->pool, 4);
-	oidc_proto_request_auth_params_set(r, cfg, provider, login_hint, redirect_uri, state, proto_state,
-					   id_token_hint, code_challenge, auth_request_params, path_scope, params);
+	if (oidc_proto_request_auth_params_set(r, cfg, provider, login_hint, redirect_uri, state, proto_state,
+					       id_token_hint, code_challenge, auth_request_params, path_scope,
+					       params) == FALSE) {
+		oidc_proto_state_destroy(proto_state);
+		return HTTP_INTERNAL_SERVER_ERROR;
+	}
 
 	/* send the full authentication request via POST, PAR or GET */
 	switch (oidc_proto_profile_auth_request_method_get(provider)) {
