@@ -1,4 +1,8 @@
 12/17/2026
+- logout: a logout by sid, back-channel or front-channel, and a revoke_session request remove a session the way a
+  logout does: the sub index that the sessions of a user share goes only when it points to that session, where it
+  went with an earlier session and a logout token that carries only the sub no longer found the later one; and a
+  revoked session takes its sid and sub index entries with it
 - proto: a parameter of the authorization request that this module sets itself, such as scope, is sent once: of the
   values that OIDCAuthRequestParams gives it the last one wins, instead of the second and later ones being sent next
   to the first, and OIDCPathAuthRequestParams no longer adds one next to that configured value

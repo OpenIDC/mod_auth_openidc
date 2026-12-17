@@ -324,6 +324,22 @@ static const char *oidc_session_cookie_samesite(const request_rec *r, const stru
 }
 
 /*
+ * remove a session from the cache, with its sid/sub index entries
+ */
+static apr_byte_t oidc_session_cache_remove(request_rec *r, const oidc_session_t *z) {
+	if (z->sid != NULL)
+		oidc_cache_set_sid(r, z->sid, NULL, 0);
+	if (z->sub != NULL) {
+		/* Delete the shared sub index only when it still points to this session. */
+		char *sub_uuid = NULL;
+		oidc_cache_get_sub(r, z->sub, &sub_uuid);
+		if ((sub_uuid == NULL) || (_oidc_strcmp(sub_uuid, z->uuid) == 0))
+			oidc_cache_set_sub(r, z->sub, NULL, 0);
+	}
+	return oidc_cache_set_session(r, z->uuid, NULL, 0);
+}
+
+/*
  * save the session to the cache using a cookie for the index
  */
 static apr_byte_t oidc_session_save_cache(request_rec *r, oidc_session_t *z, oidc_session_save_t first_time) {
@@ -358,21 +374,10 @@ static apr_byte_t oidc_session_save_cache(request_rec *r, oidc_session_t *z, oid
 
 	} else {
 
-		if (z->sid != NULL)
-			oidc_cache_set_sid(r, z->sid, NULL, 0);
-		if (z->sub != NULL) {
-			/* Delete the shared sub index only when it still points to this session. */
-			char *sub_uuid = NULL;
-			oidc_cache_get_sub(r, z->sub, &sub_uuid);
-			if ((sub_uuid == NULL) || (_oidc_strcmp(sub_uuid, z->uuid) == 0))
-				oidc_cache_set_sub(r, z->sub, NULL, 0);
-		}
-
 		/* clear the cookie */
 		oidc_http_cookie_set(r, oidc_cfg_dir_cookie_get(r), "", 0, OIDC_HTTP_COOKIE_SAMESITE_NONE(c, r));
 
-		/* remove the session from the cache */
-		rc = oidc_cache_set_session(r, z->uuid, NULL, 0);
+		rc = oidc_session_cache_remove(r, z);
 	}
 
 	return rc;
@@ -635,6 +640,24 @@ apr_byte_t oidc_session_kill(request_rec *r, oidc_session_t *z) {
 	}
 	oidc_session_save(r, z, OIDC_SESSION_SAVE_UPDATE);
 	return oidc_session_free(r, z);
+}
+
+/*
+ * terminate a session for another party than its browser, e.g. the provider in a back-channel logout or the caller
+ * of a revocation: remove it from the cache with its index entries, as oidc_session_kill does, but leave the cookies
+ * alone, since the response goes to that party; z holds the id of the session and, when it could be loaded, its
+ * contents, which hold the index entries when it was not extracted
+ */
+apr_byte_t oidc_session_kill_cached(request_rec *r, oidc_session_t *z) {
+	if (z->state != NULL) {
+		if (z->sid == NULL)
+			oidc_session_get(r, z, OIDC_SESSION_SID_KEY, &z->sid);
+		if (z->sub == NULL)
+			oidc_session_get(r, z, OIDC_SESSION_SUB_KEY, &z->sub);
+	}
+	const apr_byte_t rc = oidc_session_cache_remove(r, z);
+	oidc_session_free(r, z);
+	return rc;
 }
 
 /*

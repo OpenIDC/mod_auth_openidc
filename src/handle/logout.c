@@ -191,16 +191,12 @@ static apr_byte_t oidc_logout_cleanup_by_sid(request_rec *r, const char *sid, co
 	if ((loaded == TRUE) && (revoke_tokens == TRUE))
 		oidc_logout_revoke_tokens(r, cfg, &session);
 
-	// clear the session and both its sid/sub cache index entries (it may have been located via either)
+	// clear the index entry that located the session, which may be a legacy one in the sid section, then the
+	// session and its own sid/sub index entries the way a logout does: the sub index is shared by the sessions of
+	// the user, so it goes only when it points to this one
 	oidc_cache_set(r, section, key, NULL, 0);
-	if (loaded == TRUE) {
-		if (session.sid != NULL)
-			oidc_cache_set_sid(r, session.sid, NULL, 0);
-		if (session.sub != NULL)
-			oidc_cache_set_sub(r, session.sub, NULL, 0);
-		oidc_session_free(r, &session);
-	}
-	oidc_cache_set_session(r, uuid, NULL, 0);
+	session.uuid = uuid;
+	oidc_session_kill_cached(r, &session);
 
 	r->user = "";
 	return FALSE;

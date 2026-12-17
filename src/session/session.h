@@ -64,6 +64,7 @@ typedef enum {
 
 apr_byte_t oidc_session_save(request_rec *r, oidc_session_t *z, oidc_session_save_t first_time);
 apr_byte_t oidc_session_kill(request_rec *r, oidc_session_t *z);
+apr_byte_t oidc_session_kill_cached(request_rec *r, oidc_session_t *z);
 apr_byte_t oidc_session_free(request_rec *r, oidc_session_t *z);
 apr_byte_t oidc_session_extract(request_rec *r, oidc_session_t *z);
 apr_byte_t oidc_session_load_cache_by_uuid(request_rec *r, const oidc_cfg_t *c, const char *uuid, oidc_session_t *z);

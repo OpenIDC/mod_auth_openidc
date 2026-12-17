@@ -55,9 +55,15 @@ int oidc_revoke_session(request_rec *r, const oidc_cfg_t *c) {
 	if (session_id == NULL)
 		return HTTP_BAD_REQUEST;
 
-	if (oidc_cfg_session_type_get(c) == OIDC_SESSION_TYPE_SERVER_CACHE)
-		rc = oidc_cache_set_session(r, session_id, NULL, 0);
-	else
+	if (oidc_cfg_session_type_get(c) == OIDC_SESSION_TYPE_SERVER_CACHE) {
+		/* loaded for its sid/sub index entries, which go with it as in a logout; one that cannot be loaded is
+		 * removed all the same */
+		oidc_session_t session;
+		_oidc_memset(&session, 0, sizeof(oidc_session_t));
+		oidc_session_load_cache_by_uuid(r, c, session_id, &session);
+		session.uuid = session_id;
+		rc = oidc_session_kill_cached(r, &session);
+	} else
 		oidc_warn(r, "cannot revoke session because server side caching is not in use");
 
 	r->user = "";

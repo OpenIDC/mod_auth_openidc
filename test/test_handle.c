@@ -6060,6 +6060,90 @@ START_TEST(test_handle_logout_backchannel_by_sub_legacy_index) {
 }
 END_TEST
 
+/* the Set-Cookie headers of the response that set or clear the session cookie */
+static int e2e_session_cookies_set(request_rec *r) {
+	const char *prefix = apr_psprintf(r->pool, "%s=", oidc_cfg_dir_cookie_get(r));
+	const apr_array_header_t *h = apr_table_elts(r->err_headers_out);
+	const apr_table_entry_t *elts = (const apr_table_entry_t *)h->elts;
+	int n = 0;
+	for (int i = 0; i < h->nelts; i++)
+		if ((_oidc_strcmp(elts[i].key, "Set-Cookie") == 0) &&
+		    (_oidc_strncmp(elts[i].val, prefix, _oidc_strlen(prefix)) == 0))
+			n++;
+	return n;
+}
+
+/*
+ * the sub index is shared by the sessions of a user and points to the latest one: a logout by the sid of an earlier
+ * session must leave it to that one, or a logout token that carries only the sub no longer finds it; and the
+ * response to a back-channel logout, which goes to the provider, sets no session cookie (a front-channel one comes
+ * from the browser, and clears its cookie)
+ */
+START_TEST(test_handle_logout_by_sid_keeps_sub_index_of_newer_session) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_provider_t *provider = oidc_cfg_provider_get(c);
+	const char *iss = oidc_cfg_provider_issuer_get(provider);
+	const char *secret = "backchannel-logout-shared-secret-XYZ";
+	oidc_cfg_provider_client_secret_set(r->pool, provider, secret);
+	ck_assert_ptr_null(oidc_cfg_provider_backchannel_logout_supported_set(r->pool, provider, 1));
+
+	oidc_session_t *earlier = e2e_login_session(r, c, provider, "erin", "erin-sid-1");
+	oidc_session_t *later = e2e_login_session(r, c, provider, "erin", "erin-sid-2");
+	char *v = NULL;
+	oidc_cache_get_sub(r, later->sub, &v);
+	ck_assert_ptr_nonnull(v);
+	ck_assert_str_eq(v, later->uuid);
+
+	e2e_frontchannel_logout(r, c, "erin-sid-1", iss);
+	ck_assert_int_eq(e2e_session_cached(r, earlier->uuid), FALSE);
+	ck_assert_int_eq(e2e_session_cached(r, later->uuid), TRUE);
+	v = NULL;
+	oidc_cache_get_sub(r, later->sub, &v);
+	ck_assert_msg((v != NULL) && (_oidc_strcmp(v, later->uuid) == 0),
+		      "the sub index of the later session was removed with the earlier one");
+
+	/* the provider's request carries no cookies of the browser, which the fixture's request has */
+	apr_table_unset(r->headers_in, "Cookie");
+	apr_table_clear(r->err_headers_out);
+	ck_assert_int_eq(e2e_backchannel_logout(r, c, iss, "erin", "jti-sub-of-later", secret), OK);
+	ck_assert_int_eq(e2e_session_cached(r, later->uuid), FALSE);
+	ck_assert_msg(e2e_session_cookies_set(r) == 0, "a session cookie was set: %s",
+		      apr_table_get(r->err_headers_out, "Set-Cookie"));
+
+	oidc_session_free(r, earlier);
+	oidc_session_free(r, later);
+}
+END_TEST
+
+/* a revoked session takes its sid and sub index entries with it, as in a logout, and the response, which goes to the
+ * caller of the revocation, sets no session cookie */
+START_TEST(test_handle_revoke_session_removes_index_entries) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_provider_t *provider = oidc_cfg_provider_get(c);
+	ck_assert_ptr_null(oidc_cfg_provider_backchannel_logout_supported_set(r->pool, provider, 1));
+
+	oidc_session_t *session = e2e_login_session(r, c, provider, "frank", "frank-sid");
+	ck_assert_ptr_nonnull(session->sid);
+	ck_assert_ptr_nonnull(session->sub);
+
+	apr_table_clear(r->err_headers_out);
+	r->args = apr_psprintf(r->pool, "revoke_session=%s", session->uuid);
+	ck_assert_int_eq(oidc_revoke_session(r, c), OK);
+	ck_assert_str_eq(r->user, "");
+	ck_assert_int_eq(e2e_session_cached(r, session->uuid), FALSE);
+	char *v = NULL;
+	oidc_cache_get_sid(r, session->sid, &v);
+	ck_assert_ptr_null(v);
+	oidc_cache_get_sub(r, session->sub, &v);
+	ck_assert_ptr_null(v);
+	ck_assert_int_eq(e2e_session_cookies_set(r), 0);
+
+	oidc_session_free(r, session);
+}
+END_TEST
+
 START_TEST(test_handle_logout_backchannel_missing_events_claim) {
 	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *c = oidc_test_cfg_get();
@@ -8427,6 +8511,7 @@ int main(void) {
 	tcase_add_test(logout, test_handle_logout_backchannel_by_sub_without_sid_claim);
 	tcase_add_test(logout, test_handle_logout_backchannel_by_sub_legacy_index);
 	tcase_add_test(logout, test_handle_logout_frontchannel_cannot_reach_sub_index);
+	tcase_add_test(logout, test_handle_logout_by_sid_keeps_sub_index_of_newer_session);
 	tcase_add_test(logout, test_handle_logout_backchannel_missing_events_claim);
 	tcase_add_test(logout, test_handle_logout_backchannel_nonce_claim_rejected);
 	tcase_add_test(logout, test_handle_logout_op_request_with_id_token_hint);
@@ -8515,6 +8600,7 @@ int main(void) {
 	tcase_add_test(revoke, test_handle_revoke_session_no_id);
 	tcase_add_test(revoke, test_handle_revoke_session_server_cache);
 	tcase_add_test(revoke, test_handle_revoke_session_delete_fails);
+	tcase_add_test(revoke, test_handle_revoke_session_removes_index_entries);
 	tcase_add_test(revoke, test_handle_revoke_at_cache_remove_no_token);
 	tcase_add_test(revoke, test_handle_revoke_at_cache_remove_not_cached);
 	tcase_add_test(revoke, test_handle_revoke_at_cache_remove_cached);
