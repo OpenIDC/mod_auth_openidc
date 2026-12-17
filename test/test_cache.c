@@ -105,9 +105,6 @@ START_TEST(test_cache_set_get_encrypted_and_expiry) {
 	char *value = NULL;
 	apr_time_t expiry;
 
-	/* disable internal JWT compression for this test only */
-	apr_table_set(r->subprocess_env, "OIDC_JWT_INTERNAL_NO_COMPRESS", "true");
-
 	/* normal set/get with encryption enabled by default in helper.c */
 	expiry = apr_time_now() + apr_time_from_sec(60);
 	ck_assert_int_eq(oidc_cache_set(r, OIDC_CACHE_SECTION_SESSION, "k1", "v1", expiry), TRUE);
@@ -123,9 +120,6 @@ START_TEST(test_cache_set_get_encrypted_and_expiry) {
 	value = NULL;
 	ck_assert_int_eq(oidc_cache_get(r, OIDC_CACHE_SECTION_SESSION, "k_exp", &value), TRUE);
 	ck_assert_ptr_null(value);
-
-	/* restore env */
-	apr_table_unset(r->subprocess_env, "OIDC_JWT_INTERNAL_NO_COMPRESS");
 }
 END_TEST
 
@@ -133,9 +127,6 @@ START_TEST(test_cache_long_key_and_prefix) {
 	request_rec *r = oidc_test_request_get();
 	char *value = NULL;
 	apr_time_t expiry = apr_time_now() + apr_time_from_sec(60);
-
-	/* disable internal JWT compression for this test only */
-	apr_table_set(r->subprocess_env, "OIDC_JWT_INTERNAL_NO_COMPRESS", "true");
 
 	/* construct a very long key that should be hashed by oidc_cache_get_key */
 	size_t long_len = OIDC_CACHE_KEY_SIZE_MAX + 50;
@@ -159,9 +150,6 @@ START_TEST(test_cache_long_key_and_prefix) {
 	ck_assert_str_eq(value, "vp");
 	/* clear the prefix for other tests */
 	apr_table_unset(r->subprocess_env, "OIDC_CACHE_PREFIX");
-
-	/* restore env */
-	apr_table_unset(r->subprocess_env, "OIDC_JWT_INTERNAL_NO_COMPRESS");
 }
 END_TEST
 
@@ -296,9 +284,6 @@ START_TEST(test_cache_second_passphrase_retry) {
 	oidc_test_crypto_passphrase_rederive(cfg);
 	cfg->cache.encrypt = 1;
 
-	/* disable internal compression for this test */
-	apr_table_set(r->subprocess_env, "OIDC_JWT_INTERNAL_NO_COMPRESS", "true");
-
 	/* store a value with the original secret */
 	ck_assert_int_eq(oidc_cache_set(r, OIDC_CACHE_SECTION_SESSION, "rot_key", "rot_val", expiry), TRUE);
 
@@ -318,7 +303,6 @@ START_TEST(test_cache_second_passphrase_retry) {
 	cfg->crypto_passphrase.secret2 = (char *)old_s2;
 	oidc_test_crypto_passphrase_rederive(cfg);
 	cfg->cache.encrypt = old_encrypt;
-	apr_table_unset(r->subprocess_env, "OIDC_JWT_INTERNAL_NO_COMPRESS");
 }
 END_TEST
 
@@ -795,9 +779,6 @@ START_TEST(test_cache_secret1_empty_secret2_fallback) {
 	oidc_test_crypto_passphrase_rederive(cfg);
 	cfg->cache.encrypt = 1;
 
-	/* disable compression for deterministic behavior */
-	apr_table_set(r->subprocess_env, "OIDC_JWT_INTERNAL_NO_COMPRESS", "true");
-
 	/* store a value with the original secret */
 	ck_assert_int_eq(oidc_cache_set(r, OIDC_CACHE_SECTION_SESSION, "emptyrot", "val", expiry), TRUE);
 
@@ -817,7 +798,6 @@ START_TEST(test_cache_secret1_empty_secret2_fallback) {
 	cfg->crypto_passphrase.secret2 = (char *)old_s2;
 	oidc_test_crypto_passphrase_rederive(cfg);
 	cfg->cache.encrypt = old_encrypt;
-	apr_table_unset(r->subprocess_env, "OIDC_JWT_INTERNAL_NO_COMPRESS");
 }
 END_TEST
 
@@ -923,24 +903,17 @@ START_TEST(test_cache_compression_enabled_set_get) {
 	/* ensure compression is enabled (default) */
 	apr_table_unset(r->subprocess_env, "OIDC_JWT_INTERNAL_NO_COMPRESS");
 
-	/* verify encryption+compression works by trying to create a JWT with the current cfg secret */
+	/* encryption and compression work with the current cfg secret */
 	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	char *encoded = NULL;
-	apr_byte_t forced_no_compress = FALSE;
-	if (!oidc_util_jwt_create(r, oidc_cfg_crypto_passphrase_get(cfg), "probe", &encoded)) {
-		/* compression or encryption not available; fall back to non-compressed path for this test */
-		apr_table_set(r->subprocess_env, "OIDC_JWT_INTERNAL_NO_COMPRESS", "true");
-		forced_no_compress = TRUE;
-	}
+	ck_assert_int_eq(oidc_util_jwt_create(r, oidc_cfg_crypto_passphrase_get(cfg), "probe", &encoded), TRUE);
 
-	/* normal set/get with compression enabled (or forced non-compressed fallback) */
+	/* normal set/get with compression enabled */
 	ck_assert_int_eq(oidc_cache_set(r, OIDC_CACHE_SECTION_SESSION, "c_k1", "c_v1", expiry), TRUE);
 	ck_assert_int_eq(oidc_cache_get(r, OIDC_CACHE_SECTION_SESSION, "c_k1", &value), TRUE);
 	ck_assert_ptr_nonnull(value);
 	ck_assert_str_eq(value, "c_v1");
 
-	if (forced_no_compress)
-		apr_table_unset(r->subprocess_env, "OIDC_JWT_INTERNAL_NO_COMPRESS");
 }
 END_TEST
 
@@ -964,25 +937,11 @@ START_TEST(test_cache_compression_enabled_second_passphrase) {
 	oidc_test_crypto_passphrase_rederive(cfg);
 	cfg->cache.encrypt = 1;
 
-	/* verify encryption+compression works for this cfg; fall back to no-compress if not */
+	/* encryption and compression work for this cfg */
 	char *encoded = NULL;
-	apr_byte_t forced_no_compress = FALSE;
-	if (!oidc_util_jwt_create(r, oidc_cfg_crypto_passphrase_get(cfg), "probe", &encoded)) {
-		cfg->crypto_passphrase.secret1 = (char *)old_s1;
-		cfg->crypto_passphrase.secret2 = (char *)old_s2;
-		oidc_test_crypto_passphrase_rederive(cfg);
-		cfg->cache.encrypt = old_encrypt;
-		apr_table_set(r->subprocess_env, "OIDC_JWT_INTERNAL_NO_COMPRESS", "true");
-		forced_no_compress = TRUE;
-		/* continue with fallback; we'll still test rotation semantics but without compression */
-		cfg = oidc_test_cfg_get();
-		cfg->crypto_passphrase.secret1 = "cmp_oldsecret012345678901234567";
-		cfg->crypto_passphrase.secret2 = NULL;
-		oidc_test_crypto_passphrase_rederive(cfg);
-		cfg->cache.encrypt = 1;
-	}
+	ck_assert_int_eq(oidc_util_jwt_create(r, oidc_cfg_crypto_passphrase_get(cfg), "probe", &encoded), TRUE);
 
-	/* store with initial secret (compression enabled or fallback) */
+	/* store with initial secret */
 	ck_assert_int_eq(oidc_cache_set(r, OIDC_CACHE_SECTION_SESSION, "c_rot_key", "c_rot_val", expiry), TRUE);
 
 	/* rotate secrets */
@@ -1001,8 +960,6 @@ START_TEST(test_cache_compression_enabled_second_passphrase) {
 	cfg->crypto_passphrase.secret2 = (char *)old_s2;
 	oidc_test_crypto_passphrase_rederive(cfg);
 	cfg->cache.encrypt = old_encrypt;
-	if (forced_no_compress)
-		apr_table_unset(r->subprocess_env, "OIDC_JWT_INTERNAL_NO_COMPRESS");
 }
 END_TEST
 
@@ -1025,22 +982,9 @@ START_TEST(test_cache_compression_enabled_empty_secret2_fallback) {
 	oidc_test_crypto_passphrase_rederive(cfg);
 	cfg->cache.encrypt = 1;
 
-	/* verify encryption+compression works; fall back to no-compress if not */
+	/* encryption and compression work */
 	char *encoded2 = NULL;
-	apr_byte_t forced_no_compress = FALSE;
-	if (!oidc_util_jwt_create(r, oidc_cfg_crypto_passphrase_get(cfg), "probe", &encoded2)) {
-		cfg->crypto_passphrase.secret1 = (char *)old_s1;
-		cfg->crypto_passphrase.secret2 = (char *)old_s2;
-		oidc_test_crypto_passphrase_rederive(cfg);
-		cfg->cache.encrypt = old_encrypt;
-		apr_table_set(r->subprocess_env, "OIDC_JWT_INTERNAL_NO_COMPRESS", "true");
-		forced_no_compress = TRUE;
-		cfg = oidc_test_cfg_get();
-		cfg->crypto_passphrase.secret1 = "cmp_origsecret012345678901234567";
-		cfg->crypto_passphrase.secret2 = NULL;
-		oidc_test_crypto_passphrase_rederive(cfg);
-		cfg->cache.encrypt = 1;
-	}
+	ck_assert_int_eq(oidc_util_jwt_create(r, oidc_cfg_crypto_passphrase_get(cfg), "probe", &encoded2), TRUE);
 
 	/* store with original secret */
 	ck_assert_int_eq(oidc_cache_set(r, OIDC_CACHE_SECTION_SESSION, "c_emptyrot", "c_val", expiry), TRUE);
@@ -1060,8 +1004,6 @@ START_TEST(test_cache_compression_enabled_empty_secret2_fallback) {
 	cfg->crypto_passphrase.secret2 = (char *)old_s2;
 	oidc_test_crypto_passphrase_rederive(cfg);
 	cfg->cache.encrypt = old_encrypt;
-	if (forced_no_compress)
-		apr_table_unset(r->subprocess_env, "OIDC_JWT_INTERNAL_NO_COMPRESS");
 }
 END_TEST
 
@@ -1076,11 +1018,6 @@ static oidc_cache_t *e2e_switch_to_file_backend(request_rec *r) {
 	ck_assert_msg(tmpl != NULL, "could not create a temp dir for oidc-test-cache");
 	cfg->cache.file_dir = tmpl;
 
-	/* disable JWT compression: the cache wrapper's encryption path goes through
-	 * oidc_util_jwt_create which calls zlib's deflate; that step can fail
-	 * intermittently in this minimal test environment and isn't what we're testing */
-	apr_table_set(r->subprocess_env, "OIDC_JWT_INTERNAL_NO_COMPRESS", "true");
-
 	ck_assert_int_eq(oidc_cache_file.post_config(r->server->process->pconf, r->server), OK);
 	return prev;
 }
@@ -1089,7 +1026,6 @@ static void e2e_restore_cache_backend(oidc_cache_t *prev) {
 	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	cfg->cache.impl = prev;
-	apr_table_unset(r->subprocess_env, "OIDC_JWT_INTERNAL_NO_COMPRESS");
 }
 
 START_TEST(test_cache_file_set_get_basic) {
@@ -1165,7 +1101,6 @@ START_TEST(test_cache_file_default_tmp_dir) {
 	cfg->cache.impl = &oidc_cache_file;
 	/* leave cache.file_dir NULL — post_config must pick a system tmp dir via apr_temp_dir_get */
 	cfg->cache.file_dir = NULL;
-	apr_table_set(r->subprocess_env, "OIDC_JWT_INTERNAL_NO_COMPRESS", "true");
 
 	ck_assert_int_eq(oidc_cache_file.post_config(r->server->process->pconf, r->server), OK);
 	ck_assert_ptr_nonnull(cfg->cache.file_dir);
@@ -1177,7 +1112,6 @@ START_TEST(test_cache_file_default_tmp_dir) {
 	ck_assert_str_eq(value, "ok");
 
 	cfg->cache.impl = prev;
-	apr_table_unset(r->subprocess_env, "OIDC_JWT_INTERNAL_NO_COMPRESS");
 }
 END_TEST
 
