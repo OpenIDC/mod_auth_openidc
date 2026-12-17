@@ -43,6 +43,8 @@
 #include "util.h"
 #ifdef OIDC_TEST_FAULTS
 #include "fault.h"
+/* the version of OpenSSL, which the wrappers of fault.c are there for */
+#include <openssl/opensslv.h>
 #endif
 #include "util/html.h"
 #include "util/key.h"
@@ -571,7 +573,7 @@ END_TEST
 #ifdef OIDC_TEST_FAULTS
 /* the userinfo passed on as a signed JWT gets a jti from random bytes: when there are none, nothing is passed on,
  * rather than a JWT without the claim */
-START_TEST(test_handle_fault_userinfo_signed_jwt_without_jti) {
+START_TEST(test_handle_fault_userinfo_signed_jwt) {
 	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
@@ -591,6 +593,20 @@ START_TEST(test_handle_fault_userinfo_signed_jwt_without_jti) {
 	ck_assert_uint_eq(oidc_test_fault_fired("RAND_bytes"), 1);
 	oidc_test_fault_clear();
 	ck_assert_ptr_null(apr_table_get(r->headers_in, OIDC_DEFAULT_HEADER_PREFIX OIDC_APP_INFO_SIGNED_JWT));
+
+	/* nor when it cannot be serialized, or the hash under which it is cached cannot be had */
+	const char *names[] = {"cjose_jws_export",
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+			       "EVP_DigestInit_ex",
+#endif
+			       NULL};
+	for (int i = 0; names[i] != NULL; i++) {
+		oidc_test_fault_arm(names[i], 0, 1);
+		oidc_userinfo_pass_as(r, c, session, OIDC_APPINFO_PASS_HEADERS, OIDC_APPINFO_ENCODING_NONE);
+		ck_assert_uint_eq(oidc_test_fault_fired(names[i]), 1);
+		oidc_test_fault_clear();
+		ck_assert_ptr_null(apr_table_get(r->headers_in, OIDC_DEFAULT_HEADER_PREFIX OIDC_APP_INFO_SIGNED_JWT));
+	}
 
 	/* with randomness it is passed on, with a jti */
 	oidc_userinfo_pass_as(r, c, session, OIDC_APPINFO_PASS_HEADERS, OIDC_APPINFO_ENCODING_NONE);
@@ -8147,7 +8163,7 @@ int main(void) {
 #endif
 	tcase_add_test(userinfo, test_handle_userinfo_pass_as_signed_jwt_fixed_ttl);
 #ifdef OIDC_TEST_FAULTS
-	tcase_add_test(userinfo, test_handle_fault_userinfo_signed_jwt_without_jti);
+	tcase_add_test(userinfo, test_handle_fault_userinfo_signed_jwt);
 #endif
 
 	TCase *refresh = tcase_create("refresh");
