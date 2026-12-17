@@ -3346,18 +3346,18 @@ START_TEST(test_proto_response_front_channel_flows) {
 		    flows[i].front_id_token ? e2e_sign_hybrid_idtoken(r, secret, nonce, code, at) : NULL;
 		oidc_test_http_server_t *srv = NULL;
 		oidc_jwt_t *jwt = NULL;
+		/* the server reads it when the token request comes in, after the block that starts the server: it has
+		 * to live until the server is stopped at the end of this iteration */
+		oidc_test_http_response_t resp = {.status_code = 200, .content_type = "application/json"};
 
 		/* scripted for one token request: the one of the response that fits */
 		if (flows[i].code) {
-			oidc_test_http_response_t resp = {
-			    .status_code = 200,
-			    .content_type = "application/json",
-			    .body = flows[i].front_id_token
+			resp.body = flows[i].front_id_token
 					? "{\"access_token\":\"BACK-AT\",\"token_type\":\"Bearer\"}"
 					: apr_psprintf(r->pool,
 						       "{\"access_token\":\"BACK-AT\",\"token_type\":\"Bearer\","
 						       "\"id_token\":\"%s\"}",
-						       e2e_sign_hybrid_idtoken(r, secret, nonce, NULL, "BACK-AT"))};
+						       e2e_sign_hybrid_idtoken(r, secret, nonce, NULL, "BACK-AT"));
 			srv = oidc_test_http_server_start(r->pool, &resp);
 			ck_assert_ptr_nonnull(srv);
 			oidc_cfg_provider_token_endpoint_url_set(r->pool, provider,
