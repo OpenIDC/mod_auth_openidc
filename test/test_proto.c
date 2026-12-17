@@ -56,6 +56,10 @@
 #include "util/util.h"
 #include <jansson.h> /* this test builds JSON fixtures with the backend API directly (no longer pulled in via jose/jose.h) */
 
+#ifdef OIDC_TEST_FAULTS
+#include "fault.h"
+#endif
+
 /* client assertion audiences passed to oidc_proto_endpoint_auth */
 static const oidc_proto_endpoint_auth_aud_t test_aud_none = {NULL, FALSE};
 static const oidc_proto_endpoint_auth_aud_t test_aud_token = {"https://idp.example.com/token", FALSE};
@@ -5696,6 +5700,51 @@ START_TEST(test_proto_dpop_create_no_access_token_no_nonce) {
 }
 END_TEST
 
+#ifdef OIDC_TEST_FAULTS
+/* a JWT that the module makes carries a jti, which it takes from random bytes: when there are none, no client
+ * assertion and no DPoP proof is made, rather than one without the claim by which a server refuses it a second time */
+START_TEST(test_proto_fault_jwt_without_jti) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *c = oidc_test_cfg_get();
+	apr_table_t *params = apr_table_make(r->pool, 2);
+	char *basic = NULL;
+	char *bearer = NULL;
+	char *dpop = NULL;
+
+	cmd_parms *cmd = oidc_test_cmd_get(OIDCPrivateKeyFiles);
+	ck_assert_ptr_null(oidc_cmd_private_keys_set(
+	    cmd, NULL, apr_pstrdup(r->pool, apr_psprintf(r->pool, "rsa-1#%s/private.pem", oidc_test_srcdir()))));
+
+	oidc_test_fault_arm("RAND_bytes", 0, -1);
+	ck_assert_int_eq(oidc_proto_endpoint_auth(r, c, OIDC_PROTO_CLIENT_SECRET_JWT, NULL, "myclient",
+						  "mysecretmysecretmysecretmysecret", NULL, test_aud_token, params,
+						  NULL, &basic, &bearer),
+			 FALSE);
+	ck_assert_uint_eq(oidc_test_fault_fired("RAND_bytes"), 1);
+	ck_assert_int_eq(oidc_proto_endpoint_auth(r, c, OIDC_PROTO_PRIVATE_KEY_JWT, NULL, "myclient", NULL, NULL,
+						  test_aud_token, params, NULL, &basic, &bearer),
+			 FALSE);
+	ck_assert_uint_eq(oidc_test_fault_fired("RAND_bytes"), 2);
+	ck_assert_ptr_null(apr_table_get(params, OIDC_PROTO_CLIENT_ASSERTION));
+	ck_assert_int_eq(oidc_proto_dpop_create(r, c, "https://idp.example.com/token", "POST", NULL, NULL, &dpop),
+			 FALSE);
+	ck_assert_uint_eq(oidc_test_fault_fired("RAND_bytes"), 3);
+	ck_assert_ptr_null(dpop);
+	oidc_test_fault_clear();
+
+	/* with randomness all three are made */
+	ck_assert_int_eq(oidc_proto_endpoint_auth(r, c, OIDC_PROTO_PRIVATE_KEY_JWT, NULL, "myclient", NULL, NULL,
+						  test_aud_token, params, NULL, &basic, &bearer),
+			 TRUE);
+	ck_assert_ptr_nonnull(oidc_test_jwt_part_str_get(r->pool, apr_table_get(params, OIDC_PROTO_CLIENT_ASSERTION),
+							 1, OIDC_CLAIM_JTI));
+	ck_assert_int_eq(oidc_proto_dpop_create(r, c, "https://idp.example.com/token", "POST", NULL, NULL, &dpop),
+			 TRUE);
+	ck_assert_ptr_nonnull(oidc_test_jwt_part_str_get(r->pool, dpop, 1, OIDC_CLAIM_JTI));
+}
+END_TEST
+#endif
+
 int main(void) {
 	TCase *core = tcase_create("core");
 	tcase_add_checked_fixture(core, oidc_test_setup, oidc_test_teardown);
@@ -5787,6 +5836,9 @@ int main(void) {
 	tcase_add_test(core, test_proto_response_code_unexpected_id_token);
 	tcase_add_test(core, test_proto_dpop_create_with_rsa_private_key);
 	tcase_add_test(core, test_proto_dpop_create_no_access_token_no_nonce);
+#ifdef OIDC_TEST_FAULTS
+	tcase_add_test(core, test_proto_fault_jwt_without_jti);
+#endif
 
 	TCase *e2e = tcase_create("e2e_proto");
 	tcase_add_checked_fixture(e2e, oidc_test_setup, oidc_test_teardown);

@@ -318,8 +318,10 @@ static apr_byte_t oidc_userinfo_create_signed_jwt(request_rec *r, oidc_cfg_t *cf
 	}
 
 	if (oidc_json_object_get(jwt->payload.value.json, OIDC_CLAIM_JTI) == NULL) {
-		oidc_json_object_set_new(jwt->payload.value.json, OIDC_CLAIM_JTI,
-					 oidc_json_string(oidc_proto_jti_gen(r)));
+		const char *jti = oidc_proto_jti_gen(r);
+		if (jti == NULL)
+			goto end;
+		oidc_json_object_set_new(jwt->payload.value.json, OIDC_CLAIM_JTI, oidc_json_string(jti));
 	}
 	if (oidc_json_object_get(jwt->payload.value.json, OIDC_CLAIM_IAT) == NULL) {
 		oidc_json_object_set_new(jwt->payload.value.json, OIDC_CLAIM_IAT,

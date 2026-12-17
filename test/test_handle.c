@@ -568,6 +568,42 @@ START_TEST(test_handle_userinfo_pass_as_signed_jwt_fixed_ttl) {
 }
 END_TEST
 
+#ifdef OIDC_TEST_FAULTS
+/* the userinfo passed on as a signed JWT gets a jti from random bytes: when there are none, nothing is passed on,
+ * rather than a JWT without the claim */
+START_TEST(test_handle_fault_userinfo_signed_jwt_without_jti) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_session_t *session = NULL;
+	oidc_session_load(r, &session);
+
+	cmd_parms *key_cmd = oidc_test_cmd_get(OIDCPrivateKeyFiles);
+	ck_assert_ptr_null(oidc_cmd_private_keys_set(
+	    key_cmd, NULL, apr_pstrdup(r->pool, apr_psprintf(r->pool, "rsa-1#%s/private.pem", oidc_test_srcdir()))));
+	oidc_json_t *claims = json_pack("{s:s}", "sub", "alice");
+	oidc_session_set_userinfo_claims(r, session, claims);
+	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
+	cmd_parms *cmd = oidc_test_cmd_get(OIDCPassUserInfoAs);
+	ck_assert_ptr_null(oidc_cmd_dir_pass_userinfo_as_set(cmd, dir_cfg, apr_pstrdup(r->pool, "signed_jwt")));
+
+	oidc_test_fault_arm("RAND_bytes", 0, -1);
+	oidc_userinfo_pass_as(r, c, session, OIDC_APPINFO_PASS_HEADERS, OIDC_APPINFO_ENCODING_NONE);
+	ck_assert_uint_eq(oidc_test_fault_fired("RAND_bytes"), 1);
+	oidc_test_fault_clear();
+	ck_assert_ptr_null(apr_table_get(r->headers_in, OIDC_DEFAULT_HEADER_PREFIX OIDC_APP_INFO_SIGNED_JWT));
+
+	/* with randomness it is passed on, with a jti */
+	oidc_userinfo_pass_as(r, c, session, OIDC_APPINFO_PASS_HEADERS, OIDC_APPINFO_ENCODING_NONE);
+	const char *jwt = apr_table_get(r->headers_in, OIDC_DEFAULT_HEADER_PREFIX OIDC_APP_INFO_SIGNED_JWT);
+	ck_assert_ptr_nonnull(jwt);
+	ck_assert_ptr_nonnull(oidc_test_jwt_part_str_get(r->pool, jwt, 1, OIDC_CLAIM_JTI));
+
+	oidc_json_decref(claims);
+	oidc_session_free(r, session);
+}
+END_TEST
+#endif
+
 START_TEST(test_handle_userinfo_pass_as_no_claims) {
 	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *c = oidc_test_cfg_get();
@@ -8110,6 +8146,9 @@ int main(void) {
 	tcase_add_test(userinfo, test_handle_userinfo_pass_as_jq_filter_invalid_result);
 #endif
 	tcase_add_test(userinfo, test_handle_userinfo_pass_as_signed_jwt_fixed_ttl);
+#ifdef OIDC_TEST_FAULTS
+	tcase_add_test(userinfo, test_handle_fault_userinfo_signed_jwt_without_jti);
+#endif
 
 	TCase *refresh = tcase_create("refresh");
 	tcase_add_checked_fixture(refresh, oidc_test_setup, oidc_test_teardown);

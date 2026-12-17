@@ -101,8 +101,14 @@ apr_byte_t oidc_proto_dpop_create(request_rec *r, const oidc_cfg_t *cfg, const c
 	oidc_jose_error_t err;
 	char *s_jwk = NULL;
 	char *ath = NULL;
+	const char *jti = NULL;
 
 	oidc_debug(r, "enter");
+
+	/* the identifier by which a server refuses a proof that it has seen before */
+	jti = oidc_proto_jti_gen(r);
+	if (jti == NULL)
+		goto end;
 
 	if (oidc_proto_jwt_create_from_first_pkey(r, cfg, &jwk, &jwt, OIDC_PROTO_DPOP_USE_PSA_FOR_RSA) == FALSE)
 		goto end;
@@ -117,7 +123,7 @@ apr_byte_t oidc_proto_dpop_create(request_rec *r, const oidc_cfg_t *cfg, const c
 		goto end;
 	}
 
-	oidc_json_object_set_new(jwt->payload.value.json, OIDC_CLAIM_JTI, oidc_json_string(oidc_proto_jti_gen(r)));
+	oidc_json_object_set_new(jwt->payload.value.json, OIDC_CLAIM_JTI, oidc_json_string(jti));
 	oidc_json_object_set_new(jwt->payload.value.json, OIDC_CLAIM_HTM, oidc_json_string(method));
 	oidc_json_object_set_new(jwt->payload.value.json, OIDC_CLAIM_HTU, oidc_json_string(url));
 	oidc_json_object_set_new(jwt->payload.value.json, OIDC_CLAIM_IAT,

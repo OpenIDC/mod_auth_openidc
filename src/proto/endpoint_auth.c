@@ -91,6 +91,11 @@ static apr_byte_t oidc_proto_endpoint_client_secret_post(request_rec *r, const c
 static apr_byte_t oidc_proto_jwt_create(request_rec *r, const char *client_id, oidc_proto_endpoint_auth_aud_t audience,
 					oidc_jwt_t **out) {
 
+	/* the identifier by which the OP refuses an assertion that it has seen before */
+	const char *jti = oidc_proto_jti_gen(r);
+	if (jti == NULL)
+		return FALSE;
+
 	*out = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
 	oidc_jwt_t *jwt = *out;
 
@@ -104,7 +109,7 @@ static apr_byte_t oidc_proto_jwt_create(request_rec *r, const char *client_id, o
 	oidc_json_object_set_new(jwt->payload.value.json, OIDC_CLAIM_ISS, oidc_json_string(client_id));
 	oidc_json_object_set_new(jwt->payload.value.json, OIDC_CLAIM_SUB, oidc_json_string(client_id));
 	oidc_json_object_set_new(jwt->payload.value.json, OIDC_CLAIM_AUD, oidc_json_string(audience.value));
-	oidc_json_object_set_new(jwt->payload.value.json, OIDC_CLAIM_JTI, oidc_json_string(oidc_proto_jti_gen(r)));
+	oidc_json_object_set_new(jwt->payload.value.json, OIDC_CLAIM_JTI, oidc_json_string(jti));
 	oidc_json_object_set_new(jwt->payload.value.json, OIDC_CLAIM_EXP,
 				 oidc_json_integer(apr_time_sec(apr_time_now()) + 60));
 	oidc_json_object_set_new(jwt->payload.value.json, OIDC_CLAIM_IAT,
