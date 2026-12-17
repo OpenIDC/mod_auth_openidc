@@ -5366,6 +5366,40 @@ START_TEST(test_proto_auth_request_params_configured) {
 }
 END_TEST
 
+/* a configured "#" forward of a parameter that this module sets itself is dropped: a configured value may replace
+ * ours, a value that the request carries may not */
+START_TEST(test_proto_auth_request_params_configured_forward_of_ours) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_provider_t *provider = oidc_cfg_provider_create(r->pool);
+
+	oidc_cfg_provider_issuer_set(r->pool, provider, "https://idp.example.com");
+	oidc_cfg_provider_authorization_endpoint_url_set(r->pool, provider, "https://idp.example.com/authorize");
+	oidc_cfg_provider_client_id_set(r->pool, provider, "client_id");
+	ck_assert_ptr_null(
+	    oidc_cfg_provider_auth_request_params_set(r->pool, provider, "redirect_uri=#&state=#&login_hint=#"));
+	r->args = "redirect_uri=https%3A%2F%2Fevil.example%2Fcb&state=evil-state&"
+		  "login_hint=a.user.with.a.rather.long.name%40example.com";
+
+	oidc_proto_state_t *ps = e2e_make_proto_state(r);
+	int rc = oidc_request_auth(r, c, provider, NULL, "https://www.example.com/protected/", "state-cfg-fwd", ps,
+				   NULL, NULL, NULL, NULL);
+	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
+	const char *loc = apr_table_get(r->headers_out, "Location");
+	ck_assert_ptr_nonnull(loc);
+
+	ck_assert_msg(_oidc_strstr(loc, "evil") == NULL, "a forward must not replace a parameter of ours: %s", loc);
+	ck_assert_msg(_oidc_strstr(loc, "redirect_uri=https%3A%2F%2Fwww.example.com%2Fprotected%2F") != NULL,
+		      "ours is sent: %s", loc);
+	ck_assert_msg(_oidc_strstr(loc, "state=state-cfg-fwd") != NULL, "ours is sent: %s", loc);
+	/* the last parameter of the query string is forwarded whole */
+	const char *hint = _oidc_strstr(loc, "login_hint=a.user.with.a.rather.long.name%40example.com");
+	ck_assert_msg(hint != NULL, "the request's login_hint is forwarded: %s", loc);
+	hint += _oidc_strlen("login_hint=a.user.with.a.rather.long.name%40example.com");
+	ck_assert_msg((*hint == '\0') || (*hint == '&'), "and nothing more: %s", loc);
+}
+END_TEST
+
 /* Repeats within a directive remain valid for multi-valued parameters such as RFC 8707 resource. */
 START_TEST(test_proto_auth_request_params_repeated_key) {
 	request_rec *r = oidc_test_request_get();
@@ -6816,6 +6850,7 @@ int main(void) {
 	tcase_add_test(e2e, test_proto_userinfo_request_signed_jwt_response);
 	tcase_add_test(e2e, test_proto_auth_request_params_cannot_duplicate_ours);
 	tcase_add_test(e2e, test_proto_auth_request_params_configured);
+	tcase_add_test(e2e, test_proto_auth_request_params_configured_forward_of_ours);
 	tcase_add_test(e2e, test_proto_auth_request_params_repeated_key);
 	tcase_add_test(e2e, test_proto_auth_request_params_forward_once);
 	tcase_add_test(e2e, test_proto_auth_request_params_across_directives);
