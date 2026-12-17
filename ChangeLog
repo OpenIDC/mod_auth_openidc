@@ -1,4 +1,13 @@
 12/17/2026
+- session: with the sessions in the cache (OIDCSessionType server-cache, the default) a session that a logout, a
+  back-channel logout, a revoke_session request or a new login removes while another request is still using it is no
+  longer stored again by that request when it is done with it, e.g. after refreshing the access token, which made it
+  usable again under the cookie that the browser still presented; the removal leaves a marker in the cache for 10
+  minutes, and an update that finds it, or that comes from a request that has been using the session for longer than
+  that, writes nothing and sets no cookie; see #1405; thanks @asibalo
+- session: a session takes its sid and sub index entries with it only when they still point to it, so not those of a
+  later login in the same session at the provider, and a new login removes the index entries of the session that it
+  replaces; a back-channel logout of a session that has expired no longer sets a cookie in its response
 - logout: a logout by sid, back-channel or front-channel, and a revoke_session request remove a session the way a
   logout does: the sub index that the sessions of a user share goes only when it points to that session, where it
   went with an earlier session and a logout token that carries only the sub no longer found the later one; and a

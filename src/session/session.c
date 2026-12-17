@@ -77,6 +77,17 @@
 #define OIDC_SESSION_FORMAT_VERSION 1
 
 /*
+ * How long the marker that a removed session leaves in the cache lasts (seconds): longer than a request takes from
+ * loading a session to storing it again, which the wait for another request's refresh (5s) and the timeouts of the
+ * calls to the provider that it makes on the way bound (with the defaults up to four of 2 x 40s: a refresh, the
+ * userinfo request, and both again when the latter fails). A request that does take longer, e.g. with longer timeouts
+ * configured, cannot tell whether the session was removed in that time: it leaves its update out, the margin being
+ * for the clocks of the servers that share a cache.
+ */
+#define OIDC_SESSION_REMOVED_TTL 600
+#define OIDC_SESSION_REMOVED_MARGIN 60
+
+/*
  * encode/serialize the session object/data into a string, possibly a serialized encrypted JWT when encryption is
  * requested
  */
@@ -161,10 +172,112 @@ static void oidc_session_clear(request_rec *r, oidc_session_t *z) {
 	z->remote_user = NULL;
 	// NB: don't clear sid or uuid
 	z->expiry = 0;
+	z->loaded = 0;
 	if (z->state) {
 		oidc_json_decref(z->state);
 		z->state = NULL;
 	}
+}
+
+static apr_byte_t oidc_session_end(request_rec *r, oidc_session_t *z, apr_byte_t mark);
+
+/*
+ * A session is removed from the cache, by a logout, a revocation or a new login, while another request may be working
+ * with a copy of it that it loaded before, and that request stores its copy when it is done with it, e.g. after
+ * refreshing the access token: the session would be back, under the id that the browser still presents. So a removal
+ * leaves a marker under the id of the session before it removes anything, and an update of a session looks for that
+ * marker twice. Before it writes anything: a removal that is over by then, which is the usual case, leaves the cache
+ * as it is. And again after its last write, since the removal may have come in between: it then takes back what it
+ * wrote. Whichever order the cache operations of the two requests take, the session ends up removed: what an update
+ * writes before the marker is there, the removal removes after it, and for what it writes later it finds the marker.
+ *
+ * A marker is left only for a session that was there: one that the request that ends it loaded, or that an index
+ * entry in the cache points to. A session that a request merely names, as the revocation endpoint lets anyone do,
+ * leaves none, and neither does one that is found expired when it is loaded: requests cannot fill the cache with
+ * markers, and a marker takes the place of a session that is gone.
+ *
+ * What this does not close is narrow: the index entries and the session cookie are written without a way to make
+ * that conditional, so that a new login with the same sid or sub that completes between two cache operations of a
+ * stale update can lose an index entry to it, until its own next update writes it again.
+ */
+static void oidc_session_cache_mark_removed(request_rec *r, const char *uuid) {
+	const apr_time_t now = apr_time_now();
+	oidc_cache_set_session_removed(r, uuid, apr_psprintf(r->pool, "removed at %" APR_TIME_T_FMT, apr_time_sec(now)),
+				       now + apr_time_from_sec(OIDC_SESSION_REMOVED_TTL));
+}
+
+static apr_byte_t oidc_session_cache_marked_removed(request_rec *r, const char *uuid) {
+	char *value = NULL;
+	oidc_cache_get_session_removed(r, uuid, &value);
+	return (value != NULL);
+}
+
+/*
+ * remove an index entry of a session, i.e. a sid or sub entry that points to it, and not one that points to another
+ * session by now: the sub index is shared by the sessions of a user, and a new login in the same session at the
+ * provider takes over the sid index entry; an entry that cannot be read is removed
+ */
+void oidc_session_cache_index_remove(request_rec *r, const char *section, const char *key, const char *uuid) {
+	char *value = NULL;
+	if ((oidc_cache_get(r, section, key, &value) == FALSE) || ((value != NULL) && (_oidc_strcmp(value, uuid) == 0)))
+		oidc_cache_set(r, section, key, NULL, 0);
+}
+
+/*
+ * remove a session from the cache, with the sid/sub index entries that point to it; mark is TRUE for a session that
+ * was in the cache, which leaves the marker that keeps a request that still has it from storing it again; the session
+ * goes before its index entries, so that it is there for another request no longer than it has to be
+ */
+static apr_byte_t oidc_session_cache_remove(request_rec *r, const oidc_session_t *z, apr_byte_t mark) {
+	if (mark == TRUE)
+		oidc_session_cache_mark_removed(r, z->uuid);
+	const apr_byte_t rc = oidc_cache_set_session(r, z->uuid, NULL, 0);
+	if (z->sid != NULL)
+		oidc_session_cache_index_remove(r, OIDC_CACHE_SECTION_SID, z->sid, z->uuid);
+	if (z->sub != NULL)
+		oidc_session_cache_index_remove(r, OIDC_CACHE_SECTION_SUB, z->sub, z->uuid);
+	return rc;
+}
+
+/*
+ * whether an update of a session is to be left out: the session was removed while this request was using it, or the
+ * request has been using it for longer than the marker of a removal lasts, so that it cannot tell. The request goes
+ * on, since it was authenticated before the removal, but the session is not there for the next one. Nothing is
+ * written then, no cookie either: the browser may have the cookies of a new login by now, and a stale one finds
+ * nothing on the next request.
+ */
+static apr_byte_t oidc_session_cache_update_left_out(request_rec *r, const oidc_session_t *z) {
+	if ((z->loaded > 0) &&
+	    (apr_time_now() - z->loaded > apr_time_from_sec(OIDC_SESSION_REMOVED_TTL - OIDC_SESSION_REMOVED_MARGIN))) {
+		oidc_warn(r,
+			  "session %s was loaded more than %d seconds ago: it is not stored, since it may have been "
+			  "removed in that time",
+			  oidc_session_id_fingerprint(r, z->uuid),
+			  OIDC_SESSION_REMOVED_TTL - OIDC_SESSION_REMOVED_MARGIN);
+		return TRUE;
+	}
+	if (oidc_session_cache_marked_removed(r, z->uuid) == TRUE) {
+		oidc_info(r,
+			  "session %s was removed, e.g. by a logout, while this request was using it: it is not stored "
+			  "again",
+			  oidc_session_id_fingerprint(r, z->uuid));
+		return TRUE;
+	}
+	return FALSE;
+}
+
+/*
+ * the same for a removal that came while this request was writing: what it wrote is taken back
+ */
+static apr_byte_t oidc_session_cache_update_taken_back(request_rec *r, const oidc_session_t *z) {
+	if (oidc_session_cache_marked_removed(r, z->uuid) == FALSE)
+		return FALSE;
+	oidc_info(r, "session %s was removed, e.g. by a logout, while this request was storing it: it is removed again",
+		  oidc_session_id_fingerprint(r, z->uuid));
+	if (oidc_session_cache_remove(r, z, FALSE) == FALSE)
+		oidc_error(r, "session %s could not be removed again: it is in the cache until it expires",
+			   oidc_session_id_fingerprint(r, z->uuid));
+	return TRUE;
 }
 
 /*
@@ -173,8 +286,12 @@ static void oidc_session_clear(request_rec *r, oidc_session_t *z) {
  * consistent behavior.
  */
 void oidc_session_reset(request_rec *r, const oidc_cfg_t *c, oidc_session_t *z) {
+	/*
+	 * the previous session goes as in a logout: with the index entries that point to it and, when it was in the
+	 * cache, the marker that keeps a request that is still using it from storing it again and setting its cookie
+	 */
 	if ((oidc_cfg_session_type_get(c) == OIDC_SESSION_TYPE_SERVER_CACHE) && (z->uuid != NULL))
-		oidc_cache_set_session(r, z->uuid, NULL, 0);
+		oidc_session_cache_remove(r, z, (z->state != NULL));
 	oidc_session_clear(r, z);
 	/* these two index the session for back-channel logout and belong to the previous occupant */
 	z->sid = NULL;
@@ -238,6 +355,7 @@ apr_byte_t oidc_session_load_cache_by_uuid(request_rec *r, const oidc_cfg_t *c, 
 		rc = oidc_session_decode(r, c, z, s_json, FALSE);
 		if (rc == TRUE) {
 			z->uuid = apr_pstrdup(r->pool, uuid);
+			z->loaded = apr_time_now();
 
 			/* compare the session id in the cache value so it allows  us to detect cache corruption */
 			oidc_session_get(r, z, OIDC_SESSION_SESSION_ID, &stored_uuid);
@@ -324,48 +442,50 @@ static const char *oidc_session_cookie_samesite(const request_rec *r, const stru
 }
 
 /*
- * remove a session from the cache, with its sid/sub index entries
- */
-static apr_byte_t oidc_session_cache_remove(request_rec *r, const oidc_session_t *z) {
-	if (z->sid != NULL)
-		oidc_cache_set_sid(r, z->sid, NULL, 0);
-	if (z->sub != NULL) {
-		/* Delete the shared sub index only when it still points to this session. */
-		char *sub_uuid = NULL;
-		oidc_cache_get_sub(r, z->sub, &sub_uuid);
-		if ((sub_uuid == NULL) || (_oidc_strcmp(sub_uuid, z->uuid) == 0))
-			oidc_cache_set_sub(r, z->sub, NULL, 0);
-	}
-	return oidc_cache_set_session(r, z->uuid, NULL, 0);
-}
-
-/*
  * save the session to the cache using a cookie for the index
  */
-static apr_byte_t oidc_session_save_cache(request_rec *r, oidc_session_t *z, oidc_session_save_t first_time) {
+static apr_byte_t oidc_session_save_cache(request_rec *r, oidc_session_t *z, oidc_session_save_t first_time,
+					  apr_byte_t mark, apr_byte_t *left_out) {
 	const oidc_cfg_t *c = ap_get_module_config(r->server->module_config, &auth_openidc_module);
 
 	apr_byte_t rc = TRUE;
 
 	if (z->state != NULL) {
 
-		if (z->sid != NULL) {
-			oidc_cache_set_sid(r, z->sid, z->uuid, z->expiry);
+		if (z->sid != NULL)
 			oidc_session_set(r, z, OIDC_SESSION_SID_KEY, z->sid);
-		}
-
-		/* "sub"-based logout index, in a cache section of its own so that no sid can address it */
-		if (z->sub != NULL) {
-			oidc_cache_set_sub(r, z->sub, z->uuid, z->expiry);
+		if (z->sub != NULL)
 			oidc_session_set(r, z, OIDC_SESSION_SUB_KEY, z->sub);
-		}
 
-		/* store the string-encoded session in the cache; encryption depends on cache backend settings */
+		/* the string-encoded session; encryption depends on cache backend settings */
 		char *s_value = NULL;
 		if (oidc_session_encode(r, c, z, &s_value, FALSE) == FALSE)
 			return FALSE;
 
+		/* removed while this request was using it: nothing is written; see oidc_session_cache_mark_removed; the
+		 * session is encoded before this and not after, so that nothing stands between this look and the writes
+		 */
+		if ((first_time == OIDC_SESSION_SAVE_UPDATE) && (oidc_session_cache_update_left_out(r, z) == TRUE)) {
+			*left_out = TRUE;
+			return TRUE;
+		}
+
+		/* the index entries for a back-channel logout, "sub"-based in a cache section of its own so that no sid
+		 * can address it */
+		if (z->sid != NULL)
+			oidc_cache_set_sid(r, z->sid, z->uuid, z->expiry);
+		if (z->sub != NULL)
+			oidc_cache_set_sub(r, z->sub, z->uuid, z->expiry);
+
 		rc = oidc_cache_set_session(r, z->uuid, s_value, z->expiry);
+
+		/* removed while this request was writing: after the last write, so that none of them is left behind;
+		 * also when the session could not be stored, which must not put it in a cookie instead */
+		if ((first_time == OIDC_SESSION_SAVE_UPDATE) && (oidc_session_cache_update_taken_back(r, z) == TRUE)) {
+			*left_out = TRUE;
+			return TRUE;
+		}
+
 		if (rc == TRUE)
 			/* set the uuid in the cookie */
 			oidc_http_cookie_set(r, oidc_cfg_dir_cookie_get(r), z->uuid,
@@ -377,7 +497,7 @@ static apr_byte_t oidc_session_save_cache(request_rec *r, oidc_session_t *z, oid
 		/* clear the cookie */
 		oidc_http_cookie_set(r, oidc_cfg_dir_cookie_get(r), "", 0, OIDC_HTTP_COOKIE_SAMESITE_NONE(c, r));
 
-		rc = oidc_session_cache_remove(r, z);
+		rc = oidc_session_cache_remove(r, z, mark);
 	}
 
 	return rc;
@@ -449,7 +569,7 @@ apr_byte_t oidc_session_extract(request_rec *r, oidc_session_t *z) {
 	if ((json != NULL) && (!oidc_json_is_object(json))) {
 
 		oidc_error(r, "session is corrupted/incompatible: id_token claims is not a JSON object");
-		oidc_session_kill(r, z);
+		oidc_session_end(r, z, FALSE);
 
 		goto out;
 	}
@@ -458,8 +578,13 @@ apr_byte_t oidc_session_extract(request_rec *r, oidc_session_t *z) {
 	z->expiry = oidc_session_get_key2timestamp(r, z, OIDC_SESSION_EXPIRY_KEY);
 	if (apr_time_now() > z->expiry) {
 
+		/*
+		 * ended without the marker of a removal: whoever loads the session finds the expiry again, and for a
+		 * session that comes from a cookie its own id is not read yet, so that the marker would be a new
+		 * cache entry for every request that presents an expired cookie
+		 */
 		oidc_warn(r, "session restored from cache has expired");
-		oidc_session_kill(r, z);
+		oidc_session_end(r, z, FALSE);
 
 		goto out;
 	}
@@ -525,6 +650,7 @@ apr_byte_t oidc_session_load(request_rec *r, oidc_session_t **zz) {
 	oidc_session_id_new(r, z);
 	z->sid = NULL;
 	z->sub = NULL;
+	z->loaded = apr_time_now();
 
 	if (oidc_cfg_session_type_get(c) == OIDC_SESSION_TYPE_SERVER_CACHE)
 		/* load the session from the cache */
@@ -570,12 +696,14 @@ static void oidc_session_set_timestamp(request_rec *r, oidc_session_t *z, const 
 }
 
 /*
- * save a session to cache/cookie
+ * save a session to cache/cookie; mark is for the removal of one without contents, see oidc_session_cache_remove
  */
-apr_byte_t oidc_session_save(request_rec *r, oidc_session_t *z, oidc_session_save_t first_time) {
+static apr_byte_t oidc_session_store(request_rec *r, oidc_session_t *z, oidc_session_save_t first_time,
+				     apr_byte_t mark) {
 	const oidc_cfg_t *c = ap_get_module_config(r->server->module_config, &auth_openidc_module);
 
 	apr_byte_t rc = FALSE;
+	apr_byte_t left_out = FALSE;
 
 	/*
 	 * the identifier is a random value, and it is missing when none could be generated: a session without one
@@ -594,9 +722,13 @@ apr_byte_t oidc_session_save(request_rec *r, oidc_session_t *z, oidc_session_sav
 		oidc_session_set(r, z, OIDC_SESSION_SESSION_ID, z->uuid);
 	}
 
-	if (oidc_cfg_session_type_get(c) == OIDC_SESSION_TYPE_SERVER_CACHE)
+	if (oidc_cfg_session_type_get(c) == OIDC_SESSION_TYPE_SERVER_CACHE) {
 		/* store the session in the cache */
-		rc = oidc_session_save_cache(r, z, first_time);
+		rc = oidc_session_save_cache(r, z, first_time, mark, &left_out);
+		/* an update that is left out leaves the cookies as they are too: no fallback, no chunks cleared */
+		if (left_out == TRUE)
+			return TRUE;
+	}
 
 	/* if we get here we configured client-cookie or saving in the cache failed */
 	if ((oidc_cfg_session_type_get(c) == OIDC_SESSION_TYPE_CLIENT_COOKIE) ||
@@ -622,6 +754,14 @@ apr_byte_t oidc_session_save(request_rec *r, oidc_session_t *z, oidc_session_sav
 }
 
 /*
+ * save a session to cache/cookie; one without contents is removed, as the session that it once was may be, without the
+ * marker of its removal, which is for a session that is ended on purpose: see oidc_session_kill
+ */
+apr_byte_t oidc_session_save(request_rec *r, oidc_session_t *z, oidc_session_save_t first_time) {
+	return oidc_session_store(r, z, first_time, FALSE);
+}
+
+/*
  * free resources allocated for a session
  */
 apr_byte_t oidc_session_free(request_rec *r, oidc_session_t *z) {
@@ -630,32 +770,42 @@ apr_byte_t oidc_session_free(request_rec *r, oidc_session_t *z) {
 }
 
 /*
- * terminate a session
+ * end a session: remove it from the cache, or from the cookie that holds it; mark as in oidc_session_cache_remove
  */
-apr_byte_t oidc_session_kill(request_rec *r, oidc_session_t *z) {
+static apr_byte_t oidc_session_end(request_rec *r, oidc_session_t *z, apr_byte_t mark) {
 	r->user = NULL;
 	if (z->state) {
 		oidc_json_decref(z->state);
 		z->state = NULL;
 	}
-	oidc_session_save(r, z, OIDC_SESSION_SAVE_UPDATE);
+	oidc_session_store(r, z, OIDC_SESSION_SAVE_UPDATE, mark);
 	return oidc_session_free(r, z);
+}
+
+/*
+ * terminate a session, e.g. in a logout: one that this request loaded was there, so it leaves the marker that keeps
+ * another request that is using it from storing it again
+ */
+apr_byte_t oidc_session_kill(request_rec *r, oidc_session_t *z) {
+	return oidc_session_end(r, z, (z->state != NULL));
 }
 
 /*
  * terminate a session for another party than its browser, e.g. the provider in a back-channel logout or the caller
  * of a revocation: remove it from the cache with its index entries, as oidc_session_kill does, but leave the cookies
  * alone, since the response goes to that party; z holds the id of the session and, when it could be loaded, its
- * contents, which hold the index entries when it was not extracted
+ * contents, which hold the index entries when it was not extracted; known is TRUE when the id comes from the cache
+ * itself, i.e. from an index entry, so that there was such a session also when it can no longer be loaded, and FALSE
+ * when a request names it, for which only a session that can be loaded leaves the marker of its removal
  */
-apr_byte_t oidc_session_kill_cached(request_rec *r, oidc_session_t *z) {
+apr_byte_t oidc_session_kill_cached(request_rec *r, oidc_session_t *z, apr_byte_t known) {
 	if (z->state != NULL) {
 		if (z->sid == NULL)
 			oidc_session_get(r, z, OIDC_SESSION_SID_KEY, &z->sid);
 		if (z->sub == NULL)
 			oidc_session_get(r, z, OIDC_SESSION_SUB_KEY, &z->sub);
 	}
-	const apr_byte_t rc = oidc_session_cache_remove(r, z);
+	const apr_byte_t rc = oidc_session_cache_remove(r, z, (known == TRUE) || (z->state != NULL));
 	oidc_session_free(r, z);
 	return rc;
 }

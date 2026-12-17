@@ -95,6 +95,7 @@ apr_byte_t oidc_cache_set(request_rec *r, const char *section, const char *key, 
 #define OIDC_CACHE_SECTION_USERINFO_SJWT "u"
 #define OIDC_CACHE_SECTION_JQ_FILTER "q"
 #define OIDC_CACHE_SECTION_HEALTH "h"
+#define OIDC_CACHE_SECTION_SESSION_REMOVED "k"
 
 // NB: every cache section occupies the same space; sizing is not differentiated per section
 //     (would be relevant mainly for the shm backend)
@@ -112,6 +113,7 @@ apr_byte_t oidc_cache_set(request_rec *r, const char *section, const char *key, 
 #define oidc_cache_get_sub(r, key, value) oidc_cache_get(r, OIDC_CACHE_SECTION_SUB, key, value)
 #define oidc_cache_get_signed_jwt(r, key, value) oidc_cache_get(r, OIDC_CACHE_SECTION_USERINFO_SJWT, key, value)
 #define oidc_cache_get_jq_filter(r, key, value) oidc_cache_get(r, OIDC_CACHE_SECTION_JQ_FILTER, key, value)
+#define oidc_cache_get_session_removed(r, key, value) oidc_cache_get(r, OIDC_CACHE_SECTION_SESSION_REMOVED, key, value)
 
 #define oidc_cache_set_session(r, key, value, expiry) oidc_cache_set(r, OIDC_CACHE_SECTION_SESSION, key, value, expiry)
 #define oidc_cache_set_nonce(r, key, value, expiry) oidc_cache_set(r, OIDC_CACHE_SECTION_NONCE, key, value, expiry)
@@ -133,6 +135,8 @@ apr_byte_t oidc_cache_set(request_rec *r, const char *section, const char *key, 
 	oidc_cache_set(r, OIDC_CACHE_SECTION_USERINFO_SJWT, key, value, expiry)
 #define oidc_cache_set_jq_filter(r, key, value, expiry)                                                                \
 	oidc_cache_set(r, OIDC_CACHE_SECTION_JQ_FILTER, key, value, expiry)
+#define oidc_cache_set_session_removed(r, key, value, expiry)                                                          \
+	oidc_cache_set(r, OIDC_CACHE_SECTION_SESSION_REMOVED, key, value, expiry)
 
 extern oidc_cache_t oidc_cache_file;
 extern oidc_cache_t oidc_cache_shm;

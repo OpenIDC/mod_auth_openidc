@@ -6144,6 +6144,167 @@ START_TEST(test_handle_revoke_session_removes_index_entries) {
 }
 END_TEST
 
+/* a copy of the stored session as a request loads it that is still working with it */
+static oidc_session_t *e2e_session_in_flight(request_rec *r, oidc_cfg_t *c, const char *uuid) {
+	oidc_session_t *z = apr_pcalloc(r->pool, sizeof(oidc_session_t));
+	ck_assert_int_eq(oidc_session_load_cache_by_uuid(r, c, uuid, z), TRUE);
+	ck_assert_int_eq(oidc_session_extract(r, z), TRUE);
+	return z;
+}
+
+/*
+ * discussion #1405: a back-channel logout that removes a session while a request on another worker is still
+ * working with it, e.g. refreshing its access token, is not undone when that request stores the session; a
+ * revocation is not either
+ */
+START_TEST(test_handle_logout_backchannel_not_undone_by_request_in_flight) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_provider_t *provider = oidc_cfg_provider_get(c);
+	const char *iss = oidc_cfg_provider_issuer_get(provider);
+	const char *secret = "backchannel-logout-shared-secret-XYZ";
+	oidc_cfg_provider_client_secret_set(r->pool, provider, secret);
+	ck_assert_ptr_null(oidc_cfg_provider_backchannel_logout_supported_set(r->pool, provider, 1));
+
+	oidc_session_t *session = e2e_login_session(r, c, provider, "gina", "gina-sid");
+	oidc_session_t *in_flight = e2e_session_in_flight(r, c, session->uuid);
+	apr_table_unset(r->headers_in, "Cookie");
+	ck_assert_int_eq(e2e_backchannel_logout(r, c, iss, "gina", "jti-in-flight", secret), OK);
+	ck_assert_int_eq(e2e_session_cached(r, session->uuid), FALSE);
+
+	oidc_session_set_access_token(r, in_flight, "AT-refreshed");
+	ck_assert_int_eq(oidc_session_save(r, in_flight, OIDC_SESSION_SAVE_UPDATE), TRUE);
+	ck_assert_msg(e2e_session_cached(r, session->uuid) == FALSE,
+		      "the back-channel logout was undone by a request that was using the session");
+	oidc_session_free(r, in_flight);
+	oidc_session_free(r, session);
+
+	session = e2e_login_session(r, c, provider, "gina", "gina-sid-2");
+	in_flight = e2e_session_in_flight(r, c, session->uuid);
+	r->args = apr_psprintf(r->pool, "revoke_session=%s", session->uuid);
+	ck_assert_int_eq(oidc_revoke_session(r, c), OK);
+	oidc_session_set_access_token(r, in_flight, "AT-refreshed");
+	ck_assert_int_eq(oidc_session_save(r, in_flight, OIDC_SESSION_SAVE_UPDATE), TRUE);
+	ck_assert_msg(e2e_session_cached(r, session->uuid) == FALSE,
+		      "the revocation was undone by a request that was using the session");
+	oidc_session_free(r, in_flight);
+	oidc_session_free(r, session);
+}
+END_TEST
+
+/*
+ * a back-channel logout of a session that has expired by its own account while the cache still has it: it is removed
+ * as any other, and the response, which goes to the provider, sets no cookie
+ */
+START_TEST(test_handle_logout_backchannel_expired_session_sets_no_cookie) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_provider_t *provider = oidc_cfg_provider_get(c);
+	const char *iss = oidc_cfg_provider_issuer_get(provider);
+	const char *secret = "backchannel-logout-shared-secret-XYZ";
+	oidc_cfg_provider_client_secret_set(r->pool, provider, secret);
+	ck_assert_ptr_null(oidc_cfg_provider_backchannel_logout_supported_set(r->pool, provider, 1));
+
+	oidc_session_t *session = e2e_login_session(r, c, provider, "ivan", "ivan-sid");
+	char *s_json = NULL;
+	ck_assert_int_eq(oidc_cache_get_session(r, session->uuid, &s_json), TRUE);
+	ck_assert_ptr_nonnull(s_json);
+	json_error_t err;
+	json_t *json = json_loads(s_json, 0, &err);
+	ck_assert_ptr_nonnull(json);
+	ck_assert_ptr_nonnull(json_object_get(json, "e"));
+	ck_assert_int_eq(json_object_set_new(json, "e", json_integer(1)), 0);
+	char *s_expired = json_dumps(json, JSON_COMPACT);
+	ck_assert_ptr_nonnull(s_expired);
+	ck_assert_int_eq(oidc_cache_set_session(r, session->uuid, s_expired, apr_time_now() + apr_time_from_sec(3600)),
+			 TRUE);
+	free(s_expired);
+	json_decref(json);
+
+	apr_table_unset(r->headers_in, "Cookie");
+	apr_table_clear(r->err_headers_out);
+	ck_assert_int_eq(e2e_backchannel_logout(r, c, iss, "ivan", "jti-expired", secret), OK);
+	ck_assert_int_eq(e2e_session_cached(r, session->uuid), FALSE);
+	ck_assert_msg(e2e_session_cookies_set(r) == 0, "a back-channel logout of an expired session set a cookie: %s",
+		      apr_table_get(r->err_headers_out, "Set-Cookie"));
+
+	oidc_session_free(r, session);
+}
+END_TEST
+
+/*
+ * a back-channel logout of a session that the cache has lost, e.g. evicted, but that a request is still working with:
+ * the index entry says that there was such a session, so it leaves the marker of its removal all the same, and that
+ * request does not store it again
+ */
+START_TEST(test_handle_logout_backchannel_of_evicted_session_not_undone) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_provider_t *provider = oidc_cfg_provider_get(c);
+	const char *iss = oidc_cfg_provider_issuer_get(provider);
+	const char *secret = "backchannel-logout-shared-secret-XYZ";
+	oidc_cfg_provider_client_secret_set(r->pool, provider, secret);
+	ck_assert_ptr_null(oidc_cfg_provider_backchannel_logout_supported_set(r->pool, provider, 1));
+
+	oidc_session_t *session = e2e_login_session(r, c, provider, "judy", "judy-sid");
+	oidc_session_t *in_flight = e2e_session_in_flight(r, c, session->uuid);
+	ck_assert_int_eq(oidc_cache_set_session(r, session->uuid, NULL, 0), TRUE);
+
+	apr_table_unset(r->headers_in, "Cookie");
+	ck_assert_int_eq(e2e_backchannel_logout(r, c, iss, "judy", "jti-evicted", secret), OK);
+
+	oidc_session_set_access_token(r, in_flight, "AT-refreshed");
+	ck_assert_int_eq(oidc_session_save(r, in_flight, OIDC_SESSION_SAVE_UPDATE), TRUE);
+	ck_assert_msg(e2e_session_cached(r, session->uuid) == FALSE,
+		      "the back-channel logout of an evicted session was undone by a request that was using it");
+
+	oidc_session_free(r, in_flight);
+	oidc_session_free(r, session);
+}
+END_TEST
+
+/*
+ * a revocation of a session that is in the cache but cannot be read leaves the marker of its removal, as one that can
+ * be read does: a request that is using it has a copy from when it could
+ */
+START_TEST(test_handle_revoke_session_unreadable_leaves_marker) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *c = oidc_test_cfg_get();
+	const apr_time_t future = apr_time_now() + apr_time_from_sec(3600);
+
+	oidc_session_t *z = NULL;
+	oidc_session_load(r, &z);
+	const char *uuid = apr_pstrdup(r->pool, z->uuid);
+	oidc_session_free(r, z);
+
+	/* an entry that is not the session that its key says it is */
+	const char *s_json =
+	    apr_psprintf(r->pool, "{\"i\":\"some-other-id\",\"e\":%d,\"r\":\"kate\"}", (int)apr_time_sec(future));
+	ck_assert_int_eq(oidc_cache_set_session(r, uuid, s_json, future), TRUE);
+
+	r->args = apr_psprintf(r->pool, "revoke_session=%s", uuid);
+	ck_assert_int_eq(oidc_revoke_session(r, c), OK);
+	ck_assert_int_eq(e2e_session_cached(r, uuid), FALSE);
+	char *v = NULL;
+	oidc_cache_get_session_removed(r, uuid, &v);
+	ck_assert_ptr_nonnull(v);
+}
+END_TEST
+
+/* the revocation endpoint is not authenticated: a request for a session that is not there leaves nothing behind */
+START_TEST(test_handle_revoke_session_unknown_leaves_no_marker) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *c = oidc_test_cfg_get();
+	const char *uuid = "6666666666666666666666666666666666666666666666666666666666666666";
+
+	r->args = apr_psprintf(r->pool, "revoke_session=%s", uuid);
+	ck_assert_int_eq(oidc_revoke_session(r, c), OK);
+	char *v = NULL;
+	oidc_cache_get_session_removed(r, uuid, &v);
+	ck_assert_ptr_null(v);
+}
+END_TEST
+
 START_TEST(test_handle_logout_backchannel_missing_events_claim) {
 	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *c = oidc_test_cfg_get();
@@ -8512,6 +8673,9 @@ int main(void) {
 	tcase_add_test(logout, test_handle_logout_backchannel_by_sub_legacy_index);
 	tcase_add_test(logout, test_handle_logout_frontchannel_cannot_reach_sub_index);
 	tcase_add_test(logout, test_handle_logout_by_sid_keeps_sub_index_of_newer_session);
+	tcase_add_test(logout, test_handle_logout_backchannel_not_undone_by_request_in_flight);
+	tcase_add_test(logout, test_handle_logout_backchannel_expired_session_sets_no_cookie);
+	tcase_add_test(logout, test_handle_logout_backchannel_of_evicted_session_not_undone);
 	tcase_add_test(logout, test_handle_logout_backchannel_missing_events_claim);
 	tcase_add_test(logout, test_handle_logout_backchannel_nonce_claim_rejected);
 	tcase_add_test(logout, test_handle_logout_op_request_with_id_token_hint);
@@ -8601,6 +8765,8 @@ int main(void) {
 	tcase_add_test(revoke, test_handle_revoke_session_server_cache);
 	tcase_add_test(revoke, test_handle_revoke_session_delete_fails);
 	tcase_add_test(revoke, test_handle_revoke_session_removes_index_entries);
+	tcase_add_test(revoke, test_handle_revoke_session_unknown_leaves_no_marker);
+	tcase_add_test(revoke, test_handle_revoke_session_unreadable_leaves_marker);
 	tcase_add_test(revoke, test_handle_revoke_at_cache_remove_no_token);
 	tcase_add_test(revoke, test_handle_revoke_at_cache_remove_not_cached);
 	tcase_add_test(revoke, test_handle_revoke_at_cache_remove_cached);

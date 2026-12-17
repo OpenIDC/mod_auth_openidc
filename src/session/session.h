@@ -53,7 +53,8 @@ typedef struct {
 	oidc_json_t *state; /* the state for this session, encoded in a JSON object */
 	apr_time_t expiry;  /* if > 0, the time of expiry of this session */
 	char *sid;
-	char *sub; /* secondary "sub"-based logout index, only set when the OP supports back-channel logout */
+	char *sub;	   /* secondary "sub"-based logout index, only set when the OP supports back-channel logout */
+	apr_time_t loaded; /* if > 0, when it was loaded: an update of a copy that is too old by then is left out */
 } oidc_session_t;
 
 apr_byte_t oidc_session_load(request_rec *r, oidc_session_t **z);
@@ -64,7 +65,8 @@ typedef enum {
 
 apr_byte_t oidc_session_save(request_rec *r, oidc_session_t *z, oidc_session_save_t first_time);
 apr_byte_t oidc_session_kill(request_rec *r, oidc_session_t *z);
-apr_byte_t oidc_session_kill_cached(request_rec *r, oidc_session_t *z);
+apr_byte_t oidc_session_kill_cached(request_rec *r, oidc_session_t *z, apr_byte_t known);
+void oidc_session_cache_index_remove(request_rec *r, const char *section, const char *key, const char *uuid);
 apr_byte_t oidc_session_free(request_rec *r, oidc_session_t *z);
 apr_byte_t oidc_session_extract(request_rec *r, oidc_session_t *z);
 apr_byte_t oidc_session_load_cache_by_uuid(request_rec *r, const oidc_cfg_t *c, const char *uuid, oidc_session_t *z);

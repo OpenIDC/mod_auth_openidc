@@ -163,7 +163,7 @@ static apr_byte_t oidc_logout_cleanup_by_sid(request_rec *r, const char *sid, co
 
 	/* zeroed because the cache load below reports a missing session entry as success without
 	 * touching the struct: a sid/sub index entry can outlive the session it points to (superseded
-	 * login, eviction) and extract must then see a NULL state, not indeterminate stack memory */
+	 * login, eviction) and what follows must then see a NULL state, not indeterminate stack memory */
 	_oidc_memset(&session, 0, sizeof(oidc_session_t));
 
 	/* A sub-based logout may span hosts that share both the cache and OIDCCryptoPassphrase. */
@@ -182,21 +182,24 @@ static apr_byte_t oidc_logout_cleanup_by_sid(request_rec *r, const char *sid, co
 		return TRUE;
 	}
 
-	// load the session so we can (optionally) revoke its tokens and clean up all of its cache index entries
+	// load the session so we can (optionally) revoke its tokens and clean up all of its cache index entries; it is
+	// not extracted: that ends a session that has expired the way its browser would, with a cookie in a response
+	// that goes to the provider here, and what is needed of it is read from its contents
 	if (oidc_cfg_session_type_get(cfg) != OIDC_SESSION_TYPE_CLIENT_COOKIE)
-		loaded = (oidc_session_load_cache_by_uuid(r, cfg, uuid, &session) != FALSE) &&
-			 (oidc_session_extract(r, &session) != FALSE);
+		loaded = (oidc_session_load_cache_by_uuid(r, cfg, uuid, &session) != FALSE) && (session.state != NULL);
 
 	// revoke tokens if we can get a handle on those
 	if ((loaded == TRUE) && (revoke_tokens == TRUE))
 		oidc_logout_revoke_tokens(r, cfg, &session);
 
-	// clear the index entry that located the session, which may be a legacy one in the sid section, then the
-	// session and its own sid/sub index entries the way a logout does: the sub index is shared by the sessions of
-	// the user, so it goes only when it points to this one
-	oidc_cache_set(r, section, key, NULL, 0);
+	// the session and its own sid/sub index entries go the way a logout does, and so does the index entry that
+	// located it, which may be a legacy one in the sid section: each only when it still points to this session,
+	// since the sub index is shared by the sessions of the user and a login may have taken an entry over while the
+	// tokens were being revoked; the id comes from the index, so there was such a session also when it could not
+	// be loaded, and it leaves the marker of its removal
 	session.uuid = uuid;
-	oidc_session_kill_cached(r, &session);
+	oidc_session_kill_cached(r, &session, TRUE);
+	oidc_session_cache_index_remove(r, section, key, uuid);
 
 	r->user = "";
 	return FALSE;
