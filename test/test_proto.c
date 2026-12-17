@@ -929,6 +929,11 @@ START_TEST(test_proto_endpoint_auth_unknown_method) {
 	ck_assert_int_eq(oidc_proto_endpoint_auth(r, c, "totally_bogus_method", NULL, "myclient", "secret", NULL,
 						  test_aud_none, params, NULL, &basic, &bearer),
 			 FALSE);
+	/* also with an access token at hand: it is not sent as a bearer credential instead */
+	ck_assert_int_eq(oidc_proto_endpoint_auth(r, c, "totally_bogus_method", NULL, "myclient", "secret", NULL,
+						  test_aud_none, params, "an-access-token", &basic, &bearer),
+			 FALSE);
+	ck_assert_ptr_null(bearer);
 }
 END_TEST
 
@@ -956,6 +961,29 @@ START_TEST(test_proto_endpoint_auth_client_secret_jwt) {
 	const char *dot2 = _oidc_strstr(dot1 + 1, ".");
 	ck_assert_ptr_nonnull(dot2);
 	ck_assert_msg(_oidc_strstr(dot2 + 1, ".") == NULL, "compact JWS must have exactly two dots");
+
+	/* RFC 7523 section 3: the client as its issuer and its subject, valid for a minute from now; signed with the
+	 * client secret itself (RFC 7521 section 4.2) */
+	oidc_jose_error_t err;
+	oidc_jwt_t *jwt = NULL;
+	ck_assert_msg(oidc_jose_jwt_parse(r->pool, assertion, &jwt, NULL, FALSE, &err) == TRUE, "%s",
+		      oidc_jose_e2s(r->pool, err));
+	ck_assert_str_eq(jwt->payload.iss, "myclient");
+	ck_assert_str_eq(jwt->payload.sub, "myclient");
+	double now = (double)apr_time_sec(apr_time_now());
+	ck_assert_msg((jwt->payload.iat <= now) && (jwt->payload.iat >= now - 5), "iat %.0f, now %.0f",
+		      jwt->payload.iat, now);
+	/* exp and iat each read the clock: a second may pass between them */
+	ck_assert_msg((jwt->payload.exp - jwt->payload.iat >= 59) && (jwt->payload.exp - jwt->payload.iat <= 60),
+		      "exp %.0f, iat %.0f", jwt->payload.exp, jwt->payload.iat);
+	oidc_jwk_t *jwk = NULL;
+	ck_assert_int_eq(oidc_util_key_symmetric_create(r, "mysecretmysecretmysecretmysecret", 0, NULL, TRUE, &jwk),
+			 TRUE);
+	ck_assert_msg(oidc_jose_jwt_verify(r->pool, jwt, oidc_util_key_symmetric_merge(r->pool, NULL, jwk), &err) ==
+			  TRUE,
+		      "%s", oidc_jose_e2s(r->pool, err));
+	oidc_jose_jwk_destroy(jwk);
+	oidc_jose_jwt_destroy(jwt);
 }
 END_TEST
 
@@ -1082,6 +1110,17 @@ START_TEST(test_proto_endpoint_auth_private_key_jwt_with_rsa_key) {
 	ck_assert_str_eq(oidc_json_string_value(oidc_json_object_get(hdr, "x5t")), "thumb-1");
 	oidc_json_decref(hdr);
 	oidc_jose_jwk_destroy(jwk);
+
+	/* an empty per-provider key list falls back to the global keys */
+	params = apr_table_make(r->pool, 2);
+	ck_assert_int_eq(oidc_proto_endpoint_auth(r, cfg, OIDC_PROTO_PRIVATE_KEY_JWT, NULL, "myclient", NULL,
+						  apr_array_make(r->pool, 1, sizeof(oidc_jwk_t *)), test_aud_token,
+						  params, NULL, &basic, &bearer),
+			 TRUE);
+	kid = NULL;
+	ck_assert_ptr_nonnull(
+	    oidc_jose_jwt_header_peek(r, apr_table_get(params, OIDC_PROTO_CLIENT_ASSERTION), NULL, NULL, &kid));
+	ck_assert_str_eq(kid, "rsa-1");
 }
 END_TEST
 
