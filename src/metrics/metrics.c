@@ -43,6 +43,8 @@
 // clang-format off
 
 #ifndef WIN32
+#include <pthread.h>
+#include <signal.h>
 #include <unistd.h>
 #endif
 
@@ -904,6 +906,47 @@ static void oidc_metrics_thread_stop(server_rec *s) {
 }
 
 /*
+ * start the flush thread, as a thread that takes no signal that is sent to the process
+ *
+ * A signal for a process is handled by any one of its threads that does not block it, and a thread starts with
+ * the signals blocked that its creator blocks. The prefork MPM blocks none in a child, and its handler of SIGTERM
+ * and of SIGHUP destroys the child pool and exits, right there in the handler. On the flush thread that takes the
+ * pools of a request away under the thread that is still working on it: a child that segfaults in the output
+ * filter at shutdown, when the signal arrives during a request. The kernel hands a signal to the main thread
+ * when it can, so this is rare in a server that runs by itself; under valgrind, which hands it to a thread that
+ * sleeps rather than to one that runs, it is not. Left alone are the signals that a thread raises itself by a
+ * fault: a blocked one of those is handled differently per platform, and it must take the process down.
+ */
+static apr_status_t oidc_metrics_thread_start(server_rec *s) {
+	apr_status_t rv = APR_SUCCESS;
+#ifndef WIN32
+	sigset_t set;
+	sigset_t saved;
+	int masked = 0;
+
+	sigfillset(&set);
+	sigdelset(&set, SIGABRT);
+	sigdelset(&set, SIGBUS);
+	sigdelset(&set, SIGFPE);
+	sigdelset(&set, SIGILL);
+	sigdelset(&set, SIGPIPE);
+	sigdelset(&set, SIGSEGV);
+	sigdelset(&set, SIGSYS);
+	sigdelset(&set, SIGTRAP);
+	masked = (pthread_sigmask(SIG_BLOCK, &set, &saved) == 0);
+#endif
+
+	rv = apr_thread_create(&_oidc_metrics_thread, NULL, oidc_metrics_thread_run, s, s->process->pool);
+
+#ifndef WIN32
+	if (masked)
+		pthread_sigmask(SIG_SETMASK, &saved, NULL);
+#endif
+
+	return rv;
+}
+
+/*
  * child pool cleanup: stop the flush thread before the child exits; leaving that to oidc_metrics_cleanup() is too
  * late, since that is a pconf cleanup which at exit only runs after apr_terminate() has already destroyed the
  * local collection pool that the thread clears after every flush (see oidc_metrics_local_pool_cleanup), and a
@@ -989,7 +1032,7 @@ apr_status_t oidc_metrics_child_init(apr_pool_t *p, server_rec *s) {
 		return APR_EGENERAL;
 
 	/* create the thread only after all state that it accesses has been initialized */
-	if (apr_thread_create(&_oidc_metrics_thread, NULL, oidc_metrics_thread_run, s, s->process->pool) != APR_SUCCESS)
+	if (oidc_metrics_thread_start(s) != APR_SUCCESS)
 		return APR_EGENERAL;
 	_oidc_metrics_thread_pid = getpid();
 

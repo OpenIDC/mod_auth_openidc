@@ -1,3 +1,9 @@
+12/18/2026
+- metrics: the thread that writes the metrics to shared memory no longer takes a signal that is sent to the server
+  process: with the prefork MPM, whose children exit from within their handler of SIGTERM and SIGHUP, a child that was
+  handling a request when the server was stopped or restarted could crash (a segfault in the output filter) when
+  that handler ran on this thread; rare in a server that runs by itself, reproduced under valgrind
+
 12/17/2026
 - session: with the sessions in the cache (OIDCSessionType server-cache, the default) a session that a logout, a
   back-channel logout, a revoke_session request or a new login removes while another request is still using it is no

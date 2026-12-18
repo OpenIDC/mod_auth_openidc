@@ -36,6 +36,12 @@
 #include "util.h"
 #include "util/request_state.h"
 
+#ifndef _WIN32
+#include <pthread.h>
+#include <signal.h>
+#include <unistd.h>
+#endif
+
 /*
  * Tests for oidc_metrics_is_valid_classname — pure validation against the
  * static class-name table; no subsystem init required.
@@ -217,6 +223,74 @@ START_TEST(test_metrics_child_pool_cleanup_stops_and_flushes) {
 	const char *body = oidc_util_request_state_get(r, "sent_body");
 	ck_assert_msg((body != NULL) && (_oidc_strstr(body, "\"200\"") != NULL), "flushed: [%.300s]", body);
 
+	metrics_subsystem_teardown(r);
+	oidc_test_unsetenv(r->pool, "OIDC_METRICS_CACHE_STORAGE_INTERVAL");
+}
+END_TEST
+#endif
+
+#ifndef _WIN32
+static pthread_t _test_metrics_signal_main_thread;
+static volatile sig_atomic_t _test_metrics_signal_seen = 0;
+static volatile sig_atomic_t _test_metrics_signal_on_other_thread = 0;
+
+static void test_metrics_signal_handler(int sig) {
+	(void)sig;
+	_test_metrics_signal_seen = 1;
+	if (pthread_equal(pthread_self(), _test_metrics_signal_main_thread) == 0)
+		_test_metrics_signal_on_other_thread = 1;
+}
+
+/*
+ * the flush thread is not a thread that takes a signal that is sent to the process
+ *
+ * A signal for a process is handled by any one of its threads that does not block it, and the prefork MPM
+ * blocks none in its children. Its handler of SIGTERM and of SIGHUP destroys the child pool and exits, right
+ * there in the handler: run on the flush thread, that takes the pools of a request away under the thread
+ * that is still working on it. Here the signal is blocked in the thread of the test, so that the flush thread
+ * is the only one left to take it.
+ */
+START_TEST(test_metrics_thread_takes_no_signal) {
+	request_rec *r = oidc_test_request_get();
+	apr_pool_t *pchild = NULL;
+	struct sigaction sa;
+	struct sigaction sa_saved;
+	sigset_t set;
+	sigset_t set_saved;
+
+	/* an interval long enough that the thread is asleep for all of the test */
+	oidc_test_setenv(r->pool, "OIDC_METRICS_CACHE_STORAGE_INTERVAL", "600000");
+	enable_metrics_hook_data(r);
+	ck_assert_int_eq(oidc_metrics_post_config(r->server->process->pconf, r->server), TRUE);
+	ck_assert_int_eq(apr_pool_create(&pchild, r->server->process->pconf), APR_SUCCESS);
+
+	_test_metrics_signal_main_thread = pthread_self();
+	_test_metrics_signal_seen = 0;
+	_test_metrics_signal_on_other_thread = 0;
+	memset(&sa, 0, sizeof(sa));
+	sa.sa_handler = test_metrics_signal_handler;
+	sigemptyset(&sa.sa_mask);
+	ck_assert_int_eq(sigaction(SIGUSR2, &sa, &sa_saved), 0);
+
+	ck_assert_int_eq(oidc_metrics_child_init(pchild, r->server), APR_SUCCESS);
+
+	sigemptyset(&set);
+	sigaddset(&set, SIGUSR2);
+	ck_assert_int_eq(pthread_sigmask(SIG_BLOCK, &set, &set_saved), 0);
+	ck_assert_int_eq(kill(getpid(), SIGUSR2), 0);
+
+	/* a thread that can take it does so at once, also out of its sleep: this is ample */
+	apr_sleep(apr_time_from_msec(250));
+	ck_assert_msg(_test_metrics_signal_seen == 0, "a signal that this thread blocks was handled, by %s thread",
+		      _test_metrics_signal_on_other_thread ? "another" : "this");
+
+	/* still pending for the process: it is handled here, as soon as this thread lets it in */
+	ck_assert_int_eq(pthread_sigmask(SIG_SETMASK, &set_saved, NULL), 0);
+	ck_assert_int_eq(_test_metrics_signal_seen, 1);
+	ck_assert_int_eq(_test_metrics_signal_on_other_thread, 0);
+
+	ck_assert_int_eq(sigaction(SIGUSR2, &sa_saved, NULL), 0);
+	apr_pool_destroy(pchild);
 	metrics_subsystem_teardown(r);
 	oidc_test_unsetenv(r->pool, "OIDC_METRICS_CACHE_STORAGE_INTERVAL");
 }
@@ -1055,6 +1129,7 @@ int main(void) {
 	tcase_add_test(lifecycle, test_metrics_handle_request_format_internal);
 #ifndef _WIN32
 	tcase_add_test(lifecycle, test_metrics_child_pool_cleanup_stops_and_flushes);
+	tcase_add_test(lifecycle, test_metrics_thread_takes_no_signal);
 #endif
 	tcase_add_test(lifecycle, test_metrics_handle_request_format_status);
 	tcase_add_test(lifecycle, test_metrics_readiness_not_collected);
