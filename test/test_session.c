@@ -1175,7 +1175,8 @@ START_TEST(test_session_update_of_old_copy_left_out) {
 
 	oidc_session_t *z = NULL;
 	ck_assert_int_eq(oidc_session_load(r, &z), TRUE);
-	ck_assert_int_gt(z->loaded, 0);
+	/* not ck_assert_int_gt: check 0.9.9 compares as int, and half of all timestamps are negative as one */
+	ck_assert_msg(z->loaded > 0, "the session was loaded at %" APR_TIME_T_FMT, z->loaded);
 	z->loaded = apr_time_now() - apr_time_from_sec(550);
 	oidc_session_set_access_token(r, z, "AT-late");
 	ck_assert_int_eq(oidc_session_save(r, z, OIDC_SESSION_SAVE_UPDATE), TRUE);
