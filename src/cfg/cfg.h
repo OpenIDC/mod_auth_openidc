@@ -201,6 +201,7 @@ int oidc_cfg_merged_get(const oidc_cfg_t *cfg);
 int oidc_cfg_redirect_uri_inherited_get(const oidc_cfg_t *cfg);
 
 void oidc_cfg_pre_config_init(void);
+void oidc_cfg_pre_config_cleanup(void);
 
 void *oidc_cfg_server_create(apr_pool_t *pool, server_rec *s);
 void *oidc_cfg_server_merge(apr_pool_t *pool, void *BASE, void *ADD);

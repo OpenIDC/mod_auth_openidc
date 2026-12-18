@@ -3,6 +3,9 @@
   process: with the prefork MPM, whose children exit from within their handler of SIGTERM and SIGHUP, a child that was
   handling a request when the server was stopped or restarted could crash (a segfault in the output filter) when
   that handler ran on this thread; rare in a server that runs by itself, reproduced under valgrind
+- openssl: with OpenSSL before 1.1 the tables that OpenSSL sets up when the module is loaded are freed again when
+  the module is unloaded, which is each time the server reads its configuration: in a server that loads no other
+  module that frees them, such as mod_ssl, about 88 KB was lost at startup and about 72 KB in every restart
 
 12/17/2026
 - session: with the sessions in the cache (OIDCSessionType server-cache, the default) a session that a logout, a

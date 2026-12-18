@@ -794,7 +794,6 @@ static apr_status_t oidc_process_cleanup(void *data) {
 
 #endif /* (OPENSSL_VERSION_NUMBER < 0x10100000) && defined (OPENSSL_THREADS) && APR_HAS_THREADS */
 
-	EVP_cleanup();
 	oidc_http_cleanup();
 
 	ap_log_error(APLOG_MARK, APLOG_INFO, 0, (server_rec *)data, "%s - shutdown", NAMEVERSION);
@@ -1031,8 +1030,20 @@ void oidc_vocabulary_register(void) {
 	oidc_cfg_vocabulary_register(&oidc_vocabulary);
 }
 
+/*
+ * the module is about to be unloaded: the pool that register_hooks gets is the one that it is loaded in
+ */
+static apr_status_t oidc_unload_cleanup(void *data) {
+	(void)data;
+	oidc_cfg_pre_config_cleanup();
+	return APR_SUCCESS;
+}
+
 static void oidc_register_hooks(apr_pool_t *pool) {
 	oidc_cfg_pre_config_init();
+	/* registered here and not in post_config, which does nothing in the pass at startup that only checks the
+	 * configuration: the module is unloaded after that pass as well */
+	apr_pool_cleanup_register(pool, NULL, oidc_unload_cleanup, apr_pool_cleanup_null);
 	/* before any directive of the module can be read: Apache runs register_hooks when it loads the module */
 	oidc_vocabulary_register();
 	ap_hook_post_config(oidc_post_config, NULL, NULL, APR_HOOK_LAST);
