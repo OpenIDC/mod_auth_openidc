@@ -75,11 +75,18 @@ static void oidc_scrub_request_headers(request_rec *r, const char *claim_prefix,
 		const int prefix_matches =
 		    (k != NULL) && prefix_len && (oidc_util_strnenvcmp(k, claim_prefix, prefix_len) == 0);
 
-		/* add to the clean_headers if non-suspicious, skip and report otherwise */
+		/*
+		 * add to the clean_headers if non-suspicious, skip and report otherwise; the value is never
+		 * logged, since it may be a claim or a token: in a sub-request or an internal redirect into a
+		 * location with another configuration the headers are those that this module set for the
+		 * request that it came from, which is why it is reported as suspicious only in an initial request
+		 */
 		if (!prefix_matches && !header_matches) {
 			apr_table_addn(clean_headers, k, e[i].val);
+		} else if (ap_is_initial_req(r)) {
+			oidc_warn(r, "scrubbed suspicious request header (%s)", k);
 		} else {
-			oidc_warn(r, "scrubbed suspicious request header (%s: %.32s)", k, e[i].val);
+			oidc_debug(r, "scrubbed request header (%s) of a sub-request or internal redirect", k);
 		}
 	}
 

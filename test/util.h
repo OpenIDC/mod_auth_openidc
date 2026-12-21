@@ -109,6 +109,9 @@ void oidc_test_exec_line_prime(const char *output);
  * stop returns them; meant for code that logs on the test's own thread */
 void oidc_test_log_errors_start(void);
 const char *oidc_test_log_errors_stop(void);
+/* the same for the messages at the given level (APLOG_WARNING, APLOG_DEBUG, ...) or more severe; also stopped and
+ * returned by oidc_test_log_errors_stop() */
+void oidc_test_log_start(int level);
 
 /* the number of messages logged so far, at any level that the server would write, and how many of those came
  * without the module that they are from: such a message has no module name in the error log and follows the

@@ -37,11 +37,13 @@ static const char *_oidc_test_brigade_body = NULL;
 static apr_status_t _oidc_test_brigade_rc = APR_SUCCESS;
 static const char *_oidc_test_exec_line_output = NULL;
 
-/* the error-level log messages, of a request or of the server, since oidc_test_log_errors_start(), when started */
+/* the log messages at _oidc_test_log_errors_level or more severe, of a request or of the server, since
+ * oidc_test_log_start() or oidc_test_log_errors_start(), when started */
 #define OIDC_TEST_LOG_ERRORS_MAX 16384
 static char _oidc_test_log_errors[OIDC_TEST_LOG_ERRORS_MAX];
 static size_t _oidc_test_log_errors_len = 0;
 static int _oidc_test_log_errors_on = 0;
+static int _oidc_test_log_errors_level = APLOG_ERR;
 
 #define ap_HOOK_check_user_id_t void
 
@@ -488,9 +490,9 @@ void oidc_test_exec_line_prime(const char *output) {
 	_oidc_test_exec_line_output = output;
 }
 
-/* keep an error-level log message for oidc_test_log_errors_stop() */
+/* keep a log message of the level that is captured, or a more severe one, for oidc_test_log_errors_stop() */
 static void oidc_test_log_errors_add(int level, const char *fmt, va_list ap) {
-	if ((!_oidc_test_log_errors_on) || (level > APLOG_ERR) ||
+	if ((!_oidc_test_log_errors_on) || (level > _oidc_test_log_errors_level) ||
 	    (_oidc_test_log_errors_len >= OIDC_TEST_LOG_ERRORS_MAX - 1))
 		return;
 	int n = vsnprintf(_oidc_test_log_errors + _oidc_test_log_errors_len,
@@ -552,10 +554,15 @@ ap_log_rerror_(const char *file, int line, int module_index, int level, apr_stat
 	}
 }
 
-void oidc_test_log_errors_start(void) {
+void oidc_test_log_start(int level) {
 	_oidc_test_log_errors_len = 0;
 	_oidc_test_log_errors[0] = '\0';
+	_oidc_test_log_errors_level = level;
 	_oidc_test_log_errors_on = 1;
+}
+
+void oidc_test_log_errors_start(void) {
+	oidc_test_log_start(APLOG_ERR);
 }
 
 const char *oidc_test_log_errors_stop(void) {

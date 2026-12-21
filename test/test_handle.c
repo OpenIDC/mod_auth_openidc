@@ -4370,6 +4370,63 @@ START_TEST(test_handle_mod_scrub_headers_name_variants) {
 }
 END_TEST
 
+/* the value of a scrubbed header may be a claim or a token: the header is reported by its name only */
+START_TEST(test_handle_mod_scrub_headers_value_not_logged) {
+	request_rec *r = oidc_test_request_get();
+
+	apr_table_set(r->headers_in, "OIDC_CLAIM_email", "alice.private@example.org");
+	apr_table_set(r->headers_in, "OIDC_access_token", "opaque-access-token-value");
+
+	oidc_test_log_start(APLOG_DEBUG);
+	oidc_pass_scrub_headers(r);
+	const char *log = oidc_test_log_errors_stop();
+
+	ck_assert_table_unset(r->headers_in, "OIDC_CLAIM_email");
+	ck_assert_table_unset(r->headers_in, "OIDC_access_token");
+	ck_assert_msg(_oidc_strstr(log, "scrubbed suspicious request header (OIDC_CLAIM_email)") != NULL,
+		      "the scrubbed header must be reported by its name, got: %s", log);
+	ck_assert_msg(_oidc_strstr(log, "scrubbed suspicious request header (OIDC_access_token)") != NULL,
+		      "the scrubbed header must be reported by its name, got: %s", log);
+	ck_assert_msg(_oidc_strstr(log, "alice.private") == NULL, "a claim value was logged: %s", log);
+	ck_assert_msg(_oidc_strstr(log, "opaque-access") == NULL, "a token value was logged: %s", log);
+}
+END_TEST
+
+/*
+ * a sub-request (r->main) or an internal redirect (r->prev) into a location with another configuration runs the
+ * authentication again on the headers that this module set for the request that it came from, e.g. through
+ * DirectoryIndex or ErrorDocument: they are scrubbed as always, but not reported as suspicious
+ */
+START_TEST(test_handle_mod_scrub_headers_subrequest_not_suspicious) {
+	request_rec *r = oidc_test_request_get();
+
+	for (int i = 0; i < 2; i++) {
+		request_rec subr = *r;
+		subr.main = (i == 0) ? r : NULL;
+		subr.prev = (i == 1) ? r : NULL;
+		subr.headers_in = apr_table_make(r->pool, 2);
+		apr_table_set(subr.headers_in, "OIDC_CLAIM_email", "alice.private@example.org");
+		apr_table_set(subr.headers_in, "X-Other", "kept");
+
+		oidc_test_log_start(APLOG_WARNING);
+		oidc_pass_scrub_headers(&subr);
+		const char *log = oidc_test_log_errors_stop();
+		ck_assert_msg(_oidc_strstr(log, "scrubbed") == NULL, "reported above the debug level: %s", log);
+		ck_assert_table_unset(subr.headers_in, "OIDC_CLAIM_email");
+		ck_assert_table_str(subr.headers_in, "X-Other", "kept");
+
+		apr_table_set(subr.headers_in, "OIDC_CLAIM_email", "alice.private@example.org");
+		oidc_test_log_start(APLOG_DEBUG);
+		oidc_pass_scrub_headers(&subr);
+		log = oidc_test_log_errors_stop();
+		ck_assert_msg(_oidc_strstr(log, "scrubbed request header (OIDC_CLAIM_email)") != NULL,
+			      "the scrubbed header must be reported at the debug level, got: %s", log);
+		ck_assert_msg(_oidc_strstr(log, "alice.private") == NULL, "a claim value was logged: %s", log);
+		ck_assert_table_unset(subr.headers_in, "OIDC_CLAIM_email");
+	}
+}
+END_TEST
+
 START_TEST(test_handle_mod_strip_cookies_configured) {
 	request_rec *r = oidc_test_request_get();
 	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
@@ -8625,6 +8682,8 @@ int main(void) {
 	tcase_add_test(mod_main, test_handle_mod_scrub_headers_empty_prefix_with_whitelist);
 	tcase_add_test(mod_main, test_handle_mod_scrub_headers_custom_prefix);
 	tcase_add_test(mod_main, test_handle_mod_scrub_headers_name_variants);
+	tcase_add_test(mod_main, test_handle_mod_scrub_headers_value_not_logged);
+	tcase_add_test(mod_main, test_handle_mod_scrub_headers_subrequest_not_suspicious);
 	tcase_add_test(mod_main, test_handle_mod_strip_cookies_configured);
 	tcase_add_test(mod_main, test_handle_mod_strip_cookies_many);
 	tcase_add_test(mod_main, test_handle_mod_provider_static_config_no_metadata_url);

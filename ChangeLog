@@ -1,3 +1,11 @@
+12/21/2026
+- security: log only the name of a request header that is removed because this module sets it, not the first 32
+  characters of its value: since 2.4.20.4 a sub-request or an internal redirect into a location with another
+  configuration, e.g. through DirectoryIndex or ErrorDocument, removed the headers that the module had set for the
+  request that it came from, so that the claims and the tokens that it passes in headers were written to the error log
+  at the default log level; such a removal is now logged at the debug level, and not as a suspicious header; reported
+  by mmorel-35 (GHSA-vcwp-5gmc-gwg8)
+
 12/18/2026
 - metrics: the thread that writes the metrics to shared memory no longer takes a signal that is sent to the server
   process: with the prefork MPM, whose children exit from within their handler of SIGTERM and SIGHUP, a child that was
