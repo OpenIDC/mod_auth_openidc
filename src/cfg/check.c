@@ -376,6 +376,168 @@ static int oidc_config_ensure_crypto_passphrase(server_rec *s, oidc_cfg_t *cfg, 
 }
 
 /*
+ * skip what may precede the "^" of an expression: opening parentheses and inline options such as "(?i)"
+ */
+static const char *oidc_check_regexp_skip_groups(const char *p) {
+	while (*p == '(') {
+		p++;
+		if (*p != '?')
+			continue;
+		p += strcspn(p, ":)");
+		if (*p != '\0')
+			p++;
+	}
+	return p;
+}
+
+/*
+ * find the start of the hostname in an expression: what follows "://", in which the slashes may be escaped
+ */
+static const char *oidc_check_regexp_host(const char *regexp) {
+	for (const char *p = strchr(regexp, ':'); p != NULL; p = strchr(p + 1, ':')) {
+		const char *q = p + 1;
+		int slashes = 0;
+		while ((*q == '/') || ((*q == '\\') && (q[1] == '/'))) {
+			q += (*q == '/') ? 1 : 2;
+			slashes++;
+		}
+		if (slashes == 2)
+			return q;
+	}
+	return NULL;
+}
+
+/*
+ * step over a character class; sets *wild when it is a negated one that can match the end of a hostname
+ */
+static const char *oidc_check_regexp_skip_class(const char *p, apr_byte_t *wild) {
+	apr_byte_t negated = FALSE;
+	apr_byte_t slash = FALSE;
+	apr_byte_t query = FALSE;
+	apr_byte_t fragment = FALSE;
+	const char *first = NULL;
+
+	p++;
+	if (*p == '^') {
+		negated = TRUE;
+		p++;
+	}
+	/* a "]" that comes first is a member of the class */
+	first = p;
+	while ((*p != '\0') && ((*p != ']') || (p == first))) {
+		if ((*p == '\\') && (p[1] != '\0'))
+			p++;
+		slash = slash || (*p == '/');
+		query = query || (*p == '?');
+		fragment = fragment || (*p == '#');
+		p++;
+	}
+	*wild = negated && !(slash && query && fragment);
+	return (*p == ']') ? p + 1 : p;
+}
+
+/*
+ * see if a quantifier allows for zero occurrences of what it follows
+ */
+static apr_byte_t oidc_check_regexp_is_optional(const char *p) {
+	return (*p == '?') || (*p == '*') || ((*p == '{') && ((p[1] == '0') || (p[1] == ',')));
+}
+
+/*
+ * see if there is a wildcard outside of a character class that can match the end of a hostname
+ */
+static apr_byte_t oidc_check_regexp_is_wildcard(const char *p) {
+	if (*p == '.')
+		return (p[1] == '*') || (p[1] == '+') || (p[1] == '{');
+	return (*p == '\\') && ((p[1] == 'S') || (p[1] == 'D') || (p[1] == 'W'));
+}
+
+/*
+ * see if this is where the hostname ends: a "$", a "\z" or a "/" that is not optional
+ */
+static apr_byte_t oidc_check_regexp_is_host_end(const char *p) {
+	if (*p == '\\') {
+		p++;
+		if ((*p == 'z') || (*p == 'Z'))
+			return TRUE;
+		if (*p != '/')
+			return FALSE;
+	}
+	return (*p == '$') || ((*p == '/') && (oidc_check_regexp_is_optional(p + 1) == FALSE));
+}
+
+/*
+ * look for what lets the hostname part of an expression match more than a hostname, returns NULL if nothing is found
+ */
+static const char *oidc_check_regexp_host_loose(const char *p) {
+	apr_byte_t wild = FALSE;
+	while ((*p != '\0') && (wild == FALSE)) {
+		if (*p == '[') {
+			p = oidc_check_regexp_skip_class(p, &wild);
+			continue;
+		}
+		if (oidc_check_regexp_is_host_end(p))
+			return NULL;
+		wild = oidc_check_regexp_is_wildcard(p);
+		/* an escaped character is a single one */
+		p += ((*p == '\\') && (p[1] != '\0')) ? 2 : 1;
+	}
+	if (wild)
+		return "its hostname part has a wildcard that also matches a \"/\", \"?\" or \"#\", so that the "
+		       "hostname may follow in the path or the query of a URL on another host; use e.g. "
+		       "\"[^/?#]*\" instead of \".*\"";
+	return "it does not mark the end of the hostname with a \"/\" or a \"$\", so that it also matches a longer "
+	       "hostname that starts with it";
+}
+
+/*
+ * tell why an OIDCRedirectURLsAllowed expression may allow a redirect to any host, NULL if there is no sign of that.
+ *
+ * This is a heuristic on the text of the expression, good enough for a warning and for nothing else: it does not
+ * look into the alternatives of an expression beyond the first hostname.
+ */
+static const char *oidc_check_redirect_url_allowed_loose(apr_pool_t *pool, const char *regexp) {
+	/* hosts that no expression has a reason to match; the last one is a URL for which "^/" is not enough */
+	static const char *const others[] = {"https://redirect-check.invalid/", "//redirect-check.invalid/", NULL};
+	const char *start = NULL;
+	const char *host = NULL;
+
+	for (int i = 0; others[i] != NULL; i++) {
+		char *error_str = NULL;
+		if (oidc_util_regexp_first_match(pool, others[i], regexp, NULL, &error_str) == TRUE)
+			return apr_psprintf(pool, "it matches a URL on any host, such as \"%s\"", others[i]);
+	}
+
+	start = oidc_check_regexp_skip_groups(regexp);
+	if ((*start != '^') && (_oidc_strncmp(start, "\\A", 2) != 0))
+		return "it does not start with a \"^\", so that it also matches in the path or the query of a URL on "
+		       "another host";
+
+	host = oidc_check_regexp_host(start);
+	return (host != NULL) ? oidc_check_regexp_host_loose(host) : NULL;
+}
+
+/*
+ * warn about the OIDCRedirectURLsAllowed expressions that look like they allow more than was meant: no more than a
+ * warning, since refusing them would stop servers that run today
+ */
+static void oidc_check_config_redirect_urls_allowed(apr_pool_t *pool, server_rec *s, const oidc_cfg_t *c) {
+	const char *regexp = NULL;
+	if (oidc_cfg_redirect_urls_allowed_get(c) == NULL)
+		return;
+	for (apr_hash_index_t *hi = apr_hash_first(pool, oidc_cfg_redirect_urls_allowed_get(c)); hi;
+	     hi = apr_hash_next(hi)) {
+		apr_hash_this(hi, (const void **)&regexp, NULL, NULL);
+		const char *loose = oidc_check_redirect_url_allowed_loose(pool, regexp);
+		if (loose != NULL)
+			oidc_check_swarn(s,
+					 "the expression \"%s\" in " OIDCRedirectURLsAllowed
+					 " may allow redirects to other hosts than intended (an open redirect): %s",
+					 regexp, loose);
+	}
+}
+
+/*
  * check the config of a vhost
  */
 static int oidc_config_check_vhost_config(apr_pool_t *pool, server_rec *s, apr_hash_t *kdf_cache) {
@@ -391,6 +553,8 @@ static int oidc_config_check_vhost_config(apr_pool_t *pool, server_rec *s, apr_h
 		    "debug or higher. Intended for short-lived troubleshooting only - turn it back On, and "
 		    "treat any log written meanwhile as containing live credentials",
 		    OIDCDebugMaskSecrets);
+
+	oidc_check_config_redirect_urls_allowed(pool, s, cfg);
 
 	if (oidc_config_ensure_crypto_passphrase(s, cfg, TRUE, kdf_cache) != OK)
 		return HTTP_INTERNAL_SERVER_ERROR;

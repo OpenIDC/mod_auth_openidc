@@ -766,6 +766,86 @@ START_TEST(test_config_parse_require_line) {
 }
 END_TEST
 
+/* run the startup check with one OIDCRedirectURLsAllowed expression and return what it logs at warning level */
+static const char *oidc_test_redirect_urls_allowed_warnings(const char *regexp) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	cmd_parms *cmd = oidc_test_cmd_get(OIDCRedirectURLsAllowed);
+	cfg->redirect_urls_allowed = NULL;
+	ck_assert_ptr_null(oidc_cmd_redirect_urls_allowed_set(cmd, NULL, regexp));
+	oidc_test_log_start(APLOG_WARNING);
+	const int rc = oidc_cfg_check_vhosts(r->pool, r->server);
+	const char *logged = oidc_test_log_errors_stop();
+	/* never more than a warning */
+	ck_assert_msg(rc == OK, "\"%s\" was refused", regexp);
+	return logged ? logged : "";
+}
+
+/* an OIDCRedirectURLsAllowed expression that may allow any host is warned about at startup */
+START_TEST(test_config_redirect_urls_allowed_loose) {
+	static const struct {
+		const char *regexp;
+		const char *expected;
+	} loose[] = {
+	    {".*", "any host"},
+	    {"^https://", "any host"},
+	    {"^/", "any host"},
+	    {"^https?://.*", "any host"},
+	    {"^http://.*", "wildcard"},
+	    {"^http://", "does not mark the end"},
+	    {"app\\.example\\.com", "does not start with"},
+	    {"https://app\\.example\\.com/", "does not start with"},
+	    {"(?i)https://app\\.example\\.com/", "does not start with"},
+	    {"^https://app\\.example\\.com", "does not mark the end"},
+	    {"^https:\\/\\/app\\.example\\.com", "does not mark the end"},
+	    {"^https://app\\.example\\.com/?", "does not mark the end"},
+	    {"^https://app\\.example\\.com/*", "does not mark the end"},
+	    {"^https://app\\.example\\.com/{0,1}", "does not mark the end"},
+	    {"^https://app\\.example\\.com\\", "does not mark the end"},
+	    {"^https://.*\\.example\\.com/", "wildcard"},
+	    {"^https://.+\\.example\\.com/", "wildcard"},
+	    {"^https://.{1,9}\\.example\\.com/", "wildcard"},
+	    {"^https://\\S+\\.example\\.com/", "wildcard"},
+	    {"^https://[^.]+\\.example\\.com/", "wildcard"},
+	    {"^https://[^/]+\\.example\\.com/", "wildcard"},
+	};
+	for (size_t i = 0; i < sizeof(loose) / sizeof(loose[0]); i++) {
+		const char *logged = oidc_test_redirect_urls_allowed_warnings(loose[i].regexp);
+		ck_assert_msg(_oidc_strstr(logged, OIDCRedirectURLsAllowed) != NULL, "no warning for \"%s\"",
+			      loose[i].regexp);
+		ck_assert_msg(_oidc_strstr(logged, loose[i].expected) != NULL, "\"%s\" logged: %s", loose[i].regexp,
+			      logged);
+	}
+}
+END_TEST
+
+/* there is no warning about the expressions that mark where the hostname ends, those of auth_openidc.conf included */
+START_TEST(test_config_redirect_urls_allowed_strict) {
+	static const char *const strict[] = {
+	    "^https://www\\.example\\.com/",
+	    "^https://(\\w+)\\.example\\.org/",
+	    "^https://example\\.net/app/",
+	    "^https://www\\.example\\.com/logout$",
+	    "^https://([^/?#]*\\.)?example\\.com(/|$)",
+	    "^https://[^]/?#]*\\.example\\.com/",
+	    "^https://[a-z0-9.-]+\\.example\\.com$",
+	    "^https://app\\.example\\.com\\z",
+	    "^https:\\/\\/app\\.example\\.com(:\\d+)?\\/.*",
+	    "\\Ahttps://app\\.example\\.com/",
+	    "(?i)^https://app\\.example\\.com/",
+	    "(?:^https://a\\.example\\.com/|^https://b\\.example\\.com/)",
+	    "^/([^/]|$)",
+	    "^/app/",
+	    NULL,
+	};
+	for (int i = 0; strict[i] != NULL; i++) {
+		const char *logged = oidc_test_redirect_urls_allowed_warnings(strict[i]);
+		ck_assert_msg(_oidc_strstr(logged, OIDCRedirectURLsAllowed) == NULL, "\"%s\" logged: %s", strict[i],
+			      logged);
+	}
+}
+END_TEST
+
 int main(void) {
 	TCase *c = tcase_create("config");
 	tcase_add_checked_fixture(c, oidc_test_setup, oidc_test_teardown);
@@ -800,6 +880,8 @@ int main(void) {
 	tcase_add_test(c, test_config_openidc_overridden_redirect_uri_without_provider);
 	tcase_add_test(c, test_config_merged_vhosts);
 	tcase_add_test(c, test_config_merged_vhosts_one_broken);
+	tcase_add_test(c, test_config_redirect_urls_allowed_loose);
+	tcase_add_test(c, test_config_redirect_urls_allowed_strict);
 	tcase_add_test(c, test_config_child_init);
 	tcase_add_test(c, test_config_insert_filter);
 	tcase_add_test(c, test_config_input_filter_appends_post_params);

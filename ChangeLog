@@ -1,3 +1,11 @@
+12/27/2026
+- log a warning at startup for an OIDCRedirectURLsAllowed expression that looks like it allows redirects to other
+  hosts than intended: one that does not start with a "^", that does not mark where the hostname ends, that has a
+  wildcard such as ".*" in the hostname, or that matches any host; nothing changes in what is allowed
+- auth_openidc.conf: tell how to allow all subdomains and how to allow relative URLs in OIDCRedirectURLsAllowed:
+  "^https://.*\.example\.com/" and "^/" both allow a redirect to any host
+- test: a redirect URL that starts with whitespace is refused
+
 12/21/2026
 - security: log only the name of a request header that is removed because this module sets it, not the first 32
   characters of its value: since 2.4.20.4 a sub-request or an internal redirect into a location with another
