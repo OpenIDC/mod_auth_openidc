@@ -1,0 +1,88 @@
+# Working on mod_auth_openidc
+
+## Follow a request
+
+Start in [src/mod_auth_openidc.c](src/mod_auth_openidc.c). `oidc_register_hooks`
+registers `oidc_check_user_id` as the Apache authentication hook. It selects
+`oidc_check_userid_openidc`, `oidc_oauth_check_userid` or
+`oidc_check_mixed_userid_oauth` according to `AuthType`. For bearer token
+handling, follow [handle/oauth.c](src/handle/oauth.c).
+
+For OpenID Connect, `oidc_check_userid_openidc` loads the session and checks
+these cases in order.
+
+1. **Redirect URI.** `oidc_redirect_uri_request` uses the first match in
+   `_oidc_redirect_uri_dispatch`. Order matters because back-channel logout
+   also uses POST. For authorization responses, the query and POST handlers
+   converge in [`oidc_response_process`](src/handle/response.c). It matches
+   state and dispatches to the flow in [proto/response.c](src/proto/response.c).
+   `oidc_response_start_session` resolves the user and checks `prompt=none`
+   against the previous user before resetting and saving the session.
+2. **Existing session.** `oidc_handle_existing_session` checks the session,
+   refreshes tokens as needed and passes information to the application.
+   The caller uses `needs_save` to decide whether to persist changes.
+3. **No authenticated user.** `oidc_handle_unauthenticated_user` applies the
+   configured action. For login, [`oidc_request_authenticate_user`](src/handle/request.c)
+   can defer provider discovery to the content handler. With a provider selected,
+   it prepares protocol state, sets the state cookie and calls `oidc_request_auth`.
+
+## Find the right source file
+
+[The layering check](test/check_layering.sh) maps each file under [src/](src/)
+to a layer. Keep direct includes within the same layer or a lower one.
+
+| Layer | Responsibility | Paths under `src/` |
+| --- | --- | --- |
+| 0 | Shared definitions | `const.h`, `config.h`, `names.h`, `types.h` |
+| 1 | Core utilities | `json`, `util/{base64,file,pcre,rand,request_state,util}` |
+| 2 | JOSE and keys | `jose/`, `util/key` |
+| 3 | Configuration | `cfg/` except `cfg/check`, `util/expr` |
+| 4 | Services | `http/`, `cache/`, `metrics/`, `util/{appinfo,html,jq,jwt,url}` |
+| 5 | Protocol and persistence | `proto/`, `metadata/`, `session/`, `state/` |
+| 6 | Request handlers | `handle/` |
+| 7 | Apache integration and startup checks | `mod_auth_openidc`, `cfg/check` |
+
+Exported names usually identify the directory and file. For example,
+`oidc_proto_token_refresh_request` lives in [proto/token.c](src/proto/token.c).
+Handlers omit `handle`, so look for `oidc_logout_request` in
+[handle/logout.c](src/handle/logout.c). See [the naming check](test/check_naming.sh)
+for exceptions. Register new files in [src/Makefile.am](src/Makefile.am).
+
+In [metrics/](src/metrics/), `metrics.c` collects process-local samples.
+`thread.c` schedules a flush, which takes the process mutex before
+`storage.c` takes the global mutex to merge samples into shared memory.
+For output changes, start in `json.c`, `prometheus.c` or `status.c`.
+
+## Check ownership before keeping a pointer
+
+Memory allocated from `r->pool` lasts at most as long as the request.
+[JSON getters](src/json.h) borrow values from their containers. If you need
+an independent snapshot of [session claims](src/session/session.h) across a
+session reset, use `oidc_json_deep_copy` and release it with `oidc_json_decref`.
+Copy any [protocol state strings](src/proto/proto.h) you still need before
+calling [`oidc_request_auth`](src/handle/handle.h). It consumes the state even
+on error.
+
+## Build and test
+
+Install the dependencies in [INSTALL](INSTALL) and the Check development
+package for the test suite. From a Git checkout, adjust the path to `apxs2`
+(called `apxs` on some systems) and run
+
+```sh
+./autogen.sh
+./configure --with-apxs=/usr/bin/apxs2
+make
+make check
+```
+
+For a focused run after editing the HTTP client, rebuild both the library
+and its test executable.
+
+```sh
+make -C src && make -C test test_http && (cd test && ./test_http)
+```
+
+Run `make check` before submitting changes. It also checks test registration,
+directives, the configuration reference, layering and naming, and replays
+the [test corpora](test/fuzz/README.md).

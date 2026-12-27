@@ -57,6 +57,9 @@ make
 sudo make install
 ```
 
+For a Git checkout, see the [developer guide](DEVELOPING.md) for build and test
+commands, a source map and a walkthrough of request handling.
+
 How to Use It
 -------------
 

@@ -4,6 +4,7 @@ SUBDIRS = src test
 
 EXTRA_DIST = \
 	README.md \
+	DEVELOPING.md \
 	ChangeLog \
 	INSTALL \
 	AUTHORS \
