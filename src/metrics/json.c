@@ -69,112 +69,70 @@ oidc_json_t *oidc_metrics_json_parse_r(request_rec *r, const char *s_json) {
 	return json;
 }
 
-/*
- * JSON with extended descriptions/names
- */
+static void oidc_metrics_json_describe(oidc_json_t *entry, const char *class_name, const char *metric_name,
+				       const char *desc) {
+	oidc_json_object_set_new(entry, OIDC_METRICS_JSON_CLASS_NAME, oidc_json_string(class_name));
+	oidc_json_object_set_new(entry, OIDC_METRICS_JSON_METRIC_NAME, oidc_json_string(metric_name));
+	oidc_json_object_set_new(entry, OIDC_METRICS_JSON_DESC, oidc_json_string(desc));
+}
+
+static oidc_json_t *oidc_metrics_json_counters(apr_pool_t *pool, oidc_json_t *counters) {
+	oidc_json_t *result = oidc_json_object();
+	for (void *iter = oidc_json_object_iter(counters); iter; iter = oidc_json_object_iter_next(counters, iter)) {
+		const oidc_metrics_counter_info_t *info = oidc_metrics_counter_info(oidc_json_object_iter_key(iter));
+		if (info == NULL)
+			continue;
+
+		oidc_json_t *value = oidc_json_object_iter_value(iter);
+		oidc_json_t *entry = oidc_json_object();
+		if (oidc_json_is_integer(value))
+			oidc_json_object_set(entry, OIDC_METRICS_COUNT, value);
+		else
+			oidc_json_object_set_new(entry, "values", oidc_json_deep_copy(value));
+		oidc_metrics_json_describe(entry, info->class_name, info->metric_name, info->desc);
+		oidc_json_object_set_new(result, oidc_metrics_counter_name(pool, info), entry);
+	}
+	return result;
+}
+
+static oidc_json_t *oidc_metrics_json_timings(apr_pool_t *pool, oidc_json_t *timings) {
+	oidc_json_t *result = oidc_json_object();
+	for (void *iter = oidc_json_object_iter(timings); iter; iter = oidc_json_object_iter_next(timings, iter)) {
+		const oidc_metrics_timing_info_t *info = oidc_metrics_timing_info(oidc_json_object_iter_key(iter));
+		if (info == NULL)
+			continue;
+
+		const oidc_json_t *value = oidc_json_object_iter_value(iter);
+		oidc_json_t *entry = oidc_json_deep_copy(value);
+		/* Shared memory stores microseconds. The JSON format reports milliseconds. */
+		oidc_json_int_t sum = oidc_json_integer_value(oidc_json_object_get(value, OIDC_METRICS_SUM));
+		oidc_json_object_set_new(entry, OIDC_METRICS_SUM, oidc_json_integer(sum / 1000));
+		oidc_metrics_json_describe(entry, info->class_name, info->metric_name, info->desc);
+		oidc_json_object_set_new(result, oidc_metrics_timing_name(pool, info), entry);
+	}
+	return result;
+}
+
 int oidc_metrics_json_send(request_rec *r, const char *s_json) {
+	oidc_json_t *snapshot = oidc_metrics_json_parse_r(r, s_json);
+	if (snapshot == NULL)
+		return oidc_http_send(r, s_json, _oidc_strlen(s_json), OIDC_HTTP_CONTENT_TYPE_JSON, OK);
 
-	oidc_json_t *json = NULL;
-	const oidc_json_t *j_server = NULL;
-	oidc_json_t *j_timings = NULL;
-	oidc_json_t *j_counters = NULL;
-	const oidc_json_t *j_timing = NULL;
-	oidc_json_t *j_counter = NULL;
-	oidc_json_t *o_json = NULL;
-	oidc_json_t *o_server = NULL;
-	oidc_json_t *o_counters = NULL;
-	oidc_json_t *o_counter = NULL;
-	oidc_json_t *o_timings = NULL;
-	oidc_json_t *o_timing = NULL;
-	const char *s_server = NULL;
-	const oidc_metrics_counter_info_t *c_info = NULL;
-	const oidc_metrics_timing_info_t *t_info = NULL;
-	void *i1 = NULL;
-	void *i2 = NULL;
-
-	/* parse the metrics string to JSON */
-	json = oidc_metrics_json_parse_r(r, s_json);
-	if (json == NULL)
-		goto end;
-
-	o_json = oidc_json_object();
-
-	i1 = oidc_json_object_iter(json);
-	while (i1) {
-		s_server = oidc_json_object_iter_key(i1);
-		j_server = oidc_json_object_iter_value(i1);
-
-		o_server = oidc_json_object();
-		oidc_json_object_set_new(o_json, s_server, o_server);
-
-		j_counters = oidc_json_object_get(j_server, OIDC_METRICS_COUNTERS);
-		o_counters = oidc_json_object();
-		oidc_json_object_set_new(o_server, OIDC_METRICS_COUNTERS, o_counters);
-
-		i2 = oidc_json_object_iter(j_counters);
-		while (i2) {
-			c_info = oidc_metrics_counter_info(oidc_json_object_iter_key(i2));
-			if (c_info == NULL) {
-				/* not a counter this build knows: skip it rather than index past the info table */
-				i2 = oidc_json_object_iter_next(j_counters, i2);
-				continue;
-			}
-			j_counter = oidc_json_object_iter_value(i2);
-			o_counter = oidc_json_object();
-			if (oidc_json_is_integer(j_counter))
-				oidc_json_object_set(o_counter, "count", j_counter);
-			else
-				oidc_json_object_set_new(o_counter, "values", oidc_json_deep_copy(j_counter));
-			oidc_json_object_set_new(o_counter, OIDC_METRICS_JSON_CLASS_NAME,
-						 oidc_json_string(c_info->class_name));
-			oidc_json_object_set_new(o_counter, OIDC_METRICS_JSON_METRIC_NAME,
-						 oidc_json_string(c_info->metric_name));
-			oidc_json_object_set_new(o_counter, OIDC_METRICS_JSON_DESC, oidc_json_string(c_info->desc));
-			oidc_json_object_set_new(o_counters, oidc_metrics_counter_name(r->pool, c_info), o_counter);
-			i2 = oidc_json_object_iter_next(j_counters, i2);
-		}
-
-		j_timings = oidc_json_object_get(j_server, OIDC_METRICS_TIMINGS);
-		o_timings = oidc_json_object();
-		oidc_json_object_set_new(o_server, OIDC_METRICS_TIMINGS, o_timings);
-
-		i2 = oidc_json_object_iter(j_timings);
-		while (i2) {
-			t_info = oidc_metrics_timing_info(oidc_json_object_iter_key(i2));
-			if (t_info == NULL) {
-				i2 = oidc_json_object_iter_next(j_timings, i2);
-				continue;
-			}
-			j_timing = oidc_json_object_iter_value(i2);
-
-			o_timing = oidc_json_deep_copy(j_timing);
-			/* the shm sum is kept in microseconds; this format documents milliseconds */
-			oidc_json_object_set_new(
-			    o_timing, OIDC_METRICS_SUM,
-			    oidc_json_integer(
-				oidc_json_integer_value(oidc_json_object_get(j_timing, OIDC_METRICS_SUM)) / 1000));
-			oidc_json_object_set_new(o_timing, OIDC_METRICS_JSON_CLASS_NAME,
-						 oidc_json_string(t_info->class_name));
-			oidc_json_object_set_new(o_timing, OIDC_METRICS_JSON_METRIC_NAME,
-						 oidc_json_string(t_info->metric_name));
-			oidc_json_object_set_new(o_timing, OIDC_METRICS_JSON_DESC, oidc_json_string(t_info->desc));
-
-			oidc_json_object_set_new(o_timings, oidc_metrics_timing_name(r->pool, t_info), o_timing);
-
-			i2 = oidc_json_object_iter_next(j_timings, i2);
-		}
-		i1 = oidc_json_object_iter_next(json, i1);
+	oidc_json_t *result = oidc_json_object();
+	for (void *iter = oidc_json_object_iter(snapshot); iter; iter = oidc_json_object_iter_next(snapshot, iter)) {
+		const oidc_json_t *server = oidc_json_object_iter_value(iter);
+		oidc_json_t *counters = oidc_json_object_get(server, OIDC_METRICS_COUNTERS);
+		oidc_json_t *timings = oidc_json_object_get(server, OIDC_METRICS_TIMINGS);
+		oidc_json_t *entry = oidc_json_object();
+		oidc_json_object_set_new(entry, OIDC_METRICS_COUNTERS, oidc_metrics_json_counters(r->pool, counters));
+		oidc_json_object_set_new(entry, OIDC_METRICS_TIMINGS, oidc_metrics_json_timings(r->pool, timings));
+		oidc_json_object_set_new(result, oidc_json_object_iter_key(iter), entry);
 	}
 
-	s_json = oidc_json_encode(r->pool, o_json, OIDC_JSON_COMPACT | OIDC_JSON_PRESERVE_ORDER);
-
-	oidc_json_decref(o_json);
-	oidc_json_decref(json);
-
-end:
-
-	/* return the data to the caller */
-	return oidc_http_send(r, s_json, _oidc_strlen(s_json), OIDC_HTTP_CONTENT_TYPE_JSON, OK);
+	const char *body = oidc_json_encode(r->pool, result, OIDC_JSON_COMPACT | OIDC_JSON_PRESERVE_ORDER);
+	oidc_json_decref(result);
+	oidc_json_decref(snapshot);
+	return oidc_http_send(r, body, _oidc_strlen(body), OIDC_HTTP_CONTENT_TYPE_JSON, OK);
 }
 
 /*
