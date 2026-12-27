@@ -4118,6 +4118,35 @@ START_TEST(test_proto_userinfo_request_missing_sub_skipped_via_env) {
 }
 END_TEST
 
+/* a JSON error is not a set of claims, also when nothing else rejects a response without a "sub" */
+START_TEST(test_proto_userinfo_request_error_without_sub_check) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_provider_t *provider = oidc_cfg_provider_get(c);
+
+	oidc_test_http_response_t resp = {
+	    .status_code = 401, .content_type = "application/json", .body = "{\"error\":\"invalid_token\"}"};
+	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
+	ck_assert_ptr_nonnull(srv);
+	oidc_cfg_provider_userinfo_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
+	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
+	apr_table_set(r->subprocess_env, "OIDC_NO_USERINFO_SUB", "1");
+
+	char *s_userinfo = NULL, *userinfo_jwt = NULL;
+	oidc_json_t *userinfo_claims = NULL;
+	long response_code = 0;
+	ck_assert_int_eq(oidc_proto_userinfo_request(r, c, provider, "alice", "AT", "Bearer", &s_userinfo,
+						     &userinfo_jwt, &userinfo_claims, &response_code),
+			 FALSE);
+	ck_assert_ptr_null(userinfo_claims);
+	ck_assert_int_eq(response_code, 401);
+
+	apr_table_unset(r->subprocess_env, "OIDC_NO_USERINFO_SUB");
+	ck_assert_int_eq(oidc_test_http_server_request_count(srv), 1);
+	oidc_test_http_server_stop(srv);
+}
+END_TEST
+
 /* sign a {"sub":"alice"} userinfo payload as an HS256 compact JWT with the given secret */
 static char *e2e_sign_userinfo_jwt(request_rec *r, const char *secret) {
 	oidc_jose_error_t err;
@@ -6853,6 +6882,7 @@ int main(void) {
 	tcase_add_test(e2e, test_proto_userinfo_request_post_method);
 	tcase_add_test(e2e, test_proto_userinfo_request_missing_sub_required);
 	tcase_add_test(e2e, test_proto_userinfo_request_missing_sub_skipped_via_env);
+	tcase_add_test(e2e, test_proto_userinfo_request_error_without_sub_check);
 	tcase_add_test(e2e, test_proto_userinfo_response_garbage);
 	tcase_add_test(e2e, test_proto_userinfo_response_jwt_no_alg_configured);
 	tcase_add_test(e2e, test_proto_userinfo_response_signed_jwt);

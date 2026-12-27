@@ -15,6 +15,8 @@
   OIDCRefreshAccessTokenBeforeExpiry every request refreshed again once that had passed
 - refresh: a request that uses the result of a refresh that a parallel request did also stores the scope that came with
   it; it stored the new access token with the scope of before the refresh
+- userinfo: an error in JSON from the userinfo endpoint is no longer taken for the claims of the user when the
+  environment variable OIDC_NO_USERINFO_SUB is set and the access token is a bearer token
 
 12/21/2026
 - security: log only the name of a request header that is removed because this module sets it, not the first 32
