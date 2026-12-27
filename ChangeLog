@@ -5,6 +5,8 @@
 - auth_openidc.conf: tell how to allow all subdomains and how to allow relative URLs in OIDCRedirectURLsAllowed:
   "^https://.*\.example\.com/" and "^/" both allow a redirect to any host
 - test: a redirect URL that starts with whitespace is refused
+- http: when a response breaks off half-way and the request is retried, no longer put the response to the retry behind
+  the part that had come in already, which made e.g. a token or JWKs response unusable although the retry succeeded
 
 12/21/2026
 - security: log only the name of a request header that is removed because this module sets it, not the first 32

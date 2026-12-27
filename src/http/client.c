@@ -366,10 +366,16 @@ static void oidc_http_request_pass_cookies(request_rec *r, CURL *curl, const apr
  */
 static apr_byte_t oidc_http_request_perform_with_retries(request_rec *r, const oidc_cfg_t *c, CURL *curl,
 							 const char *url, const char *curl_err,
-							 const oidc_http_timeout_t *http_timeout) {
+							 const oidc_http_timeout_t *http_timeout,
+							 oidc_curl_resp_data_ctx_t *d_buf) {
 	CURLcode res = CURLE_OK;
 
 	for (int i = 0; i <= http_timeout->retries; i++) {
+		/* drop what an earlier attempt received before it broke off: the response is sent from the start again
+		 */
+		d_buf->memory = NULL;
+		d_buf->size = 0;
+		d_buf->capacity = 0;
 		res = curl_easy_perform(curl);
 		if (res == CURLE_OK)
 			return TRUE;
@@ -540,7 +546,7 @@ static apr_byte_t oidc_http_request(request_rec *r, const char *url, const char 
 	OIDC_HTTP_CURL_SETOPT(CURLOPT_URL, url);
 
 	/* call it and record the result */
-	rv = oidc_http_request_perform_with_retries(r, c, curl, url, curl_err, http_timeout);
+	rv = oidc_http_request_perform_with_retries(r, c, curl, url, curl_err, http_timeout, &d_buf);
 	if (rv == FALSE)
 		goto end;
 

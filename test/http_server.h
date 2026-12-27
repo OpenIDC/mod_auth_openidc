@@ -59,6 +59,9 @@ typedef struct oidc_test_http_response_t {
 	const char *content_type;   /* nullable; if set, emitted as Content-Type response header */
 	const char *body;	    /* nullable response body (treated as 0-length when NULL) */
 	apr_table_t *extra_headers; /* nullable; emitted as additional response headers */
+	/* number of bytes that Content-Length announces on top of the body: the connection is closed without sending
+	 * them, so that the client sees a transfer that broke off */
+	apr_size_t missing;
 	/* nullable; called in the server thread once the request has been read and before this response is sent,
 	 * i.e. while the client blocks on it: lets a test change shared state (e.g. the cache) "during" the request;
 	 * it must not allocate from a pool that the client thread uses */

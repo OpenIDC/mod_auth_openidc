@@ -289,6 +289,7 @@ static int srv_append_hdr(void *rec, const char *key, const char *value) {
 
 static void srv_send_response(oidc_test_http_server_t *s, const oidc_test_http_response_t *r, srv_conn_t *conn) {
 	apr_size_t body_len = r->body ? strlen(r->body) : 0;
+	unsigned int content_length = (unsigned int)(body_len + r->missing);
 	srv_hdr_acc_t acc = {s->pool, NULL};
 	if (r->extra_headers != NULL)
 		apr_table_do(srv_append_hdr, &acc, r->extra_headers, NULL);
@@ -301,14 +302,13 @@ static void srv_send_response(oidc_test_http_server_t *s, const oidc_test_http_r
 			 "Connection: close\r\n"
 			 "\r\n",
 			 r->status_code, srv_reason(r->status_code), r->content_type ? "Content-Type: " : "",
-			 r->content_type ? r->content_type : "", r->content_type ? "\r\n" : "", (unsigned int)body_len);
+			 r->content_type ? r->content_type : "", r->content_type ? "\r\n" : "", content_length);
 	if (acc.acc) {
 		/* splice extra headers in before the blank line */
 		head = apr_pstrcat(
 		    s->pool, apr_psprintf(s->pool, "HTTP/1.0 %d %s\r\n", r->status_code, srv_reason(r->status_code)),
 		    r->content_type ? apr_psprintf(s->pool, "Content-Type: %s\r\n", r->content_type) : "", acc.acc,
-		    apr_psprintf(s->pool, "Content-Length: %u\r\n", (unsigned int)body_len),
-		    "Connection: close\r\n\r\n", NULL);
+		    apr_psprintf(s->pool, "Content-Length: %u\r\n", content_length), "Connection: close\r\n\r\n", NULL);
 	}
 
 	srv_send(conn, head, strlen(head));

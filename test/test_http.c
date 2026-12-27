@@ -1452,6 +1452,31 @@ START_TEST(test_e2e_retry_on_connect_refused) {
 }
 END_TEST
 
+/* a retry starts with an empty response: what came in before the first attempt broke off is not part of it */
+START_TEST(test_e2e_retry_after_partial_response) {
+	request_rec *r = oidc_test_request_get();
+	oidc_test_http_response_t responses[2] = {
+	    {.status_code = 200, .content_type = "application/json", .body = "{\"access_token\":\"A", .missing = 6},
+	    {.status_code = 200, .content_type = "application/json", .body = "{\"access_token\":\"AT-1\"}"},
+	};
+	oidc_test_http_server_t *srv = oidc_test_http_server_start_seq(r->pool, responses, 2);
+	ck_assert_ptr_nonnull(srv);
+	char *response = NULL;
+	long status = 0;
+	oidc_http_timeout_t to = e2e_timeout();
+	oidc_http_outgoing_proxy_t pr = e2e_no_proxy();
+
+	apr_byte_t ok = oidc_http_get(r, oidc_test_http_server_url(srv, r->pool), NULL, NULL, NULL, NULL, FALSE,
+				      &response, &status, NULL, &to, &pr, NULL, NULL, NULL, NULL);
+	ck_assert_int_eq(ok, TRUE);
+	ck_assert_int_eq(status, 200);
+	ck_assert_str_eq(response, responses[1].body);
+	ck_assert_int_eq(oidc_test_http_server_request_count(srv), 2);
+
+	oidc_test_http_server_stop(srv);
+}
+END_TEST
+
 START_TEST(test_e2e_scripted_sequence) {
 	request_rec *r = oidc_test_request_get();
 
@@ -1796,6 +1821,7 @@ int main(void) {
 	tcase_add_test(e2e, test_e2e_pass_cookies);
 	tcase_add_test(e2e, test_e2e_get_with_query_params);
 	tcase_add_test(e2e, test_e2e_retry_on_connect_refused);
+	tcase_add_test(e2e, test_e2e_retry_after_partial_response);
 	tcase_add_test(e2e, test_e2e_scripted_sequence);
 	tcase_add_test(e2e, test_e2e_ssl_options_and_client_cert);
 	tcase_add_test(e2e, test_e2e_ca_bundle_and_interface);
