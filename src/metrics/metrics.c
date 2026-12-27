@@ -327,7 +327,10 @@ apr_status_t oidc_metrics_cleanup(server_rec *s) {
 	return APR_SUCCESS;
 }
 
-/* A missed lock or failed store leaves the samples for the next cycle. An unlock failure stops the thread. */
+/*
+ * A missed lock leaves the samples for the next cycle. They are dropped, and counted as a flush error, when the
+ * document no longer fits in the shared memory segment. An unlock failure stops the thread.
+ */
 apr_byte_t oidc_metrics_flush(server_rec *s) {
 	if (oidc_cache_mutex_lock(s->process->pool, s, _oidc_metrics_process_mutex) == FALSE)
 		return TRUE;
