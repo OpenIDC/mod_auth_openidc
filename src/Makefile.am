@@ -92,6 +92,11 @@ libauth_openidc_la_SOURCES = \
 	util/url.c \
 	util/util.c \
 	metrics/metrics.c \
+	metrics/storage.c \
+	metrics/thread.c \
+	metrics/json.c \
+	metrics/prometheus.c \
+	metrics/status.c \
 	handle/oauth.c \
 	http/body.c \
 	http/client.c \
@@ -158,6 +163,7 @@ noinst_HEADERS = \
 	http/http.h \
 	http/internal.h \
 	metrics/metrics.h \
+	metrics/internal.h \
 	names.h \
 	types.h \
 	const.h
