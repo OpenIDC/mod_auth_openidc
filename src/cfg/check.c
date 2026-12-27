@@ -49,6 +49,8 @@
  * core it was written in; oidc_cfg_check_vhosts() is the single entry point post_config calls.
  */
 
+#include <apr_lib.h>
+
 #include "cfg/check.h"
 #include "util/key.h"
 
@@ -408,13 +410,15 @@ static const char *oidc_check_regexp_host(const char *regexp) {
 }
 
 /*
- * step over a character class; sets *wild when it is a negated one that can match the end of a hostname
+ * step over a character class; sets *wild when it is a negated one that can match the end of a hostname and *end when
+ * it matches nothing but what ends a hostname
  */
-static const char *oidc_check_regexp_skip_class(const char *p, apr_byte_t *wild) {
+static const char *oidc_check_regexp_skip_class(const char *p, apr_byte_t *wild, apr_byte_t *end) {
 	apr_byte_t negated = FALSE;
 	apr_byte_t slash = FALSE;
 	apr_byte_t query = FALSE;
 	apr_byte_t fragment = FALSE;
+	apr_byte_t other = FALSE;
 	const char *first = NULL;
 
 	p++;
@@ -430,9 +434,11 @@ static const char *oidc_check_regexp_skip_class(const char *p, apr_byte_t *wild)
 		slash = slash || (*p == '/');
 		query = query || (*p == '?');
 		fragment = fragment || (*p == '#');
+		other = other || (strchr("/?#", *p) == NULL);
 		p++;
 	}
 	*wild = negated && !(slash && query && fragment);
+	*end = !negated && !other;
 	return (*p == ']') ? p + 1 : p;
 }
 
@@ -467,20 +473,88 @@ static apr_byte_t oidc_check_regexp_is_host_end(const char *p) {
 }
 
 /*
+ * find the end of the group that p is in: returns what follows its closing parenthesis
+ */
+static const char *oidc_check_regexp_group_end(const char *p) {
+	apr_byte_t ignore = FALSE;
+	int depth = 1;
+	while (*p != '\0') {
+		if (*p == '[') {
+			p = oidc_check_regexp_skip_class(p, &ignore, &ignore);
+			continue;
+		}
+		if (*p == '(')
+			depth++;
+		else if ((*p == ')') && (--depth == 0))
+			return p + 1;
+		p += ((*p == '\\') && (p[1] != '\0')) ? 2 : 1;
+	}
+	return p;
+}
+
+/*
+ * see if p is in a group that is optional, looking at the *depth groups around it from the inside out: returns what
+ * follows that group and sets *depth to the number of groups around that, or returns NULL
+ */
+static const char *oidc_check_regexp_optional_group(const char *p, int *depth) {
+	for (int d = *depth; d > 0; d--) {
+		p = oidc_check_regexp_group_end(p);
+		if (oidc_check_regexp_is_optional(p)) {
+			*depth = d - 1;
+			return p;
+		}
+	}
+	return NULL;
+}
+
+/*
+ * step over one element of an expression outside of a character class: an escaped character, a counted quantifier or a
+ * single character; keeps track of the depth of the groups and sets *literal for a letter or a digit
+ */
+static const char *oidc_check_regexp_step(const char *p, int *depth, apr_byte_t *literal) {
+	if (*p == '\\')
+		return (p[1] != '\0') ? p + 2 : p + 1;
+	if (*p == '{') {
+		p += strcspn(p, "}");
+		return (*p == '}') ? p + 1 : p;
+	}
+	if (*p == '(')
+		(*depth)++;
+	else if ((*p == ')') && (*depth > 0))
+		(*depth)--;
+	else if (apr_isalnum(*p))
+		*literal = TRUE;
+	return p + 1;
+}
+
+/*
  * look for what lets the hostname part of an expression match more than a hostname, returns NULL if nothing is found
  */
 static const char *oidc_check_regexp_host_loose(const char *p) {
 	apr_byte_t wild = FALSE;
+	apr_byte_t literal = FALSE;
+	int depth = 0;
 	while ((*p != '\0') && (wild == FALSE)) {
+		apr_byte_t end = FALSE;
+		const char *next = NULL;
 		if (*p == '[') {
-			p = oidc_check_regexp_skip_class(p, &wild);
+			next = oidc_check_regexp_skip_class(p, &wild, &end);
+			end = end && (oidc_check_regexp_is_optional(next) == FALSE);
+		} else {
+			end = oidc_check_regexp_is_host_end(p);
+			wild = (end == FALSE) && oidc_check_regexp_is_wildcard(p);
+		}
+		if (end) {
+			/* "(/.*)?" does not end the hostname, what comes after it may */
+			const char *after = oidc_check_regexp_optional_group(p, &depth);
+			if (after == NULL)
+				return literal ? NULL
+					       : "its hostname part has no literal text in it, so that it matches any "
+						 "host";
+			p = after;
 			continue;
 		}
-		if (oidc_check_regexp_is_host_end(p))
-			return NULL;
-		wild = oidc_check_regexp_is_wildcard(p);
-		/* an escaped character is a single one */
-		p += ((*p == '\\') && (p[1] != '\0')) ? 2 : 1;
+		p = (next != NULL) ? next : oidc_check_regexp_step(p, &depth, &literal);
 	}
 	if (wild)
 		return "its hostname part has a wildcard that also matches a \"/\", \"?\" or \"#\", so that the "
