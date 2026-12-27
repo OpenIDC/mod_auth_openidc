@@ -550,7 +550,7 @@ static int oidc_response_finish_success(request_rec *r, const oidc_cfg_t *c, con
 	return HTTP_MOVED_TEMPORARILY;
 }
 
-static int oidc_response_start_session(request_rec *r, oidc_cfg_t *c, oidc_session_t *session,
+static int oidc_response_start_session(request_rec *r, const oidc_cfg_t *c, oidc_session_t *session,
 				       const oidc_provider_t *provider, const oidc_proto_state_t *proto_state,
 				       oidc_auth_response_t *response) {
 	/* restore the original protected URL that the user was trying to access */

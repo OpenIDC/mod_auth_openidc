@@ -485,7 +485,9 @@ static const char *oidc_check_regexp_group_end(const char *p) {
 		}
 		if (*p == '(')
 			depth++;
-		else if ((*p == ')') && (--depth == 0))
+		else if (*p == ')')
+			depth--;
+		if (depth == 0)
 			return p + 1;
 		p += ((*p == '\\') && (p[1] != '\0')) ? 2 : 1;
 	}

@@ -148,7 +148,7 @@ static void oidc_metadata_client_registration_uris(request_rec *r, const oidc_cf
 }
 
 /* The caller owns the registration document and releases it after the POST. */
-static oidc_json_t *oidc_metadata_client_registration_build(request_rec *r, oidc_cfg_t *cfg,
+static oidc_json_t *oidc_metadata_client_registration_build(request_rec *r, const oidc_cfg_t *cfg,
 							    const oidc_provider_t *provider) {
 	const char *redirect_uri = oidc_util_url_redirect_uri(r, cfg);
 	oidc_json_t *data = oidc_json_object();
