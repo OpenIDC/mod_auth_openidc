@@ -105,24 +105,23 @@ void oidc_refresh_mutex_destroy(server_rec *s) {
 /*
  * cache refresh token grant results for a while to avoid (almost) parallel requests
  */
-static void oidc_refresh_token_cache_set(request_rec *r, const char *refresh_token, const char *s_access_token,
-					 const char *s_token_type, int expires_in, const char *s_id_token,
-					 const char *s_refresh_token, const char *s_scope, apr_time_t *ts) {
+static void oidc_refresh_token_cache_set(request_rec *r, const char *refresh_token,
+					 const oidc_proto_token_response_t *tokens, apr_time_t *ts) {
 	const char *s_json = NULL;
 
 	/* create the JSON representation of the refresh grant results + timestamp */
 	oidc_json_t *json = oidc_json_object();
-	if (s_access_token)
-		oidc_json_object_set_new(json, OIDC_PROTO_ACCESS_TOKEN, oidc_json_string(s_access_token));
-	if (s_token_type)
-		oidc_json_object_set_new(json, OIDC_PROTO_TOKEN_TYPE, oidc_json_string(s_token_type));
-	oidc_json_object_set_new(json, OIDC_PROTO_EXPIRES_IN, oidc_json_integer(expires_in));
-	if (s_id_token)
-		oidc_json_object_set_new(json, OIDC_PROTO_ID_TOKEN, oidc_json_string(s_id_token));
-	if (s_refresh_token)
-		oidc_json_object_set_new(json, OIDC_PROTO_REFRESH_TOKEN, oidc_json_string(s_refresh_token));
-	if (s_scope)
-		oidc_json_object_set_new(json, OIDC_PROTO_SCOPE, oidc_json_string(s_scope));
+	if (tokens->access_token)
+		oidc_json_object_set_new(json, OIDC_PROTO_ACCESS_TOKEN, oidc_json_string(tokens->access_token));
+	if (tokens->token_type)
+		oidc_json_object_set_new(json, OIDC_PROTO_TOKEN_TYPE, oidc_json_string(tokens->token_type));
+	oidc_json_object_set_new(json, OIDC_PROTO_EXPIRES_IN, oidc_json_integer(tokens->expires_in));
+	if (tokens->id_token)
+		oidc_json_object_set_new(json, OIDC_PROTO_ID_TOKEN, oidc_json_string(tokens->id_token));
+	if (tokens->refresh_token)
+		oidc_json_object_set_new(json, OIDC_PROTO_REFRESH_TOKEN, oidc_json_string(tokens->refresh_token));
+	if (tokens->scope)
+		oidc_json_object_set_new(json, OIDC_PROTO_SCOPE, oidc_json_string(tokens->scope));
 	*ts = apr_time_now();
 	oidc_json_object_set_new(json, OIDC_REFRESH_TIMESTAMP, oidc_json_integer(apr_time_sec(*ts)));
 
@@ -145,12 +144,10 @@ typedef enum {
 	OIDC_REFRESH_CACHE_ABORT
 } oidc_refresh_token_cache_result_t;
 /*
- * parse a cached refresh token grant result (a JSON object string) into the individual output parameters;
- * returns TRUE when the value was a valid JSON object that could be parsed
+ * parse a cached refresh token grant result: the fields of the token response and the refresh timestamp
  */
-static apr_byte_t oidc_refresh_token_cache_parse(request_rec *r, const char *s_json, char **s_access_token,
-						 char **s_token_type, int *expires_in, char **s_id_token,
-						 char **s_refresh_token, char **s_scope, apr_time_t *ts) {
+static apr_byte_t oidc_refresh_token_cache_parse(request_rec *r, const char *s_json,
+						 oidc_proto_token_response_t *tokens, apr_time_t *ts) {
 
 	oidc_json_t *json = NULL;
 	const oidc_json_t *v = NULL;
@@ -160,25 +157,25 @@ static apr_byte_t oidc_refresh_token_cache_parse(request_rec *r, const char *s_j
 
 	/* parse the results from the cache into the output parameters */
 	if ((v = oidc_json_object_get(json, OIDC_PROTO_ACCESS_TOKEN)))
-		*s_access_token = apr_pstrdup(r->pool, oidc_json_string_value(v));
+		tokens->access_token = apr_pstrdup(r->pool, oidc_json_string_value(v));
 	if ((v = oidc_json_object_get(json, OIDC_PROTO_TOKEN_TYPE)))
-		*s_token_type = apr_pstrdup(r->pool, oidc_json_string_value(v));
+		tokens->token_type = apr_pstrdup(r->pool, oidc_json_string_value(v));
 	if ((v = oidc_json_object_get(json, OIDC_PROTO_EXPIRES_IN))) {
-		/* clamp into int range to match the writer-side guard in oidc_proto_token_response_parse */
+		/* clamp into int range to match the writer-side guard in oidc_proto_token_endpoint_response_parse */
 		oidc_json_int_t n = oidc_json_integer_value(v);
 		if (n > INT_MAX)
-			*expires_in = INT_MAX;
+			tokens->expires_in = INT_MAX;
 		else if (n < INT_MIN)
-			*expires_in = INT_MIN;
+			tokens->expires_in = INT_MIN;
 		else
-			*expires_in = (int)n;
+			tokens->expires_in = (int)n;
 	}
 	if ((v = oidc_json_object_get(json, OIDC_PROTO_ID_TOKEN)))
-		*s_id_token = apr_pstrdup(r->pool, oidc_json_string_value(v));
+		tokens->id_token = apr_pstrdup(r->pool, oidc_json_string_value(v));
 	if ((v = oidc_json_object_get(json, OIDC_PROTO_REFRESH_TOKEN)))
-		*s_refresh_token = apr_pstrdup(r->pool, oidc_json_string_value(v));
+		tokens->refresh_token = apr_pstrdup(r->pool, oidc_json_string_value(v));
 	if ((v = oidc_json_object_get(json, OIDC_PROTO_SCOPE)))
-		*s_scope = apr_pstrdup(r->pool, oidc_json_string_value(v));
+		tokens->scope = apr_pstrdup(r->pool, oidc_json_string_value(v));
 	if ((v = oidc_json_object_get(json, OIDC_REFRESH_TIMESTAMP)))
 		*ts = apr_time_from_sec(oidc_json_integer_value(v));
 
@@ -192,9 +189,7 @@ static apr_byte_t oidc_refresh_token_cache_parse(request_rec *r, const char *s_j
  * obtain recent refresh token grant results from the cache
  */
 static oidc_refresh_token_cache_result_t oidc_refresh_token_cache_get(request_rec *r, const char *refresh_token,
-								      char **s_access_token, char **s_token_type,
-								      int *expires_in, char **s_id_token,
-								      char **s_refresh_token, char **s_scope,
+								      oidc_proto_token_response_t *tokens,
 								      apr_time_t *ts) {
 
 	char *s_json = NULL;
@@ -245,8 +240,7 @@ static oidc_refresh_token_cache_result_t oidc_refresh_token_cache_get(request_re
 	oidc_debug(r, "using cached refresh_token (%s) grant results: %s", oidc_http_log_mask_value(r, refresh_token),
 		   oidc_http_log_mask_value(r, s_json));
 
-	if (oidc_refresh_token_cache_parse(r, s_json, s_access_token, s_token_type, expires_in, s_id_token,
-					   s_refresh_token, s_scope, ts) == FALSE)
+	if (oidc_refresh_token_cache_parse(r, s_json, tokens, ts) == FALSE)
 		goto no_cache_found;
 
 	rv = OIDC_REFRESH_CACHE_SUCCESS;
@@ -275,13 +269,11 @@ end:
  * attempts for OIDC_REFRESH_CACHE_TTL seconds
  */
 static apr_byte_t oidc_refresh_token_grant_obtain_tokens(request_rec *r, oidc_cfg_t *c, const oidc_provider_t *provider,
-							 const char *refresh_token, char **s_id_token,
-							 char **s_access_token, char **s_token_type, int *expires_in,
-							 char **s_refresh_token, char **s_scope, apr_time_t *ts) {
+							 const char *refresh_token, oidc_proto_token_response_t *tokens,
+							 apr_time_t *ts) {
 
 	/* see if it was refreshed very recently and we can re-use the results from the cache */
-	oidc_refresh_token_cache_result_t rv = oidc_refresh_token_cache_get(
-	    r, refresh_token, s_access_token, s_token_type, expires_in, s_id_token, s_refresh_token, s_scope, ts);
+	oidc_refresh_token_cache_result_t rv = oidc_refresh_token_cache_get(r, refresh_token, tokens, ts);
 	if (rv == OIDC_REFRESH_CACHE_SUCCESS)
 		return TRUE;
 	if (rv == OIDC_REFRESH_CACHE_ABORT)
@@ -293,8 +285,7 @@ static apr_byte_t oidc_refresh_token_grant_obtain_tokens(request_rec *r, oidc_cf
 	OIDC_METRICS_TIMING_START(r, c);
 
 	/* refresh the tokens by calling the token endpoint */
-	if (oidc_proto_token_refresh_request(r, c, provider, refresh_token, s_id_token, s_access_token, s_token_type,
-					     expires_in, s_refresh_token, s_scope) == FALSE) {
+	if (oidc_proto_token_refresh_request(r, c, provider, refresh_token, tokens) == FALSE) {
 		OIDC_METRICS_COUNTER_INC(r, c, OM_PROVIDER_REFRESH_ERROR);
 		oidc_error(r, "access_token could not be refreshed");
 		/* Another caller may have rotated the token; recheck its cached result before locking it out. */
@@ -302,8 +293,7 @@ static apr_byte_t oidc_refresh_token_grant_obtain_tokens(request_rec *r, oidc_cf
 		oidc_cache_get_refresh_token(r, refresh_token, &s_recovered);
 		if ((s_recovered != NULL) && (_oidc_strcmp(s_recovered, OIDC_REFRESH_LOCK_VALUE) != 0) &&
 		    (_oidc_strcmp(s_recovered, OIDC_REFRESH_FAILED_LOCK_VALUE) != 0) &&
-		    (oidc_refresh_token_cache_parse(r, s_recovered, s_access_token, s_token_type, expires_in,
-						    s_id_token, s_refresh_token, s_scope, ts) == TRUE)) {
+		    (oidc_refresh_token_cache_parse(r, s_recovered, tokens, ts) == TRUE)) {
 			oidc_warn(r, "our own refresh grant failed but another caller populated the cache with results "
 				     "for the same refresh token; re-using those instead of failing");
 			return TRUE;
@@ -318,8 +308,7 @@ static apr_byte_t oidc_refresh_token_grant_obtain_tokens(request_rec *r, oidc_cf
 	OIDC_METRICS_TIMING_ADD(r, c, OM_PROVIDER_REFRESH);
 
 	/* cache the results for other callers */
-	oidc_refresh_token_cache_set(r, refresh_token, *s_access_token, *s_token_type, *expires_in, *s_id_token,
-				     *s_refresh_token, *s_scope, ts);
+	oidc_refresh_token_cache_set(r, refresh_token, tokens, ts);
 
 	return TRUE;
 }
@@ -425,12 +414,7 @@ apr_byte_t oidc_refresh_token_grant(request_rec *r, oidc_cfg_t *c, oidc_session_
 				    const oidc_provider_t *provider, char **new_access_token,
 				    char **new_access_token_type, char **new_id_token) {
 
-	char *s_id_token = NULL;
-	char *s_token_type = NULL;
-	char *s_access_token = NULL;
-	char *s_refresh_token = NULL;
-	char *s_scope = NULL;
-	int expires_in = -1;
+	oidc_proto_token_response_t tokens = {.expires_in = -1};
 	apr_time_t ts = 0;
 
 	oidc_debug(r, "enter");
@@ -442,39 +426,37 @@ apr_byte_t oidc_refresh_token_grant(request_rec *r, oidc_cfg_t *c, oidc_session_
 		return FALSE;
 	}
 
-	if (oidc_refresh_token_grant_obtain_tokens(r, c, provider, refresh_token, &s_id_token, &s_access_token,
-						   &s_token_type, &expires_in, &s_refresh_token, &s_scope,
-						   &ts) == FALSE)
+	if (oidc_refresh_token_grant_obtain_tokens(r, c, provider, refresh_token, &tokens, &ts) == FALSE)
 		return FALSE;
 
 	/* store the new access_token in the session and discard the old one */
-	oidc_session_set_access_token(r, session, s_access_token);
-	oidc_session_set_access_token_type(r, session, s_token_type);
-	oidc_refresh_token_grant_set_expires(r, session, expires_in);
+	oidc_session_set_access_token(r, session, tokens.access_token);
+	oidc_session_set_access_token_type(r, session, tokens.token_type);
+	oidc_refresh_token_grant_set_expires(r, session, tokens.expires_in);
 
 	/* reset the access token refresh timestamp */
 	oidc_session_set_access_token_last_refresh(r, session, ts);
 
 	/* see if we need to return it as a parameter */
 	if (new_access_token != NULL)
-		*new_access_token = s_access_token;
+		*new_access_token = tokens.access_token;
 	if (new_access_token_type != NULL)
-		*new_access_token_type = s_token_type;
+		*new_access_token_type = tokens.token_type;
 
 	/* if we have a new refresh token (rolling refresh), store it in the session and overwrite the old one */
-	if (s_refresh_token != NULL)
-		oidc_session_set_refresh_token(r, session, s_refresh_token);
+	if (tokens.refresh_token != NULL)
+		oidc_session_set_refresh_token(r, session, tokens.refresh_token);
 
 	/* see if a new scope was returned from the token endpoint */
-	if (s_scope != NULL)
-		oidc_session_set_scope(r, session, s_scope);
+	if (tokens.scope != NULL)
+		oidc_session_set_scope(r, session, tokens.scope);
 
 	/* if we have a new id_token, store it in the session and update the session max lifetime if required */
-	if (s_id_token != NULL)
-		oidc_refresh_token_grant_apply_id_token(r, c, session, provider, s_id_token, new_id_token);
+	if (tokens.id_token != NULL)
+		oidc_refresh_token_grant_apply_id_token(r, c, session, provider, tokens.id_token, new_id_token);
 
 	oidc_debug(r, "replaced refresh_token: %s with %s", oidc_http_log_mask_value(r, refresh_token),
-		   oidc_http_log_mask_value(r, s_refresh_token));
+		   oidc_http_log_mask_value(r, tokens.refresh_token));
 
 	return TRUE;
 }

@@ -257,12 +257,20 @@ void oidc_proto_state_set_prompt(oidc_proto_state_t *proto_state, const char *pr
 void oidc_proto_state_set_timestamp_now(oidc_proto_state_t *proto_state);
 
 // token.c
+/* Token strings belong to r->pool. A missing expires_in is represented by -1. */
+typedef struct oidc_proto_token_response_t {
+	char *id_token;
+	char *access_token;
+	char *token_type;
+	int expires_in;
+	char *refresh_token;
+	char *scope;
+} oidc_proto_token_response_t;
+
 apr_byte_t oidc_proto_token_endpoint_request(request_rec *r, oidc_cfg_t *cfg, const oidc_provider_t *provider,
-					     apr_table_t *params, char **id_token, char **access_token,
-					     char **token_type, int *expires_in, char **refresh_token, char **scope);
+					     apr_table_t *params, oidc_proto_token_response_t *tokens);
 apr_byte_t oidc_proto_token_refresh_request(request_rec *r, oidc_cfg_t *cfg, const oidc_provider_t *provider,
-					    const char *rtoken, char **id_token, char **access_token, char **token_type,
-					    int *expires_in, char **refresh_token, char **scope);
+					    const char *rtoken, oidc_proto_token_response_t *tokens);
 
 // userinfo.c
 apr_byte_t oidc_proto_userinfo_request(request_rec *r, oidc_cfg_t *cfg, const oidc_provider_t *provider,

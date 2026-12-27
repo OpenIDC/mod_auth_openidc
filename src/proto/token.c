@@ -173,50 +173,50 @@ static apr_byte_t oidc_proto_token_endpoint_dpop_retry(request_rec *r, oidc_cfg_
  * parse a successful token endpoint response and validate the returned token type against the DPoP mode
  */
 static apr_byte_t oidc_proto_token_endpoint_response_parse(request_rec *r, const oidc_provider_t *provider,
-							   const oidc_json_t *j_result, char **id_token,
-							   char **access_token, char **token_type, int *expires_in,
-							   char **refresh_token, char **scope) {
+							   const oidc_json_t *j_result,
+							   oidc_proto_token_response_t *tokens) {
 
 	const oidc_json_t *j_expires_in = NULL;
 
-	oidc_json_object_get_string(r->pool, j_result, OIDC_PROTO_ID_TOKEN, id_token, NULL);
-	oidc_json_object_get_string(r->pool, j_result, OIDC_PROTO_ACCESS_TOKEN, access_token, NULL);
-	oidc_json_object_get_string(r->pool, j_result, OIDC_PROTO_TOKEN_TYPE, token_type, NULL);
+	oidc_json_object_get_string(r->pool, j_result, OIDC_PROTO_ID_TOKEN, &tokens->id_token, NULL);
+	oidc_json_object_get_string(r->pool, j_result, OIDC_PROTO_ACCESS_TOKEN, &tokens->access_token, NULL);
+	oidc_json_object_get_string(r->pool, j_result, OIDC_PROTO_TOKEN_TYPE, &tokens->token_type, NULL);
 
 	/* check if DPoP is required */
 	if ((oidc_proto_profile_dpop_mode_get(provider) == OIDC_DPOP_MODE_REQUIRED) &&
-	    ((*token_type == NULL) || (_oidc_strnatcasecmp(*token_type, OIDC_PROTO_DPOP) != 0))) {
+	    ((tokens->token_type == NULL) || (_oidc_strnatcasecmp(tokens->token_type, OIDC_PROTO_DPOP) != 0))) {
 		oidc_error(r, "access token type is \"%s\" but \"%s\" is required",
-			   *token_type ? *token_type : "(null)", OIDC_PROTO_DPOP);
+			   tokens->token_type ? tokens->token_type : "(null)", OIDC_PROTO_DPOP);
 		return FALSE;
 	}
 
 	/* check the new token type */
-	if ((*token_type != NULL) && (oidc_proto_validate_token_type(r, provider, *token_type) == FALSE)) {
-		oidc_warn(r, "access token type \"%s\" did not validate, dropping it", *token_type);
-		*access_token = NULL;
-		*token_type = NULL;
+	if ((tokens->token_type != NULL) &&
+	    (oidc_proto_validate_token_type(r, provider, tokens->token_type) == FALSE)) {
+		oidc_warn(r, "access token type \"%s\" did not validate, dropping it", tokens->token_type);
+		tokens->access_token = NULL;
+		tokens->token_type = NULL;
 	}
 
 	/* get the access token expires_in value; cater for string values (old Microsoft Entra ID / Azure AD) */
-	*expires_in = -1;
+	tokens->expires_in = -1;
 	j_expires_in = oidc_json_object_get(j_result, OIDC_PROTO_EXPIRES_IN);
 	if (oidc_json_is_string(j_expires_in)) {
-		*expires_in = _oidc_str_to_int(oidc_json_string_value(j_expires_in), -1);
+		tokens->expires_in = _oidc_str_to_int(oidc_json_string_value(j_expires_in), -1);
 	} else if (oidc_json_is_integer(j_expires_in)) {
 		/* clamp into int range so a maliciously huge OP value can't silently truncate to a small/negative TTL
 		 */
 		oidc_json_int_t v = oidc_json_integer_value(j_expires_in);
 		if (v > INT_MAX)
-			*expires_in = INT_MAX;
+			tokens->expires_in = INT_MAX;
 		else if (v < INT_MIN)
-			*expires_in = INT_MIN;
+			tokens->expires_in = INT_MIN;
 		else
-			*expires_in = (int)v;
+			tokens->expires_in = (int)v;
 	}
 
-	oidc_json_object_get_string(r->pool, j_result, OIDC_PROTO_REFRESH_TOKEN, refresh_token, NULL);
-	oidc_json_object_get_string(r->pool, j_result, OIDC_PROTO_SCOPE, scope, NULL);
+	oidc_json_object_get_string(r->pool, j_result, OIDC_PROTO_REFRESH_TOKEN, &tokens->refresh_token, NULL);
+	oidc_json_object_get_string(r->pool, j_result, OIDC_PROTO_SCOPE, &tokens->scope, NULL);
 
 	return TRUE;
 }
@@ -225,8 +225,7 @@ static apr_byte_t oidc_proto_token_endpoint_response_parse(request_rec *r, const
  * send a code/refresh request to the token endpoint and return the parsed contents
  */
 apr_byte_t oidc_proto_token_endpoint_request(request_rec *r, oidc_cfg_t *cfg, const oidc_provider_t *provider,
-					     apr_table_t *params, char **id_token, char **access_token,
-					     char **token_type, int *expires_in, char **refresh_token, char **scope) {
+					     apr_table_t *params, oidc_proto_token_response_t *tokens) {
 
 	apr_byte_t rv = FALSE;
 	char *basic_auth = NULL;
@@ -263,8 +262,7 @@ apr_byte_t oidc_proto_token_endpoint_request(request_rec *r, oidc_cfg_t *cfg, co
 						  &response, &j_result) == FALSE))
 		goto end;
 
-	if (oidc_proto_token_endpoint_response_parse(r, provider, j_result, id_token, access_token, token_type,
-						     expires_in, refresh_token, scope) == FALSE)
+	if (oidc_proto_token_endpoint_response_parse(r, provider, j_result, tokens) == FALSE)
 		goto end;
 
 	rv = TRUE;
@@ -281,8 +279,7 @@ end:
  * refreshes the access_token/id_token /refresh_token received from the OP using the refresh_token
  */
 apr_byte_t oidc_proto_token_refresh_request(request_rec *r, oidc_cfg_t *cfg, const oidc_provider_t *provider,
-					    const char *rtoken, char **id_token, char **access_token, char **token_type,
-					    int *expires_in, char **refresh_token, char **scope) {
+					    const char *rtoken, oidc_proto_token_response_t *tokens) {
 
 	oidc_debug(r, "enter");
 
@@ -292,13 +289,12 @@ apr_byte_t oidc_proto_token_refresh_request(request_rec *r, oidc_cfg_t *cfg, con
 	apr_table_setn(params, OIDC_PROTO_REFRESH_TOKEN, rtoken);
 	apr_table_setn(params, OIDC_PROTO_SCOPE, oidc_cfg_provider_scope_get(provider));
 
-	if (oidc_proto_token_endpoint_request(r, cfg, provider, params, id_token, access_token, token_type, expires_in,
-					      refresh_token, scope) == FALSE)
+	if (oidc_proto_token_endpoint_request(r, cfg, provider, params, tokens) == FALSE)
 		return FALSE;
 
 	/* RFC 6749 5.1: required in a successful response; it is also absent from an error in a format of its own, e.g.
 	 * of a gateway in front of the OP, which must not replace the access token that the session has */
-	if (*access_token == NULL) {
+	if (tokens->access_token == NULL) {
 		oidc_error(r, "the response to the refresh token request contains no usable access token");
 		return FALSE;
 	}

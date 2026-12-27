@@ -292,9 +292,8 @@ static apr_byte_t oidc_proto_parse_idtoken_and_validate_code(request_rec *r, oid
  * resolves the code received from the OP in to an id_token, access_token and refresh_token
  */
 static apr_byte_t oidc_proto_resolve_code(request_rec *r, oidc_cfg_t *cfg, const oidc_provider_t *provider,
-					  const char *code, const char *code_verifier, char **id_token,
-					  char **access_token, char **token_type, int *expires_in, char **refresh_token,
-					  char **scope, const char *state) {
+					  const char *code, const char *code_verifier, const char *state,
+					  oidc_proto_token_response_t *tokens) {
 
 	oidc_debug(r, "enter");
 
@@ -311,8 +310,7 @@ static apr_byte_t oidc_proto_resolve_code(request_rec *r, oidc_cfg_t *cfg, const
 	if ((oidc_cfg_metadata_dir_get(cfg) != NULL) && state)
 		apr_table_setn(params, OIDC_PROTO_STATE, state);
 
-	return oidc_proto_token_endpoint_request(r, cfg, provider, params, id_token, access_token, token_type,
-						 expires_in, refresh_token, scope);
+	return oidc_proto_token_endpoint_request(r, cfg, provider, params, tokens);
 }
 
 /*
@@ -323,13 +321,8 @@ static apr_byte_t oidc_proto_resolve_code_and_validate_response(request_rec *r, 
 								const char *response_type, apr_table_t *params,
 								const oidc_proto_state_t *proto_state) {
 
-	char *id_token = NULL;
-	char *access_token = NULL;
-	char *token_type = NULL;
-	int expires_in = -1;
-	char *refresh_token = NULL;
+	oidc_proto_token_response_t tokens = {.expires_in = -1};
 	char *code_verifier = NULL;
-	char *scope = NULL;
 
 	if (oidc_proto_profile_pkce_get(provider) != &oidc_pkce_none)
 		oidc_proto_profile_pkce_get(provider)->verifier(r, oidc_proto_state_get_pkce_state(proto_state),
@@ -337,39 +330,40 @@ static apr_byte_t oidc_proto_resolve_code_and_validate_response(request_rec *r, 
 
 	const char *state = oidc_proto_state_get_state(proto_state);
 
-	if (oidc_proto_resolve_code(r, c, provider, apr_table_get(params, OIDC_PROTO_CODE), code_verifier, &id_token,
-				    &access_token, &token_type, &expires_in, &refresh_token, &scope, state) == FALSE) {
+	if (oidc_proto_resolve_code(r, c, provider, apr_table_get(params, OIDC_PROTO_CODE), code_verifier, state,
+				    &tokens) == FALSE) {
 		oidc_error(r, "failed to resolve the code");
 		OIDC_METRICS_COUNTER_INC(r, c, OM_PROVIDER_TOKEN_ERROR);
 		return FALSE;
 	}
 
-	if (oidc_proto_validate_code_response(r, response_type, id_token, access_token, token_type) == FALSE) {
+	if (oidc_proto_validate_code_response(r, response_type, tokens.id_token, tokens.access_token,
+					      tokens.token_type) == FALSE) {
 		oidc_error(r, "code response validation failed");
 		return FALSE;
 	}
 
 	/* don't override parameters that may already have been (rightfully) set in the authorization response */
-	if ((apr_table_get(params, OIDC_PROTO_ID_TOKEN) == NULL) && (id_token != NULL)) {
-		apr_table_set(params, OIDC_PROTO_ID_TOKEN, id_token);
+	if ((apr_table_get(params, OIDC_PROTO_ID_TOKEN) == NULL) && (tokens.id_token != NULL)) {
+		apr_table_set(params, OIDC_PROTO_ID_TOKEN, tokens.id_token);
 	}
 
 	/* override access token if returned from the token endpoint in the backchannel */
-	if (access_token != NULL) {
-		apr_table_set(params, OIDC_PROTO_ACCESS_TOKEN, access_token);
-		if (token_type != NULL)
-			apr_table_set(params, OIDC_PROTO_TOKEN_TYPE, token_type);
-		if (expires_in != -1)
-			apr_table_setn(params, OIDC_PROTO_EXPIRES_IN, apr_psprintf(r->pool, "%d", expires_in));
+	if (tokens.access_token != NULL) {
+		apr_table_set(params, OIDC_PROTO_ACCESS_TOKEN, tokens.access_token);
+		if (tokens.token_type != NULL)
+			apr_table_set(params, OIDC_PROTO_TOKEN_TYPE, tokens.token_type);
+		if (tokens.expires_in != -1)
+			apr_table_setn(params, OIDC_PROTO_EXPIRES_IN, apr_psprintf(r->pool, "%d", tokens.expires_in));
 	}
 
 	/* refresh token should not have been set before */
-	if (refresh_token != NULL) {
-		apr_table_set(params, OIDC_PROTO_REFRESH_TOKEN, refresh_token);
+	if (tokens.refresh_token != NULL) {
+		apr_table_set(params, OIDC_PROTO_REFRESH_TOKEN, tokens.refresh_token);
 	}
 
-	if (scope != NULL) {
-		apr_table_set(params, OIDC_PROTO_SCOPE, scope);
+	if (tokens.scope != NULL) {
+		apr_table_set(params, OIDC_PROTO_SCOPE, tokens.scope);
 	}
 
 	return TRUE;
