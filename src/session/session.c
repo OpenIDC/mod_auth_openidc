@@ -304,7 +304,6 @@ void oidc_session_reset(request_rec *r, const oidc_cfg_t *c, oidc_session_t *z) 
  */
 static apr_byte_t oidc_session_get(request_rec *r, const oidc_session_t *z, const char *key, char **value) {
 
-	/* just return the value for the key */
 	oidc_json_object_get_string(r->pool, z->state, key, value, NULL);
 
 	return TRUE;
@@ -952,8 +951,7 @@ static void oidc_session_jq_filter_apply(request_rec *r, const oidc_cfg_t *c, co
 #endif
 
 /*
- * apply whitelisting/blacklisting and a JQ filter  to the provided (serialized JSON) claims
- * session_key may refer to id_token claims or userinfo claims
+ * Filter ID token or UserInfo claims into a new JSON object so the original claims remain available to the caller.
  */
 static void oidc_session_set_filtered_claims(request_rec *r, oidc_session_t *z, const char *session_key,
 					     oidc_json_t *claims) {

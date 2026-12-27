@@ -56,31 +56,20 @@
 #define OIDC_PROTO_STATE_AUTH_REQUEST_PARAMS "arp"
 #define OIDC_PROTO_STATE_PATH_SCOPE "psc"
 
-/*
- * retrieve a string from the state object
- */
+/* The short keys above are part of the cookie format. The JSON object owns its strings. */
 static const char *oidc_proto_state_get_string_value(const oidc_proto_state_t *proto_state, const char *name) {
 	const oidc_json_t *v = oidc_json_object_get(proto_state, name);
 	return v ? oidc_json_string_value(v) : NULL;
 }
 
-/*
- * set a string value in the state object
- */
 static void oidc_proto_state_set_string_value(oidc_proto_state_t *proto_state, const char *name, const char *value) {
 	oidc_json_object_set_new(proto_state, name, oidc_json_string(value));
 }
 
-/*
- * create a new state object
- */
 oidc_proto_state_t *oidc_proto_state_new(void) {
 	return oidc_json_object();
 }
 
-/*
- * free up resources allocated for a state object
- */
 void oidc_proto_state_destroy(oidc_proto_state_t *proto_state) {
 	oidc_json_decref(proto_state);
 }
@@ -105,179 +94,104 @@ char *oidc_proto_state_to_string(request_rec *r, const oidc_proto_state_t *proto
 	return result;
 }
 
-/*
- * retrieve the issuer value from the state object
- */
 const char *oidc_proto_state_get_issuer(const oidc_proto_state_t *proto_state) {
 	return oidc_proto_state_get_string_value(proto_state, OIDC_PROTO_STATE_ISSUER);
 }
 
-/*
- * retrieve the nonce value from the state object
- */
 const char *oidc_proto_state_get_nonce(const oidc_proto_state_t *proto_state) {
 	return oidc_proto_state_get_string_value(proto_state, OIDC_PROTO_STATE_NONCE);
 }
 
-/*
- * retrieve the timestamp value from the state object
- */
 apr_time_t oidc_proto_state_get_timestamp(const oidc_proto_state_t *proto_state) {
 	const oidc_json_t *v = oidc_json_object_get(proto_state, OIDC_PROTO_STATE_TIMESTAMP);
 	return v ? apr_time_from_sec(oidc_json_integer_value(v)) : -1;
 }
 
-/*
- * retrieve the prompt value from the state object
- */
 const char *oidc_proto_state_get_prompt(const oidc_proto_state_t *proto_state) {
 	return oidc_proto_state_get_string_value(proto_state, OIDC_PROTO_STATE_PROMPT);
 }
 
-/*
- * retrieve the response type value from the state object
- */
 const char *oidc_proto_state_get_response_type(const oidc_proto_state_t *proto_state) {
 	return oidc_proto_state_get_string_value(proto_state, OIDC_PROTO_STATE_RESPONSE_TYPE);
 }
 
-/*
- * retrieve the response mode value from the state object
- */
 const char *oidc_proto_state_get_response_mode(const oidc_proto_state_t *proto_state) {
 	return oidc_proto_state_get_string_value(proto_state, OIDC_PROTO_STATE_RESPONSE_MODE);
 }
 
-/*
- * retrieve the original URL value from the state object
- */
 const char *oidc_proto_state_get_original_url(const oidc_proto_state_t *proto_state) {
 	return oidc_proto_state_get_string_value(proto_state, OIDC_PROTO_STATE_ORIGINAL_URL);
 }
 
-/*
- * retrieve the original HTTP method value from the state object
- */
 const char *oidc_proto_state_get_original_method(const oidc_proto_state_t *proto_state) {
 	return oidc_proto_state_get_string_value(proto_state, OIDC_PROTO_STATE_ORIGINAL_METHOD);
 }
 
-/*
- * retrieve the state (URL parameter) value from the state object
- */
 const char *oidc_proto_state_get_state(const oidc_proto_state_t *proto_state) {
 	return oidc_proto_state_get_string_value(proto_state, OIDC_PROTO_STATE_STATE);
 }
 
-/*
- * retrieve the PKCE state value from the state object
- */
 const char *oidc_proto_state_get_pkce_state(const oidc_proto_state_t *proto_state) {
 	return oidc_proto_state_get_string_value(proto_state, OIDC_PROTO_STATE_PKCE_STATE);
 }
 
-/*
- * retrieve the per-path authentication request parameters from the state object
- */
 const char *oidc_proto_state_get_auth_request_params(const oidc_proto_state_t *proto_state) {
 	return oidc_proto_state_get_string_value(proto_state, OIDC_PROTO_STATE_AUTH_REQUEST_PARAMS);
 }
 
-/*
- * retrieve the per-path scope from the state object
- */
 const char *oidc_proto_state_get_path_scope(const oidc_proto_state_t *proto_state) {
 	return oidc_proto_state_get_string_value(proto_state, OIDC_PROTO_STATE_PATH_SCOPE);
 }
 
-/*
- * set the state (URL parameter) value in the state object
- */
 void oidc_proto_state_set_state(oidc_proto_state_t *proto_state, const char *state) {
 	oidc_proto_state_set_string_value(proto_state, OIDC_PROTO_STATE_STATE, state);
 }
 
-/*
- * set the issuer value in the state object
- */
 void oidc_proto_state_set_issuer(oidc_proto_state_t *proto_state, const char *issuer) {
 	oidc_proto_state_set_string_value(proto_state, OIDC_PROTO_STATE_ISSUER, issuer);
 }
 
-/*
- * set the original URL value in the state object
- */
 void oidc_proto_state_set_original_url(oidc_proto_state_t *proto_state, const char *original_url) {
 	oidc_proto_state_set_string_value(proto_state, OIDC_PROTO_STATE_ORIGINAL_URL, original_url);
 }
 
-/*
- * set the original HTTP method value in the state object
- */
 void oidc_proto_state_set_original_method(oidc_proto_state_t *proto_state, const char *original_method) {
 	oidc_proto_state_set_string_value(proto_state, OIDC_PROTO_STATE_ORIGINAL_METHOD, original_method);
 }
 
-/*
- * set the response mode value in the state object
- */
 void oidc_proto_state_set_response_mode(oidc_proto_state_t *proto_state, const char *response_mode) {
 	oidc_proto_state_set_string_value(proto_state, OIDC_PROTO_STATE_RESPONSE_MODE, response_mode);
 }
 
-/*
- * set the response type value in the state object
- */
 void oidc_proto_state_set_response_type(oidc_proto_state_t *proto_state, const char *response_type) {
 	oidc_proto_state_set_string_value(proto_state, OIDC_PROTO_STATE_RESPONSE_TYPE, response_type);
 }
 
-/*
- * set the nonce value in the state object
- */
 void oidc_proto_state_set_nonce(oidc_proto_state_t *proto_state, const char *nonce) {
 	oidc_proto_state_set_string_value(proto_state, OIDC_PROTO_STATE_NONCE, nonce);
 }
 
-/*
- * set the prompt value in the state object
- */
 void oidc_proto_state_set_prompt(oidc_proto_state_t *proto_state, const char *prompt) {
 	oidc_proto_state_set_string_value(proto_state, OIDC_PROTO_STATE_PROMPT, prompt);
 }
 
-/*
- * set the PKCE state value in the state object
- */
 void oidc_proto_state_set_pkce_state(oidc_proto_state_t *proto_state, const char *pkce_state) {
 	oidc_proto_state_set_string_value(proto_state, OIDC_PROTO_STATE_PKCE_STATE, pkce_state);
 }
 
-/*
- * set the per-path authentication request parameters in the state object
- */
 void oidc_proto_state_set_auth_request_params(oidc_proto_state_t *proto_state, const char *auth_request_params) {
 	oidc_proto_state_set_string_value(proto_state, OIDC_PROTO_STATE_AUTH_REQUEST_PARAMS, auth_request_params);
 }
 
-/*
- * set the per-path scope in the state object
- */
 void oidc_proto_state_set_path_scope(oidc_proto_state_t *proto_state, const char *path_scope) {
 	oidc_proto_state_set_string_value(proto_state, OIDC_PROTO_STATE_PATH_SCOPE, path_scope);
 }
 
-/*
- * set the current time as timestamp value in the state object
- */
 void oidc_proto_state_set_timestamp_now(oidc_proto_state_t *proto_state) {
 	oidc_json_object_set_new(proto_state, OIDC_PROTO_STATE_TIMESTAMP,
 				 oidc_json_integer(apr_time_sec(apr_time_now())));
 }
 
-/*
- * parse a state object from the provided cookie value
- */
 oidc_proto_state_t *oidc_proto_state_from_cookie(request_rec *r, const oidc_cfg_t *c, const char *cookieValue) {
 	char *s_payload = NULL;
 	oidc_json_t *result = NULL;
@@ -286,9 +200,6 @@ oidc_proto_state_t *oidc_proto_state_from_cookie(request_rec *r, const oidc_cfg_
 	return result;
 }
 
-/*
- * serialize a state object to a signed JWT cookie value
- */
 char *oidc_proto_state_to_cookie(request_rec *r, const oidc_cfg_t *c, const oidc_proto_state_t *proto_state) {
 	char *cookieValue = NULL;
 	oidc_util_jwt_create(r, oidc_cfg_crypto_passphrase_get(c),

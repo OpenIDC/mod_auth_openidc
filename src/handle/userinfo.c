@@ -58,13 +58,7 @@ void oidc_userinfo_store_claims(request_rec *r, const oidc_cfg_t *c, oidc_sessio
 
 	oidc_debug(r, "enter");
 
-	/* see if we've resolved any claims */
 	if (userinfo_claims != NULL) {
-		/*
-		 * Successfully decoded a set claims from the response so we can store them
-		 * (well actually the stringified representation in the response)
-		 * in the session context safely now
-		 */
 		oidc_session_set_userinfo_claims(r, session, userinfo_claims);
 
 		if (oidc_cfg_session_type_get(c) != OIDC_SESSION_TYPE_CLIENT_COOKIE) {
@@ -73,15 +67,12 @@ void oidc_userinfo_store_claims(request_rec *r, const oidc_cfg_t *c, oidc_sessio
 		}
 
 	} else {
-		/*
-		 * clear the existing claims because we could not refresh them
-		 */
+		/* A failed refresh must clear both the claims and their signed representation. */
 		oidc_session_set_userinfo_claims(r, session, NULL);
 
 		oidc_session_set_userinfo_jwt(r, session, NULL);
 	}
 
-	/* store the last refresh time if we've configured a userinfo refresh interval */
 	if (oidc_cfg_provider_userinfo_refresh_interval_get(provider) > -1)
 		oidc_session_reset_userinfo_last_refresh(r, session);
 }
@@ -110,7 +101,6 @@ const char *oidc_userinfo_retrieve_claims(request_rec *r, oidc_cfg_t *c, const o
 		goto end;
 	}
 
-	/* see if there's an access token, otherwise we can't call the userinfo endpoint at all */
 	if (access_token == NULL) {
 		oidc_debug(r, "not retrieving userinfo claims because access_token is not provided");
 		goto end;
@@ -126,12 +116,6 @@ const char *oidc_userinfo_retrieve_claims(request_rec *r, oidc_cfg_t *c, const o
 		}
 	}
 
-	/*
-	 * NB: userinfo results are ultimately stored in the session in their stringified form; a future
-	 * improvement would be to keep session storage as typed JSON to avoid the string<->JSON conversions
-	 */
-
-	/* try to get claims from the userinfo endpoint using the provided access token */
 	if (oidc_proto_userinfo_request(r, c, provider, id_token_sub, access_token, access_token_type, &result,
 					userinfo_jwt, userinfo_claims, &response_code) == TRUE)
 		goto end;
@@ -212,7 +196,6 @@ apr_byte_t oidc_userinfo_refresh_claims(request_rec *r, oidc_cfg_t *cfg, oidc_se
 	if (interval <= -1)
 		goto end;
 
-	/* get the current provider info */
 	if (oidc_provider_from_session(r, cfg, session, &provider) == FALSE) {
 		*needs_save = TRUE;
 		rc = FALSE;
@@ -224,7 +207,6 @@ apr_byte_t oidc_userinfo_refresh_claims(request_rec *r, oidc_cfg_t *cfg, oidc_se
 	    (_oidc_strcmp(oidc_cfg_provider_userinfo_endpoint_url_get(provider), "") == 0))
 		goto end;
 
-	/* get the last refresh timestamp from the session info */
 	last_refresh = oidc_session_get_userinfo_last_refresh(r, session);
 
 	oidc_debug(r,
@@ -233,7 +215,6 @@ apr_byte_t oidc_userinfo_refresh_claims(request_rec *r, oidc_cfg_t *cfg, oidc_se
 		   apr_time_sec(last_refresh + apr_time_from_sec(interval) - apr_time_now()),
 		   apr_time_sec(last_refresh), interval, apr_time_sec(apr_time_now()));
 
-	/* see if we need to refresh again */
 	if (last_refresh + apr_time_from_sec(interval) >= apr_time_now())
 		goto end;
 
@@ -242,7 +223,6 @@ apr_byte_t oidc_userinfo_refresh_claims(request_rec *r, oidc_cfg_t *cfg, oidc_se
 					       oidc_session_get_access_token_type(r, session), session, NULL,
 					       &userinfo_claims, &userinfo_jwt);
 
-	/* store claims resolved from userinfo endpoint */
 	oidc_userinfo_store_claims(r, cfg, session, provider, userinfo_claims, userinfo_jwt);
 
 	oidc_json_decref(userinfo_claims);

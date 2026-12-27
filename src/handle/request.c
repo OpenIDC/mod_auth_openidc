@@ -118,11 +118,6 @@ static const char *oidc_request_samesite_state_cookie(const request_rec *r, cons
  */
 static int oidc_request_authorization_set_cookie(request_rec *r, const oidc_cfg_t *c, const char *state,
 						 const oidc_proto_state_t *proto_state) {
-	/*
-	 * create a cookie consisting of 8 elements:
-	 * random value, original URL, original method, issuer, response_type, response_mod, prompt and timestamp
-	 * encoded as JSON, encrypting the resulting JSON value
-	 */
 	const char *cookieValue = oidc_proto_state_to_cookie(r, c, proto_state);
 	if (cookieValue == NULL)
 		return HTTP_INTERNAL_SERVER_ERROR;
@@ -142,10 +137,7 @@ static int oidc_request_authorization_set_cookie(request_rec *r, const oidc_cfg_
 		return HTTP_SERVICE_UNAVAILABLE;
 	}
 
-	/* assemble the cookie name for the state cookie */
 	const char *cookieName = oidc_state_cookie_name(r, state);
-
-	/* set it as a cookie */
 	oidc_http_cookie_set(r, cookieName, cookieValue, -1, oidc_request_samesite_state_cookie(r, c));
 
 	return OK;
@@ -221,7 +213,6 @@ static int oidc_request_auth_send_get(request_rec *r, const struct oidc_provider
 
 	/* see if we need to preserve POST parameters through Javascript/HTML5 storage */
 	if (oidc_response_post_preserve_javascript(r, authorization_request, &javascript, NULL) == FALSE) {
-		/* add the redirect location header */
 		oidc_http_hdr_out_location_set(r, authorization_request);
 		/* and tell Apache to return an HTTP Redirect (302) message */
 		return HTTP_MOVED_TEMPORARILY;

@@ -180,7 +180,6 @@ static apr_byte_t oidc_proto_token_endpoint_response_parse(request_rec *r, const
 	oidc_json_object_get_string(r->pool, j_result, OIDC_PROTO_ACCESS_TOKEN, &tokens->access_token, NULL);
 	oidc_json_object_get_string(r->pool, j_result, OIDC_PROTO_TOKEN_TYPE, &tokens->token_type, NULL);
 
-	/* check if DPoP is required */
 	if ((oidc_proto_profile_dpop_mode_get(provider) == OIDC_DPOP_MODE_REQUIRED) &&
 	    ((tokens->token_type == NULL) || (_oidc_strnatcasecmp(tokens->token_type, OIDC_PROTO_DPOP) != 0))) {
 		oidc_error(r, "access token type is \"%s\" but \"%s\" is required",
@@ -188,7 +187,6 @@ static apr_byte_t oidc_proto_token_endpoint_response_parse(request_rec *r, const
 		return FALSE;
 	}
 
-	/* check the new token type */
 	if ((tokens->token_type != NULL) &&
 	    (oidc_proto_validate_token_type(r, provider, tokens->token_type) == FALSE)) {
 		oidc_warn(r, "access token type \"%s\" did not validate, dropping it", tokens->token_type);
@@ -233,15 +231,12 @@ apr_byte_t oidc_proto_token_endpoint_request(request_rec *r, oidc_cfg_t *cfg, co
 	apr_hash_t *response_hdrs = NULL;
 	oidc_json_t *j_result = NULL;
 
-	/* add the token endpoint authentication credentials */
 	if (oidc_proto_token_endpoint_request_auth(r, cfg, provider, params, &basic_auth, &bearer_auth) == FALSE)
 		goto end;
 
-	/* add any configured extra static parameters to the token endpoint */
 	oidc_util_table_add_query_encoded_params(r->pool, params,
 						 oidc_cfg_provider_token_endpoint_params_get(provider));
 
-	/* set up the DPoP header for the initial request if DPoP is enabled */
 	if (oidc_proto_token_endpoint_dpop_prepare(r, cfg, provider, &response_hdrs, &dpop) == FALSE)
 		goto end;
 

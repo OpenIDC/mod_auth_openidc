@@ -123,7 +123,6 @@ size_t oidc_http_response_header(const char *buffer, size_t size, size_t nitems,
 	apr_ssize_t h_len = 0;
 	int i = 0;
 
-	/* see if there is a header to search for */
 	if ((ctx->hdrs == NULL) || (apr_hash_count(ctx->hdrs) == 0))
 		goto end;
 
@@ -452,7 +451,6 @@ static void oidc_http_request_setup_transport(request_rec *r, CURL *curl, const 
 	OIDC_HTTP_CURL_SETOPT(CURLOPT_FOLLOWLOCATION, 1L);
 	OIDC_HTTP_CURL_SETOPT(CURLOPT_MAXREDIRS, 5L);
 
-	/* set the timeouts */
 	OIDC_HTTP_CURL_SETOPT(CURLOPT_TIMEOUT, (long)opts->timeout->request_timeout);
 	OIDC_HTTP_CURL_SETOPT(CURLOPT_CONNECTTIMEOUT, (long)opts->timeout->connect_timeout);
 
@@ -466,7 +464,6 @@ static void oidc_http_request_setup_transport(request_rec *r, CURL *curl, const 
 #endif
 #endif
 
-	/* set the options for validating the SSL server certificate that the remote site presents */
 	OIDC_HTTP_CURL_SETOPT(CURLOPT_SSL_VERIFYPEER, (opts->ssl_validate_server != FALSE ? 1L : 0L));
 	OIDC_HTTP_CURL_SETOPT(CURLOPT_SSL_VERIFYHOST, (opts->ssl_validate_server != FALSE ? 2L : 0L));
 
@@ -481,7 +478,6 @@ static void oidc_http_request_setup_transport(request_rec *r, CURL *curl, const 
 		OIDC_HTTP_CURL_SETOPT(CURLOPT_USERAGENT, s_useragent);
 	}
 
-	/* set the local interface if defined */
 	const char *s_interface = oidc_http_interface(r);
 	if ((s_interface != NULL) && (_oidc_strcmp(s_interface, "") != 0)) {
 #if LIBCURL_VERSION_NUM >= 0x073000
@@ -496,7 +492,6 @@ static void oidc_http_request_setup_transport(request_rec *r, CURL *curl, const 
 
 	oidc_http_request_setup_proxy(r, curl, opts->proxy);
 
-	/* see if we need to perform HTTP basic authentication to the remote site */
 	if (opts->basic_auth != NULL) {
 		OIDC_HTTP_CURL_SETOPT(CURLOPT_HTTPAUTH, CURLAUTH_BASIC);
 		OIDC_HTTP_CURL_SETOPT(CURLOPT_USERPWD, opts->basic_auth);
@@ -552,7 +547,6 @@ static apr_byte_t oidc_http_request(request_rec *r, const char *url, const char 
 	OIDC_HTTP_CURL_SETOPT(CURLOPT_HEADERDATA, &h_buf);
 
 	if (data != NULL) {
-		/* set POST data and switch HTTP method to POST */
 		OIDC_HTTP_CURL_SETOPT(CURLOPT_POSTFIELDS, data);
 		OIDC_HTTP_CURL_SETOPT(CURLOPT_POST, 1L);
 	}
@@ -564,10 +558,8 @@ static apr_byte_t oidc_http_request(request_rec *r, const char *url, const char 
 
 	oidc_http_request_pass_cookies(r, curl, opts->pass_cookies);
 
-	/* set the target URL */
 	OIDC_HTTP_CURL_SETOPT(CURLOPT_URL, url);
 
-	/* call it and record the result */
 	rv = oidc_http_request_perform_with_retries(r, c, curl, url, curl_err, opts->timeout, &d_buf);
 	if (rv == FALSE)
 		goto end;

@@ -123,10 +123,8 @@ static int oidc_handle_unauthenticated_user(request_rec *r, oidc_cfg_t *c) {
  */
 static apr_byte_t oidc_check_max_session_duration(request_rec *r, oidc_cfg_t *cfg, oidc_session_t *session, int *rc) {
 
-	/* get the session expiry from the session data */
 	apr_time_t session_expires = oidc_session_get_session_expires(r, session);
 
-	/* check the expire timestamp against the current time */
 	if (apr_time_now() > session_expires) {
 		oidc_warn(r, "maximum session duration exceeded for user: %s", session->remote_user);
 		oidc_session_kill(r, session);
@@ -134,7 +132,6 @@ static apr_byte_t oidc_check_max_session_duration(request_rec *r, oidc_cfg_t *cf
 		return FALSE;
 	}
 
-	/* log message about max session duration */
 	oidc_session_log_expires(r, "session max lifetime", session_expires);
 
 	*rc = OK;
@@ -227,7 +224,6 @@ static int oidc_handle_existing_session(request_rec *r, oidc_cfg_t *cfg, oidc_se
 	oidc_debug(r, "set remote_user to \"%s\" in existing session \"%s\"", r->user,
 		   oidc_session_id_fingerprint(r, session->uuid));
 
-	/* get the header name in which the remote user name needs to be passed */
 	const char *authn_header = oidc_cfg_dir_authn_header_get(r);
 
 	oidc_appinfo_pass_in_t pass_in = oidc_cfg_dir_pass_info_in_get(r);
@@ -247,7 +243,6 @@ static int oidc_handle_existing_session(request_rec *r, oidc_cfg_t *cfg, oidc_se
 	 */
 	oidc_pass_scrub_headers(r);
 
-	/* check if the maximum session duration was exceeded */
 	if (oidc_check_max_session_duration(r, cfg, session, &rc) == FALSE) {
 		*needs_save = FALSE;
 		OIDC_METRICS_COUNTER_INC(r, cfg, OM_SESSION_ERROR_EXPIRED);
@@ -280,7 +275,6 @@ static int oidc_handle_existing_session(request_rec *r, oidc_cfg_t *cfg, oidc_se
 		}
 	}
 
-	/* set the user authentication HTTP header if set and required */
 	if ((r->user != NULL) && (authn_header != NULL))
 		oidc_http_hdr_in_set(r, authn_header, r->user);
 
@@ -290,14 +284,11 @@ static int oidc_handle_existing_session(request_rec *r, oidc_cfg_t *cfg, oidc_se
 	/* pass the at, rt and at expiry to the application, possibly update the session expiry */
 	oidc_pass_session_tokens(r, cfg, session, extend_session, needs_save);
 
-	/* pass ID token and claims */
 	oidc_idtoken_pass_as(r, cfg, session, pass_in, encoding);
-	/* pass userinfo claims */
 	oidc_userinfo_pass_as(r, cfg, session, pass_in, encoding);
 	/* neither set of claims decides which issuer the application is told about */
 	oidc_issuer_claim_pass(r, cfg, session, pass_in, encoding);
 
-	/* return "user authenticated" status */
 	return OK;
 }
 
@@ -661,7 +652,6 @@ int oidc_check_user_id(request_rec *r) {
 
 	OIDC_METRICS_TIMING_REQUEST_START(r, c);
 
-	/* log some stuff about the incoming HTTP request */
 	oidc_debug(r, "incoming request: \"%s?%s\", ap_is_initial_req(r)=%d", r->parsed_uri.path,
 		   oidc_http_log_redact_body(r, r->args), ap_is_initial_req(r));
 
@@ -674,21 +664,16 @@ int oidc_check_user_id(request_rec *r) {
 
 	OIDC_METRICS_COUNTER_INC(r, c, OM_AUTHTYPE_MOD_AUTH_OPENIDC);
 
-	/* see if we've configured OpenID Connect user authentication for this request */
 	if (_oidc_strnatcasecmp(ap_auth_type(r), OIDC_AUTH_TYPE_OPENID_CONNECT) == 0) {
 
 		OIDC_METRICS_COUNTER_INC(r, c, OM_AUTHTYPE_OPENID_CONNECT);
 		r->ap_auth_type = apr_pstrdup(r->pool, ap_auth_type(r));
 		rv = oidc_check_userid_openidc(r, c);
-
-		/* see if we've configured OAuth 2.0 access control for this request */
 	} else if (_oidc_strnatcasecmp(ap_auth_type(r), OIDC_AUTH_TYPE_OPENID_OAUTH20) == 0) {
 
 		OIDC_METRICS_COUNTER_INC(r, c, OM_AUTHTYPE_OAUTH20);
 		r->ap_auth_type = apr_pstrdup(r->pool, ap_auth_type(r));
 		rv = oidc_oauth_check_userid(r, c, NULL);
-
-		/* see if we've configured "mixed mode" for this request */
 	} else if (_oidc_strnatcasecmp(ap_auth_type(r), OIDC_AUTH_TYPE_OPENID_BOTH) == 0) {
 
 		OIDC_METRICS_COUNTER_INC(r, c, OM_AUTHTYPE_AUTH_OPENIDC);

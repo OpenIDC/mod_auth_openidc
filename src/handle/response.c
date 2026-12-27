@@ -98,9 +98,7 @@ static apr_byte_t oidc_response_browser_back(request_rec *r, const char *r_state
 		 * on here */
 		return FALSE;
 
-	/* get the URL that was originally accessed by the user */
 	o_url = oidc_session_get_original_url(r, session);
-	/* log the browser back event detection */
 	oidc_warn(r, "browser back detected, redirecting to original URL: %s", o_url);
 	/* go back to the URL that he originally tried to access */
 	oidc_http_hdr_out_location_set(r, o_url);
@@ -327,7 +325,6 @@ static apr_byte_t oidc_response_proto_state_restore(request_rec *r, const oidc_c
 	/* clean expired state cookies to avoid pollution */
 	oidc_state_cookies_clean_expired(r, c, cookieName, FALSE);
 
-	/* get the state cookie value first */
 	const char *cookieValue = oidc_http_cookie_get(r, cookieName);
 	if (cookieValue == NULL) {
 		oidc_error(r, "no \"%s\" state cookie found: check domain and samesite cookie settings", cookieName);
@@ -372,10 +369,8 @@ static apr_byte_t oidc_response_proto_state_restore(request_rec *r, const oidc_c
 		return FALSE;
 	}
 
-	/* add the state */
 	oidc_proto_state_set_state(*proto_state, state);
 
-	/* log the restored state object */
 	oidc_debug(r, "restored state: %s", oidc_proto_state_to_string(r, *proto_state));
 
 	/* we've made it */
@@ -539,11 +534,9 @@ static int oidc_response_handle_state_mismatch(request_rec *r, const oidc_cfg_t 
  */
 static int oidc_response_finish_success(request_rec *r, const oidc_cfg_t *c, const char *original_url,
 					const char *original_method) {
-	/* log the successful response */
 	oidc_debug(r, "session created and stored, returning to original URL: %s, original method: %s", original_url,
 		   original_method);
 
-	/* check whether form post data was preserved; if so restore it */
 	if (_oidc_strcmp(original_method, OIDC_METHOD_FORM_POST) == 0) {
 		if (oidc_cfg_post_restore_template_get(c) != NULL)
 			return oidc_util_html_send_in_template(
@@ -552,10 +545,8 @@ static int oidc_response_finish_success(request_rec *r, const oidc_cfg_t *c, con
 		return oidc_response_post_preserved_restore(r, original_url);
 	}
 
-	/* now we've authenticated the user so go back to the URL that he originally tried to access */
 	oidc_http_hdr_out_location_set(r, original_url);
 
-	/* do the actual redirect to the original URL */
 	return HTTP_MOVED_TEMPORARILY;
 }
 
@@ -718,7 +709,6 @@ int oidc_response_authorization_post(request_rec *r, oidc_cfg_t *c, oidc_session
 		    HTTP_INTERNAL_SERVER_ERROR);
 	}
 
-	/* get the parameters */
 	response_mode = apr_table_get(params, OIDC_PROTO_RESPONSE_MODE);
 
 	/* do the actual implicit work */
