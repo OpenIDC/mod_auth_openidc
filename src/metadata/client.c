@@ -92,19 +92,71 @@ static apr_byte_t oidc_metadata_client_is_valid(request_rec *r, const oidc_json_
 	return TRUE;
 }
 
-/*
- * register the client with the OP using Dynamic Client Registration
- */
-apr_byte_t oidc_metadata_client_register(request_rec *r, oidc_cfg_t *cfg, const oidc_provider_t *provider,
-					 oidc_json_t **j_client, char **response) {
+static void oidc_metadata_client_optional_string(oidc_json_t *data, const char *key, const char *value) {
+	if (value != NULL)
+		oidc_json_object_set_new(data, key, oidc_json_string(value));
+}
 
-	/* assemble the JSON registration request */
+static void oidc_metadata_client_registration_algorithms(request_rec *r, const oidc_provider_t *provider,
+							 oidc_json_t *data) {
+	oidc_metadata_client_optional_string(data, OIDC_METADATA_ID_TOKEN_SIGNED_RESPONSE_ALG,
+					     oidc_cfg_provider_id_token_signed_response_alg_get(provider));
+	oidc_metadata_client_optional_string(data, OIDC_METADATA_ID_TOKEN_ENCRYPTED_RESPONSE_ALG,
+					     oidc_cfg_provider_id_token_encrypted_response_alg_get(provider));
+	oidc_metadata_client_optional_string(data, OIDC_METADATA_ID_TOKEN_ENCRYPTED_RESPONSE_ENC,
+					     oidc_cfg_provider_id_token_encrypted_response_enc_get(provider));
+	oidc_metadata_client_optional_string(data, OIDC_METADATA_USERINFO_SIGNED_RESPONSE_ALG,
+					     oidc_cfg_provider_userinfo_signed_response_alg_get(provider));
+	oidc_metadata_client_optional_string(data, OIDC_METADATA_USERINFO_ENCRYPTED_RESPONSE_ALG,
+					     oidc_cfg_provider_userinfo_encrypted_response_alg_get(provider));
+	oidc_metadata_client_optional_string(data, OIDC_METADATA_USERINFO_ENCRYPTED_RESPONSE_ENC,
+					     oidc_cfg_provider_userinfo_encrypted_response_enc_get(provider));
+
+	const char *request_object = oidc_cfg_provider_request_object_get(provider);
+	oidc_json_t *config = NULL;
+	if (request_object == NULL || oidc_json_decode_object(r, request_object, &config) == FALSE)
+		return;
+
+	const oidc_json_t *crypto = oidc_json_object_get(config, OIDC_REQUEST_OBJECT_CRYPTO);
+	char *alg = "none";
+	oidc_json_object_get_string(r->pool, crypto, OIDC_REQUEST_OBJECT_CRYPTO_SIGN_ALG, &alg, "none");
+	oidc_json_object_set_new(data, OIDC_METADATA_REQUEST_OBJECT_SIGNING_ALG, oidc_json_string(alg));
+	oidc_json_decref(config);
+}
+
+static void oidc_metadata_client_registration_uris(request_rec *r, const oidc_cfg_t *cfg, const char *redirect_uri,
+						   oidc_json_t *data) {
+	oidc_json_object_set_new(data, OIDC_METADATA_INITIATE_LOGIN_URI, oidc_json_string(redirect_uri));
+
+	oidc_json_object_set_new(
+	    data, OIDC_METADATA_FRONTCHANNEL_LOGOUT_URI,
+	    oidc_json_string(apr_psprintf(r->pool, "%s?%s=%s", redirect_uri, OIDC_REDIRECT_URI_REQUEST_LOGOUT,
+					  OIDC_GET_STYLE_LOGOUT_PARAM_VALUE)));
+
+	// NB: "backchannel_logout_session_required" is not advertised in the registration
+	oidc_json_object_set_new(
+	    data, OIDC_METADATA_BACKCHANNEL_LOGOUT_URI,
+	    oidc_json_string(apr_psprintf(r->pool, "%s?%s=%s", redirect_uri, OIDC_REDIRECT_URI_REQUEST_LOGOUT,
+					  OIDC_BACKCHANNEL_STYLE_LOGOUT_PARAM_VALUE)));
+
+	if (oidc_cfg_default_slo_url_get(cfg) != NULL) {
+		oidc_json_t *post_logout_redirect_uris = oidc_json_array();
+		oidc_json_array_append_new(post_logout_redirect_uris, oidc_json_string(oidc_util_url_abs(
+									  r, cfg, oidc_cfg_default_slo_url_get(cfg))));
+		oidc_json_object_set_new(data, OIDC_METADATA_POST_LOGOUT_REDIRECT_URIS, post_logout_redirect_uris);
+	}
+}
+
+/* The caller owns the registration document and releases it after the POST. */
+static oidc_json_t *oidc_metadata_client_registration_build(request_rec *r, oidc_cfg_t *cfg,
+							    const oidc_provider_t *provider) {
+	const char *redirect_uri = oidc_util_url_redirect_uri(r, cfg);
 	oidc_json_t *data = oidc_json_object();
 	oidc_json_object_set_new(data, OIDC_METADATA_CLIENT_NAME,
 				 oidc_json_string(oidc_cfg_provider_client_name_get(provider)));
 
 	oidc_json_t *redirect_uris = oidc_json_array();
-	oidc_json_array_append_new(redirect_uris, oidc_json_string(oidc_util_url_redirect_uri(r, cfg)));
+	oidc_json_array_append_new(redirect_uris, oidc_json_string(redirect_uri));
 	oidc_json_object_set_new(data, OIDC_METADATA_REDIRECT_URIS, redirect_uris);
 
 	oidc_json_t *response_types = oidc_json_array();
@@ -119,125 +171,68 @@ apr_byte_t oidc_metadata_client_register(request_rec *r, oidc_cfg_t *cfg, const 
 	oidc_json_array_append_new(grant_types, oidc_json_string("refresh_token"));
 	oidc_json_object_set_new(data, OIDC_METADATA_GRANT_TYPES, grant_types);
 
-	if (oidc_cfg_provider_token_endpoint_auth_get(provider) != NULL)
-		oidc_json_object_set_new(data, OIDC_METADATA_TOKEN_ENDPOINT_AUTH_METHOD,
-					 oidc_json_string(oidc_cfg_provider_token_endpoint_auth_get(provider)));
+	const char *auth_method = oidc_cfg_provider_token_endpoint_auth_get(provider);
+	oidc_metadata_client_optional_string(data, OIDC_METADATA_TOKEN_ENDPOINT_AUTH_METHOD, auth_method);
 
 	/* Request certificate-bound tokens when the provider's resolved RFC 8705 mode requires them. */
 	if ((oidc_cfg_provider_cert_bound_tokens_get(provider) == OIDC_CERT_BOUND_TOKENS_ON) ||
-	    (oidc_cfg_endpoint_auth_is_mtls(oidc_cfg_provider_token_endpoint_auth_get(provider)) == TRUE))
+	    (oidc_cfg_endpoint_auth_is_mtls(auth_method) == TRUE))
 		oidc_json_object_set_new(data, OIDC_METADATA_TLS_CLIENT_CERTIFICATE_BOUND_ACCESS_TOKENS,
 					 oidc_json_boolean(1));
 
-	if (oidc_cfg_provider_client_contact_get(provider) != NULL) {
+	const char *contact = oidc_cfg_provider_client_contact_get(provider);
+	if (contact != NULL) {
 		oidc_json_t *contacts = oidc_json_array();
-		oidc_json_array_append_new(contacts, oidc_json_string(oidc_cfg_provider_client_contact_get(provider)));
+		oidc_json_array_append_new(contacts, oidc_json_string(contact));
 		oidc_json_object_set_new(data, OIDC_METADATA_CONTACTS, contacts);
 	}
 
-	if (oidc_cfg_provider_client_jwks_uri_get(provider)) {
-		oidc_json_object_set_new(data, OIDC_METADATA_JWKS_URI,
-					 oidc_json_string(oidc_cfg_provider_client_jwks_uri_get(provider)));
-	} else if (oidc_cfg_public_keys_get(cfg) != NULL) {
-		oidc_json_object_set_new(
-		    data, OIDC_METADATA_JWKS_URI,
-		    oidc_json_string(apr_psprintf(r->pool, "%s?%s=rsa", oidc_util_url_redirect_uri(r, cfg),
-						  OIDC_REDIRECT_URI_REQUEST_JWKS)));
-	}
+	const char *jwks_uri = oidc_cfg_provider_client_jwks_uri_get(provider);
+	if (jwks_uri == NULL && oidc_cfg_public_keys_get(cfg) != NULL)
+		jwks_uri = apr_psprintf(r->pool, "%s?%s=rsa", redirect_uri, OIDC_REDIRECT_URI_REQUEST_JWKS);
+	oidc_metadata_client_optional_string(data, OIDC_METADATA_JWKS_URI, jwks_uri);
 
-	if (oidc_cfg_provider_id_token_signed_response_alg_get(provider) != NULL) {
-		oidc_json_object_set_new(
-		    data, OIDC_METADATA_ID_TOKEN_SIGNED_RESPONSE_ALG,
-		    oidc_json_string(oidc_cfg_provider_id_token_signed_response_alg_get(provider)));
-	}
-	if (oidc_cfg_provider_id_token_encrypted_response_alg_get(provider) != NULL) {
-		oidc_json_object_set_new(
-		    data, OIDC_METADATA_ID_TOKEN_ENCRYPTED_RESPONSE_ALG,
-		    oidc_json_string(oidc_cfg_provider_id_token_encrypted_response_alg_get(provider)));
-	}
-	if (oidc_cfg_provider_id_token_encrypted_response_enc_get(provider) != NULL) {
-		oidc_json_object_set_new(
-		    data, OIDC_METADATA_ID_TOKEN_ENCRYPTED_RESPONSE_ENC,
-		    oidc_json_string(oidc_cfg_provider_id_token_encrypted_response_enc_get(provider)));
-	}
+	oidc_metadata_client_registration_algorithms(r, provider, data);
+	oidc_metadata_client_registration_uris(r, cfg, redirect_uri, data);
 
-	if (oidc_cfg_provider_userinfo_signed_response_alg_get(provider) != NULL) {
-		oidc_json_object_set_new(
-		    data, OIDC_METADATA_USERINFO_SIGNED_RESPONSE_ALG,
-		    oidc_json_string(oidc_cfg_provider_userinfo_signed_response_alg_get(provider)));
-	}
-	if (oidc_cfg_provider_userinfo_encrypted_response_alg_get(provider) != NULL) {
-		oidc_json_object_set_new(
-		    data, OIDC_METADATA_USERINFO_ENCRYPTED_RESPONSE_ALG,
-		    oidc_json_string(oidc_cfg_provider_userinfo_encrypted_response_alg_get(provider)));
-	}
-	if (oidc_cfg_provider_userinfo_encrypted_response_enc_get(provider) != NULL) {
-		oidc_json_object_set_new(
-		    data, OIDC_METADATA_USERINFO_ENCRYPTED_RESPONSE_ENC,
-		    oidc_json_string(oidc_cfg_provider_userinfo_encrypted_response_enc_get(provider)));
-	}
-
-	if (oidc_cfg_provider_request_object_get(provider) != NULL) {
-		oidc_json_t *request_object_config = NULL;
-		if (oidc_json_decode_object(r, oidc_cfg_provider_request_object_get(provider),
-					    &request_object_config) == TRUE) {
-			const oidc_json_t *crypto =
-			    oidc_json_object_get(request_object_config, OIDC_REQUEST_OBJECT_CRYPTO);
-			char *alg = "none";
-			oidc_json_object_get_string(r->pool, crypto, OIDC_REQUEST_OBJECT_CRYPTO_SIGN_ALG, &alg, "none");
-			oidc_json_object_set_new(data, OIDC_METADATA_REQUEST_OBJECT_SIGNING_ALG, oidc_json_string(alg));
-			oidc_json_decref(request_object_config);
-		}
-	}
-
-	oidc_json_object_set_new(data, OIDC_METADATA_INITIATE_LOGIN_URI,
-				 oidc_json_string(oidc_util_url_redirect_uri(r, cfg)));
-
-	oidc_json_object_set_new(
-	    data, OIDC_METADATA_FRONTCHANNEL_LOGOUT_URI,
-	    oidc_json_string(apr_psprintf(r->pool, "%s?%s=%s", oidc_util_url_redirect_uri(r, cfg),
-					  OIDC_REDIRECT_URI_REQUEST_LOGOUT, OIDC_GET_STYLE_LOGOUT_PARAM_VALUE)));
-
-	// NB: "backchannel_logout_session_required" is not advertised in the registration
-	oidc_json_object_set_new(data, OIDC_METADATA_BACKCHANNEL_LOGOUT_URI,
-				 oidc_json_string(apr_psprintf(r->pool, "%s?%s=%s", oidc_util_url_redirect_uri(r, cfg),
-							       OIDC_REDIRECT_URI_REQUEST_LOGOUT,
-							       OIDC_BACKCHANNEL_STYLE_LOGOUT_PARAM_VALUE)));
-
-	if (oidc_cfg_default_slo_url_get(cfg) != NULL) {
-		oidc_json_t *post_logout_redirect_uris = oidc_json_array();
-		oidc_json_array_append_new(post_logout_redirect_uris, oidc_json_string(oidc_util_url_abs(
-									  r, cfg, oidc_cfg_default_slo_url_get(cfg))));
-		oidc_json_object_set_new(data, OIDC_METADATA_POST_LOGOUT_REDIRECT_URIS, post_logout_redirect_uris);
-	}
-
-	/* add any custom JSON in to the registration request */
-	if (oidc_cfg_provider_registration_endpoint_json_get(provider) != NULL) {
+	/* Merge last so custom registration fields can override the generated values. */
+	const char *custom = oidc_cfg_provider_registration_endpoint_json_get(provider);
+	if (custom != NULL) {
 		oidc_json_t *json = NULL;
-		if (oidc_json_decode_object(r, oidc_cfg_provider_registration_endpoint_json_get(provider), &json) ==
-		    FALSE) {
+		if (oidc_json_decode_object(r, custom, &json) == FALSE) {
 			oidc_json_decref(data);
-			return FALSE;
+			return NULL;
 		}
 		oidc_json_merge(r, json, data);
 		oidc_json_decref(json);
 	}
+	return data;
+}
 
-	/* dynamically register the client with the specified parameters
-	 * NB: the TLS client certificate is presented here as it is at the other endpoints, since the
-	 *     registration endpoint may be an RFC 8705 section 5 "mtls_endpoint_aliases" one */
+static apr_byte_t oidc_metadata_client_registration_send(request_rec *r, oidc_cfg_t *cfg,
+							 const oidc_provider_t *provider, const oidc_json_t *data,
+							 char **response) {
+	/* Registration can use an RFC 8705 mTLS endpoint alias, too. */
 	oidc_http_options_t opts = oidc_http_options_short(r, cfg, oidc_cfg_provider_ssl_validate_server_get(provider));
 	oidc_http_options_client_cert(&opts, provider);
 	opts.access_token = oidc_cfg_provider_registration_token_get(provider);
-	if (oidc_http_post_json(r, oidc_cfg_provider_registration_endpoint_url_get(provider), data, &opts, response) ==
-	    FALSE) {
+	return oidc_http_post_json(r, oidc_cfg_provider_registration_endpoint_url_get(provider), data, &opts, response);
+}
+
+apr_byte_t oidc_metadata_client_register(request_rec *r, oidc_cfg_t *cfg, const oidc_provider_t *provider,
+					 oidc_json_t **j_client, char **response) {
+
+	oidc_json_t *data = oidc_metadata_client_registration_build(r, cfg, provider);
+	if (data == NULL)
+		return FALSE;
+
+	apr_byte_t sent = oidc_metadata_client_registration_send(r, cfg, provider, data, response);
+	oidc_json_decref(data);
+	if (sent == FALSE) {
 		OIDC_METRICS_COUNTER_INC(r, cfg, OM_PROVIDER_REGISTRATION_ERROR);
-		oidc_json_decref(data);
 		return FALSE;
 	}
-	oidc_json_decref(data);
 
-	/* decode and see if it is not an error response somehow */
 	if (oidc_json_decode_and_check_error(r, *response, j_client) == FALSE) {
 		OIDC_METRICS_COUNTER_INC(r, cfg, OM_PROVIDER_REGISTRATION_ERROR);
 		oidc_error(r, "JSON parsing of dynamic client registration response failed");

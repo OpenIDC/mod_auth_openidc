@@ -2401,7 +2401,7 @@ START_TEST(test_metadata_conf_parse_invalid_values) {
 END_TEST
 
 /*
- * Tests for the oidc_metadata_client_register POST payload — drive the static
+ * Tests for the oidc_metadata_client_register POST payload — drive the registration
  * helper through the full disk-backed dynamic-registration flow and inspect
  * the captured POST body.
  */
@@ -2466,23 +2466,17 @@ START_TEST(test_metadata_disk_dyn_registration_payload_fields) {
 	ck_assert_msg(_oidc_strstr(cap->body, "\"request_object_signing_alg\"") != NULL,
 		      "missing request_object_signing_alg");
 
+	/* Omit unconfigured algorithms entirely, including the JSON null value. */
+	oidc_json_t *body = NULL;
+	ck_assert_int_eq(oidc_json_decode_object(r, cap->body, &body), TRUE);
+	ck_assert_ptr_null(oidc_json_object_get(body, "id_token_encrypted_response_alg"));
+	ck_assert_ptr_null(oidc_json_object_get(body, "userinfo_signed_response_alg"));
+	oidc_json_decref(body);
+
 	oidc_test_http_server_stop(srv);
 }
 END_TEST
 
-/*
- * RFC 8705 section 6.1: with a TLS client certificate configured for token binding only (i.e. not
- * for client authentication) against an OP that advertises support, the registration request asks
- * for certificate-bound access tokens
- */
-/*
- * the encryption and userinfo response algorithms are optional in the registration request: each
- * one is only sent when it is configured, and none of those arms ran
- */
-/*
- * a client secret with an expiry still in the future is usable, which is the one arm of the expiry
- * check that never ran -- the absent, zero and past cases were all covered
- */
 START_TEST(test_metadata_disk_client_secret_not_yet_expired) {
 	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *c = oidc_test_cfg_get();
@@ -2637,6 +2631,7 @@ START_TEST(test_metadata_disk_dyn_registration_failures) {
 }
 END_TEST
 
+/* RFC 8705 section 6.1 also applies when the certificate is used only for token binding. */
 START_TEST(test_metadata_disk_dyn_registration_cert_bound_tokens) {
 	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *c = oidc_test_cfg_get();
