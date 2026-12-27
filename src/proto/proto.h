@@ -191,13 +191,6 @@ extern oidc_proto_pkce_t oidc_pkce_none;
 /* the PKCE method of a name as configured; S256 for NULL */
 const oidc_proto_pkce_t *oidc_proto_pkce_get(const char *method);
 
-const char *oidc_proto_state_get_pkce_state(const oidc_proto_state_t *proto_state);
-void oidc_proto_state_set_pkce_state(oidc_proto_state_t *proto_state, const char *pkce_state);
-const char *oidc_proto_state_get_auth_request_params(const oidc_proto_state_t *proto_state);
-void oidc_proto_state_set_auth_request_params(oidc_proto_state_t *proto_state, const char *auth_request_params);
-const char *oidc_proto_state_get_path_scope(const oidc_proto_state_t *proto_state);
-void oidc_proto_state_set_path_scope(oidc_proto_state_t *proto_state, const char *path_scope);
-
 // proto.c
 apr_byte_t oidc_proto_nonce_gen(request_rec *r, char **nonce);
 char *oidc_proto_jti_gen(request_rec *r);
@@ -249,11 +242,14 @@ apr_byte_t oidc_proto_response_idtoken(request_rec *r, oidc_cfg_t *c, const oidc
 				       oidc_jwt_t **jwt);
 
 // state.c
+/* new and from_cookie return owned state. Release it with oidc_proto_state_destroy. */
 oidc_proto_state_t *oidc_proto_state_new(void);
 void oidc_proto_state_destroy(oidc_proto_state_t *proto_state);
 oidc_proto_state_t *oidc_proto_state_from_cookie(request_rec *r, const oidc_cfg_t *c, const char *cookieValue);
+/* Serialized strings belong to r->pool. */
 char *oidc_proto_state_to_cookie(request_rec *r, const oidc_cfg_t *c, const oidc_proto_state_t *proto_state);
 char *oidc_proto_state_to_string(request_rec *r, const oidc_proto_state_t *proto_state);
+/* String getters borrow from the state until the field is replaced or the state is destroyed. */
 const char *oidc_proto_state_get_issuer(const oidc_proto_state_t *proto_state);
 const char *oidc_proto_state_get_nonce(const oidc_proto_state_t *proto_state);
 apr_time_t oidc_proto_state_get_timestamp(const oidc_proto_state_t *proto_state);
@@ -262,8 +258,11 @@ const char *oidc_proto_state_get_original_url(const oidc_proto_state_t *proto_st
 const char *oidc_proto_state_get_prompt(const oidc_proto_state_t *proto_state);
 const char *oidc_proto_state_get_response_type(const oidc_proto_state_t *proto_state);
 const char *oidc_proto_state_get_response_mode(const oidc_proto_state_t *proto_state);
-const char *oidc_proto_state_get_original_url(const oidc_proto_state_t *proto_state);
 const char *oidc_proto_state_get_original_method(const oidc_proto_state_t *proto_state);
+const char *oidc_proto_state_get_pkce_state(const oidc_proto_state_t *proto_state);
+const char *oidc_proto_state_get_auth_request_params(const oidc_proto_state_t *proto_state);
+const char *oidc_proto_state_get_path_scope(const oidc_proto_state_t *proto_state);
+
 void oidc_proto_state_set_state(oidc_proto_state_t *proto_state, const char *state);
 void oidc_proto_state_set_issuer(oidc_proto_state_t *proto_state, const char *issuer);
 void oidc_proto_state_set_original_url(oidc_proto_state_t *proto_state, const char *original_url);
@@ -273,6 +272,9 @@ void oidc_proto_state_set_response_type(oidc_proto_state_t *proto_state, const c
 void oidc_proto_state_set_nonce(oidc_proto_state_t *proto_state, const char *nonce);
 void oidc_proto_state_set_prompt(oidc_proto_state_t *proto_state, const char *prompt);
 void oidc_proto_state_set_timestamp_now(oidc_proto_state_t *proto_state);
+void oidc_proto_state_set_pkce_state(oidc_proto_state_t *proto_state, const char *pkce_state);
+void oidc_proto_state_set_auth_request_params(oidc_proto_state_t *proto_state, const char *auth_request_params);
+void oidc_proto_state_set_path_scope(oidc_proto_state_t *proto_state, const char *path_scope);
 
 // token.c
 /* Token strings belong to r->pool. A missing expires_in is represented by -1. */

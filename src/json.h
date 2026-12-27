@@ -82,7 +82,8 @@ typedef enum {
 #define OIDC_JSON_INDENT(n) (((n) & 0x1F) << 8)
 
 /*
- * construction
+ * Constructors, copies and successful parses return a new reference. Release it with oidc_json_decref()
+ * or transfer it to a setter ending in _new. APR pool cleanup does not release JSON references.
  */
 oidc_json_t *oidc_json_object(void);
 oidc_json_t *oidc_json_array(void);
@@ -112,7 +113,7 @@ int oidc_json_is_true(const oidc_json_t *json);
 int oidc_json_is_null(const oidc_json_t *json);
 
 /*
- * scalar value access
+ * oidc_json_string_value borrows the string from the JSON value.
  */
 const char *oidc_json_string_value(const oidc_json_t *json);
 oidc_json_int_t oidc_json_integer_value(const oidc_json_t *json);
@@ -121,7 +122,9 @@ double oidc_json_number_value(const oidc_json_t *json);
 void oidc_json_integer_set(oidc_json_t *json, oidc_json_int_t value);
 
 /*
- * object access/mutation
+ * Object and array getters and iterator values borrow from their container. Replacing or deleting the
+ * member can invalidate the reference. object_set retains its own reference. object_set_new and
+ * array_append_new consume the supplied reference.
  */
 oidc_json_t *oidc_json_object_get(const oidc_json_t *json, const char *key);
 int oidc_json_object_set(oidc_json_t *json, const char *key, oidc_json_t *value);
@@ -149,8 +152,7 @@ int oidc_json_array_append_new(oidc_json_t *json, oidc_json_t *value);
 char *oidc_json_encode(apr_pool_t *pool, const oidc_json_t *json, int flags);
 
 /*
- * parsing primitive: pool-based, does not log; on error returns FALSE and (when s_err != NULL) a
- * pool-allocated error message
+ * Parsing is silent. On failure, *json is NULL and the optional error message belongs to pool.
  */
 apr_byte_t oidc_json_parse(apr_pool_t *pool, const char *str, int flags, oidc_json_t **json, char **s_err);
 
@@ -163,7 +165,7 @@ apr_byte_t oidc_json_decode_and_check_error(request_rec *r, const char *str, oid
 apr_byte_t oidc_json_check_error(request_rec *r, const oidc_json_t *json);
 
 /*
- * typed object getters with defaults
+ * Typed getters with defaults. oidc_json_object_get_string copies the string into pool.
  */
 apr_byte_t oidc_json_object_get_string(apr_pool_t *pool, const oidc_json_t *json, const char *name, char **value,
 				       const char *default_value);

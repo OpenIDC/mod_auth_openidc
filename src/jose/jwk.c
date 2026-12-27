@@ -241,7 +241,7 @@ end:
 }
 
 /*
- * copy a JWK by converting oidc_jwk_t to JSON and parsing it back
+ * Retain the backend key. The x5c array is new, but its certificate strings still belong to the source pool.
  */
 oidc_jwk_t *oidc_jose_jwk_copy(apr_pool_t *pool, const oidc_jwk_t *src) {
 	cjose_err err;

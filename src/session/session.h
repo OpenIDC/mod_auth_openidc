@@ -53,10 +53,12 @@ typedef struct {
 	oidc_json_t *state; /* the state for this session, encoded in a JSON object */
 	apr_time_t expiry;  /* if > 0, the time of expiry of this session */
 	char *sid;
-	char *sub;	   /* secondary "sub"-based logout index, only set when the OP supports back-channel logout */
+	char *sub;	   /* Logout index for providers supporting back-channel logout or ID tokens without sid. */
 	apr_time_t loaded; /* if > 0, when it was loaded: an update of a copy that is too old by then is left out */
 } oidc_session_t;
 
+/* Even a cache miss returns a session in r->pool. Call oidc_session_free when finished to release
+ * the JSON state, including any state added to a new session. */
 apr_byte_t oidc_session_load(request_rec *r, oidc_session_t **z);
 typedef enum {
 	OIDC_SESSION_SAVE_UPDATE = 0, /* update an existing session */
@@ -78,6 +80,8 @@ void oidc_session_reset(request_rec *r, const oidc_cfg_t *c, oidc_session_t *z);
 
 void oidc_session_set_userinfo_jwt(request_rec *r, oidc_session_t *z, const char *userinfo_jwt);
 const char *oidc_session_get_userinfo_jwt(request_rec *r, const oidc_session_t *z);
+/* Claims setters borrow their input and store filtered claims. Both getters return references
+ * borrowed from the session until those claims are replaced or the session is reset or freed. */
 void oidc_session_set_userinfo_claims(request_rec *r, oidc_session_t *z, oidc_json_t *userinfo_claims);
 oidc_json_t *oidc_session_get_userinfo_claims(request_rec *r, const oidc_session_t *z);
 void oidc_session_set_idtoken_claims(request_rec *r, oidc_session_t *z, oidc_json_t *idtoken_claims);

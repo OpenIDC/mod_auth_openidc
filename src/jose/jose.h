@@ -219,7 +219,8 @@ struct oidc_jwk_t {
 /* decrypt a JWT */
 apr_byte_t oidc_jose_jwe_decrypt(apr_pool_t *pool, const char *input_json, apr_hash_t *keys, char **plaintext,
 				 int *plaintext_len, oidc_jose_error_t *err, apr_byte_t import_must_succeed);
-/* parse a JSON string (JWK) to a JWK struct */
+/* Release each parsed or copied key with oidc_jose_jwk_destroy. The pool owns the wrapper.
+ * A copy retains the backend key and borrows the source's x5c strings. */
 oidc_jwk_t *oidc_jose_jwk_parse(apr_pool_t *pool, const oidc_json_t *json, oidc_jose_error_t *err);
 oidc_jwk_t *oidc_jose_jwk_copy(apr_pool_t *pool, const oidc_jwk_t *jwk);
 /* parse a JSON object (JWK) in to a JWK struct */
@@ -308,13 +309,14 @@ typedef struct oidc_jwt_t {
 	void *cjose_jws;
 } oidc_jwt_t;
 
-/* parse a string into a JSON Web Token struct and (optionally) decrypt it */
+/* Both successful parsing and oidc_jose_jwt_new return a pool-allocated wrapper. Call
+ * oidc_jose_jwt_destroy before clearing the pool to release its JSON and signature resources. */
 apr_byte_t oidc_jose_jwt_parse(apr_pool_t *pool, const char *s_json, oidc_jwt_t **j_jwt, apr_hash_t *keys,
 			       apr_byte_t compress, oidc_jose_error_t *err);
 /* sign a JWT with a JWK */
 apr_byte_t oidc_jose_jwt_sign(apr_pool_t *pool, oidc_jwt_t *jwt, const oidc_jwk_t *jwk, apr_byte_t compress,
 			      oidc_jose_error_t *err);
-/* verify a JWT a key in a list of JWKs */
+/* Verify a JWT with a key from the supplied set. */
 apr_byte_t oidc_jose_jwt_verify(apr_pool_t *pool, oidc_jwt_t *jwt, apr_hash_t *keys, oidc_jose_error_t *err);
 /* perform compact serialization on a JWT and return the resulting string */
 char *oidc_jose_jwt_serialize(apr_pool_t *pool, oidc_jwt_t *jwt, oidc_jose_error_t *err);
