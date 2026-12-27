@@ -221,106 +221,41 @@ char *oidc_response_make_sid_iss_unique(request_rec *r, const char *sid, const c
 	return apr_psprintf(r->pool, "%s@%s", sid, issuer);
 }
 
-/*
- * store resolved information in the session
- */
-apr_byte_t oidc_response_save_in_session(request_rec *r, const oidc_cfg_t *c, oidc_session_t *session,
-					 const oidc_provider_t *provider, const char *remoteUser, const char *id_token,
-					 oidc_jwt_t *id_token_jwt, const char *s_userinfo_claims,
-					 oidc_json_t *userinfo_claims, const char *access_token,
-					 const char *access_token_type, const int expires_in, const char *refresh_token,
-					 const char *scope, const char *session_state, const char *state,
-					 const char *original_url, const char *userinfo_jwt) {
-
-	/* store the user in the session */
-	session->remote_user = apr_pstrdup(r->pool, remoteUser);
-
-	/* set the session expiry to the inactivity timeout */
-	session->expiry = apr_time_now() + apr_time_from_sec(oidc_cfg_session_inactivity_timeout_get(c));
-
-	/* store the claims payload in the id_token for later reference */
-	oidc_session_set_idtoken_claims(r, session, id_token_jwt->payload.value.json);
-
-	if (oidc_cfg_store_id_token_get(c)) {
-		/* store the compact serialized representation of the id_token for later reference  */
-		oidc_session_set_idtoken(r, session, id_token);
-	}
-
-	/* store the issuer in the session (at least needed for session mgmt and token refresh */
-	oidc_session_set_issuer(r, session, oidc_cfg_provider_issuer_get(provider));
-
-	/* store the state and original URL in the session for handling browser-back more elegantly */
-	oidc_session_set_request_state(r, session, state);
-	oidc_session_set_original_url(r, session, original_url);
-
-	if ((session_state != NULL) && (oidc_cfg_provider_check_session_iframe_get(provider) != NULL)) {
-		/* store the session state and required parameters session management  */
+static void oidc_response_set_session_state(request_rec *r, oidc_session_t *session, const oidc_provider_t *provider,
+					    const char *session_state) {
+	const char *iframe = oidc_cfg_provider_check_session_iframe_get(provider);
+	if ((session_state != NULL) && (iframe != NULL)) {
 		oidc_session_set_session_state(r, session, session_state);
 		oidc_debug(r,
 			   "session management enabled: stored session_state (%s), check_session_iframe (%s) and "
 			   "client_id (%s) in the session",
-			   session_state, oidc_cfg_provider_check_session_iframe_get(provider),
-			   oidc_cfg_provider_client_id_get(provider));
-	} else if (oidc_cfg_provider_check_session_iframe_get(provider) == NULL) {
+			   session_state, iframe, oidc_cfg_provider_client_id_get(provider));
+	} else if (iframe == NULL) {
 		oidc_debug(
 		    r, "session management disabled: \"check_session_iframe\" is not set in provider configuration");
 	} else {
 		oidc_debug(r,
 			   "session management disabled: no \"session_state\" value is provided in the authentication "
 			   "response even though \"check_session_iframe\" (%s) is set in the provider configuration",
-			   oidc_cfg_provider_check_session_iframe_get(provider));
+			   iframe);
 	}
+}
 
-	/* store the, possibly, provider specific userinfo_refresh_interval for performance reasons */
-	oidc_session_set_userinfo_refresh_interval(r, session,
-						   oidc_cfg_provider_userinfo_refresh_interval_get(provider));
-
-	/* store claims resolved from userinfo endpoint */
-	oidc_userinfo_store_claims(r, c, session, provider, userinfo_claims, userinfo_jwt);
-
-	/* see if we have an access_token */
-	if (access_token != NULL) {
-		/* store the access_token in the session context */
-		oidc_session_set_access_token(r, session, access_token);
-		/* store the access_token in the session context */
-		oidc_session_set_access_token_type(r, session, access_token_type);
-		/* store the associated expires_in value */
-		oidc_session_set_access_token_expires(r, session, expires_in);
-		/* reset the access token refresh timestamp */
+static void oidc_response_set_tokens(request_rec *r, oidc_session_t *session, const oidc_auth_response_t *response) {
+	if (response->access_token != NULL) {
+		oidc_session_set_access_token(r, session, response->access_token);
+		oidc_session_set_access_token_type(r, session, response->access_token_type);
+		oidc_session_set_access_token_expires(r, session, response->expires_in);
 		oidc_session_set_access_token_last_refresh(r, session, apr_time_now());
 	}
+	if (response->refresh_token != NULL)
+		oidc_session_set_refresh_token(r, session, response->refresh_token);
+	if (response->scope != NULL)
+		oidc_session_set_scope(r, session, response->scope);
+}
 
-	/* see if we have a refresh_token */
-	if (refresh_token != NULL) {
-		/* store the refresh_token in the session context */
-		oidc_session_set_refresh_token(r, session, refresh_token);
-	}
-
-	/* see if a scope was returned from the token endpoint */
-	if (scope != NULL) {
-		/* store the scope in the session context */
-		oidc_session_set_scope(r, session, scope);
-	}
-
-	/* store max session duration in the session as a hard cut-off expiry timestamp */
-	apr_time_t session_expires =
-	    (oidc_cfg_provider_session_max_duration_get(provider) == 0)
-		? oidc_util_apr_time_from_sec(id_token_jwt->payload.exp)
-		: (apr_time_now() + apr_time_from_sec(oidc_cfg_provider_session_max_duration_get(provider)));
-	oidc_session_set_session_expires(r, session, session_expires);
-
-	oidc_debug(r, "oidc_provider_session_max_duration_get(provider) = %d, session_expires=%" APR_TIME_T_FMT,
-		   oidc_cfg_provider_session_max_duration_get(provider), session_expires);
-
-	/* log message about max session duration */
-	oidc_session_log_expires(r, "session max lifetime", session_expires);
-
-	/* store the domain for which this session is valid */
-	oidc_session_set_cookie_domain(r, session,
-				       oidc_cfg_cookie_domain_get(c)
-					   ? oidc_cfg_cookie_domain_get(c)
-					   : oidc_util_url_cur_host(r, oidc_cfg_x_forwarded_headers_get(c)));
-
+static void oidc_response_set_logout_indexes(request_rec *r, oidc_session_t *session, const oidc_provider_t *provider,
+					     const oidc_jwt_t *id_token_jwt) {
 	char *sid = NULL;
 	const char *sub = id_token_jwt->payload.sub;
 	const char *issuer = oidc_cfg_provider_issuer_get(provider);
@@ -338,11 +273,44 @@ apr_byte_t oidc_response_save_in_session(request_rec *r, const oidc_cfg_t *c, oi
 	 */
 	if ((sub != NULL) && ((sid == NULL) || (oidc_cfg_provider_backchannel_logout_supported_get(provider))))
 		session->sub = oidc_response_make_sid_iss_unique(r, sub, issuer);
+}
 
-	/* indicate that this is a newly created session */
+apr_byte_t oidc_response_save_in_session(request_rec *r, const oidc_cfg_t *c, oidc_session_t *session,
+					 const oidc_provider_t *provider, const oidc_auth_response_t *response) {
+	session->remote_user = apr_pstrdup(r->pool, response->remote_user);
+	session->expiry = apr_time_now() + apr_time_from_sec(oidc_cfg_session_inactivity_timeout_get(c));
+
+	oidc_session_set_idtoken_claims(r, session, response->id_token_jwt->payload.value.json);
+	if (oidc_cfg_store_id_token_get(c))
+		oidc_session_set_idtoken(r, session, response->id_token);
+	oidc_session_set_issuer(r, session, oidc_cfg_provider_issuer_get(provider));
+
+	/* A browser back navigation can repeat the response for this state. */
+	oidc_session_set_request_state(r, session, response->state);
+	oidc_session_set_original_url(r, session, response->original_url);
+	oidc_response_set_session_state(r, session, provider, response->session_state);
+
+	oidc_session_set_userinfo_refresh_interval(r, session,
+						   oidc_cfg_provider_userinfo_refresh_interval_get(provider));
+	oidc_userinfo_store_claims(r, c, session, provider, response->userinfo_claims, response->userinfo_jwt);
+	oidc_response_set_tokens(r, session, response);
+
+	/* The absolute lifetime is independent of the inactivity timeout. Zero follows the ID token expiry. */
+	int max_duration = oidc_cfg_provider_session_max_duration_get(provider);
+	apr_time_t session_expires = max_duration == 0
+					 ? oidc_util_apr_time_from_sec(response->id_token_jwt->payload.exp)
+					 : apr_time_now() + apr_time_from_sec(max_duration);
+	oidc_session_set_session_expires(r, session, session_expires);
+	oidc_debug(r, "oidc_provider_session_max_duration_get(provider) = %d, session_expires=%" APR_TIME_T_FMT,
+		   max_duration, session_expires);
+	oidc_session_log_expires(r, "session max lifetime", session_expires);
+
+	const char *domain = oidc_cfg_cookie_domain_get(c);
+	if (domain == NULL)
+		domain = oidc_util_url_cur_host(r, oidc_cfg_x_forwarded_headers_get(c));
+	oidc_session_set_cookie_domain(r, session, domain);
+	oidc_response_set_logout_indexes(r, session, provider, response->id_token_jwt);
 	oidc_session_set_session_new(r, session, 1);
-
-	/* store the session */
 	return oidc_session_save(r, session, OIDC_SESSION_SAVE_NEW);
 }
 
@@ -484,7 +452,7 @@ static apr_byte_t oidc_response_flows(request_rec *r, oidc_cfg_t *c, const oidc_
  * set the unique user identifier that will be propagated in the Apache r->user and REMOTE_USER variables
  */
 static apr_byte_t oidc_response_set_request_user(request_rec *r, const oidc_cfg_t *c, const oidc_provider_t *provider,
-						 oidc_jwt_t *jwt, const oidc_json_t *userinfo_claims) {
+						 const oidc_jwt_t *jwt, const oidc_json_t *userinfo_claims) {
 
 	const char *issuer = oidc_cfg_provider_issuer_get(provider);
 	char *claim_name = apr_pstrdup(r->pool, oidc_cfg_remote_user_claim_name_get(c));
@@ -591,10 +559,58 @@ static int oidc_response_finish_success(request_rec *r, const oidc_cfg_t *c, con
 	return HTTP_MOVED_TEMPORARILY;
 }
 
-/*
- * complete the handling of an authorization response by obtaining, parsing and verifying the
- * id_token and storing the authenticated user state in the session
- */
+static int oidc_response_start_session(request_rec *r, oidc_cfg_t *c, oidc_session_t *session,
+				       const oidc_provider_t *provider, const oidc_proto_state_t *proto_state,
+				       oidc_auth_response_t *response) {
+	/* restore the original protected URL that the user was trying to access */
+	const char *original_url = oidc_proto_state_get_original_url(proto_state);
+	if (original_url != NULL)
+		original_url = apr_pstrdup(r->pool, original_url);
+	const char *original_method = oidc_proto_state_get_original_method(proto_state);
+	if (original_method != NULL)
+		original_method = apr_pstrdup(r->pool, original_method);
+	const char *prompt = oidc_proto_state_get_prompt(proto_state);
+
+	if (oidc_response_set_request_user(r, c, provider, response->id_token_jwt, response->userinfo_claims) ==
+	    FALSE) {
+		oidc_error(r, "remote user could not be set");
+		OIDC_METRICS_COUNTER_INC(r, c, OM_AUTHN_RESPONSE_ERROR_REMOTE_USER);
+		return oidc_response_authorization_error(
+		    r, c, proto_state, "Remote user could not be set: contact the website administrator", NULL);
+	}
+
+	oidc_debug(r, "set remote_user to \"%s\" in new session \"%s\"", r->user,
+		   oidc_session_id_fingerprint(r, session->uuid));
+
+	/* For prompt=none, reject a different existing remote user. With no prior user, establish a new session. */
+	if ((prompt != NULL) && (_oidc_strcmp(prompt, OIDC_PROTO_PROMPT_NONE) == 0) && (session->remote_user != NULL) &&
+	    (_oidc_strcmp(session->remote_user, r->user) != 0)) {
+		oidc_warn(r, "user set from new id_token is different from current one");
+		return oidc_response_authorization_error(r, c, proto_state, "User changed!", NULL);
+	}
+
+	/* Reset after checks that need the old session and before storing the new authentication. */
+	oidc_session_reset(r, c, session);
+
+	/* Persist per-path settings only when session management may reuse them for silent reauthentication. */
+	if (oidc_cfg_provider_check_session_iframe_get(provider) != NULL) {
+		oidc_session_set_path_auth_request_params(r, session,
+							  oidc_proto_state_get_auth_request_params(proto_state));
+		oidc_session_set_path_scope(r, session, oidc_proto_state_get_path_scope(proto_state));
+	}
+
+	response->remote_user = r->user;
+	response->original_url = original_url;
+	if (oidc_response_save_in_session(r, c, session, provider, response) == FALSE)
+		return HTTP_INTERNAL_SERVER_ERROR;
+
+	if (r->user == NULL) {
+		OIDC_METRICS_COUNTER_INC(r, c, OM_AUTHN_RESPONSE_ERROR_REMOTE_USER);
+		return HTTP_UNAUTHORIZED;
+	}
+	return oidc_response_finish_success(r, c, original_url, original_method);
+}
+
 static int oidc_response_process(request_rec *r, oidc_cfg_t *c, oidc_session_t *session, apr_table_t *params,
 				 const char *response_mode) {
 	int rc = -1;
@@ -602,29 +618,20 @@ static int oidc_response_process(request_rec *r, oidc_cfg_t *c, oidc_session_t *
 	oidc_proto_state_t *proto_state = NULL;
 	oidc_jwt_t *id_token = NULL;
 	oidc_json_t *userinfo_claims = NULL;
-	int expires_in = 0;
-	char *userinfo_jwt = NULL;
-	const char *s_userinfo_claims = NULL;
-	const char *original_url = NULL;
-	const char *original_method = NULL;
-	const char *prompt = NULL;
 
 	oidc_debug(r, "enter, response_mode=%s", response_mode);
 
-	/* see if this response came from a browser-back event */
 	if (oidc_response_browser_back(r, apr_table_get(params, OIDC_PROTO_STATE), session) == TRUE) {
 		rc = HTTP_MOVED_TEMPORARILY;
 		goto end;
 	}
 
-	/* match the returned state parameter against the state stored in the browser */
 	if (oidc_response_match_state(r, c, apr_table_get(params, OIDC_PROTO_STATE), &provider, &proto_state) ==
 	    FALSE) {
 		rc = oidc_response_handle_state_mismatch(r, c);
 		goto end;
 	}
 
-	/* see if the response is an error response */
 	if (apr_table_get(params, OIDC_PROTO_ERROR) != NULL) {
 		OIDC_METRICS_COUNTER_INC(r, c, OM_AUTHN_RESPONSE_ERROR_PROVIDER);
 		rc = oidc_response_authorization_error(r, c, proto_state, apr_table_get(params, OIDC_PROTO_ERROR),
@@ -632,7 +639,6 @@ static int oidc_response_process(request_rec *r, oidc_cfg_t *c, oidc_session_t *
 		goto end;
 	}
 
-	/* handle the code, implicit or hybrid flow */
 	if (oidc_response_flows(r, c, proto_state, provider, params, response_mode, &id_token) == FALSE) {
 		/* labeled with the specific validation failure ("signature", "nonce", "exp", ...) when
 		 * the failing check recorded one */
@@ -648,75 +654,24 @@ static int oidc_response_process(request_rec *r, oidc_cfg_t *c, oidc_session_t *
 		goto end;
 	}
 
-	expires_in = _oidc_str_to_int(apr_table_get(params, OIDC_PROTO_EXPIRES_IN), -1);
+	oidc_auth_response_t response = {
+	    .id_token = apr_table_get(params, OIDC_PROTO_ID_TOKEN),
+	    .id_token_jwt = id_token,
+	    .access_token = apr_table_get(params, OIDC_PROTO_ACCESS_TOKEN),
+	    .access_token_type = apr_table_get(params, OIDC_PROTO_TOKEN_TYPE),
+	    .expires_in = _oidc_str_to_int(apr_table_get(params, OIDC_PROTO_EXPIRES_IN), -1),
+	    .refresh_token = apr_table_get(params, OIDC_PROTO_REFRESH_TOKEN),
+	    .scope = apr_table_get(params, OIDC_PROTO_SCOPE),
+	    .session_state = apr_table_get(params, OIDC_PROTO_SESSION_STATE),
+	    .state = apr_table_get(params, OIDC_PROTO_STATE),
+	};
 
-	/*
-	 * optionally resolve additional claims against the userinfo endpoint
-	 * parsed claims are not actually used here but need to be parsed anyway for error checking purposes
-	 */
-	s_userinfo_claims = oidc_userinfo_retrieve_claims(
-	    r, c, provider, apr_table_get(params, OIDC_PROTO_ACCESS_TOKEN),
-	    apr_table_get(params, OIDC_PROTO_TOKEN_TYPE), NULL, id_token->payload.sub, &userinfo_claims, &userinfo_jwt);
-
-	/* restore the original protected URL that the user was trying to access */
-	original_url = oidc_proto_state_get_original_url(proto_state);
-	if (original_url != NULL)
-		original_url = apr_pstrdup(r->pool, original_url);
-	original_method = oidc_proto_state_get_original_method(proto_state);
-	if (original_method != NULL)
-		original_method = apr_pstrdup(r->pool, original_method);
-	prompt = oidc_proto_state_get_prompt(proto_state);
-
-	/* set the user */
-	if (oidc_response_set_request_user(r, c, provider, id_token, userinfo_claims) == FALSE) {
-		oidc_error(r, "remote user could not be set");
-		OIDC_METRICS_COUNTER_INC(r, c, OM_AUTHN_RESPONSE_ERROR_REMOTE_USER);
-		rc = oidc_response_authorization_error(
-		    r, c, proto_state, "Remote user could not be set: contact the website administrator", NULL);
-		goto end;
-	}
-
-	oidc_debug(r, "set remote_user to \"%s\" in new session \"%s\"", r->user,
-		   oidc_session_id_fingerprint(r, session->uuid));
-
-	/* For prompt=none, reject a different existing remote user. With no prior user, establish a new session. */
-	if ((prompt != NULL) && (_oidc_strcmp(prompt, OIDC_PROTO_PROMPT_NONE) == 0) && (session->remote_user != NULL) &&
-	    (_oidc_strcmp(session->remote_user, r->user) != 0)) {
-		oidc_warn(r, "user set from new id_token is different from current one");
-		rc = oidc_response_authorization_error(r, c, proto_state, "User changed!", NULL);
-		goto end;
-	}
-
-	/* Reset after checks that need the old session and before storing the new authentication. */
-	oidc_session_reset(r, c, session);
-
-	/* Persist per-path settings only when session management may reuse them for silent reauthentication. */
-	if (oidc_cfg_provider_check_session_iframe_get(provider) != NULL) {
-		oidc_session_set_path_auth_request_params(r, session,
-							  oidc_proto_state_get_auth_request_params(proto_state));
-		oidc_session_set_path_scope(r, session, oidc_proto_state_get_path_scope(proto_state));
-	}
-
-	/* store resolved information in the session */
-	if (oidc_response_save_in_session(
-		r, c, session, provider, r->user, apr_table_get(params, OIDC_PROTO_ID_TOKEN), id_token,
-		s_userinfo_claims, userinfo_claims, apr_table_get(params, OIDC_PROTO_ACCESS_TOKEN),
-		apr_table_get(params, OIDC_PROTO_TOKEN_TYPE), expires_in,
-		apr_table_get(params, OIDC_PROTO_REFRESH_TOKEN), apr_table_get(params, OIDC_PROTO_SCOPE),
-		apr_table_get(params, OIDC_PROTO_SESSION_STATE), apr_table_get(params, OIDC_PROTO_STATE), original_url,
-		userinfo_jwt) == FALSE) {
-		rc = HTTP_INTERNAL_SERVER_ERROR;
-		goto end;
-	}
-
-	/* check that we've actually authenticated a user; functions as error handling for oidc_pass_remote_user */
-	if (r->user == NULL) {
-		OIDC_METRICS_COUNTER_INC(r, c, OM_AUTHN_RESPONSE_ERROR_REMOTE_USER);
-		rc = HTTP_UNAUTHORIZED;
-		goto end;
-	}
-
-	rc = oidc_response_finish_success(r, c, original_url, original_method);
+	char *userinfo_jwt = NULL;
+	(void)oidc_userinfo_retrieve_claims(r, c, provider, response.access_token, response.access_token_type, NULL,
+					    id_token->payload.sub, &userinfo_claims, &userinfo_jwt);
+	response.userinfo_claims = userinfo_claims;
+	response.userinfo_jwt = userinfo_jwt;
+	rc = oidc_response_start_session(r, c, session, provider, proto_state, &response);
 
 end:
 

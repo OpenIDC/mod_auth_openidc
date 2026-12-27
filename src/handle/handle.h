@@ -156,13 +156,26 @@ apr_byte_t oidc_response_post_preserve_javascript(request_rec *r, const char *lo
 char *oidc_response_make_sid_iss_unique(request_rec *r, const char *sid, const char *issuer);
 int oidc_response_authorization_redirect(request_rec *r, oidc_cfg_t *c, oidc_session_t *session);
 int oidc_response_authorization_post(request_rec *r, oidc_cfg_t *c, oidc_session_t *session);
+
+/* Resolved authentication data. Saving borrows all fields, including the parsed ID token and UserInfo claims. */
+typedef struct oidc_auth_response_t {
+	const char *remote_user;
+	const char *id_token;
+	const oidc_jwt_t *id_token_jwt;
+	oidc_json_t *userinfo_claims;
+	const char *userinfo_jwt;
+	const char *access_token;
+	const char *access_token_type;
+	int expires_in;
+	const char *refresh_token;
+	const char *scope;
+	const char *session_state;
+	const char *state;
+	const char *original_url;
+} oidc_auth_response_t;
+
 apr_byte_t oidc_response_save_in_session(request_rec *r, const oidc_cfg_t *c, oidc_session_t *session,
-					 const oidc_provider_t *provider, const char *remoteUser, const char *id_token,
-					 oidc_jwt_t *id_token_jwt, const char *s_userinfo_claims,
-					 oidc_json_t *userinfo_claims, const char *access_token,
-					 const char *access_token_type, const int expires_in, const char *refresh_token,
-					 const char *scope, const char *session_state, const char *state,
-					 const char *original_url, const char *userinfo_jwt);
+					 const oidc_provider_t *provider, const oidc_auth_response_t *response);
 
 // revoke.c
 int oidc_revoke_session(request_rec *r, const oidc_cfg_t *c);

@@ -826,9 +826,19 @@ START_TEST(test_handle_response_save_in_session_minimal) {
 	jwt->payload.sub = apr_pstrdup(r->pool, "alice");
 	jwt->payload.exp = apr_time_sec(apr_time_now()) + 3600;
 
-	apr_byte_t rc = oidc_response_save_in_session(
-	    r, c, session, provider, "alice", "id-token-serialized", jwt, NULL, NULL, "access-token", "Bearer", 3600,
-	    "refresh-token", "openid profile", NULL, "state-1", "https://www.example.com/protected/", NULL);
+	oidc_auth_response_t response = {
+	    .remote_user = "alice",
+	    .id_token = "id-token-serialized",
+	    .id_token_jwt = jwt,
+	    .access_token = "access-token",
+	    .access_token_type = "Bearer",
+	    .expires_in = 3600,
+	    .refresh_token = "refresh-token",
+	    .scope = "openid profile",
+	    .state = "state-1",
+	    .original_url = "https://www.example.com/protected/",
+	};
+	apr_byte_t rc = oidc_response_save_in_session(r, c, session, provider, &response);
 	ck_assert_int_eq(rc, TRUE);
 	ck_assert_str_eq(session->remote_user, "alice");
 	ck_assert_str_eq(oidc_session_get_access_token(r, session), "access-token");
@@ -862,9 +872,20 @@ START_TEST(test_handle_response_save_in_session_with_userinfo) {
 
 	oidc_json_t *userinfo = json_pack("{s:s,s:s}", "sub", "alice", "email", "alice@example.com");
 
-	apr_byte_t rc = oidc_response_save_in_session(
-	    r, c, session, provider, "alice", "id-token", jwt, "{\"sub\":\"alice\"}", userinfo, "AT", "Bearer", 600,
-	    NULL, "openid", NULL, "state-2", "https://www.example.com/protected/", "userinfo-jwt-here");
+	oidc_auth_response_t response = {
+	    .remote_user = "alice",
+	    .id_token = "id-token",
+	    .id_token_jwt = jwt,
+	    .userinfo_claims = userinfo,
+	    .access_token = "AT",
+	    .access_token_type = "Bearer",
+	    .expires_in = 600,
+	    .scope = "openid",
+	    .state = "state-2",
+	    .original_url = "https://www.example.com/protected/",
+	    .userinfo_jwt = "userinfo-jwt-here",
+	};
+	apr_byte_t rc = oidc_response_save_in_session(r, c, session, provider, &response);
 	ck_assert_int_eq(rc, TRUE);
 
 	oidc_json_t *stored = oidc_session_get_userinfo_claims(r, session);
@@ -897,10 +918,18 @@ START_TEST(test_handle_response_save_in_session_sub_index) {
 	oidc_session_t *s1 = NULL;
 	oidc_session_load(r, &s1);
 	ck_assert_int_eq(oidc_cfg_provider_backchannel_logout_supported_get(provider), 0);
-	ck_assert_int_eq(oidc_response_save_in_session(r, c, s1, provider, "alice", "idt", jwt, NULL, NULL, "AT",
-						       "Bearer", 600, NULL, "openid", NULL, "st",
-						       "https://www.example.com/protected/", NULL),
-			 TRUE);
+	oidc_auth_response_t response = {
+	    .remote_user = "alice",
+	    .id_token = "idt",
+	    .id_token_jwt = jwt,
+	    .access_token = "AT",
+	    .access_token_type = "Bearer",
+	    .expires_in = 600,
+	    .scope = "openid",
+	    .state = "st",
+	    .original_url = "https://www.example.com/protected/",
+	};
+	ck_assert_int_eq(oidc_response_save_in_session(r, c, s1, provider, &response), TRUE);
 	ck_assert_msg(_oidc_strstr(s1->sid, "real-sid@") != NULL, "sid is derived from the sid claim");
 	ck_assert_ptr_null(s1->sub);
 	oidc_session_free(r, s1);
@@ -909,10 +938,7 @@ START_TEST(test_handle_response_save_in_session_sub_index) {
 	ck_assert_ptr_null(oidc_cfg_provider_backchannel_logout_supported_set(r->pool, provider, 1));
 	oidc_session_t *s2 = NULL;
 	oidc_session_load(r, &s2);
-	ck_assert_int_eq(oidc_response_save_in_session(r, c, s2, provider, "alice", "idt", jwt, NULL, NULL, "AT",
-						       "Bearer", 600, NULL, "openid", NULL, "st",
-						       "https://www.example.com/protected/", NULL),
-			 TRUE);
+	ck_assert_int_eq(oidc_response_save_in_session(r, c, s2, provider, &response), TRUE);
 	ck_assert_ptr_nonnull(s2->sub);
 	ck_assert_msg(_oidc_strstr(s2->sub, "alice@") != NULL, "sub index is derived from the sub claim");
 	/* and the secondary index resolves to the session uuid in a cache section of its own */
@@ -933,10 +959,9 @@ START_TEST(test_handle_response_save_in_session_sub_index) {
 	jwt->payload.exp = apr_time_sec(apr_time_now()) + 3600;
 	oidc_session_t *s3 = NULL;
 	oidc_session_load(r, &s3);
-	ck_assert_int_eq(oidc_response_save_in_session(r, c, s3, provider, "carol", "idt", jwt, NULL, NULL, "AT",
-						       "Bearer", 600, NULL, "openid", NULL, "st",
-						       "https://www.example.com/protected/", NULL),
-			 TRUE);
+	response.remote_user = "carol";
+	response.id_token_jwt = jwt;
+	ck_assert_int_eq(oidc_response_save_in_session(r, c, s3, provider, &response), TRUE);
 	ck_assert_ptr_null(s3->sid);
 	ck_assert_str_eq(s3->sub, oidc_response_make_sid_iss_unique(r, "carol", iss));
 	by_sub = NULL;
@@ -2436,9 +2461,15 @@ START_TEST(test_handle_response_save_in_session_session_mgmt) {
 	jwt->payload.sub = apr_pstrdup(r->pool, "alice");
 	jwt->payload.exp = apr_time_sec(apr_time_now()) + 3600;
 
-	apr_byte_t rc = oidc_response_save_in_session(r, c, session, provider, "alice", "id-token", jwt, NULL, NULL,
-						      NULL, NULL, 0, NULL, NULL, "the-session-state", "state-3",
-						      "https://www.example.com/protected/", NULL);
+	oidc_auth_response_t response = {
+	    .remote_user = "alice",
+	    .id_token = "id-token",
+	    .id_token_jwt = jwt,
+	    .session_state = "the-session-state",
+	    .state = "state-3",
+	    .original_url = "https://www.example.com/protected/",
+	};
+	apr_byte_t rc = oidc_response_save_in_session(r, c, session, provider, &response);
 	ck_assert_int_eq(rc, TRUE);
 	ck_assert_str_eq(oidc_session_get_session_state(r, session), "the-session-state");
 	ck_assert_str_eq(oidc_session_get_cookie_domain(r, session), "www.example.com");
@@ -2464,10 +2495,17 @@ START_TEST(test_handle_response_save_in_session_no_session_state) {
 	jwt->payload.sub = apr_pstrdup(r->pool, "alice");
 	jwt->payload.exp = apr_time_sec(apr_time_now()) + 3600;
 
-	apr_byte_t rc =
-	    oidc_response_save_in_session(r, c, session, provider, "alice", "id-token", jwt, NULL, NULL, NULL, NULL, 0,
-					  NULL, NULL, NULL, "state-4", "https://www.example.com/protected/", NULL);
+	oidc_auth_response_t response = {
+	    .remote_user = "alice",
+	    .id_token = "id-token",
+	    .id_token_jwt = jwt,
+	    .state = "state-4",
+	    .original_url = "https://www.example.com/protected/",
+	};
+	apr_byte_t rc = oidc_response_save_in_session(r, c, session, provider, &response);
 	ck_assert_int_eq(rc, TRUE);
+	ck_assert(oidc_session_get_session_expires(r, session) == apr_time_from_sec(jwt->payload.exp));
+	ck_assert_ptr_null(oidc_session_get_session_state(r, session));
 	ck_assert_str_eq(session->remote_user, "alice");
 
 	oidc_jose_jwt_destroy(jwt);
@@ -6097,10 +6135,18 @@ static oidc_session_t *e2e_login_session(request_rec *r, oidc_cfg_t *c, oidc_pro
 		oidc_json_object_set_new(jwt->payload.value.json, "sid", oidc_json_string(sid));
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
-	ck_assert_int_eq(oidc_response_save_in_session(r, c, session, provider, sub, "idt", jwt, NULL, NULL, "AT",
-						       "Bearer", 600, NULL, "openid", NULL, "st",
-						       "https://www.example.com/protected/", NULL),
-			 TRUE);
+	oidc_auth_response_t response = {
+	    .remote_user = sub,
+	    .id_token = "idt",
+	    .id_token_jwt = jwt,
+	    .access_token = "AT",
+	    .access_token_type = "Bearer",
+	    .expires_in = 600,
+	    .scope = "openid",
+	    .state = "st",
+	    .original_url = "https://www.example.com/protected/",
+	};
+	ck_assert_int_eq(oidc_response_save_in_session(r, c, session, provider, &response), TRUE);
 	oidc_jose_jwt_destroy(jwt);
 	return session;
 }
