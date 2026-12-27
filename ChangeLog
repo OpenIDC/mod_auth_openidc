@@ -21,6 +21,9 @@
   metrics about the flushes; it was empty, with a status of 200
 - metrics: the description of oidc_metrics_last_flush_timestamp_seconds tells that it is the last flush of any server
   process, not of the one that serves the request
+- refactor for readability, without a change in behavior: split metrics.c and session.c by concern, group the options of
+  HTTP requests, the results of the token endpoint and the data of an authentication response in structs, and document
+  who owns the memory that is passed around; add DEVELOPING.md, a guide to the source code
 
 12/21/2026
 - security: log only the name of a request header that is removed because this module sets it, not the first 32

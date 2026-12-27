@@ -41,7 +41,7 @@
  */
 
 /*
- * Tests for session/session.c — save/load roundtrips for both the server-cache and the
+ * Tests for session/ — save/load roundtrips for both the server-cache and the
  * (otherwise uncovered) self-contained client-cookie storage backends, plus the
  * access-token / userinfo last-refresh timestamps and a getter/setter roundtrip.
  */
@@ -240,8 +240,8 @@ START_TEST(test_session_cookie_roundtrip) {
 	oidc_cfg_t *c = oidc_test_cfg_get();
 
 	/* switch to the self-contained client-cookie backend: the session contents
-	 * are encrypted into the cookie itself, exercising oidc_session_save_cookie
-	 * and oidc_session_load_cookie */
+	 * are encrypted into the cookie itself, exercising oidc_session_cookie_save
+	 * and oidc_session_cookie_load */
 	c->session_type = OIDC_SESSION_TYPE_CLIENT_COOKIE;
 
 	c->cookie_same_site_session = OIDC_SAMESITE_COOKIE_STRICT;

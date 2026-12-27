@@ -53,6 +53,13 @@ In [metrics/](src/metrics/), `metrics.c` collects process-local samples.
 `storage.c` takes the global mutex to merge samples into shared memory.
 For output changes, start in `json.c`, `prometheus.c` or `status.c`.
 
+In [session/](src/session/), `session.c` manages the session lifecycle and
+decides when to fall back from the server cache to a client cookie.
+`cache.c` manages cache entries and logout indexes. `cookie.c` handles
+self-contained cookies and cookie policy. Both use `payload.c` to encode
+and decode session state. See `claims.c` for claim filtering and `fields.c`
+for the other session getters and setters.
+
 ## Check ownership before keeping a pointer
 
 Memory allocated from `r->pool` lasts at most as long as the request.
