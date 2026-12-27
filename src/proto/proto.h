@@ -208,12 +208,20 @@ int oidc_proto_return_www_authenticate(request_rec *r, const char *error, const 
 apr_byte_t oidc_proto_request_object_param_add(request_rec *r, oidc_cfg_t *cfg, const struct oidc_provider_t *provider,
 					       const char *redirect_uri, apr_table_t *params);
 
-/* assemble the parameters for a request to the authorization endpoint; FALSE when the request must not be sent */
-apr_byte_t oidc_proto_request_auth_params_set(request_rec *r, oidc_cfg_t *cfg, const struct oidc_provider_t *provider,
-					      const char *login_hint, const char *redirect_uri, const char *state,
-					      const oidc_proto_state_t *proto_state, const char *id_token_hint,
-					      const char *code_challenge, const char *auth_request_params,
-					      const char *path_scope, apr_table_t *params);
+/* Borrowed inputs for the authorization endpoint, alongside the protocol state saved for the callback. */
+typedef struct oidc_proto_auth_request_t {
+	const char *redirect_uri;
+	const char *state;
+	const char *login_hint;
+	const char *id_token_hint;
+	const char *code_challenge;
+	const char *auth_request_params;
+	const char *path_scope;
+} oidc_proto_auth_request_t;
+
+apr_byte_t oidc_proto_request_auth_params_set(request_rec *r, oidc_cfg_t *cfg, const oidc_provider_t *provider,
+					      const oidc_proto_auth_request_t *request,
+					      const oidc_proto_state_t *proto_state, apr_table_t *params);
 /* send the assembled parameters to the Pushed Authorization Request endpoint and redirect (RFC 9126) */
 int oidc_proto_request_auth_push(request_rec *r, oidc_cfg_t *cfg, const struct oidc_provider_t *provider,
 				 apr_table_t *params);

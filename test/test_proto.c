@@ -150,8 +150,11 @@ START_TEST(test_proto_authorization_request) {
 	const char *state = "12345";
 
 	/* oidc_request_auth takes the state over and destroys it: each call gets a new one */
-	ck_assert_int_eq(oidc_request_auth(r, c, provider, NULL, redirect_uri, state,
-					   _authorization_request_state(provider), NULL, NULL, NULL, NULL),
+	oidc_proto_auth_request_t request = {
+	    .redirect_uri = redirect_uri,
+	    .state = state,
+	};
+	ck_assert_int_eq(oidc_request_auth(r, c, provider, &request, _authorization_request_state(provider)),
 			 HTTP_MOVED_TEMPORARILY);
 
 	ck_assert_table_str(
@@ -162,8 +165,9 @@ START_TEST(test_proto_authorization_request) {
 
 	/* a PKCE code challenge goes along with its method, and a scope for the path is added to the provider's */
 	apr_table_clear(r->headers_out);
-	ck_assert_int_eq(oidc_request_auth(r, c, provider, NULL, redirect_uri, state,
-					   _authorization_request_state(provider), NULL, "achallenge", NULL, "email"),
+	request.code_challenge = "achallenge";
+	request.path_scope = "email";
+	ck_assert_int_eq(oidc_request_auth(r, c, provider, &request, _authorization_request_state(provider)),
 			 HTTP_MOVED_TEMPORARILY);
 	const char *location = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(_oidc_strstr(location, "&scope=openid%20email&"));
@@ -174,8 +178,8 @@ START_TEST(test_proto_authorization_request) {
 	/* the scope for the path alone when the provider's is empty */
 	oidc_cfg_provider_scope_set(r->pool, provider, "");
 	apr_table_clear(r->headers_out);
-	ck_assert_int_eq(oidc_request_auth(r, c, provider, NULL, redirect_uri, state,
-					   _authorization_request_state(provider), NULL, NULL, NULL, "email"),
+	request.code_challenge = NULL;
+	ck_assert_int_eq(oidc_request_auth(r, c, provider, &request, _authorization_request_state(provider)),
 			 HTTP_MOVED_TEMPORARILY);
 	ck_assert_ptr_nonnull(_oidc_strstr(apr_table_get(r->headers_out, "Location"), "&scope=email&"));
 }
@@ -4627,8 +4631,11 @@ START_TEST(test_proto_request_auth_par_redirect) {
 	oidc_proto_state_set_response_type(ps, OIDC_PROTO_RESPONSE_TYPE_CODE);
 	oidc_proto_state_set_timestamp_now(ps);
 
-	int rc =
-	    oidc_request_auth(r, c, provider, NULL, "https://rp.example.com/cb", "state-1", ps, NULL, NULL, NULL, NULL);
+	oidc_proto_auth_request_t request = {
+	    .redirect_uri = "https://rp.example.com/cb",
+	    .state = "state-1",
+	};
+	int rc = oidc_request_auth(r, c, provider, &request, ps);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(loc);
@@ -4668,6 +4675,11 @@ START_TEST(test_proto_request_auth_par_refused) {
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 	oidc_cfg_provider_auth_request_method_int_set(provider, OIDC_AUTH_REQUEST_METHOD_PAR);
 
+	oidc_proto_auth_request_t request = {
+	    .redirect_uri = "https://rp.example.com/cb",
+	    .state = "state-par-refused",
+	};
+
 	for (size_t i = 0; i < sizeof(bodies) / sizeof(bodies[0]); i++) {
 		oidc_test_http_response_t resp = {
 		    .status_code = 201, .content_type = "application/json", .body = bodies[i]};
@@ -4676,8 +4688,7 @@ START_TEST(test_proto_request_auth_par_refused) {
 		oidc_cfg_provider_pushed_authorization_request_endpoint_url_set(
 		    r->pool, provider, oidc_test_http_server_url(srv, r->pool));
 		apr_table_unset(r->headers_out, "Location");
-		int rc = oidc_request_auth(r, c, provider, NULL, "https://rp.example.com/cb", "state-par-refused",
-					   e2e_make_proto_state(r), NULL, NULL, NULL, NULL);
+		int rc = oidc_request_auth(r, c, provider, &request, e2e_make_proto_state(r));
 		ck_assert_msg(rc == HTTP_INTERNAL_SERVER_ERROR, "%s: %d", bodies[i], rc);
 		ck_assert_msg(apr_table_get(r->headers_out, "Location") == NULL, "%s: %s", bodies[i],
 			      apr_table_get(r->headers_out, "Location"));
@@ -4699,17 +4710,16 @@ START_TEST(test_proto_request_auth_par_refused) {
 	apr_array_header_t *fixture_keys = (apr_array_header_t *)oidc_cfg_private_keys_get(c);
 	c->private_keys = NULL;
 	apr_table_unset(r->headers_out, "Location");
-	ck_assert_int_eq(oidc_request_auth(r, c, provider, NULL, "https://rp.example.com/cb", "state-par-noauth",
-					   e2e_make_proto_state(r), NULL, NULL, NULL, NULL),
+	request.state = "state-par-noauth";
+	ck_assert_int_eq(oidc_request_auth(r, c, provider, &request, e2e_make_proto_state(r)),
 			 HTTP_INTERNAL_SERVER_ERROR);
 	c->private_keys = fixture_keys;
 	ck_assert_ptr_null(apr_table_get(r->headers_out, "Location"));
 
 	oidc_cfg_provider_client_secret_set(r->pool, provider, "par-client-secret");
 	ck_assert_ptr_null(oidc_cfg_provider_token_endpoint_auth_set(r->pool, c, provider, "client_secret_basic"));
-	ck_assert_int_eq(oidc_request_auth(r, c, provider, NULL, "https://rp.example.com/cb", "state-par-ok",
-					   e2e_make_proto_state(r), NULL, NULL, NULL, NULL),
-			 HTTP_MOVED_TEMPORARILY);
+	request.state = "state-par-ok";
+	ck_assert_int_eq(oidc_request_auth(r, c, provider, &request, e2e_make_proto_state(r)), HTTP_MOVED_TEMPORARILY);
 	ck_assert_int_eq(oidc_test_http_server_request_count(srv), 1);
 	ck_assert_ptr_nonnull(_oidc_strstr(oidc_test_http_server_wait(srv)->body, "state=state-par-ok"));
 	oidc_test_http_server_stop(srv);
@@ -4782,8 +4792,11 @@ START_TEST(test_proto_request_auth_with_request_object_none) {
 	oidc_cfg_provider_request_object_set(r->pool, provider, "{\"crypto\":{\"sign_alg\":\"none\"}}");
 
 	oidc_proto_state_t *ps = e2e_make_proto_state(r);
-	int rc = oidc_request_auth(r, c, provider, NULL, "https://www.example.com/protected/", "state-ro-1", ps, NULL,
-				   NULL, NULL, NULL);
+	oidc_proto_auth_request_t request = {
+	    .redirect_uri = "https://www.example.com/protected/",
+	    .state = "state-ro-1",
+	};
+	int rc = oidc_request_auth(r, c, provider, &request, ps);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(loc);
@@ -4808,8 +4821,11 @@ START_TEST(test_proto_request_auth_with_request_object_rs256) {
 	oidc_cfg_provider_request_object_set(r->pool, provider, "{\"crypto\":{\"sign_alg\":\"RS256\"}}");
 
 	oidc_proto_state_t *ps = e2e_make_proto_state(r);
-	int rc = oidc_request_auth(r, c, provider, NULL, "https://www.example.com/protected/", "state-ro-2", ps, NULL,
-				   NULL, NULL, NULL);
+	oidc_proto_auth_request_t request = {
+	    .redirect_uri = "https://www.example.com/protected/",
+	    .state = "state-ro-2",
+	};
+	int rc = oidc_request_auth(r, c, provider, &request, ps);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(loc);
@@ -4823,8 +4839,11 @@ static const char *e2e_request_object_location(request_rec *r, oidc_cfg_t *c, oi
 					       const char *request_object_config, const char *state) {
 	oidc_cfg_provider_request_object_set(r->pool, provider, request_object_config);
 	oidc_proto_state_t *ps = e2e_make_proto_state(r);
-	int rc = oidc_request_auth(r, c, provider, NULL, "https://www.example.com/protected/", state, ps, NULL, NULL,
-				   NULL, NULL);
+	oidc_proto_auth_request_t request = {
+	    .redirect_uri = "https://www.example.com/protected/",
+	    .state = state,
+	};
+	int rc = oidc_request_auth(r, c, provider, &request, ps);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(loc);
@@ -4839,8 +4858,12 @@ static void e2e_request_object_refused(request_rec *r, oidc_cfg_t *c, oidc_provi
 	oidc_proto_state_t *ps = e2e_make_proto_state(r);
 	/* the request_rec is shared by the calls of a test: a redirect of an earlier one is no answer to this one */
 	apr_table_unset(r->headers_out, "Location");
-	int rc = oidc_request_auth(r, c, provider, NULL, "https://www.example.com/protected/", state, ps, NULL, NULL,
-				   "acr_values=urn:mfa", NULL);
+	oidc_proto_auth_request_t request = {
+	    .redirect_uri = "https://www.example.com/protected/",
+	    .state = state,
+	    .auth_request_params = "acr_values=urn:mfa",
+	};
+	int rc = oidc_request_auth(r, c, provider, &request, ps);
 	ck_assert_msg(rc == HTTP_INTERNAL_SERVER_ERROR, "%s: the request must be refused, got %d", state, rc);
 	ck_assert_msg(apr_table_get(r->headers_out, "Location") == NULL, "%s: no request may be sent: %s", state,
 		      apr_table_get(r->headers_out, "Location"));
@@ -4958,8 +4981,11 @@ START_TEST(test_proto_request_auth_with_request_object_encrypted_symmetric) {
 					     "{\"crypto\":{\"sign_alg\":\"none\",\"crypt_alg\":\"A128KW\"}}");
 
 	oidc_proto_state_t *ps = e2e_make_proto_state(r);
-	int rc = oidc_request_auth(r, c, provider, NULL, "https://www.example.com/protected/", "state-ro-enc-1", ps,
-				   NULL, NULL, NULL, NULL);
+	oidc_proto_auth_request_t request = {
+	    .redirect_uri = "https://www.example.com/protected/",
+	    .state = "state-ro-enc-1",
+	};
+	int rc = oidc_request_auth(r, c, provider, &request, ps);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(loc);
@@ -5006,8 +5032,11 @@ START_TEST(test_proto_request_auth_with_request_object_encrypted_rsa) {
 					     "\"crypt_enc\":\"A128CBC-HS256\"}}");
 
 	oidc_proto_state_t *ps = e2e_make_proto_state(r);
-	int rc = oidc_request_auth(r, c, provider, NULL, "https://www.example.com/protected/", "state-ro-enc-2", ps,
-				   NULL, NULL, NULL, NULL);
+	oidc_proto_auth_request_t request = {
+	    .redirect_uri = "https://www.example.com/protected/",
+	    .state = "state-ro-enc-2",
+	};
+	int rc = oidc_request_auth(r, c, provider, &request, ps);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(loc);
@@ -5090,9 +5119,12 @@ START_TEST(test_proto_request_object_claims) {
 				 "\"crypto\":{\"sign_alg\":\"HS256\"}}",
 				 cases[i].ttl));
 		apr_table_unset(r->headers_out, "Location");
-		ck_assert_int_eq(oidc_request_auth(r, c, provider, NULL, "https://www.example.com/protected/",
-						   apr_psprintf(r->pool, "state-ro-claims-%d", (int)i),
-						   e2e_make_proto_state(r), NULL, NULL, "acr_values=urn:mfa", NULL),
+		oidc_proto_auth_request_t request = {
+		    .redirect_uri = "https://www.example.com/protected/",
+		    .state = apr_psprintf(r->pool, "state-ro-claims-%d", (int)i),
+		    .auth_request_params = "acr_values=urn:mfa",
+		};
+		ck_assert_int_eq(oidc_request_auth(r, c, provider, &request, e2e_make_proto_state(r)),
 				 HTTP_MOVED_TEMPORARILY);
 		const char *loc = apr_table_get(r->headers_out, "Location");
 		ck_assert_ptr_nonnull(loc);
@@ -5365,8 +5397,12 @@ START_TEST(test_proto_auth_request_params_cannot_duplicate_ours) {
 	/* auth_request_params arrives with the request: a key that duplicates one this module
 	 * sets itself must be dropped rather than sent alongside ours, since RFC 6749 3.1 does
 	 * not allow the parameter twice and the provider decides which one wins */
-	int rc = oidc_request_auth(r, c, provider, NULL, "https://www.example.com/protected/", "state-dup", ps, NULL,
-				   NULL, "redirect_uri=https%3A%2F%2Fevil.example%2Fcb&acr_values=loa3", NULL);
+	oidc_proto_auth_request_t request = {
+	    .redirect_uri = "https://www.example.com/protected/",
+	    .state = "state-dup",
+	    .auth_request_params = "redirect_uri=https%3A%2F%2Fevil.example%2Fcb&acr_values=loa3",
+	};
+	int rc = oidc_request_auth(r, c, provider, &request, ps);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(loc);
@@ -5396,8 +5432,11 @@ START_TEST(test_proto_auth_request_params_configured) {
 	r->args = "login_hint=alice%40example.com";
 
 	oidc_proto_state_t *ps = e2e_make_proto_state(r);
-	int rc = oidc_request_auth(r, c, provider, NULL, "https://www.example.com/protected/", "state-cfgparams", ps,
-				   NULL, NULL, NULL, NULL);
+	oidc_proto_auth_request_t request = {
+	    .redirect_uri = "https://www.example.com/protected/",
+	    .state = "state-cfgparams",
+	};
+	int rc = oidc_request_auth(r, c, provider, &request, ps);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(loc);
@@ -5429,8 +5468,11 @@ START_TEST(test_proto_auth_request_params_configured_forward_of_ours) {
 		  "login_hint=a.user.with.a.rather.long.name%40example.com";
 
 	oidc_proto_state_t *ps = e2e_make_proto_state(r);
-	int rc = oidc_request_auth(r, c, provider, NULL, "https://www.example.com/protected/", "state-cfg-fwd", ps,
-				   NULL, NULL, NULL, NULL);
+	oidc_proto_auth_request_t request = {
+	    .redirect_uri = "https://www.example.com/protected/",
+	    .state = "state-cfg-fwd",
+	};
+	int rc = oidc_request_auth(r, c, provider, &request, ps);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(loc);
@@ -5462,8 +5504,11 @@ START_TEST(test_proto_auth_request_params_repeated_key) {
 								     "resource=urn:example:a&resource=urn:example:b"));
 
 	oidc_proto_state_t *ps = e2e_make_proto_state(r);
-	int rc = oidc_request_auth(r, c, provider, NULL, "https://www.example.com/protected/", "state-repeated", ps,
-				   NULL, NULL, NULL, NULL);
+	oidc_proto_auth_request_t request = {
+	    .redirect_uri = "https://www.example.com/protected/",
+	    .state = "state-repeated",
+	};
+	int rc = oidc_request_auth(r, c, provider, &request, ps);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(loc);
@@ -5489,8 +5534,12 @@ START_TEST(test_proto_auth_request_params_across_directives) {
 	ck_assert_ptr_null(oidc_cfg_provider_auth_request_params_set(r->pool, provider, "resource=urn:example:global"));
 
 	oidc_proto_state_t *ps = e2e_make_proto_state(r);
-	int rc = oidc_request_auth(r, c, provider, NULL, "https://www.example.com/protected/", "state-across", ps, NULL,
-				   NULL, "resource=urn:example:path&state=evil", NULL);
+	oidc_proto_auth_request_t request = {
+	    .redirect_uri = "https://www.example.com/protected/",
+	    .state = "state-across",
+	    .auth_request_params = "resource=urn:example:path&state=evil",
+	};
+	int rc = oidc_request_auth(r, c, provider, &request, ps);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(loc);
@@ -5546,8 +5595,12 @@ START_TEST(test_proto_auth_request_params_forward_once) {
 	const char *auth_request_params = apr_array_pstrcat(r->pool, pairs, OIDC_CHAR_AMP);
 
 	oidc_proto_state_t *ps = e2e_make_proto_state(r);
-	int rc = oidc_request_auth(r, c, provider, NULL, "https://www.example.com/protected/", "state-fwd-once", ps,
-				   NULL, NULL, auth_request_params, NULL);
+	oidc_proto_auth_request_t request = {
+	    .redirect_uri = "https://www.example.com/protected/",
+	    .state = "state-fwd-once",
+	    .auth_request_params = auth_request_params,
+	};
+	int rc = oidc_request_auth(r, c, provider, &request, ps);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(loc);
@@ -5579,8 +5632,12 @@ START_TEST(test_proto_auth_request_params_configured_override_last_wins) {
 	ck_assert_ptr_null(oidc_cfg_provider_auth_request_params_set(r->pool, provider, configured));
 
 	oidc_proto_state_t *ps = e2e_make_proto_state(r);
-	int rc = oidc_request_auth(r, c, provider, NULL, "https://www.example.com/protected/", "state-last-wins", ps,
-				   NULL, NULL, "scope=evil&resource=urn:example:c", NULL);
+	oidc_proto_auth_request_t request = {
+	    .redirect_uri = "https://www.example.com/protected/",
+	    .state = "state-last-wins",
+	    .auth_request_params = "scope=evil&resource=urn:example:c",
+	};
+	int rc = oidc_request_auth(r, c, provider, &request, ps);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(loc);
@@ -5612,8 +5669,11 @@ START_TEST(test_proto_request_auth_par_failures) {
 
 	/* PAR is requested but the provider metadata never carried a PAR endpoint */
 	oidc_proto_state_t *ps = e2e_make_proto_state(r);
-	int rc = oidc_request_auth(r, c, provider, NULL, "https://www.example.com/protected/", "state-par-1", ps, NULL,
-				   NULL, NULL, NULL);
+	oidc_proto_auth_request_t request = {
+	    .redirect_uri = "https://www.example.com/protected/",
+	    .state = "state-par-1",
+	};
+	int rc = oidc_request_auth(r, c, provider, &request, ps);
 	ck_assert_int_eq(rc, HTTP_INTERNAL_SERVER_ERROR);
 
 	/* an endpoint that answers with an OAuth error object */
@@ -5625,8 +5685,8 @@ START_TEST(test_proto_request_auth_par_failures) {
 	    r->pool, provider, oidc_test_http_server_url(srv, r->pool)));
 
 	ps = e2e_make_proto_state(r);
-	rc = oidc_request_auth(r, c, provider, NULL, "https://www.example.com/protected/", "state-par-2", ps, NULL,
-			       NULL, NULL, NULL);
+	request.state = "state-par-2";
+	rc = oidc_request_auth(r, c, provider, &request, ps);
 	ck_assert_int_eq(rc, HTTP_INTERNAL_SERVER_ERROR);
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
@@ -5644,8 +5704,11 @@ START_TEST(test_proto_request_auth_post_html) {
 	oidc_cfg_provider_auth_request_method_int_set(provider, OIDC_AUTH_REQUEST_METHOD_POST);
 
 	oidc_proto_state_t *ps = e2e_make_proto_state(r);
-	int rc = oidc_request_auth(r, c, provider, NULL, "https://www.example.com/protected/", "state-1", ps, NULL,
-				   NULL, NULL, NULL);
+	oidc_proto_auth_request_t request = {
+	    .redirect_uri = "https://www.example.com/protected/",
+	    .state = "state-1",
+	};
+	int rc = oidc_request_auth(r, c, provider, &request, ps);
 	/* POST returns OK with an auto-submitting form rather than a 302 redirect */
 	ck_assert_int_eq(rc, OK);
 	ck_assert_table_unset(r->headers_out, "Location");
@@ -5664,8 +5727,11 @@ START_TEST(test_proto_request_auth_no_client_id) {
 	 * see that it does, since its caller does not release it either */
 	oidc_proto_state_t *ps = e2e_make_proto_state(r);
 	json_incref((json_t *)ps);
-	int rc = oidc_request_auth(r, c, provider, NULL, "https://www.example.com/protected/", "state-1", ps, NULL,
-				   NULL, NULL, NULL);
+	oidc_proto_auth_request_t request = {
+	    .redirect_uri = "https://www.example.com/protected/",
+	    .state = "state-1",
+	};
+	int rc = oidc_request_auth(r, c, provider, &request, ps);
 	ck_assert_int_eq(rc, HTTP_INTERNAL_SERVER_ERROR);
 	ck_assert_int_eq((int)((json_t *)ps)->refcount, 1);
 	oidc_proto_state_destroy(ps);
@@ -5685,8 +5751,11 @@ START_TEST(test_proto_request_auth_unknown_method) {
 	/* the state is released here too, see test_proto_request_auth_no_client_id */
 	oidc_proto_state_t *ps = e2e_make_proto_state(r);
 	json_incref((json_t *)ps);
-	int rc = oidc_request_auth(r, c, provider, NULL, "https://www.example.com/protected/", "state-1", ps, NULL,
-				   NULL, NULL, NULL);
+	oidc_proto_auth_request_t request = {
+	    .redirect_uri = "https://www.example.com/protected/",
+	    .state = "state-1",
+	};
+	int rc = oidc_request_auth(r, c, provider, &request, ps);
 	ck_assert_int_eq(rc, HTTP_INTERNAL_SERVER_ERROR);
 	ck_assert_int_eq((int)((json_t *)ps)->refcount, 1);
 	oidc_proto_state_destroy(ps);
@@ -6541,8 +6610,11 @@ START_TEST(test_proto_request_auth_with_copy_and_remove_from_request) {
 	    r->pool, provider, "{\"crypto\":{\"sign_alg\":\"RS256\"},\"copy_and_remove_from_request\":[\"state\"]}");
 
 	oidc_proto_state_t *ps = e2e_make_proto_state(r);
-	int rc = oidc_request_auth(r, c, provider, NULL, "https://www.example.com/protected/", "state-to-strip", ps,
-				   NULL, NULL, NULL, NULL);
+	oidc_proto_auth_request_t request = {
+	    .redirect_uri = "https://www.example.com/protected/",
+	    .state = "state-to-strip",
+	};
+	int rc = oidc_request_auth(r, c, provider, &request, ps);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(loc);
@@ -6565,8 +6637,12 @@ static oidc_json_t *e2e_request_object_copy_params_payload(request_rec *r) {
 					     "\"copy_from_request\":[\"client_ref\",\"state\"]}");
 
 	oidc_proto_state_t *ps = e2e_make_proto_state(r);
-	int rc = oidc_request_auth(r, c, provider, NULL, "https://www.example.com/protected/", "98765", ps, NULL, NULL,
-				   "client_ref=1234", NULL);
+	oidc_proto_auth_request_t request = {
+	    .redirect_uri = "https://www.example.com/protected/",
+	    .state = "98765",
+	    .auth_request_params = "client_ref=1234",
+	};
+	int rc = oidc_request_auth(r, c, provider, &request, ps);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(loc);

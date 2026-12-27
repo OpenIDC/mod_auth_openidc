@@ -240,18 +240,16 @@ static int oidc_request_auth_send_get(request_rec *r, const struct oidc_provider
 /*
  * send an OpenID Connect authorization request to the specified provider
  */
-int oidc_request_auth(request_rec *r, oidc_cfg_t *cfg, const struct oidc_provider_t *provider, const char *login_hint,
-		      const char *redirect_uri, const char *state, oidc_proto_state_t *proto_state,
-		      const char *id_token_hint, const char *code_challenge, const char *auth_request_params,
-		      const char *path_scope) {
+int oidc_request_auth(request_rec *r, oidc_cfg_t *cfg, const oidc_provider_t *provider,
+		      const oidc_proto_auth_request_t *request, oidc_proto_state_t *proto_state) {
 	int rv;
 
-	/* log some stuff */
 	oidc_debug(r,
 		   "enter, issuer=%s, redirect_uri=%s, state=%s, proto_state=%s, code_challenge=%s, "
 		   "auth_request_params=%s, path_scope=%s",
-		   oidc_cfg_provider_issuer_get(provider), redirect_uri, state,
-		   oidc_proto_state_to_string(r, proto_state), code_challenge, auth_request_params, path_scope);
+		   oidc_cfg_provider_issuer_get(provider), request->redirect_uri, request->state,
+		   oidc_proto_state_to_string(r, proto_state), request->code_challenge, request->auth_request_params,
+		   request->path_scope);
 
 	if (oidc_cfg_provider_client_id_get(provider) == NULL) {
 		oidc_error(r, "no Client ID set for the provider: perhaps you are accessing an endpoint protected with "
@@ -260,11 +258,8 @@ int oidc_request_auth(request_rec *r, oidc_cfg_t *cfg, const struct oidc_provide
 		return HTTP_INTERNAL_SERVER_ERROR;
 	}
 
-	/* assemble parameters to call the authorization endpoint */
 	apr_table_t *params = apr_table_make(r->pool, 4);
-	if (oidc_proto_request_auth_params_set(r, cfg, provider, login_hint, redirect_uri, state, proto_state,
-					       id_token_hint, code_challenge, auth_request_params, path_scope,
-					       params) == FALSE) {
+	if (oidc_proto_request_auth_params_set(r, cfg, provider, request, proto_state, params) == FALSE) {
 		oidc_proto_state_destroy(proto_state);
 		return HTTP_INTERNAL_SERVER_ERROR;
 	}
@@ -287,16 +282,26 @@ int oidc_request_auth(request_rec *r, oidc_cfg_t *cfg, const struct oidc_provide
 		return HTTP_INTERNAL_SERVER_ERROR;
 	}
 
-	/* cleanup */
 	oidc_proto_state_destroy(proto_state);
 
-	/* no cache */
 	oidc_http_hdr_err_out_add(r, OIDC_HTTP_HDR_CACHE_CONTROL, "no-cache, no-store, max-age=0");
 
-	/* log our exit code */
 	oidc_debug(r, "return: %d", rv);
 
 	return rv;
+}
+
+/* PKCE applies to flows that return an authorization code. */
+static apr_byte_t oidc_request_prepare_pkce(request_rec *r, const oidc_provider_t *provider, char **pkce_state,
+					    char **code_challenge) {
+	if (!oidc_util_spaced_string_contains(r->pool, oidc_cfg_provider_response_type_get(provider), OIDC_PROTO_CODE))
+		return TRUE;
+	const oidc_proto_pkce_t *pkce = oidc_proto_profile_pkce_get(provider);
+	if (pkce == &oidc_pkce_none)
+		return TRUE;
+	if (pkce->state(r, pkce_state) == FALSE)
+		return FALSE;
+	return pkce->challenge(r, *pkce_state, code_challenge);
 }
 
 /*
@@ -344,20 +349,9 @@ int oidc_request_authenticate_user(request_rec *r, oidc_cfg_t *c, oidc_provider_
 	char *pkce_state = NULL;
 	char *code_challenge = NULL;
 
-	if ((oidc_util_spaced_string_contains(r->pool, oidc_cfg_provider_response_type_get(provider),
-					      OIDC_PROTO_CODE) == TRUE) &&
-	    (oidc_proto_profile_pkce_get(provider) != &oidc_pkce_none)) {
+	if (oidc_request_prepare_pkce(r, provider, &pkce_state, &code_challenge) == FALSE)
+		return HTTP_INTERNAL_SERVER_ERROR;
 
-		/* generate the code verifier value that correlates authorization requests and code exchange requests */
-		if (oidc_proto_profile_pkce_get(provider)->state(r, &pkce_state) == FALSE)
-			return HTTP_INTERNAL_SERVER_ERROR;
-
-		/* generate the PKCE code challenge */
-		if (oidc_proto_profile_pkce_get(provider)->challenge(r, pkce_state, &code_challenge) == FALSE)
-			return HTTP_INTERNAL_SERVER_ERROR;
-	}
-
-	/* create the state between request/response */
 	oidc_proto_state_t *proto_state = oidc_proto_state_new();
 	oidc_proto_state_set_original_url(proto_state, original_url);
 
@@ -406,9 +400,16 @@ int oidc_request_authenticate_user(request_rec *r, oidc_cfg_t *c, oidc_provider_
 		return HTTP_INTERNAL_SERVER_ERROR;
 	}
 
-	/* send off to the OpenID Connect Provider */
-	rc = oidc_request_auth(r, c, provider, login_hint, oidc_util_url_redirect_uri(r, c), state, proto_state,
-			       id_token_hint, code_challenge, auth_request_params, path_scope);
+	const oidc_proto_auth_request_t request = {
+	    .redirect_uri = oidc_util_url_redirect_uri(r, c),
+	    .state = state,
+	    .login_hint = login_hint,
+	    .id_token_hint = id_token_hint,
+	    .code_challenge = code_challenge,
+	    .auth_request_params = auth_request_params,
+	    .path_scope = path_scope,
+	};
+	rc = oidc_request_auth(r, c, provider, &request, proto_state);
 
 	OIDC_METRICS_TIMING_ADD(r, c, OM_AUTHN_REQUEST);
 
