@@ -8394,10 +8394,11 @@ START_TEST(test_handle_refresh_grant_cache_hit) {
 	oidc_session_set_refresh_token(r, session, "RT-CACHED");
 
 	/* first call hits the token endpoint and populates the refresh-token cache */
-	oidc_test_http_response_t resp = {.status_code = 200,
-					  .content_type = "application/json",
-					  .body = "{\"access_token\":\"AT-FRESH\",\"token_type\":\"Bearer\","
-						  "\"expires_in\":3600,\"refresh_token\":\"RT-CACHED\"}"};
+	oidc_test_http_response_t resp = {
+	    .status_code = 200,
+	    .content_type = "application/json",
+	    .body = "{\"access_token\":\"AT-FRESH\",\"token_type\":\"Bearer\","
+		    "\"expires_in\":3600,\"refresh_token\":\"RT-CACHED\",\"scope\":\"openid\"}"};
 	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
 	ck_assert_ptr_nonnull(srv);
 	oidc_cfg_provider_token_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
@@ -8415,10 +8416,14 @@ START_TEST(test_handle_refresh_grant_cache_hit) {
 	oidc_cfg_provider_token_endpoint_url_set(r->pool, provider,
 						 apr_psprintf(r->pool, "http://127.0.0.1:%d/token", free_port));
 
+	/* the session of a parallel request still has the scope of before the refresh */
+	oidc_session_set_scope(r, session, "openid profile");
+
 	char *new_at = NULL, *new_att = NULL;
 	ck_assert_int_eq(oidc_refresh_token_grant(r, c, session, provider, &new_at, &new_att, NULL), TRUE);
 	ck_assert_str_eq(new_at, "AT-FRESH");
 	ck_assert_str_eq(new_att, "Bearer");
+	ck_assert_str_eq(oidc_session_get_scope(r, session), "openid");
 
 	oidc_session_free(r, session);
 }

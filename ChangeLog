@@ -13,6 +13,8 @@
 - refresh: when the response to a refresh token request has no (optional) expires_in, assume that the new access token
   lives as long as the previous one; the session kept the expiry of the previous access token, so that with
   OIDCRefreshAccessTokenBeforeExpiry every request refreshed again once that had passed
+- refresh: a request that uses the result of a refresh that a parallel request did also stores the scope that came with
+  it; it stored the new access token with the scope of before the refresh
 
 12/21/2026
 - security: log only the name of a request header that is removed because this module sets it, not the first 32
