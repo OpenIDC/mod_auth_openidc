@@ -4930,6 +4930,34 @@ START_TEST(test_handle_mod_validate_redirect_url_slash_backslash) {
 }
 END_TEST
 
+/* leading whitespace does not hide a network-path reference: "<space>//host" parses as a path without a
+ * hostname, but a browser strips the whitespace from the Location header and goes to that host; it is
+ * refused, also when it matches OIDCRedirectURLsAllowed */
+START_TEST(test_handle_mod_validate_redirect_url_leading_whitespace) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *c = oidc_test_cfg_get();
+	static const char *const urls[] = {" //evil.example.org/", "\t//evil.example.org/", " /\\evil.example.org/",
+					   " https://evil.example.org/", NULL};
+
+	/* the first pass is without OIDCRedirectURLsAllowed, the second one with an expression that matches */
+	for (int pass = 0; pass < 2; pass++) {
+		if (pass == 1) {
+			cmd_parms *cmd = oidc_test_cmd_get(OIDCRedirectURLsAllowed);
+			ck_assert_ptr_null(oidc_cmd_redirect_urls_allowed_set(cmd, NULL, "evil\\.example\\.org"));
+		}
+		for (int i = 0; urls[i] != NULL; i++) {
+			char *err_str = NULL;
+			char *err_desc = NULL;
+			ck_assert_msg(oidc_redirect_url_validate(r, c, urls[i], OIDC_REDIRECT_URL_SAME_HOST, &err_str,
+								 &err_desc) == FALSE,
+				      "pass %d: \"%s\" was accepted", pass, urls[i]);
+			/* which check refuses it depends on how this version of APR parses it */
+			ck_assert_ptr_nonnull(err_str);
+		}
+	}
+}
+END_TEST
+
 /*
  * Tests for handle/revoke.c — oidc_revoke_session and oidc_revoke_at_cache_remove.
  */
@@ -8711,6 +8739,7 @@ int main(void) {
 	tcase_add_test(mod_main, test_handle_mod_get_provider_from_session_unknown_issuer);
 	tcase_add_test(mod_main, test_handle_mod_original_request_method_discovery_response);
 	tcase_add_test(mod_main, test_handle_mod_validate_redirect_url_slash_backslash);
+	tcase_add_test(mod_main, test_handle_mod_validate_redirect_url_leading_whitespace);
 
 	TCase *logout = tcase_create("logout");
 	tcase_add_checked_fixture(logout, oidc_test_setup, oidc_test_teardown);
