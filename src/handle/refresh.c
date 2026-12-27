@@ -394,6 +394,26 @@ static void oidc_refresh_token_grant_apply_id_token(request_rec *r, oidc_cfg_t *
 }
 
 /*
+ * store when the refreshed access token expires; must be called before the refresh timestamp is updated.
+ *
+ * expires_in is optional (RFC 6749 5.1). Without it the new token gets the lifetime of the previous one: the expiry of
+ * the previous token would be in the past soon, so that every request refreshes, and without any expiry
+ * OIDCRefreshAccessTokenBeforeExpiry fails the request.
+ */
+static void oidc_refresh_token_grant_set_expires(request_rec *r, oidc_session_t *session, int expires_in) {
+	if (expires_in < 0) {
+		const apr_time_t t_expires = oidc_session_get_access_token_expires(r, session);
+		const apr_time_t t_obtained = oidc_session_get_access_token_last_refresh(r, session);
+		if ((t_expires <= 0) || (t_obtained <= 0) || (t_expires < t_obtained))
+			return;
+		const apr_time_t lifetime = apr_time_sec(t_expires - t_obtained);
+		expires_in = (lifetime > INT_MAX) ? INT_MAX : (int)lifetime;
+		oidc_debug(r, "no expires_in in the refresh response: using the lifetime of the previous access token");
+	}
+	oidc_session_set_access_token_expires(r, session, expires_in);
+}
+
+/*
  * execute refresh token grant to refresh the existing access token
  */
 apr_byte_t oidc_refresh_token_grant(request_rec *r, oidc_cfg_t *c, oidc_session_t *session,
@@ -425,7 +445,7 @@ apr_byte_t oidc_refresh_token_grant(request_rec *r, oidc_cfg_t *c, oidc_session_
 	/* store the new access_token in the session and discard the old one */
 	oidc_session_set_access_token(r, session, s_access_token);
 	oidc_session_set_access_token_type(r, session, s_token_type);
-	oidc_session_set_access_token_expires(r, session, expires_in);
+	oidc_refresh_token_grant_set_expires(r, session, expires_in);
 
 	/* reset the access token refresh timestamp */
 	oidc_session_set_access_token_last_refresh(r, session, ts);

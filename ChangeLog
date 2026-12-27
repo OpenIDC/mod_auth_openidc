@@ -10,6 +10,9 @@
 - refresh: a response to a refresh token request without an access token, e.g. the 503 with a JSON body of a gateway in
   front of the provider, is a failed refresh, so that the configured error action is taken; it removed the access token
   from the session and the request went on to the application without one
+- refresh: when the response to a refresh token request has no (optional) expires_in, assume that the new access token
+  lives as long as the previous one; the session kept the expiry of the previous access token, so that with
+  OIDCRefreshAccessTokenBeforeExpiry every request refreshed again once that had passed
 
 12/21/2026
 - security: log only the name of a request header that is removed because this module sets it, not the first 32

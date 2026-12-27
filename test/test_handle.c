@@ -1485,6 +1485,55 @@ START_TEST(test_handle_refresh_before_expiry_due_paths) {
 }
 END_TEST
 
+/* a refresh response without expires_in: the new access token gets the lifetime of the previous one */
+START_TEST(test_handle_refresh_grant_no_expires_in) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_provider_t *provider = oidc_cfg_provider_get(c);
+	oidc_session_t *session = NULL;
+	oidc_session_load(r, &session);
+	apr_byte_t needs_save = FALSE;
+
+	oidc_test_http_response_t resp = {.status_code = 200,
+					  .content_type = "application/json",
+					  .body = "{\"access_token\":\"AT-NOEXP\",\"token_type\":\"Bearer\","
+						  "\"refresh_token\":\"RT-NOEXP-2\"}"};
+	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
+	ck_assert_ptr_nonnull(srv);
+	oidc_cfg_provider_token_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
+	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
+	oidc_cfg_provider_scope_set(r->pool, provider, "openid");
+
+	/* obtained 570 seconds ago with a lifetime of 600 seconds: due */
+	oidc_session_set_issuer(r, session, "https://idp.example.com");
+	oidc_session_set_refresh_token(r, session, "RT-NOEXP");
+	oidc_session_set_access_token_last_refresh(r, session, apr_time_now() - apr_time_from_sec(570));
+	oidc_session_set_access_token_expires(r, session, 30);
+	ck_assert_int_eq(oidc_refresh_access_token_when_due(r, c, session, 60, -1, &needs_save), TRUE);
+	ck_assert_str_eq(oidc_session_get_access_token(r, session), "AT-NOEXP");
+	(void)oidc_test_http_server_wait(srv);
+	oidc_test_http_server_stop(srv);
+
+	/* the timestamps are in seconds: allow for rounding and for a slow run */
+	apr_time_t ttl = apr_time_sec(oidc_session_get_access_token_expires(r, session) - apr_time_now());
+	ck_assert_msg((ttl > 540) && (ttl <= 601), "unexpected time to live: %" APR_TIME_T_FMT, ttl);
+
+	/* so the next request does not refresh again: nothing listens on the token endpoint any more */
+	needs_save = FALSE;
+	ck_assert_int_eq(oidc_refresh_access_token_when_due(r, c, session, 60, -1, &needs_save), TRUE);
+	ck_assert_int_eq(needs_save, FALSE);
+
+	/* without a known lifetime there is nothing to go by and no expiry is made up */
+	oidc_session_free(r, session);
+	oidc_session_load(r, &session);
+	oidc_session_set_refresh_token(r, session, "RT-NOEXP");
+	ck_assert_int_eq(oidc_refresh_token_grant(r, c, session, provider, NULL, NULL, NULL), TRUE);
+	ck_assert_msg(oidc_session_get_access_token_expires(r, session) <= 0, "no expiry stored");
+
+	oidc_session_free(r, session);
+}
+END_TEST
+
 /* the interval trigger: due once the access token is older than the interval, without needing an expiry */
 START_TEST(test_handle_refresh_interval_due_paths) {
 	request_rec *r = oidc_test_request_get();
@@ -8613,6 +8662,7 @@ int main(void) {
 	tcase_add_test(refresh, test_handle_refresh_grant_success);
 	tcase_add_test(refresh, test_handle_refresh_grant_failure);
 	tcase_add_test(refresh, test_handle_refresh_grant_no_access_token);
+	tcase_add_test(refresh, test_handle_refresh_grant_no_expires_in);
 	tcase_add_test(refresh, test_handle_refresh_before_expiry_ttl_negative);
 	tcase_add_test(refresh, test_handle_refresh_before_expiry_no_expiry_stored);
 	tcase_add_test(refresh, test_handle_refresh_before_expiry_no_refresh_token);
