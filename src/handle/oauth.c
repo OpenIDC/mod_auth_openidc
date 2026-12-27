@@ -164,10 +164,15 @@ static apr_byte_t oidc_oauth_validate_access_token(request_rec *r, oidc_cfg_t *c
 	}
 
 	/* add the token endpoint authentication credentials */
-	if (oidc_proto_endpoint_auth(r, c, oidc_cfg_oauth_introspection_endpoint_auth_get(c),
-				     oidc_cfg_oauth_introspection_endpoint_auth_alg_get(c),
-				     oidc_cfg_oauth_client_id_get(c), oidc_cfg_oauth_client_secret_get(c), NULL, aud,
-				     params, bearer_access_token_auth, &basic_auth, &bearer_auth) == FALSE)
+	oidc_proto_endpoint_auth_t auth = {
+	    .method = oidc_cfg_oauth_introspection_endpoint_auth_get(c),
+	    .alg = oidc_cfg_oauth_introspection_endpoint_auth_alg_get(c),
+	    .client_id = oidc_cfg_oauth_client_id_get(c),
+	    .client_secret = oidc_cfg_oauth_client_secret_get(c),
+	    .audience = aud,
+	    .bearer_access_token = bearer_access_token_auth,
+	};
+	if (oidc_proto_endpoint_auth(r, c, &auth, params, &basic_auth, &bearer_auth) == FALSE)
 		return FALSE;
 
 	oidc_http_options_t opts = oidc_http_options_long(r, c, oidc_cfg_oauth_ssl_validate_server_get(c));

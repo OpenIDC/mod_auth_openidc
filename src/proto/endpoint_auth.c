@@ -271,68 +271,80 @@ end:
 	return rv;
 }
 
+oidc_proto_endpoint_auth_t oidc_proto_endpoint_auth_provider(const oidc_cfg_t *cfg, const oidc_provider_t *provider,
+							     oidc_proto_endpoint_auth_aud_t audience) {
+	oidc_proto_endpoint_auth_t auth = {
+	    .method = oidc_proto_profile_token_endpoint_auth_get(cfg, provider),
+	    .alg = oidc_proto_profile_token_endpoint_auth_alg_get(cfg, provider),
+	    .client_id = oidc_cfg_provider_client_id_get(provider),
+	    .client_secret = oidc_cfg_provider_client_secret_get(provider),
+	    .client_keys = oidc_cfg_provider_client_keys_get(provider),
+	    .audience = audience,
+	};
+	return auth;
+}
+
 /*
  * Keep this idempotent: retries rebuild the authentication data to obtain a fresh client
  * assertion, so credentials must replace earlier values rather than create duplicates.
  */
-apr_byte_t oidc_proto_endpoint_auth(request_rec *r, oidc_cfg_t *cfg, const char *token_endpoint_auth,
-				    const char *token_endpoint_auth_alg, const char *client_id,
-				    const char *client_secret, const apr_array_header_t *client_keys,
-				    oidc_proto_endpoint_auth_aud_t audience, apr_table_t *params,
-				    const char *bearer_access_token, char **basic_auth_str, char **bearer_auth_str) {
+apr_byte_t oidc_proto_endpoint_auth(request_rec *r, oidc_cfg_t *cfg, const oidc_proto_endpoint_auth_t *auth,
+				    apr_table_t *params, char **basic_auth_str, char **bearer_auth_str) {
+	const char *method = auth->method;
 
-	oidc_debug(r, "token_endpoint_auth=%s", token_endpoint_auth);
+	oidc_debug(r, "token_endpoint_auth=%s", method);
 
-	if (client_id == NULL) {
+	if (auth->client_id == NULL) {
 		oidc_debug(r, "no client ID set: assume we don't need to authenticate");
 		return TRUE;
 	}
 
 	// default is client_secret_basic, but only if a client_secret is set,
 	// otherwise we are a public client
-	if ((token_endpoint_auth == NULL) && (client_secret != NULL))
-		token_endpoint_auth = OIDC_PROTO_CLIENT_SECRET_BASIC;
+	if ((method == NULL) && (auth->client_secret != NULL))
+		method = OIDC_PROTO_CLIENT_SECRET_BASIC;
 
-	if ((token_endpoint_auth == NULL) || (_oidc_strcmp(token_endpoint_auth, OIDC_PROTO_ENDPOINT_AUTH_NONE) == 0)) {
+	if ((method == NULL) || (_oidc_strcmp(method, OIDC_PROTO_ENDPOINT_AUTH_NONE) == 0)) {
 		oidc_debug(
 		    r,
 		    "no client secret is configured or the token endpoint auth method was set to \"%s\"; calling the "
 		    "token endpoint without client authentication; only public clients are supported",
 		    OIDC_PROTO_ENDPOINT_AUTH_NONE);
-		return oidc_proto_endpoint_auth_none(client_id, params);
+		return oidc_proto_endpoint_auth_none(auth->client_id, params);
 	}
 
 	// RFC 8705: the client authenticates at the TLS layer with its mutual-TLS client
 	// certificate; only the client_id is passed in the request body
-	if (oidc_cfg_endpoint_auth_is_mtls(token_endpoint_auth)) {
+	if (oidc_cfg_endpoint_auth_is_mtls(method)) {
 		oidc_debug(r,
 			   "\"%s\": authentication occurs at the TLS layer, adding only the client_id to the request",
-			   token_endpoint_auth);
-		return oidc_proto_endpoint_auth_none(client_id, params);
+			   method);
+		return oidc_proto_endpoint_auth_none(auth->client_id, params);
 	}
 
 	// if no client_secret is set and we don't authenticate using private_key_jwt,
 	// we can only be a public client since the other methods require a client_secret
-	if ((client_secret == NULL) && (_oidc_strcmp(token_endpoint_auth, OIDC_PROTO_PRIVATE_KEY_JWT) != 0)) {
+	if ((auth->client_secret == NULL) && (_oidc_strcmp(method, OIDC_PROTO_PRIVATE_KEY_JWT) != 0)) {
 		oidc_debug(r, "no client secret set and not using private_key_jwt, assume we are a public client");
-		return oidc_proto_endpoint_auth_none(client_id, params);
+		return oidc_proto_endpoint_auth_none(auth->client_id, params);
 	}
 
-	if (_oidc_strcmp(token_endpoint_auth, OIDC_PROTO_CLIENT_SECRET_BASIC) == 0)
-		return oidc_proto_endpoint_client_secret_basic(r, client_id, client_secret, basic_auth_str);
+	if (_oidc_strcmp(method, OIDC_PROTO_CLIENT_SECRET_BASIC) == 0)
+		return oidc_proto_endpoint_client_secret_basic(r, auth->client_id, auth->client_secret, basic_auth_str);
 
-	if (_oidc_strcmp(token_endpoint_auth, OIDC_PROTO_CLIENT_SECRET_POST) == 0)
-		return oidc_proto_endpoint_client_secret_post(r, client_id, client_secret, params);
+	if (_oidc_strcmp(method, OIDC_PROTO_CLIENT_SECRET_POST) == 0)
+		return oidc_proto_endpoint_client_secret_post(r, auth->client_id, auth->client_secret, params);
 
-	if (_oidc_strcmp(token_endpoint_auth, OIDC_PROTO_CLIENT_SECRET_JWT) == 0)
-		return oidc_proto_endpoint_auth_client_secret_jwt(r, client_id, client_secret, audience, params);
+	if (_oidc_strcmp(method, OIDC_PROTO_CLIENT_SECRET_JWT) == 0)
+		return oidc_proto_endpoint_auth_client_secret_jwt(r, auth->client_id, auth->client_secret,
+								  auth->audience, params);
 
-	if (_oidc_strcmp(token_endpoint_auth, OIDC_PROTO_PRIVATE_KEY_JWT) == 0)
-		return oidc_proto_endpoint_auth_private_key_jwt(r, cfg, token_endpoint_auth_alg, client_id, client_keys,
-								audience, params);
+	if (_oidc_strcmp(method, OIDC_PROTO_PRIVATE_KEY_JWT) == 0)
+		return oidc_proto_endpoint_auth_private_key_jwt(r, cfg, auth->alg, auth->client_id, auth->client_keys,
+								auth->audience, params);
 
-	if (_oidc_strcmp(token_endpoint_auth, OIDC_PROTO_BEARER_ACCESS_TOKEN) == 0) {
-		return oidc_proto_endpoint_access_token_bearer(r, cfg, bearer_access_token, bearer_auth_str);
+	if (_oidc_strcmp(method, OIDC_PROTO_BEARER_ACCESS_TOKEN) == 0) {
+		return oidc_proto_endpoint_access_token_bearer(r, cfg, auth->bearer_access_token, bearer_auth_str);
 	}
 
 	oidc_error(r, "uhm, shouldn't be here...");
