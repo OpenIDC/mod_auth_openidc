@@ -138,10 +138,9 @@ apr_byte_t oidc_metadata_provider_retrieve(request_rec *r, oidc_cfg_t *cfg, cons
 	OIDC_METRICS_TIMING_START(r, cfg);
 
 	/* get provider metadata from the specified URL with the specified parameters */
-	if (oidc_http_get(r, url, NULL, NULL, NULL, NULL,
-			  oidc_cfg_provider_ssl_validate_server_get(oidc_cfg_provider_get(cfg)), response, NULL, NULL,
-			  oidc_cfg_http_timeout_short_get(cfg), oidc_cfg_outgoing_proxy_get(cfg),
-			  oidc_cfg_dir_pass_cookies_get(r), NULL, NULL, NULL) == FALSE) {
+	oidc_http_options_t opts =
+	    oidc_http_options_short(r, cfg, oidc_cfg_provider_ssl_validate_server_get(oidc_cfg_provider_get(cfg)));
+	if (oidc_http_get(r, url, NULL, &opts, response) == FALSE) {
 		OIDC_METRICS_COUNTER_INC(r, cfg, OM_PROVIDER_METADATA_ERROR);
 		return FALSE;
 	}

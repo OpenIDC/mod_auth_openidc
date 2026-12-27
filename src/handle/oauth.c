@@ -64,9 +64,8 @@ apr_byte_t oidc_oauth_metadata_provider_retrieve(request_rec *r, oidc_cfg_t *cfg
 						 oidc_json_t **j_metadata, char **response) {
 
 	/* get provider metadata from the specified URL with the specified parameters */
-	if (oidc_http_get(r, url, NULL, NULL, NULL, NULL, oidc_cfg_oauth_ssl_validate_server_get(cfg), response, NULL,
-			  NULL, oidc_cfg_http_timeout_short_get(cfg), oidc_cfg_outgoing_proxy_get(cfg),
-			  oidc_cfg_dir_pass_cookies_get(r), NULL, NULL, NULL) == FALSE)
+	oidc_http_options_t opts = oidc_http_options_short(r, cfg, oidc_cfg_oauth_ssl_validate_server_get(cfg));
+	if (oidc_http_get(r, url, NULL, &opts, response) == FALSE)
 		return FALSE;
 
 	/* decode and see if it is not an error response somehow */
@@ -171,22 +170,16 @@ static apr_byte_t oidc_oauth_validate_access_token(request_rec *r, oidc_cfg_t *c
 				     params, bearer_access_token_auth, &basic_auth, &bearer_auth) == FALSE)
 		return FALSE;
 
-	/* call the endpoint with the constructed parameter set and return the resulting response */
-	return oidc_cfg_oauth_introspection_endpoint_method_get(c) == OIDC_INTROSPECTION_METHOD_GET
-		   ? oidc_http_get(r, oidc_cfg_oauth_introspection_endpoint_url_get(c), params, basic_auth, bearer_auth,
-				   NULL, oidc_cfg_oauth_ssl_validate_server_get(c), response, NULL, NULL,
-				   oidc_cfg_http_timeout_long_get(c), oidc_cfg_outgoing_proxy_get(c),
-				   oidc_cfg_dir_pass_cookies_get(r),
-				   oidc_cfg_oauth_introspection_endpoint_tls_client_cert_get(c),
-				   oidc_cfg_oauth_introspection_endpoint_tls_client_key_get(c),
-				   oidc_cfg_oauth_introspection_endpoint_tls_client_key_pwd_get(c))
-		   : oidc_http_post_form(r, oidc_cfg_oauth_introspection_endpoint_url_get(c), params, basic_auth,
-					 bearer_auth, NULL, oidc_cfg_oauth_ssl_validate_server_get(c), response, NULL,
-					 NULL, oidc_cfg_http_timeout_long_get(c), oidc_cfg_outgoing_proxy_get(c),
-					 oidc_cfg_dir_pass_cookies_get(r),
-					 oidc_cfg_oauth_introspection_endpoint_tls_client_cert_get(c),
-					 oidc_cfg_oauth_introspection_endpoint_tls_client_key_get(c),
-					 oidc_cfg_oauth_introspection_endpoint_tls_client_key_pwd_get(c));
+	oidc_http_options_t opts = oidc_http_options_long(r, c, oidc_cfg_oauth_ssl_validate_server_get(c));
+	opts.ssl_cert = oidc_cfg_oauth_introspection_endpoint_tls_client_cert_get(c);
+	opts.ssl_key = oidc_cfg_oauth_introspection_endpoint_tls_client_key_get(c);
+	opts.ssl_key_pwd = oidc_cfg_oauth_introspection_endpoint_tls_client_key_pwd_get(c);
+	opts.basic_auth = basic_auth;
+	opts.access_token = bearer_auth;
+	const char *url = oidc_cfg_oauth_introspection_endpoint_url_get(c);
+	if (oidc_cfg_oauth_introspection_endpoint_method_get(c) == OIDC_INTROSPECTION_METHOD_GET)
+		return oidc_http_get(r, url, params, &opts, response);
+	return oidc_http_post_form(r, url, params, &opts, response);
 }
 
 /*

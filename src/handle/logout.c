@@ -69,13 +69,12 @@ static void oidc_logout_revoke_one_token(request_rec *r, oidc_cfg_t *c, const oi
 	apr_table_setn(params, OIDC_PROTO_TOKEN_TYPE_HINT, token_type_hint);
 	apr_table_setn(params, OIDC_PROTO_TOKEN, token);
 
-	if (oidc_http_post_form(r, oidc_cfg_provider_revocation_endpoint_url_get(provider), params, basic_auth,
-				bearer_auth, NULL, oidc_cfg_provider_ssl_validate_server_get(provider), &response, NULL,
-				NULL, oidc_cfg_http_timeout_long_get(c), oidc_cfg_outgoing_proxy_get(c),
-				oidc_cfg_dir_pass_cookies_get(r),
-				oidc_cfg_provider_token_endpoint_tls_client_cert_get(provider),
-				oidc_cfg_provider_token_endpoint_tls_client_key_get(provider),
-				oidc_cfg_provider_token_endpoint_tls_client_key_pwd_get(provider)) == FALSE) {
+	oidc_http_options_t opts = oidc_http_options_long(r, c, oidc_cfg_provider_ssl_validate_server_get(provider));
+	oidc_http_options_client_cert(&opts, provider);
+	opts.basic_auth = basic_auth;
+	opts.access_token = bearer_auth;
+	if (oidc_http_post_form(r, oidc_cfg_provider_revocation_endpoint_url_get(provider), params, &opts, &response) ==
+	    FALSE) {
 		OIDC_METRICS_COUNTER_INC(r, c, OM_PROVIDER_REVOCATION_ERROR);
 		oidc_warn(r, "revoking %s failed", token_type_hint);
 	}

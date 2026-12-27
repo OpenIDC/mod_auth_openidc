@@ -1115,6 +1115,25 @@ START_TEST(test_interface_env_var_passthrough) {
 }
 END_TEST
 
+START_TEST(test_http_options) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	oidc_http_options_t short_opts = oidc_http_options_short(r, cfg, TRUE);
+	oidc_http_options_t long_opts = oidc_http_options_long(r, cfg, FALSE);
+
+	ck_assert_ptr_eq(short_opts.timeout, oidc_cfg_http_timeout_short_get(cfg));
+	ck_assert_ptr_eq(long_opts.timeout, oidc_cfg_http_timeout_long_get(cfg));
+	ck_assert_int_eq(short_opts.ssl_validate_server, TRUE);
+	ck_assert_int_eq(long_opts.ssl_validate_server, FALSE);
+	ck_assert_ptr_eq(short_opts.proxy, oidc_cfg_outgoing_proxy_get(cfg));
+	ck_assert_ptr_eq(long_opts.pass_cookies, oidc_cfg_dir_pass_cookies_get(r));
+	ck_assert_ptr_null(short_opts.ssl_cert);
+	ck_assert_ptr_null(long_opts.access_token);
+	ck_assert_ptr_null(short_opts.response_code);
+	ck_assert_ptr_null(long_opts.response_hdrs);
+}
+END_TEST
+
 /*
  * End-to-end tests driving oidc_http_get/post_form/post_json against a
  * loopback HTTP server fixture. These cover the curl handoff that the
@@ -1138,6 +1157,13 @@ static oidc_http_outgoing_proxy_t e2e_no_proxy(void) {
 	return p;
 }
 
+static oidc_http_options_t e2e_options(const oidc_http_timeout_t *timeout, const oidc_http_outgoing_proxy_t *proxy,
+				       long *status) {
+	oidc_http_options_t opts = {
+	    .timeout = timeout, .proxy = proxy, .ssl_validate_server = FALSE, .response_code = status};
+	return opts;
+}
+
 /* an endpoint that is not configured fails before any transfer is attempted: no curl call, no
  * retry back-off -- a NULL URL used to be handed to curl and then retried after the configured
  * retry interval, a delay any client could trigger through a path that ends in that request */
@@ -1151,8 +1177,8 @@ START_TEST(test_e2e_get_null_url) {
 	to.retries = 1;
 	to.retry_interval = 5000;
 	apr_time_t start = apr_time_now();
-	apr_byte_t ok = oidc_http_get(r, NULL, NULL, NULL, NULL, NULL, FALSE, &response, &status, NULL, &to, &pr, NULL,
-				      NULL, NULL, NULL);
+	oidc_http_options_t opts = e2e_options(&to, &pr, &status);
+	apr_byte_t ok = oidc_http_get(r, NULL, NULL, &opts, &response);
 	ck_assert_int_eq(ok, FALSE);
 	ck_assert_ptr_null(response);
 	ck_assert_msg(apr_time_now() - start < apr_time_from_sec(2), "a NULL URL must fail without a retry back-off");
@@ -1171,8 +1197,8 @@ START_TEST(test_e2e_get_happy_path) {
 	long status = 0;
 	oidc_http_timeout_t to = e2e_timeout();
 	oidc_http_outgoing_proxy_t pr = e2e_no_proxy();
-	apr_byte_t ok = oidc_http_get(r, url, NULL, NULL, NULL, NULL, FALSE, &response, &status, NULL, &to, &pr, NULL,
-				      NULL, NULL, NULL);
+	oidc_http_options_t opts = e2e_options(&to, &pr, &status);
+	apr_byte_t ok = oidc_http_get(r, url, NULL, &opts, &response);
 
 	const oidc_test_http_captured_t *cap = oidc_test_http_server_wait(srv);
 	ck_assert_msg(ok == TRUE, "curl GET succeeds");
@@ -1202,8 +1228,8 @@ START_TEST(test_e2e_post_form) {
 	long status = 0;
 	oidc_http_timeout_t to = e2e_timeout();
 	oidc_http_outgoing_proxy_t pr = e2e_no_proxy();
-	apr_byte_t ok = oidc_http_post_form(r, url, params, NULL, NULL, NULL, FALSE, &response, &status, NULL, &to, &pr,
-					    NULL, NULL, NULL, NULL);
+	oidc_http_options_t opts = e2e_options(&to, &pr, &status);
+	apr_byte_t ok = oidc_http_post_form(r, url, params, &opts, &response);
 
 	const oidc_test_http_captured_t *cap = oidc_test_http_server_wait(srv);
 	ck_assert_msg(ok == TRUE, "POST form succeeds");
@@ -1234,8 +1260,8 @@ START_TEST(test_e2e_post_json) {
 	long status = 0;
 	oidc_http_timeout_t to = e2e_timeout();
 	oidc_http_outgoing_proxy_t pr = e2e_no_proxy();
-	apr_byte_t ok = oidc_http_post_json(r, url, j, NULL, NULL, NULL, FALSE, &response, &status, NULL, &to, &pr,
-					    NULL, NULL, NULL, NULL);
+	oidc_http_options_t opts = e2e_options(&to, &pr, &status);
+	apr_byte_t ok = oidc_http_post_json(r, url, j, &opts, &response);
 	oidc_json_decref(j);
 
 	const oidc_test_http_captured_t *cap = oidc_test_http_server_wait(srv);
@@ -1263,8 +1289,9 @@ START_TEST(test_e2e_bearer_authorization) {
 	long status = 0;
 	oidc_http_timeout_t to = e2e_timeout();
 	oidc_http_outgoing_proxy_t pr = e2e_no_proxy();
-	apr_byte_t ok = oidc_http_get(r, url, NULL, NULL, "TOK-BEARER", NULL, FALSE, &response, &status, NULL, &to, &pr,
-				      NULL, NULL, NULL, NULL);
+	oidc_http_options_t opts = e2e_options(&to, &pr, &status);
+	opts.access_token = "TOK-BEARER";
+	apr_byte_t ok = oidc_http_get(r, url, NULL, &opts, &response);
 
 	const oidc_test_http_captured_t *cap = oidc_test_http_server_wait(srv);
 	ck_assert_msg(ok == TRUE, "bearer GET succeeds");
@@ -1288,8 +1315,10 @@ START_TEST(test_e2e_dpop_authorization) {
 	long status = 0;
 	oidc_http_timeout_t to = e2e_timeout();
 	oidc_http_outgoing_proxy_t pr = e2e_no_proxy();
-	apr_byte_t ok = oidc_http_get(r, url, NULL, NULL, "TOK-DPOP", "PROOF.JWT.HERE", FALSE, &response, &status, NULL,
-				      &to, &pr, NULL, NULL, NULL, NULL);
+	oidc_http_options_t opts = e2e_options(&to, &pr, &status);
+	opts.access_token = "TOK-DPOP";
+	opts.dpop = "PROOF.JWT.HERE";
+	apr_byte_t ok = oidc_http_get(r, url, NULL, &opts, &response);
 
 	const oidc_test_http_captured_t *cap = oidc_test_http_server_wait(srv);
 	ck_assert_msg(ok == TRUE, "dpop GET succeeds");
@@ -1324,8 +1353,9 @@ START_TEST(test_e2e_response_hdrs_and_status) {
 	long status = 0;
 	oidc_http_timeout_t to = e2e_timeout();
 	oidc_http_outgoing_proxy_t pr = e2e_no_proxy();
-	apr_byte_t ok = oidc_http_get(r, url, NULL, NULL, NULL, NULL, FALSE, &response, &status, hdrs, &to, &pr, NULL,
-				      NULL, NULL, NULL);
+	oidc_http_options_t opts = e2e_options(&to, &pr, &status);
+	opts.response_hdrs = hdrs;
+	apr_byte_t ok = oidc_http_get(r, url, NULL, &opts, &response);
 
 	(void)oidc_test_http_server_wait(srv);
 	/* the call itself succeeds at the transport layer even for 401 */
@@ -1353,8 +1383,9 @@ START_TEST(test_e2e_basic_auth) {
 	long status = 0;
 	oidc_http_timeout_t to = e2e_timeout();
 	oidc_http_outgoing_proxy_t pr = e2e_no_proxy();
-	apr_byte_t ok = oidc_http_get(r, url, NULL, "alice:s3cret", NULL, NULL, FALSE, &response, &status, NULL, &to,
-				      &pr, NULL, NULL, NULL, NULL);
+	oidc_http_options_t opts = e2e_options(&to, &pr, &status);
+	opts.basic_auth = "alice:s3cret";
+	apr_byte_t ok = oidc_http_get(r, url, NULL, &opts, &response);
 
 	const oidc_test_http_captured_t *cap = oidc_test_http_server_wait(srv);
 	ck_assert_msg(ok == TRUE, "basic-auth GET succeeds");
@@ -1384,8 +1415,9 @@ START_TEST(test_e2e_pass_cookies) {
 	long status = 0;
 	oidc_http_timeout_t to = e2e_timeout();
 	oidc_http_outgoing_proxy_t pr = e2e_no_proxy();
-	apr_byte_t ok = oidc_http_get(r, url, NULL, NULL, NULL, NULL, FALSE, &response, &status, NULL, &to, &pr, pass,
-				      NULL, NULL, NULL);
+	oidc_http_options_t opts = e2e_options(&to, &pr, &status);
+	opts.pass_cookies = pass;
+	apr_byte_t ok = oidc_http_get(r, url, NULL, &opts, &response);
 
 	const oidc_test_http_captured_t *cap = oidc_test_http_server_wait(srv);
 	ck_assert_msg(ok == TRUE, "GET with pass_cookies succeeds");
@@ -1413,8 +1445,8 @@ START_TEST(test_e2e_get_with_query_params) {
 	long status = 0;
 	oidc_http_timeout_t to = e2e_timeout();
 	oidc_http_outgoing_proxy_t pr = e2e_no_proxy();
-	apr_byte_t ok = oidc_http_get(r, url, params, NULL, NULL, NULL, FALSE, &response, &status, NULL, &to, &pr, NULL,
-				      NULL, NULL, NULL);
+	oidc_http_options_t opts = e2e_options(&to, &pr, &status);
+	apr_byte_t ok = oidc_http_get(r, url, params, &opts, &response);
 
 	const oidc_test_http_captured_t *cap = oidc_test_http_server_wait(srv);
 	ck_assert_msg(ok == TRUE, "GET with params succeeds");
@@ -1441,8 +1473,8 @@ START_TEST(test_e2e_retry_on_connect_refused) {
 	oidc_http_outgoing_proxy_t pr = e2e_no_proxy();
 
 	apr_time_t before = apr_time_now();
-	apr_byte_t ok = oidc_http_get(r, url, NULL, NULL, NULL, NULL, FALSE, &response, &status, NULL, &to, &pr, NULL,
-				      NULL, NULL, NULL);
+	oidc_http_options_t opts = e2e_options(&to, &pr, &status);
+	apr_byte_t ok = oidc_http_get(r, url, NULL, &opts, &response);
 	apr_time_t after = apr_time_now();
 
 	ck_assert_msg(ok == FALSE, "connect-refused after retries returns FALSE");
@@ -1465,9 +1497,9 @@ START_TEST(test_e2e_retry_after_partial_response) {
 	long status = 0;
 	oidc_http_timeout_t to = e2e_timeout();
 	oidc_http_outgoing_proxy_t pr = e2e_no_proxy();
+	oidc_http_options_t opts = e2e_options(&to, &pr, &status);
 
-	apr_byte_t ok = oidc_http_get(r, oidc_test_http_server_url(srv, r->pool), NULL, NULL, NULL, NULL, FALSE,
-				      &response, &status, NULL, &to, &pr, NULL, NULL, NULL, NULL);
+	apr_byte_t ok = oidc_http_get(r, oidc_test_http_server_url(srv, r->pool), NULL, &opts, &response);
 	ck_assert_int_eq(ok, TRUE);
 	ck_assert_int_eq(status, 200);
 	ck_assert_str_eq(response, responses[1].body);
@@ -1496,14 +1528,15 @@ START_TEST(test_e2e_scripted_sequence) {
 	/* first call hits responses[0] => 401 */
 	char *body1 = NULL;
 	long status1 = 0;
-	oidc_http_get(r, url, NULL, NULL, NULL, NULL, FALSE, &body1, &status1, NULL, &to, &pr, NULL, NULL, NULL, NULL);
+	oidc_http_options_t opts = e2e_options(&to, &pr, &status1);
+	oidc_http_get(r, url, NULL, &opts, &body1);
 	ck_assert_int_eq(status1, 401);
 
 	/* second call hits responses[1] => 200 with its own body */
 	char *body2 = NULL;
 	long status2 = 0;
-	apr_byte_t ok2 = oidc_http_get(r, url, NULL, NULL, NULL, NULL, FALSE, &body2, &status2, NULL, &to, &pr, NULL,
-				       NULL, NULL, NULL);
+	opts.response_code = &status2;
+	apr_byte_t ok2 = oidc_http_get(r, url, NULL, &opts, &body2);
 	ck_assert_int_eq(ok2, TRUE);
 	ck_assert_int_eq(status2, 200);
 	ck_assert_str_eq(body2, "{\"ok\":true}");
@@ -1547,8 +1580,11 @@ START_TEST(test_e2e_ssl_options_and_client_cert) {
 	long status = 0;
 	oidc_http_timeout_t to = e2e_timeout();
 	oidc_http_outgoing_proxy_t pr = e2e_no_proxy();
-	apr_byte_t ok = oidc_http_get(r, url, NULL, NULL, NULL, NULL, FALSE, &response, &status, NULL, &to, &pr, NULL,
-				      "certificate.pem", "private.pem", "secret");
+	oidc_http_options_t opts = e2e_options(&to, &pr, &status);
+	opts.ssl_cert = "certificate.pem";
+	opts.ssl_key = "private.pem";
+	opts.ssl_key_pwd = "secret";
+	apr_byte_t ok = oidc_http_get(r, url, NULL, &opts, &response);
 
 	(void)oidc_test_http_server_wait(srv);
 	ck_assert_msg(ok == TRUE, "GET with SSL options and client cert parameters succeeds over http");
@@ -1577,8 +1613,8 @@ START_TEST(test_e2e_ca_bundle_and_interface) {
 	long status = 0;
 	oidc_http_timeout_t to = e2e_timeout();
 	oidc_http_outgoing_proxy_t pr = e2e_no_proxy();
-	apr_byte_t ok = oidc_http_get(r, url, NULL, NULL, NULL, NULL, FALSE, &response, &status, NULL, &to, &pr, NULL,
-				      NULL, NULL, NULL);
+	oidc_http_options_t opts = e2e_options(&to, &pr, &status);
+	apr_byte_t ok = oidc_http_get(r, url, NULL, &opts, &response);
 
 	(void)oidc_test_http_server_wait(srv);
 	ck_assert_msg(ok == TRUE, "GET with CA bundle and local interface succeeds");
@@ -1609,8 +1645,8 @@ START_TEST(test_e2e_outgoing_proxy_auth) {
 	char *response = NULL;
 	long status = 0;
 	oidc_http_timeout_t to = e2e_timeout();
-	apr_byte_t ok = oidc_http_get(r, "http://target.example.org/api", NULL, NULL, NULL, NULL, FALSE, &response,
-				      &status, NULL, &to, &pr, NULL, NULL, NULL, NULL);
+	oidc_http_options_t opts = e2e_options(&to, &pr, &status);
+	apr_byte_t ok = oidc_http_get(r, "http://target.example.org/api", NULL, &opts, &response);
 
 	const oidc_test_http_captured_t *cap = oidc_test_http_server_wait(srv);
 	ck_assert_msg(ok == TRUE, "GET via outgoing proxy succeeds");
@@ -1641,8 +1677,8 @@ START_TEST(test_e2e_traceparent_propagated) {
 	long status = 0;
 	oidc_http_timeout_t to = e2e_timeout();
 	oidc_http_outgoing_proxy_t pr = e2e_no_proxy();
-	apr_byte_t ok = oidc_http_get(r, url, NULL, NULL, NULL, NULL, FALSE, &response, &status, NULL, &to, &pr, NULL,
-				      NULL, NULL, NULL);
+	oidc_http_options_t opts = e2e_options(&to, &pr, &status);
+	apr_byte_t ok = oidc_http_get(r, url, NULL, &opts, &response);
 
 	const oidc_test_http_captured_t *cap = oidc_test_http_server_wait(srv);
 	ck_assert_msg(ok == TRUE, "GET with traceparent succeeds");
@@ -1679,8 +1715,9 @@ START_TEST(test_e2e_pass_cookies_missing_entry) {
 	long status = 0;
 	oidc_http_timeout_t to = e2e_timeout();
 	oidc_http_outgoing_proxy_t pr = e2e_no_proxy();
-	apr_byte_t ok = oidc_http_get(r, url, NULL, NULL, NULL, NULL, FALSE, &response, &status, NULL, &to, &pr, pass,
-				      NULL, NULL, NULL);
+	oidc_http_options_t opts = e2e_options(&to, &pr, &status);
+	opts.pass_cookies = pass;
+	apr_byte_t ok = oidc_http_get(r, url, NULL, &opts, &response);
 
 	const oidc_test_http_captured_t *cap = oidc_test_http_server_wait(srv);
 	ck_assert_msg(ok == TRUE, "GET with partially matching pass_cookies succeeds");
@@ -1719,8 +1756,8 @@ START_TEST(test_e2e_timeout_no_retry) {
 	oidc_http_outgoing_proxy_t pr = e2e_no_proxy();
 
 	apr_time_t before = apr_time_now();
-	apr_byte_t ok = oidc_http_get(r, url, NULL, NULL, NULL, NULL, FALSE, &response, &status, NULL, &to, &pr, NULL,
-				      NULL, NULL, NULL);
+	oidc_http_options_t opts = e2e_options(&to, &pr, &status);
+	apr_byte_t ok = oidc_http_get(r, url, NULL, &opts, &response);
 	apr_time_t after = apr_time_now();
 
 	ck_assert_msg(ok == FALSE, "timed-out request returns FALSE");
@@ -1760,6 +1797,7 @@ int main(void) {
 	tcase_add_checked_fixture(accept, oidc_test_setup, oidc_test_teardown);
 
 	tcase_add_test(accept, test_http_accept);
+	tcase_add_test(accept, test_http_options);
 	tcase_add_test(accept, test_url_encode_decode);
 	tcase_add_test(accept, test_log_redact_body);
 	tcase_add_test(accept, test_hdr_value_for_log);

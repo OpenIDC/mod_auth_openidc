@@ -226,14 +226,11 @@ apr_byte_t oidc_metadata_client_register(request_rec *r, oidc_cfg_t *cfg, const 
 	/* dynamically register the client with the specified parameters
 	 * NB: the TLS client certificate is presented here as it is at the other endpoints, since the
 	 *     registration endpoint may be an RFC 8705 section 5 "mtls_endpoint_aliases" one */
-	if (oidc_http_post_json(r, oidc_cfg_provider_registration_endpoint_url_get(provider), data, NULL,
-				oidc_cfg_provider_registration_token_get(provider), NULL,
-				oidc_cfg_provider_ssl_validate_server_get(provider), response, NULL, NULL,
-				oidc_cfg_http_timeout_short_get(cfg), oidc_cfg_outgoing_proxy_get(cfg),
-				oidc_cfg_dir_pass_cookies_get(r),
-				oidc_cfg_provider_token_endpoint_tls_client_cert_get(provider),
-				oidc_cfg_provider_token_endpoint_tls_client_key_get(provider),
-				oidc_cfg_provider_token_endpoint_tls_client_key_pwd_get(provider)) == FALSE) {
+	oidc_http_options_t opts = oidc_http_options_short(r, cfg, oidc_cfg_provider_ssl_validate_server_get(provider));
+	oidc_http_options_client_cert(&opts, provider);
+	opts.access_token = oidc_cfg_provider_registration_token_get(provider);
+	if (oidc_http_post_json(r, oidc_cfg_provider_registration_endpoint_url_get(provider), data, &opts, response) ==
+	    FALSE) {
 		OIDC_METRICS_COUNTER_INC(r, cfg, OM_PROVIDER_REGISTRATION_ERROR);
 		oidc_json_decref(data);
 		return FALSE;

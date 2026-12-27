@@ -112,21 +112,37 @@ const char *oidc_http_hdr_out_location_get(const request_rec *r);
 const char *oidc_http_hdr_forwarded_get(const request_rec *r, const char *elem);
 
 char *oidc_http_hdr_normalize_name(const request_rec *r, const char *str);
-apr_byte_t oidc_http_get(request_rec *r, const char *url, const apr_table_t *params, const char *basic_auth,
-			 const char *access_token, const char *dpop, int ssl_validate_server, char **response,
-			 long *response_code, apr_hash_t *response_hdrs, const oidc_http_timeout_t *http_timeout,
-			 const oidc_http_outgoing_proxy_t *outgoing_proxy, const apr_array_header_t *pass_cookies,
-			 const char *ssl_cert, const char *ssl_key, const char *ssl_key_pwd);
-apr_byte_t oidc_http_post_form(request_rec *r, const char *url, const apr_table_t *params, const char *basic_auth,
-			       const char *access_token, const char *dpop, int ssl_validate_server, char **response,
-			       long *response_code, apr_hash_t *response_hdrs, const oidc_http_timeout_t *http_timeout,
-			       const oidc_http_outgoing_proxy_t *outgoing_proxy, const apr_array_header_t *pass_cookies,
-			       const char *ssl_cert, const char *ssl_key, const char *ssl_key_pwd);
-apr_byte_t oidc_http_post_json(request_rec *r, const char *url, const oidc_json_t *data, const char *basic_auth,
-			       const char *access_token, const char *dpop, int ssl_validate_server, char **response,
-			       long *response_code, apr_hash_t *response_hdrs, const oidc_http_timeout_t *http_timeout,
-			       const oidc_http_outgoing_proxy_t *outgoing_proxy, const apr_array_header_t *pass_cookies,
-			       const char *ssl_cert, const char *ssl_key, const char *ssl_key_pwd);
+
+/* Options borrow their inputs for one synchronous call. The constructors supply the required
+ * timeout and proxy settings, plus the cookies configured for this request. */
+typedef struct oidc_http_options_t {
+	const oidc_http_timeout_t *timeout;
+	const oidc_http_outgoing_proxy_t *proxy;
+	const apr_array_header_t *pass_cookies;
+	int ssl_validate_server;
+	const char *ssl_cert;
+	const char *ssl_key;
+	const char *ssl_key_pwd;
+	const char *basic_auth;
+	const char *access_token;
+	const char *dpop;
+	/* Optional caller-owned destinations. Only headers named in response_hdrs are collected. */
+	long *response_code;
+	apr_hash_t *response_hdrs;
+} oidc_http_options_t;
+
+oidc_http_options_t oidc_http_options_short(request_rec *r, oidc_cfg_t *cfg, int ssl_validate_server);
+oidc_http_options_t oidc_http_options_long(request_rec *r, oidc_cfg_t *cfg, int ssl_validate_server);
+void oidc_http_options_client_cert(oidc_http_options_t *opts, const oidc_provider_t *provider);
+
+/* A successful transfer returns the response body in r->pool. Check response_code separately for HTTP errors. */
+apr_byte_t oidc_http_get(request_rec *r, const char *url, const apr_table_t *params, const oidc_http_options_t *opts,
+			 char **response);
+apr_byte_t oidc_http_post_form(request_rec *r, const char *url, const apr_table_t *params,
+			       const oidc_http_options_t *opts, char **response);
+apr_byte_t oidc_http_post_json(request_rec *r, const char *url, const oidc_json_t *json,
+			       const oidc_http_options_t *opts, char **response);
+
 apr_byte_t oidc_util_url_has_parameter(request_rec *r, const char *param);
 apr_byte_t oidc_util_url_parameter_get(request_rec *r, const char *name, char **value);
 int oidc_http_send(request_rec *r, const char *data, size_t data_len, const char *content_type, int success_rvalue);

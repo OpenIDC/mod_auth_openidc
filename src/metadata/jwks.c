@@ -149,9 +149,8 @@ static apr_byte_t oidc_metadata_jwks_retrieve_and_cache(request_rec *r, oidc_cfg
 	OIDC_METRICS_TIMING_START(r, cfg);
 
 	/* get the JWKs from the specified URL with the specified parameters */
-	if (oidc_http_get(r, url, NULL, NULL, NULL, NULL, ssl_validate_server, &response, NULL, NULL,
-			  oidc_cfg_http_timeout_long_get(cfg), oidc_cfg_outgoing_proxy_get(cfg),
-			  oidc_cfg_dir_pass_cookies_get(r), NULL, NULL, NULL) == FALSE) {
+	oidc_http_options_t opts = oidc_http_options_long(r, cfg, ssl_validate_server);
+	if (oidc_http_get(r, url, NULL, &opts, &response) == FALSE) {
 		OIDC_METRICS_COUNTER_INC(r, cfg, OM_PROVIDER_JWKS_ERROR);
 		return FALSE;
 	}

@@ -180,13 +180,11 @@ int oidc_proto_request_auth_push(request_rec *r, oidc_cfg_t *cfg, const struct o
 
 	OIDC_METRICS_TIMING_START(r, cfg);
 
-	if (oidc_http_post_form(r, endpoint_url, params, basic_auth, bearer_auth, NULL,
-				oidc_cfg_provider_ssl_validate_server_get(provider), &response, NULL, NULL,
-				oidc_cfg_http_timeout_long_get(cfg), oidc_cfg_outgoing_proxy_get(cfg),
-				oidc_cfg_dir_pass_cookies_get(r),
-				oidc_cfg_provider_token_endpoint_tls_client_cert_get(provider),
-				oidc_cfg_provider_token_endpoint_tls_client_key_get(provider),
-				oidc_cfg_provider_token_endpoint_tls_client_key_pwd_get(provider)) == FALSE) {
+	oidc_http_options_t opts = oidc_http_options_long(r, cfg, oidc_cfg_provider_ssl_validate_server_get(provider));
+	oidc_http_options_client_cert(&opts, provider);
+	opts.basic_auth = basic_auth;
+	opts.access_token = bearer_auth;
+	if (oidc_http_post_form(r, endpoint_url, params, &opts, &response) == FALSE) {
 		OIDC_METRICS_COUNTER_INC(r, cfg, OM_PROVIDER_PAR_ERROR);
 		goto out;
 	}

@@ -113,10 +113,9 @@ static apr_byte_t oidc_proto_webfinger_discovery(request_rec *r, oidc_cfg_t *cfg
 	apr_table_setn(params, "rel", "http://openid.net/specs/connect/1.0/issuer");
 
 	char *response = NULL;
-	if (oidc_http_get(r, url, params, NULL, NULL, NULL,
-			  oidc_cfg_provider_ssl_validate_server_get(oidc_cfg_provider_get(cfg)), &response, NULL, NULL,
-			  oidc_cfg_http_timeout_short_get(cfg), oidc_cfg_outgoing_proxy_get(cfg),
-			  oidc_cfg_dir_pass_cookies_get(r), NULL, NULL, NULL) == FALSE) {
+	oidc_http_options_t opts =
+	    oidc_http_options_short(r, cfg, oidc_cfg_provider_ssl_validate_server_get(oidc_cfg_provider_get(cfg)));
+	if (oidc_http_get(r, url, params, &opts, &response) == FALSE) {
 		/* errors will have been logged by now */
 		return FALSE;
 	}

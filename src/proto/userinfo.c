@@ -161,34 +161,31 @@ static apr_byte_t oidc_proto_userinfo_endpoint_call(request_rec *r, oidc_cfg_t *
 
 	OIDC_METRICS_TIMING_START(r, cfg);
 
-	/* get the JSON response */
-	if (oidc_cfg_provider_userinfo_token_method_get(provider) == OIDC_USER_INFO_TOKEN_METHOD_HEADER) {
-		if (oidc_http_get(r, oidc_cfg_provider_userinfo_endpoint_url_get(provider), NULL, NULL, access_token,
-				  dpop, oidc_cfg_provider_ssl_validate_server_get(provider), response, response_code,
-				  response_hdrs, oidc_cfg_http_timeout_long_get(cfg), oidc_cfg_outgoing_proxy_get(cfg),
-				  oidc_cfg_dir_pass_cookies_get(r),
-				  oidc_cfg_provider_token_endpoint_tls_client_cert_get(provider),
-				  oidc_cfg_provider_token_endpoint_tls_client_key_get(provider),
-				  oidc_cfg_provider_token_endpoint_tls_client_key_pwd_get(provider)) == FALSE) {
-			OIDC_METRICS_COUNTER_INC(r, cfg, OM_PROVIDER_USERINFO_ERROR);
-			return FALSE;
-		}
-	} else if (oidc_cfg_provider_userinfo_token_method_get(provider) == OIDC_USER_INFO_TOKEN_METHOD_POST) {
-		apr_table_t *params = apr_table_make(r->pool, 4);
+	oidc_http_options_t opts = oidc_http_options_long(r, cfg, oidc_cfg_provider_ssl_validate_server_get(provider));
+	oidc_http_options_client_cert(&opts, provider);
+	opts.dpop = dpop;
+	opts.response_code = response_code;
+	opts.response_hdrs = response_hdrs;
+	const char *url = oidc_cfg_provider_userinfo_endpoint_url_get(provider);
+	apr_byte_t ok;
+	switch (oidc_cfg_provider_userinfo_token_method_get(provider)) {
+	case OIDC_USER_INFO_TOKEN_METHOD_HEADER:
+		opts.access_token = access_token;
+		ok = oidc_http_get(r, url, NULL, &opts, response);
+		break;
+	case OIDC_USER_INFO_TOKEN_METHOD_POST: {
+		apr_table_t *params = apr_table_make(r->pool, 1);
 		apr_table_setn(params, OIDC_PROTO_ACCESS_TOKEN, access_token);
-		if (oidc_http_post_form(r, oidc_cfg_provider_userinfo_endpoint_url_get(provider), params, NULL, NULL,
-					dpop, oidc_cfg_provider_ssl_validate_server_get(provider), response,
-					response_code, response_hdrs, oidc_cfg_http_timeout_long_get(cfg),
-					oidc_cfg_outgoing_proxy_get(cfg), oidc_cfg_dir_pass_cookies_get(r),
-					oidc_cfg_provider_token_endpoint_tls_client_cert_get(provider),
-					oidc_cfg_provider_token_endpoint_tls_client_key_get(provider),
-					oidc_cfg_provider_token_endpoint_tls_client_key_pwd_get(provider)) == FALSE) {
-			OIDC_METRICS_COUNTER_INC(r, cfg, OM_PROVIDER_USERINFO_ERROR);
-			return FALSE;
-		}
-	} else {
+		ok = oidc_http_post_form(r, url, params, &opts, response);
+		break;
+	}
+	default:
 		oidc_error(r, "unsupported userinfo token presentation method: %d",
 			   oidc_cfg_provider_userinfo_token_method_get(provider));
+		return FALSE;
+	}
+	if (ok == FALSE) {
+		OIDC_METRICS_COUNTER_INC(r, cfg, OM_PROVIDER_USERINFO_ERROR);
 		return FALSE;
 	}
 

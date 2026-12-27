@@ -50,6 +50,8 @@
 
 #include <curl/curl.h>
 
+#include "cfg/dir.h"
+#include "cfg/provider.h"
 #include "const.h"
 #include "http/http.h"
 #include "http/internal.h"
@@ -400,78 +402,59 @@ static apr_byte_t oidc_http_request_perform_with_retries(request_rec *r, const o
 	return FALSE;
 }
 
-/*
- * execute a HTTP (GET or POST) request
- */
-static apr_byte_t oidc_http_request(request_rec *r, const char *url, const char *data, const char *content_type,
-				    const char *basic_auth, const char *access_token, const char *dpop,
-				    int ssl_validate_server, char **response, long *response_code,
-				    apr_hash_t *response_hdrs, const oidc_http_timeout_t *http_timeout,
-				    const oidc_http_outgoing_proxy_t *outgoing_proxy,
-				    const apr_array_header_t *pass_cookies, const char *ssl_cert, const char *ssl_key,
-				    const char *ssl_key_pwd) {
+static oidc_http_options_t oidc_http_options(request_rec *r, const oidc_cfg_t *cfg, const oidc_http_timeout_t *timeout,
+					     int ssl_validate_server) {
+	oidc_http_options_t opts = {
+	    .timeout = timeout,
+	    .proxy = oidc_cfg_outgoing_proxy_get(cfg),
+	    .pass_cookies = oidc_cfg_dir_pass_cookies_get(r),
+	    .ssl_validate_server = ssl_validate_server,
+	};
+	return opts;
+}
 
-	// NB: the variable names r, curl, and code are used in the OIDC_HTTP_CURL_SETOPT macro
-	CURL *curl = NULL;
-	CURLcode code = CURLE_OK;
-	char curl_err[CURL_ERROR_SIZE];
-	oidc_curl_resp_data_ctx_t d_buf = {r, NULL, 0, 0};
-	oidc_curl_resp_hdr_ctx_t h_buf = {r, response_hdrs};
-	struct curl_slist *h_list = NULL;
-	long http_code = 0;
-	apr_byte_t rv = FALSE;
-	const oidc_cfg_t *c = ap_get_module_config(r->server->module_config, &auth_openidc_module);
+oidc_http_options_t oidc_http_options_short(request_rec *r, oidc_cfg_t *cfg, int ssl_validate_server) {
+	return oidc_http_options(r, cfg, oidc_cfg_http_timeout_short_get(cfg), ssl_validate_server);
+}
 
-	/* do some logging about the inputs */
+oidc_http_options_t oidc_http_options_long(request_rec *r, oidc_cfg_t *cfg, int ssl_validate_server) {
+	return oidc_http_options(r, cfg, oidc_cfg_http_timeout_long_get(cfg), ssl_validate_server);
+}
+
+void oidc_http_options_client_cert(oidc_http_options_t *opts, const oidc_provider_t *provider) {
+	opts->ssl_cert = oidc_cfg_provider_token_endpoint_tls_client_cert_get(provider);
+	opts->ssl_key = oidc_cfg_provider_token_endpoint_tls_client_key_get(provider);
+	opts->ssl_key_pwd = oidc_cfg_provider_token_endpoint_tls_client_key_pwd_get(provider);
+}
+
+static void oidc_http_request_log(request_rec *r, const char *url, const char *data, const char *content_type,
+				  const oidc_http_options_t *opts) {
 	oidc_debug(r,
 		   "url=%s, data=%s, content_type=%s, basic_auth=%s, access_token=%s, dpop=%s, ssl_validate_server=%d, "
 		   "request_timeout=%d, connect_timeout=%d, retries=%d, retry_interval=%d, outgoing_proxy=%s:%s:%d, "
 		   "pass_cookies=%pp, ssl_cert=%s, ssl_key=%s, ssl_key_pwd=%s",
-		   url, oidc_http_log_redact_body(r, data), content_type, basic_auth ? "****" : "null",
-		   oidc_http_log_mask_value(r, access_token), dpop, ssl_validate_server, http_timeout->request_timeout,
-		   http_timeout->connect_timeout, http_timeout->retries, http_timeout->retry_interval,
-		   outgoing_proxy->host_port, outgoing_proxy->username_password ? "****" : "(null)",
-		   (int)outgoing_proxy->auth_type, pass_cookies, ssl_cert, ssl_key, ssl_key_pwd ? "****" : "(null)");
+		   url, oidc_http_log_redact_body(r, data), content_type, opts->basic_auth ? "****" : "null",
+		   oidc_http_log_mask_value(r, opts->access_token), opts->dpop, opts->ssl_validate_server,
+		   opts->timeout->request_timeout, opts->timeout->connect_timeout, opts->timeout->retries,
+		   opts->timeout->retry_interval, opts->proxy->host_port,
+		   opts->proxy->username_password ? "****" : "(null)", (int)opts->proxy->auth_type, opts->pass_cookies,
+		   opts->ssl_cert, opts->ssl_key, opts->ssl_key_pwd ? "****" : "(null)");
+}
 
-	/* an endpoint that is not configured is a caller error, not a transfer failure: fail here rather
-	 * than hand curl a NULL URL and then back off and retry a request that can never be sent */
-	if (url == NULL) {
-		oidc_error(r, "no URL to send the request to: the endpoint is not configured");
-		return FALSE;
-	}
-
-	curl = oidc_http_curl_acquire();
-	if (curl == NULL) {
-		oidc_error(r, "could not obtain a curl handle");
-		goto end;
-	}
-
-	/* set the error buffer as empty before performing a request */
-	curl_err[0] = 0;
-
-	/* some of these are not really required */
+static void oidc_http_request_setup_transport(request_rec *r, CURL *curl, const oidc_cfg_t *c,
+					      const oidc_http_options_t *opts) {
+	CURLcode code = CURLE_OK;
 	OIDC_HTTP_CURL_SETOPT(CURLOPT_HEADER, 0L);
 	OIDC_HTTP_CURL_SETOPT(CURLOPT_NOPROGRESS, 1L);
 	OIDC_HTTP_CURL_SETOPT(CURLOPT_NOSIGNAL, 1L);
 	/* keep reused connections alive across the (potentially long) intervals between calls */
 	OIDC_HTTP_CURL_SETOPT(CURLOPT_TCP_KEEPALIVE, 1L);
-	OIDC_HTTP_CURL_SETOPT(CURLOPT_ERRORBUFFER, curl_err);
 	OIDC_HTTP_CURL_SETOPT(CURLOPT_FOLLOWLOCATION, 1L);
 	OIDC_HTTP_CURL_SETOPT(CURLOPT_MAXREDIRS, 5L);
 
 	/* set the timeouts */
-	OIDC_HTTP_CURL_SETOPT(CURLOPT_TIMEOUT, (long)http_timeout->request_timeout);
-	OIDC_HTTP_CURL_SETOPT(CURLOPT_CONNECTTIMEOUT, (long)http_timeout->connect_timeout);
-
-	/* setup the buffer where the response data will be written to */
-	OIDC_HTTP_CURL_SETOPT(CURLOPT_WRITEFUNCTION, oidc_http_response_data);
-	/* coverity[bad_sizeof] */
-	OIDC_HTTP_CURL_SETOPT(CURLOPT_WRITEDATA, &d_buf);
-
-	/* setup the buffer where the response headers will be written to */
-	OIDC_HTTP_CURL_SETOPT(CURLOPT_HEADERFUNCTION, oidc_http_response_header);
-	/* coverity[bad_sizeof] */
-	OIDC_HTTP_CURL_SETOPT(CURLOPT_HEADERDATA, &h_buf);
+	OIDC_HTTP_CURL_SETOPT(CURLOPT_TIMEOUT, (long)opts->timeout->request_timeout);
+	OIDC_HTTP_CURL_SETOPT(CURLOPT_CONNECTTIMEOUT, (long)opts->timeout->connect_timeout);
 
 #ifndef LIBCURL_NO_CURLPROTO
 #if LIBCURL_VERSION_NUM >= 0x075500
@@ -484,8 +467,8 @@ static apr_byte_t oidc_http_request(request_rec *r, const char *url, const char 
 #endif
 
 	/* set the options for validating the SSL server certificate that the remote site presents */
-	OIDC_HTTP_CURL_SETOPT(CURLOPT_SSL_VERIFYPEER, (ssl_validate_server != FALSE ? 1L : 0L));
-	OIDC_HTTP_CURL_SETOPT(CURLOPT_SSL_VERIFYHOST, (ssl_validate_server != FALSE ? 2L : 0L));
+	OIDC_HTTP_CURL_SETOPT(CURLOPT_SSL_VERIFYPEER, (opts->ssl_validate_server != FALSE ? 1L : 0L));
+	OIDC_HTTP_CURL_SETOPT(CURLOPT_SSL_VERIFYHOST, (opts->ssl_validate_server != FALSE ? 2L : 0L));
 
 	oidc_http_set_curl_ssl_options(r, curl);
 
@@ -511,23 +494,62 @@ static apr_byte_t oidc_http_request(request_rec *r, const char *url, const char 
 #endif
 	}
 
-	oidc_http_request_setup_proxy(r, curl, outgoing_proxy);
+	oidc_http_request_setup_proxy(r, curl, opts->proxy);
 
 	/* see if we need to perform HTTP basic authentication to the remote site */
-	if (basic_auth != NULL) {
+	if (opts->basic_auth != NULL) {
 		OIDC_HTTP_CURL_SETOPT(CURLOPT_HTTPAUTH, CURLAUTH_BASIC);
-		OIDC_HTTP_CURL_SETOPT(CURLOPT_USERPWD, basic_auth);
+		OIDC_HTTP_CURL_SETOPT(CURLOPT_USERPWD, opts->basic_auth);
 	}
 
-	if (ssl_cert != NULL) {
-		OIDC_HTTP_CURL_SETOPT(CURLOPT_SSLCERT, ssl_cert);
+	if (opts->ssl_cert != NULL) {
+		OIDC_HTTP_CURL_SETOPT(CURLOPT_SSLCERT, opts->ssl_cert);
 	}
-	if (ssl_key != NULL) {
-		OIDC_HTTP_CURL_SETOPT(CURLOPT_SSLKEY, ssl_key);
+	if (opts->ssl_key != NULL) {
+		OIDC_HTTP_CURL_SETOPT(CURLOPT_SSLKEY, opts->ssl_key);
 	}
-	if (ssl_key_pwd != NULL) {
-		OIDC_HTTP_CURL_SETOPT(CURLOPT_KEYPASSWD, ssl_key_pwd);
+	if (opts->ssl_key_pwd != NULL) {
+		OIDC_HTTP_CURL_SETOPT(CURLOPT_KEYPASSWD, opts->ssl_key_pwd);
 	}
+}
+
+static apr_byte_t oidc_http_request(request_rec *r, const char *url, const char *data, const char *content_type,
+				    const oidc_http_options_t *opts, char **response) {
+	// NB: the variable names r, curl, and code are used in the OIDC_HTTP_CURL_SETOPT macro
+	CURL *curl = NULL;
+	CURLcode code = CURLE_OK;
+	char curl_err[CURL_ERROR_SIZE] = {0};
+	oidc_curl_resp_data_ctx_t d_buf = {r, NULL, 0, 0};
+	oidc_curl_resp_hdr_ctx_t h_buf = {r, opts->response_hdrs};
+	struct curl_slist *h_list = NULL;
+	long http_code = 0;
+	apr_byte_t rv = FALSE;
+	const oidc_cfg_t *c = ap_get_module_config(r->server->module_config, &auth_openidc_module);
+
+	oidc_http_request_log(r, url, data, content_type, opts);
+
+	/* an endpoint that is not configured is a caller error, not a transfer failure: fail here rather
+	 * than hand curl a NULL URL and then back off and retry a request that can never be sent */
+	if (url == NULL) {
+		oidc_error(r, "no URL to send the request to: the endpoint is not configured");
+		return FALSE;
+	}
+
+	curl = oidc_http_curl_acquire();
+	if (curl == NULL) {
+		oidc_error(r, "could not obtain a curl handle");
+		goto end;
+	}
+
+	oidc_http_request_setup_transport(r, curl, c, opts);
+	OIDC_HTTP_CURL_SETOPT(CURLOPT_ERRORBUFFER, curl_err);
+	OIDC_HTTP_CURL_SETOPT(CURLOPT_WRITEFUNCTION, oidc_http_response_data);
+	/* coverity[bad_sizeof] */
+	OIDC_HTTP_CURL_SETOPT(CURLOPT_WRITEDATA, &d_buf);
+
+	OIDC_HTTP_CURL_SETOPT(CURLOPT_HEADERFUNCTION, oidc_http_response_header);
+	/* coverity[bad_sizeof] */
+	OIDC_HTTP_CURL_SETOPT(CURLOPT_HEADERDATA, &h_buf);
 
 	if (data != NULL) {
 		/* set POST data and switch HTTP method to POST */
@@ -535,18 +557,18 @@ static apr_byte_t oidc_http_request(request_rec *r, const char *url, const char 
 		OIDC_HTTP_CURL_SETOPT(CURLOPT_POST, 1L);
 	}
 
-	h_list = oidc_http_request_build_header_list(r, c, content_type, access_token, dpop);
+	h_list = oidc_http_request_build_header_list(r, c, content_type, opts->access_token, opts->dpop);
 	if (h_list != NULL) {
 		OIDC_HTTP_CURL_SETOPT(CURLOPT_HTTPHEADER, h_list);
 	}
 
-	oidc_http_request_pass_cookies(r, curl, pass_cookies);
+	oidc_http_request_pass_cookies(r, curl, opts->pass_cookies);
 
 	/* set the target URL */
 	OIDC_HTTP_CURL_SETOPT(CURLOPT_URL, url);
 
 	/* call it and record the result */
-	rv = oidc_http_request_perform_with_retries(r, c, curl, url, curl_err, http_timeout, &d_buf);
+	rv = oidc_http_request_perform_with_retries(r, c, curl, url, curl_err, opts->timeout, &d_buf);
 	if (rv == FALSE)
 		goto end;
 
@@ -556,8 +578,8 @@ static apr_byte_t oidc_http_request(request_rec *r, const char *url, const char 
 	OIDC_METRICS_COUNTER_INC_VALUE(r, c, OM_PROVIDER_HTTP_RESPONSE_CODE, apr_psprintf(r->pool, "%ld", http_code));
 
 	*response = apr_pstrmemdup(r->pool, d_buf.memory, d_buf.size);
-	if (response_code)
-		*response_code = http_code;
+	if (opts->response_code)
+		*opts->response_code = http_code;
 
 	/* set and log the response; the token, introspection and registration responses carry
 	 * credentials, so redact them the way the request body above already is */
@@ -574,47 +596,23 @@ end:
 	return rv;
 }
 
-/*
- * execute HTTP GET request
- */
-apr_byte_t oidc_http_get(request_rec *r, const char *url, const apr_table_t *params, const char *basic_auth,
-			 const char *access_token, const char *dpop, int ssl_validate_server, char **response,
-			 long *response_code, apr_hash_t *response_hdrs, const oidc_http_timeout_t *http_timeout,
-			 const oidc_http_outgoing_proxy_t *outgoing_proxy, const apr_array_header_t *pass_cookies,
-			 const char *ssl_cert, const char *ssl_key, const char *ssl_key_pwd) {
+apr_byte_t oidc_http_get(request_rec *r, const char *url, const apr_table_t *params, const oidc_http_options_t *opts,
+			 char **response) {
 	const char *query_url = oidc_http_url_query_encoded(r, url, params);
-	return oidc_http_request(r, query_url, NULL, NULL, basic_auth, access_token, dpop, ssl_validate_server,
-				 response, response_code, response_hdrs, http_timeout, outgoing_proxy, pass_cookies,
-				 ssl_cert, ssl_key, ssl_key_pwd);
+	return oidc_http_request(r, query_url, NULL, NULL, opts, response);
 }
 
-/*
- * execute HTTP POST request with form-encoded data
- */
-apr_byte_t oidc_http_post_form(request_rec *r, const char *url, const apr_table_t *params, const char *basic_auth,
-			       const char *access_token, const char *dpop, int ssl_validate_server, char **response,
-			       long *response_code, apr_hash_t *response_hdrs, const oidc_http_timeout_t *http_timeout,
-			       const oidc_http_outgoing_proxy_t *outgoing_proxy, const apr_array_header_t *pass_cookies,
-			       const char *ssl_cert, const char *ssl_key, const char *ssl_key_pwd) {
+apr_byte_t oidc_http_post_form(request_rec *r, const char *url, const apr_table_t *params,
+			       const oidc_http_options_t *opts, char **response) {
 	const char *data = oidc_http_url_form_encoded(r, params);
-	return oidc_http_request(r, url, data, OIDC_HTTP_CONTENT_TYPE_FORM_ENCODED, basic_auth, access_token, dpop,
-				 ssl_validate_server, response, response_code, response_hdrs, http_timeout,
-				 outgoing_proxy, pass_cookies, ssl_cert, ssl_key, ssl_key_pwd);
+	return oidc_http_request(r, url, data, OIDC_HTTP_CONTENT_TYPE_FORM_ENCODED, opts, response);
 }
 
-/*
- * execute HTTP POST request with JSON-encoded data
- */
-apr_byte_t oidc_http_post_json(request_rec *r, const char *url, const oidc_json_t *json, const char *basic_auth,
-			       const char *access_token, const char *dpop, int ssl_validate_server, char **response,
-			       long *response_code, apr_hash_t *response_hdrs, const oidc_http_timeout_t *http_timeout,
-			       const oidc_http_outgoing_proxy_t *outgoing_proxy, const apr_array_header_t *pass_cookies,
-			       const char *ssl_cert, const char *ssl_key, const char *ssl_key_pwd) {
+apr_byte_t oidc_http_post_json(request_rec *r, const char *url, const oidc_json_t *json,
+			       const oidc_http_options_t *opts, char **response) {
 	const char *data =
 	    json != NULL ? oidc_json_encode(r->pool, json, OIDC_JSON_PRESERVE_ORDER | OIDC_JSON_COMPACT) : NULL;
-	return oidc_http_request(r, url, data, OIDC_HTTP_CONTENT_TYPE_JSON, basic_auth, access_token, dpop,
-				 ssl_validate_server, response, response_code, response_hdrs, http_timeout,
-				 outgoing_proxy, pass_cookies, ssl_cert, ssl_key, ssl_key_pwd);
+	return oidc_http_request(r, url, data, OIDC_HTTP_CONTENT_TYPE_JSON, opts, response);
 }
 
 /*

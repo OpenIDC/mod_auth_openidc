@@ -1812,8 +1812,11 @@ START_TEST(test_proto_jwt_verify_no_kid_retry_needs_jwks_uri) {
 	for (int i = 0; i < 2; i++) {
 		char *response = NULL;
 		long status = 0;
-		oidc_http_get(r, apr_pstrcat(r->pool, url, "/not-the-verifier", NULL), NULL, NULL, NULL, NULL, FALSE,
-			      &response, &status, NULL, &to, oidc_cfg_outgoing_proxy_get(c), NULL, NULL, NULL, NULL);
+		oidc_http_options_t opts = {.timeout = &to,
+					    .proxy = oidc_cfg_outgoing_proxy_get(c),
+					    .ssl_validate_server = FALSE,
+					    .response_code = &status};
+		oidc_http_get(r, apr_pstrcat(r->pool, url, "/not-the-verifier", NULL), NULL, &opts, &response);
 	}
 	ck_assert_int_eq(oidc_test_http_server_request_count(srv), 2);
 	ck_assert_str_eq(oidc_test_http_server_captured(srv, 0)->path, "/not-the-verifier");
