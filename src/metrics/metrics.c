@@ -1771,12 +1771,10 @@ static int oidc_metrics_handle_prometheus(request_rec *r, const char *s_json) {
 	APR_ARRAY_PUSH(ctx.lines, const char *) = s_self;
 	void *iter = NULL;
 
-	/* parse the metrics string to JSON */
+	/* parse the metrics string to JSON; when that fails, which is logged, what does not come from it is still sent
+	 */
 	json = oidc_metrics_json_parse_r(r, s_json);
-	if (json == NULL)
-		return OK;
-
-	iter = oidc_json_object_iter(json);
+	iter = (json != NULL) ? oidc_json_object_iter(json) : NULL;
 	while (iter) {
 		s_server = oidc_json_object_iter_key(iter);
 		j_server = oidc_json_object_iter_value(iter);
@@ -1797,7 +1795,8 @@ static int oidc_metrics_handle_prometheus(request_rec *r, const char *s_json) {
 		oidc_metrics_prometheus_timings(&ctx, name, value);
 	}
 
-	oidc_json_decref(json);
+	if (json != NULL)
+		oidc_json_decref(json);
 
 	const char *s_result = apr_array_pstrcat(r->pool, ctx.lines, 0);
 	return oidc_http_send(r, s_result, _oidc_strlen(s_result), OIDC_METRICS_PROMETHEUS_CONTENT_TYPE, OK);

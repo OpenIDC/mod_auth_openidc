@@ -30,6 +30,7 @@
 #include "cfg/cfg_int.h"
 #include "cfg/directives.h"
 #include "check_util.h"
+#include "fault.h"
 #include "handle/handle.h"
 #include "metrics/metrics.h"
 #include "session/session.h"
@@ -1028,6 +1029,26 @@ START_TEST(test_metrics_flush_errors_reported) {
 }
 END_TEST
 
+#ifdef OIDC_TEST_FAULTS
+/* the build info and the self-health metrics do not depend on the stored document being readable */
+START_TEST(test_metrics_fault_prometheus_unreadable_document) {
+	request_rec *r = oidc_test_request_get();
+	metrics_subsystem_setup(r);
+
+	r->args = "format=prometheus&reset=false";
+	oidc_test_fault_arm("json_loads", 0, 1);
+	ck_assert_int_eq(oidc_metrics_handle_request(r), OK);
+	ck_assert_int_eq(oidc_test_fault_fired("json_loads"), 1);
+	const char *body = oidc_util_request_state_get(r, "sent_body");
+	ck_assert_ptr_nonnull(body);
+	ck_assert_msg(_oidc_strstr(body, "oidc_build_info{version=\"") != NULL, "body starts with [%.200s]", body);
+	ck_assert_msg(_oidc_strstr(body, "oidc_metrics_flush_errors 0") != NULL, "body starts with [%.200s]", body);
+
+	metrics_subsystem_teardown(r);
+}
+END_TEST
+#endif
+
 /* an out-of-bounds OIDC_METRICS_CACHE_JSON_MAX falls back to the default shm size */
 START_TEST(test_metrics_shm_size_env_out_of_bounds) {
 	request_rec *r = oidc_test_request_get();
@@ -1160,6 +1181,9 @@ int main(void) {
 	tcase_add_test(flushed, test_metrics_cache_directive_bounds);
 	tcase_add_test(flushed, test_metrics_flush_interval_directive);
 	tcase_add_test(flushed, test_metrics_flush_errors_reported);
+#ifdef OIDC_TEST_FAULTS
+	tcase_add_test(flushed, test_metrics_fault_prometheus_unreadable_document);
+#endif
 	tcase_add_test(flushed, test_metrics_shm_size_env_out_of_bounds);
 	tcase_add_test(flushed, test_metrics_timing_negative_and_overflow);
 	tcase_add_test(flushed, test_metrics_flushed_staggered_families);

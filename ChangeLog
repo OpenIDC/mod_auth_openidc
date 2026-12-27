@@ -17,6 +17,8 @@
   it; it stored the new access token with the scope of before the refresh
 - userinfo: an error in JSON from the userinfo endpoint is no longer taken for the claims of the user when the
   environment variable OIDC_NO_USERINFO_SUB is set and the access token is a bearer token
+- metrics: when the metrics in shared memory cannot be parsed, the Prometheus output still has the build info and the
+  metrics about the flushes; it was empty, with a status of 200
 
 12/21/2026
 - security: log only the name of a request header that is removed because this module sets it, not the first 32
