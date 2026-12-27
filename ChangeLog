@@ -19,6 +19,8 @@
   environment variable OIDC_NO_USERINFO_SUB is set and the access token is a bearer token
 - metrics: when the metrics in shared memory cannot be parsed, the Prometheus output still has the build info and the
   metrics about the flushes; it was empty, with a status of 200
+- metrics: the description of oidc_metrics_last_flush_timestamp_seconds tells that it is the last flush of any server
+  process, not of the one that serves the request
 
 12/21/2026
 - security: log only the name of a request header that is removed because this module sets it, not the first 32

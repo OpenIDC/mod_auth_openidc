@@ -337,7 +337,7 @@ static inline int _oidc_metrics_get_env_int(const char *name, int dval) {
 typedef struct oidc_metrics_shm_hdr_t {
 	// number of flushes/resets that could not be stored because the JSON data outgrew the segment
 	apr_uint32_t flush_errors;
-	// seconds-since-epoch timestamp of the last completed flush cycle of this process' flush thread
+	// seconds-since-epoch timestamp of the last completed flush cycle, of whichever server process did it
 	apr_uint32_t last_flush;
 } oidc_metrics_shm_hdr_t;
 
@@ -1756,8 +1756,8 @@ static int oidc_metrics_handle_prometheus(request_rec *r, const char *s_json) {
 	    "shared memory segment.\n"
 	    "# TYPE %s_metrics_flush_errors counter\n"
 	    "%s_metrics_flush_errors %u\n\n"
-	    "# HELP %s_metrics_last_flush_timestamp_seconds The Unix time of the last completed metrics flush cycle in "
-	    "this server process.\n"
+	    "# HELP %s_metrics_last_flush_timestamp_seconds The Unix time of the last completed metrics flush cycle of "
+	    "any server process.\n"
 	    "# TYPE %s_metrics_last_flush_timestamp_seconds gauge\n"
 	    "%s_metrics_last_flush_timestamp_seconds %u\n\n",
 	    OIDC_METRICS_PROMETHEUS_PREFIX, OIDC_METRICS_PROMETHEUS_PREFIX, OIDC_METRICS_PROMETHEUS_PREFIX,
