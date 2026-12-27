@@ -711,6 +711,36 @@ START_TEST(test_handle_refresh_grant_failure) {
 }
 END_TEST
 
+/* a JSON response that is not an OAuth 2.0 error but has no access token either is a failed refresh */
+START_TEST(test_handle_refresh_grant_no_access_token) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_provider_t *provider = oidc_cfg_provider_get(c);
+	oidc_session_t *session = NULL;
+	oidc_session_load(r, &session);
+	oidc_session_set_refresh_token(r, session, "RT-GATEWAY");
+	oidc_session_set_access_token(r, session, "AT-KEEP");
+	oidc_session_set_access_token_type(r, session, "Bearer");
+
+	oidc_test_http_response_t resp = {
+	    .status_code = 503, .content_type = "application/json", .body = "{\"message\":\"Service unavailable\"}"};
+	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
+	ck_assert_ptr_nonnull(srv);
+	oidc_cfg_provider_token_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
+	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
+	oidc_cfg_provider_scope_set(r->pool, provider, "openid");
+
+	ck_assert_int_eq(oidc_refresh_token_grant(r, c, session, provider, NULL, NULL, NULL), FALSE);
+	ck_assert_str_eq(oidc_session_get_access_token(r, session), "AT-KEEP");
+	ck_assert_str_eq(oidc_session_get_access_token_type(r, session), "Bearer");
+	ck_assert_str_eq(oidc_session_get_refresh_token(r, session), "RT-GATEWAY");
+
+	(void)oidc_test_http_server_wait(srv);
+	oidc_test_http_server_stop(srv);
+	oidc_session_free(r, session);
+}
+END_TEST
+
 START_TEST(test_handle_refresh_before_expiry_ttl_negative) {
 	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *c = oidc_test_cfg_get();
@@ -8582,6 +8612,7 @@ int main(void) {
 	tcase_add_test(refresh, test_handle_refresh_grant_no_refresh_token);
 	tcase_add_test(refresh, test_handle_refresh_grant_success);
 	tcase_add_test(refresh, test_handle_refresh_grant_failure);
+	tcase_add_test(refresh, test_handle_refresh_grant_no_access_token);
 	tcase_add_test(refresh, test_handle_refresh_before_expiry_ttl_negative);
 	tcase_add_test(refresh, test_handle_refresh_before_expiry_no_expiry_stored);
 	tcase_add_test(refresh, test_handle_refresh_before_expiry_no_refresh_token);

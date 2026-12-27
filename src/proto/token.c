@@ -291,6 +291,16 @@ apr_byte_t oidc_proto_token_refresh_request(request_rec *r, oidc_cfg_t *cfg, con
 	apr_table_setn(params, OIDC_PROTO_REFRESH_TOKEN, rtoken);
 	apr_table_setn(params, OIDC_PROTO_SCOPE, oidc_cfg_provider_scope_get(provider));
 
-	return oidc_proto_token_endpoint_request(r, cfg, provider, params, id_token, access_token, token_type,
-						 expires_in, refresh_token, scope);
+	if (oidc_proto_token_endpoint_request(r, cfg, provider, params, id_token, access_token, token_type, expires_in,
+					      refresh_token, scope) == FALSE)
+		return FALSE;
+
+	/* RFC 6749 5.1: required in a successful response; it is also absent from an error in a format of its own, e.g.
+	 * of a gateway in front of the OP, which must not replace the access token that the session has */
+	if (*access_token == NULL) {
+		oidc_error(r, "the response to the refresh token request contains no usable access token");
+		return FALSE;
+	}
+
+	return TRUE;
 }
