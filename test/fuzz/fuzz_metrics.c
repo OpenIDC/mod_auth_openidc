@@ -8,7 +8,7 @@
  *
  * Copyright (C) 2017-2026 ZmartZone Holding BV - hans.zandbelt@openidc.com
  *
- * Fuzz target for the metrics subsystem (src/metrics/metrics.c). What the module
+ * Fuzz target for the metrics subsystem (src/metrics/). What the module
  * records about a request is partly chosen by others: the claim.id_token and
  * claim.userinfo counters (OIDCMetricsData claim.id_token.<name>) are keyed by
  * claim name and labelled with the claim value, i.e. data the provider issues
@@ -38,22 +38,18 @@
  * module only ever passes an enum value. Other lines are ignored. Whatever is
  * left unflushed at the end is flushed before the rendering.
  *
- * Why metrics/metrics.c is #included rather than linked: the flush
- * (oidc_metrics_store) and the shared-memory accessors are static, and in the
- * module only the background thread that oidc_metrics_child_init starts calls
- * them -- asynchronously, on a timer, which a fuzz target cannot use. Compiling
- * the file into this translation unit gives the target synchronous access to
- * them without exporting test hooks from the module. Every external symbol of
- * metrics.o is then already defined here, so the linker never pulls metrics.o
- * out of libauth_openidc.a: there is one copy of the code and of its globals.
- * Only oidc_metrics_post_config runs, never child_init, so there is no thread.
+ * Include the collection and storage implementations to access the local
+ * counters, shared memory and static store function without exporting test hooks.
+ * Only post_config runs here. We drive the store synchronously so neither the
+ * background timer nor wall-clock health updates affect the output.
  */
 
 #include "fuzz.h"
 /* util.h first: see the include-order note in fuzz_metadata.c */
 /* clang-format off */
 #include "util.h"              /* test fixture */
-#include "../../src/metrics/metrics.c" /* the code under test, statics included: see above */
+#include "../../src/metrics/metrics.c"
+#include "../../src/metrics/storage.c"
 /* clang-format on */
 
 #include <apr_pools.h>
@@ -98,9 +94,9 @@ static unsigned int fuzz_metrics_type(char **p, unsigned int n) {
 	return (unsigned int)(v % n);
 }
 
-/* what the flush thread does on each tick (oidc_metrics_thread_run), minus the timer */
+/* Keep pending samples if the store fails, as in oidc_metrics_flush. */
 static void fuzz_metrics_flush(server_rec *s) {
-	if (oidc_metrics_store(s) == TRUE)
+	if (oidc_metrics_store(s, _oidc_metrics_global_mutex, &_oidc_metrics) == TRUE)
 		oidc_metrics_local_reset(s);
 }
 
