@@ -119,8 +119,8 @@ static const char *oidc_request_samesite_state_cookie(const request_rec *r, cons
  */
 static int oidc_request_authorization_set_cookie(request_rec *r, const oidc_cfg_t *c, const char *state,
 						 const oidc_proto_state_t *proto_state) {
-	const char *cookieValue = oidc_proto_state_to_cookie(r, c, proto_state);
-	if (cookieValue == NULL)
+	const char *cookie_value = oidc_proto_state_to_cookie(r, c, proto_state);
+	if (cookie_value == NULL)
 		return HTTP_INTERNAL_SERVER_ERROR;
 
 	/*
@@ -138,8 +138,8 @@ static int oidc_request_authorization_set_cookie(request_rec *r, const oidc_cfg_
 		return HTTP_SERVICE_UNAVAILABLE;
 	}
 
-	const char *cookieName = oidc_state_cookie_name(r, state);
-	oidc_http_cookie_set(r, cookieName, cookieValue, -1, oidc_request_samesite_state_cookie(r, c));
+	const char *cookie_name = oidc_state_cookie_name(r, state);
+	oidc_http_cookie_set(r, cookie_name, cookie_value, -1, oidc_request_samesite_state_cookie(r, c));
 
 	return OK;
 }

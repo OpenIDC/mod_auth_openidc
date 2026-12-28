@@ -212,9 +212,6 @@ int oidc_cache_redis_child_init(apr_pool_t *p, server_rec *s) {
 }
 
 /*
- * assemble single key name based on section/key input
- */
-/*
  * free and nullify a reply object
  */
 static void oidc_cache_redis_reply_free(redisReply **reply) {

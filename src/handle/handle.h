@@ -91,7 +91,7 @@ int oidc_dpop_request(request_rec *r, const oidc_cfg_t *c);
 // info.c
 int oidc_info_request(request_rec *r, oidc_cfg_t *c, oidc_session_t *session, apr_byte_t needs_save);
 
-// jwks_c.
+// jwks.c
 int oidc_jwks_request(request_rec *r, const oidc_cfg_t *c);
 
 // logout.c

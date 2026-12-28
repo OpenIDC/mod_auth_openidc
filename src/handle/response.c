@@ -322,21 +322,21 @@ static apr_byte_t oidc_response_proto_state_restore(request_rec *r, const oidc_c
 
 	oidc_debug(r, "enter");
 
-	const char *cookieName = oidc_state_cookie_name(r, state);
+	const char *cookie_name = oidc_state_cookie_name(r, state);
 
 	/* clean expired state cookies to avoid pollution */
-	oidc_state_cookies_clean_expired(r, c, cookieName, FALSE);
+	oidc_state_cookies_clean_expired(r, c, cookie_name, FALSE);
 
-	const char *cookieValue = oidc_http_cookie_get(r, cookieName);
-	if (cookieValue == NULL) {
-		oidc_error(r, "no \"%s\" state cookie found: check domain and samesite cookie settings", cookieName);
+	const char *cookie_value = oidc_http_cookie_get(r, cookie_name);
+	if (cookie_value == NULL) {
+		oidc_error(r, "no \"%s\" state cookie found: check domain and samesite cookie settings", cookie_name);
 		return FALSE;
 	}
 
 	/* clear state cookie because we don't need it anymore */
-	oidc_http_cookie_set(r, cookieName, "", 0, OIDC_HTTP_COOKIE_SAMESITE_NONE(c, r));
+	oidc_http_cookie_set(r, cookie_name, "", 0, OIDC_HTTP_COOKIE_SAMESITE_NONE(c, r));
 
-	*proto_state = oidc_proto_state_from_cookie(r, c, cookieValue);
+	*proto_state = oidc_proto_state_from_cookie(r, c, cookie_value);
 	if (*proto_state == NULL)
 		return FALSE;
 

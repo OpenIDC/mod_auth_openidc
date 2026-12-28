@@ -293,7 +293,7 @@ static oidc_authz_separator_handler_t _oidc_authz_separator_handlers[] = {
 };
 // clang-format on
 
-static apr_byte_t oidc_auth_handle_separator(request_rec *r, const char *key, oidc_json_t *val, const char *spec) {
+static apr_byte_t oidc_authz_handle_separator(request_rec *r, const char *key, oidc_json_t *val, const char *spec) {
 	if ((spec == NULL) || (val == NULL) || (key == NULL))
 		return FALSE;
 	for (const oidc_authz_separator_handler_t *h = _oidc_authz_separator_handlers; h->handler; h++) {
@@ -376,7 +376,7 @@ apr_byte_t oidc_authz_match_claim(request_rec *r, const char *const attr_spec, o
 			if ((value_claim != NULL) && (_oidc_strlen(key) > value_claim_len))
 				oidc_debug(r, "not evaluating key \"%s\": the value of claim \"%s\" decides", key,
 					   value_claim);
-			else if (oidc_auth_handle_separator(r, key, val, spec_c) == TRUE)
+			else if (oidc_authz_handle_separator(r, key, val, spec_c) == TRUE)
 				return TRUE;
 		}
 

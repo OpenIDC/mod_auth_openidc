@@ -74,9 +74,6 @@ apr_byte_t oidc_oauth_metadata_provider_retrieve(request_rec *r, oidc_cfg_t *cfg
 		return FALSE;
 	}
 
-	/* check to see if it is valid metadata */
-
-	/* all OK */
 	return TRUE;
 }
 
@@ -112,10 +109,7 @@ static oidc_cfg_t *oidc_oauth_provider_config(request_rec *r, oidc_cfg_t *c) {
 									: refresh_interval));
 
 	} else {
-
 		oidc_json_decode_object(r, s_json, &j_provider);
-
-		/* check to see if it is valid metadata */
 	}
 
 	/* parse into a private per-request view; on failure fall back to the (unmutated) shared config */
@@ -308,7 +302,6 @@ apr_byte_t oidc_oauth_get_bearer_token(request_rec *r, const char **access_token
 		return FALSE;
 	}
 
-	/* log some stuff */
 	oidc_debug(r, "bearer token: %s", oidc_http_log_mask_value(r, *access_token));
 	return TRUE;
 }

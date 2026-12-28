@@ -663,7 +663,7 @@ OIDC_CFG_MEMBER_FUNCS_BOOL(cookie_http_only, OIDC_DEFAULT_COOKIE_HTTPONLY)
 #define OIDC_SAMESITE_COOKIE_STRICT_STR "Strict"
 
 /*
- * define which header we use for calculating the fingerprint of the state during authentication
+ * set the SameSite cookie attribute for session, state, and discovery CSRF cookies
  */
 const char *oidc_cmd_cookie_same_site_session_set(cmd_parms *cmd, void *m, const char *arg1, const char *arg2,
 						  const char *arg3) {

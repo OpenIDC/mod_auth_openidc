@@ -88,7 +88,7 @@ static int oidc_check_config_error(server_rec *s, const char *config_str) {
 /*
  * validate the provider source configuration: OIDCMetadataDir vs OIDCProviderMetadataURL vs static provider settings
  */
-static int oidc_check_config_openid_openidc_provider(apr_pool_t *pool, server_rec *s, oidc_cfg_t *c) {
+static int oidc_check_config_openidc_provider(apr_pool_t *pool, server_rec *s, oidc_cfg_t *c) {
 	const oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const char *metadata_url = oidc_cfg_provider_metadata_url_get(provider);
 
@@ -126,8 +126,8 @@ static int oidc_check_config_openid_openidc_provider(apr_pool_t *pool, server_re
 /*
  * validate OIDCCookieDomain against the redirect_uri's hostname
  */
-static int oidc_check_config_openid_openidc_cookie_domain(server_rec *s, const oidc_cfg_t *c, const apr_uri_t *r_uri,
-							  apr_byte_t redirect_uri_is_relative) {
+static int oidc_check_config_openidc_cookie_domain(server_rec *s, const oidc_cfg_t *c, const apr_uri_t *r_uri,
+						   apr_byte_t redirect_uri_is_relative) {
 	const char *cookie_domain = oidc_cfg_cookie_domain_get(c);
 	if (cookie_domain == NULL)
 		return OK;
@@ -154,8 +154,8 @@ static int oidc_check_config_openid_openidc_cookie_domain(server_rec *s, const o
  * warn about a private_key_jwt signing algorithm that OIDCProfile does not permit, whether configured or derived
  * from the signing key
  */
-static void oidc_check_config_openid_openidc_endpoint_auth_alg(apr_pool_t *pool, server_rec *s, oidc_cfg_t *c,
-							       const char *auth) {
+static void oidc_check_config_openidc_endpoint_auth_alg(apr_pool_t *pool, server_rec *s, oidc_cfg_t *c,
+							const char *auth) {
 	const oidc_provider_t *provider = oidc_cfg_provider_get(c);
 
 	if ((auth == NULL) || (_oidc_strcmp(auth, OIDC_ENDPOINT_AUTH_PRIVATE_KEY_JWT) != 0))
@@ -187,7 +187,7 @@ static void oidc_check_config_openid_openidc_endpoint_auth_alg(apr_pool_t *pool,
  * warn about a DPoP proof signing algorithm, derived from the signing key, that OIDCProfile does not permit; like the
  * private_key_jwt one, it is still used
  */
-static void oidc_check_config_openid_openidc_dpop_alg(apr_pool_t *pool, server_rec *s, oidc_cfg_t *c) {
+static void oidc_check_config_openidc_dpop_alg(apr_pool_t *pool, server_rec *s, oidc_cfg_t *c) {
 	const oidc_provider_t *provider = oidc_cfg_provider_get(c);
 
 	if (oidc_proto_profile_dpop_mode_get(provider) == OIDC_DPOP_MODE_OFF)
@@ -209,12 +209,12 @@ static void oidc_check_config_openid_openidc_dpop_alg(apr_pool_t *pool, server_r
  * warned about only, since it may be deliberate, but having none that the configured credentials can perform
  * is an error, rather than falling back to client_secret_basic or to a public client
  */
-static int oidc_check_config_openid_openidc_endpoint_auth(apr_pool_t *pool, server_rec *s, oidc_cfg_t *c) {
+static int oidc_check_config_openidc_endpoint_auth(apr_pool_t *pool, server_rec *s, oidc_cfg_t *c) {
 	const oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const char *auth = oidc_proto_profile_token_endpoint_auth_get(c, provider);
 
 	if (oidc_proto_profile_token_endpoint_auth_permitted(pool, provider, auth) == TRUE) {
-		oidc_check_config_openid_openidc_endpoint_auth_alg(pool, s, c, auth);
+		oidc_check_config_openidc_endpoint_auth_alg(pool, s, c, auth);
 		return OK;
 	}
 
@@ -239,7 +239,7 @@ static int oidc_check_config_openid_openidc_endpoint_auth(apr_pool_t *pool, serv
 /*
  * check the config required for the OpenID Connect RP role
  */
-static int oidc_check_config_openid_openidc(apr_pool_t *pool, server_rec *s, oidc_cfg_t *c) {
+static int oidc_check_config_openidc(apr_pool_t *pool, server_rec *s, oidc_cfg_t *c) {
 	const oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const char *redirect_uri = oidc_cfg_redirect_uri_get(c);
 
@@ -253,7 +253,7 @@ static int oidc_check_config_openid_openidc(apr_pool_t *pool, server_rec *s, oid
 	if (redirect_uri == NULL)
 		return oidc_check_config_error(s, OIDCRedirectURI);
 
-	int rc = oidc_check_config_openid_openidc_provider(pool, s, c);
+	int rc = oidc_check_config_openidc_provider(pool, s, c);
 	if (rc != OK)
 		return rc;
 
@@ -269,11 +269,11 @@ static int oidc_check_config_openid_openidc(apr_pool_t *pool, server_rec *s, oid
 				 r_uri.scheme);
 	}
 
-	rc = oidc_check_config_openid_openidc_cookie_domain(s, c, &r_uri, redirect_uri_is_relative);
+	rc = oidc_check_config_openidc_cookie_domain(s, c, &r_uri, redirect_uri_is_relative);
 	if (rc != OK)
 		return rc;
 
-	rc = oidc_check_config_openid_openidc_endpoint_auth(pool, s, c);
+	rc = oidc_check_config_openidc_endpoint_auth(pool, s, c);
 	if (rc != OK)
 		return rc;
 
@@ -284,7 +284,7 @@ static int oidc_check_config_openid_openidc(apr_pool_t *pool, server_rec *s, oid
 		return HTTP_INTERNAL_SERVER_ERROR;
 	}
 
-	oidc_check_config_openid_openidc_dpop_alg(pool, s, c);
+	oidc_check_config_openidc_dpop_alg(pool, s, c);
 
 	return OK;
 }
@@ -660,7 +660,7 @@ static int oidc_config_check_vhost_config(apr_pool_t *pool, server_rec *s, apr_h
 	const apr_byte_t rp_intent = (oidc_cfg_redirect_uri_get(cfg) != NULL) &&
 				     (!oidc_cfg_redirect_uri_inherited_get(cfg)) && (oauth_configured == FALSE);
 
-	if ((openidc_configured || rp_intent) && (oidc_check_config_openid_openidc(pool, s, cfg) != OK))
+	if ((openidc_configured || rp_intent) && (oidc_check_config_openidc(pool, s, cfg) != OK))
 		return HTTP_INTERNAL_SERVER_ERROR;
 
 	if (oauth_configured && (oidc_check_config_oauth(pool, s, cfg) != OK))

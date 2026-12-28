@@ -95,7 +95,7 @@ const char *oidc_cmd_dir_pass_idtoken_as_set(cmd_parms *cmd, void *m, const char
 #define OIDC_PASS_USERINFO_AS_SIGNED_JWT_STR "signed_jwt"
 
 /*
- * parse a "pass id token as" value from the provided strings
+ * parse a "pass userinfo as" value from the provided string
  */
 static const char *oidc_cfg_dir_parse_pass_userinfo_as(apr_pool_t *pool, const char *v,
 						       oidc_pass_user_info_as_t **result) {

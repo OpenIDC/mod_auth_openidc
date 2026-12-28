@@ -329,7 +329,7 @@ static int oidc_logout_backchannel_read_token(request_rec *r, const char **logou
 	}
 	*logout_token = apr_table_get(params, OIDC_PROTO_LOGOUT_TOKEN);
 	if (*logout_token == NULL) {
-		oidc_error(r, "backchannel lggout endpoint was called but could not find a parameter named \"%s\"",
+		oidc_error(r, "backchannel logout endpoint was called but could not find a parameter named \"%s\"",
 			   OIDC_PROTO_LOGOUT_TOKEN);
 		return HTTP_BAD_REQUEST;
 	}

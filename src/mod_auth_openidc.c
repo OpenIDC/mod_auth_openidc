@@ -197,9 +197,6 @@ static void oidc_idtoken_pass_as(request_rec *r, const oidc_cfg_t *cfg, const oi
 }
 
 /*
- * handle the case where we have identified an existing authentication session for a user
- */
-/*
  * apply the configured action after a failed access-token or userinfo refresh in an existing
  * session: single logout, forced re-authentication, or a 502 towards the application
  */
@@ -215,6 +212,9 @@ static int oidc_handle_session_refresh_error(request_rec *r, oidc_cfg_t *cfg, oi
 	return HTTP_BAD_GATEWAY;
 }
 
+/*
+ * handle the case where we have identified an existing authentication session for a user
+ */
 static int oidc_handle_existing_session(request_rec *r, oidc_cfg_t *cfg, oidc_session_t *session,
 					apr_byte_t extend_session, apr_byte_t *needs_save) {
 
@@ -904,7 +904,7 @@ static void oidc_child_init(apr_pool_t *p, server_rec *s) {
 	}
 }
 
-static const char oidcFilterName[] = "oidc_filter_in_filter";
+static const char oidc_filter_name[] = "oidc_filter_in_filter";
 
 /*
  * add filter for inserting POST data
@@ -924,11 +924,11 @@ static void oidc_filter_in_insert_filter(request_rec *r) {
 	if (userdata_post_params == NULL)
 		return;
 
-	ap_add_input_filter(oidcFilterName, NULL, r, r->connection);
+	ap_add_input_filter(oidc_filter_name, NULL, r, r->connection);
 }
 
 typedef struct oidc_filter_in_context {
-	apr_bucket_brigade *pbbTmp;
+	apr_bucket_brigade *tmp_brigade;
 	apr_size_t nbytes;
 } oidc_filter_in_context;
 
@@ -971,20 +971,20 @@ static apr_status_t oidc_filter_in_filter(ap_filter_t *f, apr_bucket_brigade *br
 	if (!(ctx = f->ctx)) {
 		ctx = apr_palloc(f->r->pool, sizeof *ctx);
 		f->ctx = ctx;
-		ctx->pbbTmp = apr_brigade_create(f->r->pool, f->r->connection->bucket_alloc);
+		ctx->tmp_brigade = apr_brigade_create(f->r->pool, f->r->connection->bucket_alloc);
 		ctx->nbytes = 0;
 	}
 
-	if (APR_BRIGADE_EMPTY(ctx->pbbTmp)) {
-		rc = ap_get_brigade(f->next, ctx->pbbTmp, mode, block, nbytes);
+	if (APR_BRIGADE_EMPTY(ctx->tmp_brigade)) {
+		rc = ap_get_brigade(f->next, ctx->tmp_brigade, mode, block, nbytes);
 
 		if (mode == AP_MODE_EATCRLF || rc != APR_SUCCESS)
 			return rc;
 	}
 
-	while (!APR_BRIGADE_EMPTY(ctx->pbbTmp)) {
+	while (!APR_BRIGADE_EMPTY(ctx->tmp_brigade)) {
 
-		b_in = APR_BRIGADE_FIRST(ctx->pbbTmp);
+		b_in = APR_BRIGADE_FIRST(ctx->tmp_brigade);
 		APR_BUCKET_REMOVE(b_in);
 
 		if (APR_BUCKET_IS_EOS(b_in)) {
@@ -1000,9 +1000,6 @@ static apr_status_t oidc_filter_in_filter(ap_filter_t *f, apr_bucket_brigade *br
 	return rc;
 }
 
-/*
- * register our authentication and authorization functions
- */
 /*
  * the lookups of the directive values that the configuration cannot implement itself
  */
@@ -1027,6 +1024,9 @@ static apr_status_t oidc_unload_cleanup(void *data) {
 	return APR_SUCCESS;
 }
 
+/*
+ * register our authentication and authorization hooks
+ */
 static void oidc_register_hooks(apr_pool_t *pool) {
 	oidc_cfg_pre_config_init();
 	/* registered here and not in post_config, which does nothing in the pass at startup that only checks the
@@ -1044,10 +1044,10 @@ static void oidc_register_hooks(apr_pool_t *pool) {
 	 * mod_cache's with CacheQuickHandler Off or a mod_lua LuaMapHandler, would serve the protected content to
 	 * an unauthenticated or unauthorized user; the successor constraints take precedence over the order
 	 */
-	static const char *const contentSucc[] = {"mod_proxy.c", "mod_cache.c", "mod_lua.c", NULL};
-	ap_hook_handler(oidc_content_handler, NULL, contentSucc, APR_HOOK_REALLY_FIRST);
+	static const char *const content_succ[] = {"mod_proxy.c", "mod_cache.c", "mod_lua.c", NULL};
+	ap_hook_handler(oidc_content_handler, NULL, content_succ, APR_HOOK_REALLY_FIRST);
 	ap_hook_insert_filter(oidc_filter_in_insert_filter, NULL, NULL, APR_HOOK_MIDDLE);
-	ap_register_input_filter(oidcFilterName, oidc_filter_in_filter, NULL, AP_FTYPE_RESOURCE);
+	ap_register_input_filter(oidc_filter_name, oidc_filter_in_filter, NULL, AP_FTYPE_RESOURCE);
 	ap_hook_check_authn(oidc_check_user_id, NULL, NULL, APR_HOOK_MIDDLE, AP_AUTH_INTERNAL_PER_CONF);
 	ap_register_auth_provider(pool, AUTHZ_PROVIDER_GROUP, OIDC_REQUIRE_CLAIM_NAME, "0", &oidc_authz_claim_provider,
 				  AP_AUTH_INTERNAL_PER_CONF);
