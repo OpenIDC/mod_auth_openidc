@@ -124,7 +124,7 @@ size_t oidc_http_response_header(const char *buffer, size_t size, size_t nitems,
 	int i = 0;
 
 	if ((ctx->hdrs == NULL) || (apr_hash_count(ctx->hdrs) == 0))
-		goto end;
+		return nitems * size;
 
 	/* make hdr a \0 terminated string for easier processing */
 	hdr = apr_pstrndup(ctx->r->pool, buffer, nitems * size);
@@ -132,7 +132,7 @@ size_t oidc_http_response_header(const char *buffer, size_t size, size_t nitems,
 	/* search for a name: value pair */
 	value = _oidc_strstr(hdr, OIDC_STR_COLON);
 	if (value == NULL)
-		goto end;
+		return nitems * size;
 
 	/* split the header name and value */
 	*value = '\0';
@@ -159,8 +159,6 @@ size_t oidc_http_response_header(const char *buffer, size_t size, size_t nitems,
 			break;
 		}
 	}
-
-end:
 
 	return nitems * size;
 }

@@ -142,24 +142,22 @@ static cjose_jwk_t *_oidc_jwk_parse_x5c_spec(apr_pool_t *pool, const json_t *jso
 	oidc_jose_get_string(pool, json, OIDC_JOSE_HDR_KTY, FALSE, &kty, NULL);
 	if (kty == NULL) {
 		oidc_jose_error(err, "no key type \"" OIDC_JOSE_HDR_KTY "\" found in JWK JSON value");
-		goto end;
+		return NULL;
 	}
 
 	if ((_oidc_strcmp(kty, OIDC_JOSE_HDR_KTY_RSA) != 0) && (_oidc_strcmp(kty, OIDC_JOSE_HDR_KTY_EC) != 0)) {
 		oidc_jose_error(err, "no \"" OIDC_JOSE_HDR_KTY_RSA "\" or \"" OIDC_JOSE_HDR_KTY_EC
 				     "\" key type found JWK JSON value");
-		goto end;
+		return NULL;
 	}
 
 	const json_t *v = json_object_get(json, OIDC_JOSE_HDR_X5C);
 	if (v == NULL) {
 		oidc_jose_error(err, "no \"" OIDC_JOSE_HDR_X5C "\" key found in JWK JSON value");
-		goto end;
+		return NULL;
 	}
 
 	_oidc_jwk_parse_x5c(pool, json, &cjose_jwk, err);
-
-end:
 
 	return cjose_jwk;
 }
@@ -192,7 +190,7 @@ oidc_jwk_t *oidc_jose_jwk_parse(apr_pool_t *pool, const json_t *json, oidc_jose_
 	const char *s_json = oidc_json_encode(pool, json, OIDC_JSON_PRESERVE_ORDER | OIDC_JSON_COMPACT);
 	if (s_json == NULL) {
 		oidc_jose_error(err, "could not serialize JWK");
-		goto end;
+		return NULL;
 	}
 
 	cjose_jwk = cjose_jwk_import(s_json, _oidc_strlen(s_json), &cjose_err);
@@ -203,7 +201,7 @@ oidc_jwk_t *oidc_jose_jwk_parse(apr_pool_t *pool, const json_t *json, oidc_jose_
 		cjose_jwk = _oidc_jwk_parse_x5c_spec(pool, json, &x5c_err);
 		if (cjose_jwk == NULL) {
 			oidc_jose_error(err, "JWK parsing failed: %s", oidc_cjose_e2s(pool, cjose_err));
-			goto end;
+			return NULL;
 		}
 	}
 
@@ -234,8 +232,6 @@ oidc_jwk_t *oidc_jose_jwk_parse(apr_pool_t *pool, const json_t *json, oidc_jose_
 	v = json_object_get(json, OIDC_JOSE_JWK_X5T_STR);
 	if (v)
 		result->x5t = apr_pstrdup(pool, json_string_value(v));
-
-end:
 
 	return result;
 }

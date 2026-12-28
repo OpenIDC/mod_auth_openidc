@@ -225,12 +225,10 @@ static void oidc_cache_redis_reply_free(redisReply **reply) {
 }
 
 apr_byte_t oidc_cache_redis_set_keepalive(request_rec *r, redisContext *rctx, const int keepalive) {
-	apr_byte_t rv = TRUE;
-
 	// default is -1
 	if (keepalive == 0) {
 		oidc_debug(r, "not setting redisEnableKeepAlive");
-		goto end;
+		return TRUE;
 	}
 
 #if HIREDIS_MAJOR >= 1 && HIREDIS_MINOR >= 2
@@ -239,15 +237,15 @@ apr_byte_t oidc_cache_redis_set_keepalive(request_rec *r, redisContext *rctx, co
 		oidc_debug(r, "setting redisEnableKeepAlive to the default interval");
 		if (redisEnableKeepAlive(rctx) != REDIS_OK) {
 			oidc_error(r, "redisEnableKeepAlive failed: %s", rctx->errstr);
-			rv = FALSE;
+			return FALSE;
 		}
-		goto end;
+		return TRUE;
 	}
 
 	oidc_debug(r, "setting redisEnableKeepAliveWithInterval: %d", keepalive);
 	if (redisEnableKeepAliveWithInterval(rctx, keepalive) != REDIS_OK) {
 		oidc_error(r, "redisEnableKeepAliveWithInterval failed: %s", rctx->errstr);
-		rv = FALSE;
+		return FALSE;
 	}
 
 #else
@@ -256,14 +254,12 @@ apr_byte_t oidc_cache_redis_set_keepalive(request_rec *r, redisContext *rctx, co
 	oidc_debug(r, "setting redisEnableKeepAlive to the default interval");
 	if (redisEnableKeepAlive(rctx) != REDIS_OK) {
 		oidc_error(r, "redisEnableKeepAlive failed: %s", rctx->errstr);
-		rv = FALSE;
+		return FALSE;
 	}
 
 #endif
 
-end:
-
-	return rv;
+	return TRUE;
 }
 
 apr_byte_t oidc_cache_redis_set_auth(request_rec *r, redisContext *rctx, const char *username, const char *password) {

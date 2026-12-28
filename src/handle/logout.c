@@ -97,16 +97,16 @@ static void oidc_logout_revoke_tokens(request_rec *r, oidc_cfg_t *c, const oidc_
 	oidc_debug(r, "enter");
 
 	if (oidc_provider_from_session(r, c, session, &provider) == FALSE)
-		goto out;
+		return;
 
 	if (apr_table_get(r->subprocess_env, OIDC_DONT_REVOKE_TOKENS_BEFORE_LOGOUT_ENVVAR) != NULL)
-		goto out;
+		return;
 
 	const char *revocation_url = oidc_cfg_provider_revocation_endpoint_url_get(provider);
 	oidc_debug(r, "revocation_endpoint=%s", revocation_url ? revocation_url : "(null)");
 
 	if ((revocation_url == NULL) || (_oidc_strcmp(revocation_url, "") == 0))
-		goto out;
+		return;
 
 	params = apr_table_make(r->pool, 4);
 
@@ -116,14 +116,12 @@ static void oidc_logout_revoke_tokens(request_rec *r, oidc_cfg_t *c, const oidc_
 	    oidc_proto_profile_revocation_endpoint_auth_aud(
 		provider, apr_table_get(r->subprocess_env, OIDC_TOKEN_REVOCATION_AUD_ENV_VAR)));
 	if (oidc_proto_endpoint_auth(r, c, &auth, params, &basic_auth, &bearer_auth) == FALSE)
-		goto out;
+		return;
 
 	oidc_logout_revoke_one_token(r, c, provider, params, basic_auth, bearer_auth, OIDC_PROTO_REFRESH_TOKEN,
 				     oidc_session_get_refresh_token(r, session));
 	oidc_logout_revoke_one_token(r, c, provider, params, basic_auth, bearer_auth, OIDC_PROTO_ACCESS_TOKEN,
 				     oidc_session_get_access_token(r, session));
-
-out:
 
 	oidc_debug(r, "leave");
 }
