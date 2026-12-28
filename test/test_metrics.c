@@ -132,7 +132,7 @@ static void enable_metrics_hook_data(request_rec *r) {
 
 static void metrics_subsystem_setup(request_rec *r) {
 	enable_metrics_hook_data(r);
-	ck_assert_int_eq(oidc_metrics_post_config(r->server->process->pconf, r->server), TRUE);
+	ck_assert_int_eq(oidc_metrics_post_config(r->server), TRUE);
 	ck_assert_int_eq(oidc_metrics_child_init(r->server->process->pconf, r->server), APR_SUCCESS);
 }
 
@@ -207,7 +207,7 @@ START_TEST(test_metrics_child_pool_cleanup_stops_and_flushes) {
 	/* an interval long enough that no periodic flush can land within the test */
 	oidc_test_setenv(r->pool, "OIDC_METRICS_CACHE_STORAGE_INTERVAL", "600000");
 	enable_metrics_hook_data(r);
-	ck_assert_int_eq(oidc_metrics_post_config(r->server->process->pconf, r->server), TRUE);
+	ck_assert_int_eq(oidc_metrics_post_config(r->server), TRUE);
 	ck_assert_int_eq(apr_pool_create(&pchild, r->server->process->pconf), APR_SUCCESS);
 	ck_assert_int_eq(oidc_metrics_child_init(pchild, r->server), APR_SUCCESS);
 
@@ -262,7 +262,7 @@ START_TEST(test_metrics_thread_takes_no_signal) {
 	/* an interval long enough that the thread is asleep for all of the test */
 	oidc_test_setenv(r->pool, "OIDC_METRICS_CACHE_STORAGE_INTERVAL", "600000");
 	enable_metrics_hook_data(r);
-	ck_assert_int_eq(oidc_metrics_post_config(r->server->process->pconf, r->server), TRUE);
+	ck_assert_int_eq(oidc_metrics_post_config(r->server), TRUE);
 	ck_assert_int_eq(apr_pool_create(&pchild, r->server->process->pconf), APR_SUCCESS);
 
 	_test_metrics_signal_main_thread = pthread_self();

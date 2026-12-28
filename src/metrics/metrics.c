@@ -230,7 +230,7 @@ apr_byte_t oidc_metrics_is_valid_classname(apr_pool_t *pool, const char *name, c
 /*
  * NB: global, yet called for each vhost that has metrics enabled!
  */
-apr_byte_t oidc_metrics_post_config(apr_pool_t *pool, server_rec *s) {
+apr_byte_t oidc_metrics_post_config(server_rec *s) {
 
 	/* make sure it gets executed exactly once! */
 	if (oidc_metrics_storage_initialized())

@@ -232,7 +232,7 @@ static int oidc_request_auth_send_get(request_rec *r, const struct oidc_provider
 /*
  * send an OpenID Connect authorization request to the specified provider
  */
-int oidc_request_auth(request_rec *r, oidc_cfg_t *cfg, const oidc_provider_t *provider,
+int oidc_request_auth(request_rec *r, const oidc_cfg_t *cfg, const oidc_provider_t *provider,
 		      const oidc_proto_auth_request_t *request, oidc_proto_state_t *proto_state) {
 	int rv;
 
@@ -412,12 +412,12 @@ int oidc_request_authenticate_user(request_rec *r, oidc_cfg_t *c, const oidc_req
 /*
  * return the HTTP method being called: only for POST data persistence purposes
  */
-const char *oidc_request_original_method(request_rec *r, oidc_cfg_t *cfg, apr_byte_t handle_discovery_response) {
+const char *oidc_request_original_method(request_rec *r, const oidc_cfg_t *cfg, apr_byte_t handle_discovery_response) {
 	const char *method = OIDC_METHOD_GET;
 
 	char *m = NULL;
 	if ((handle_discovery_response == TRUE) && (oidc_util_url_matches_redirect_uri(r, cfg)) &&
-	    (oidc_discovery_is_response(r, cfg))) {
+	    (oidc_discovery_is_response(r))) {
 		/* the method parameter is client-supplied: map it onto one of the known methods instead of
 		 * storing an arbitrary value in the state */
 		oidc_util_url_parameter_get(r, OIDC_DISC_RM_PARAM, &m);

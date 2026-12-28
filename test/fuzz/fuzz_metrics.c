@@ -77,7 +77,7 @@ int LLVMFuzzerInitialize(int *argc, char ***argv) {
 		/* read once, by the first _oidc_metrics_shm_size() call in post_config */
 		oidc_test_setenv(oidc_test_pool_get(), OIDC_METRICS_CACHE_JSON_MAX_ENV_VAR, FUZZ_METRICS_JSON_MAX);
 		/* the segment, the local tables and both mutexes; no flush thread */
-		if (oidc_metrics_post_config(r->server->process->pconf, r->server) != TRUE) {
+		if (oidc_metrics_post_config(r->server) != TRUE) {
 			fprintf(stderr, "fuzz_metrics: oidc_metrics_post_config failed\n");
 			abort();
 		}

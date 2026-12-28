@@ -70,7 +70,7 @@
 /*
  * find out whether the request is a response from an IDP discovery page
  */
-apr_byte_t oidc_discovery_is_response(request_rec *r, oidc_cfg_t *cfg) {
+apr_byte_t oidc_discovery_is_response(const request_rec *r) {
 	/*
 	 * prereq: this is a call to the configured redirect_uri, now see if:
 	 * the OIDC_DISC_OP_PARAM is present

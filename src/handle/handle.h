@@ -77,12 +77,12 @@ authz_status oidc_authz_24_worker(request_rec *r, oidc_json_t *claims, const cha
 
 // content.c
 int oidc_content_handler(request_rec *r);
-apr_byte_t oidc_content_enabled(request_rec *r, oidc_cfg_t *c);
+apr_byte_t oidc_content_enabled(request_rec *r);
 int oidc_content_readiness(request_rec *r);
 
 // discovery.c
 int oidc_discovery_request(request_rec *r, oidc_cfg_t *cfg);
-apr_byte_t oidc_discovery_is_response(request_rec *r, oidc_cfg_t *cfg);
+apr_byte_t oidc_discovery_is_response(const request_rec *r);
 int oidc_discovery_response(request_rec *r, oidc_cfg_t *c);
 
 // dpop.c
@@ -128,7 +128,7 @@ apr_byte_t oidc_redirect_url_validate(request_rec *r, const oidc_cfg_t *c, const
 apr_byte_t oidc_refresh_mutex_post_config(server_rec *s);
 void oidc_refresh_mutex_child_init(apr_pool_t *pool, server_rec *s);
 void oidc_refresh_mutex_destroy(server_rec *s);
-apr_byte_t oidc_refresh_token_grant(request_rec *r, oidc_cfg_t *c, oidc_session_t *session,
+apr_byte_t oidc_refresh_token_grant(request_rec *r, const oidc_cfg_t *c, oidc_session_t *session,
 				    const oidc_provider_t *provider, char **new_access_token,
 				    char **new_access_token_type, char **new_id_token);
 int oidc_refresh_token_request(request_rec *r, oidc_cfg_t *c, oidc_session_t *session);
@@ -140,7 +140,7 @@ int oidc_request_uri(request_rec *r, oidc_cfg_t *c);
 
 // request.c
 /* Borrows request and consumes proto_state on every return path. */
-int oidc_request_auth(request_rec *r, oidc_cfg_t *cfg, const oidc_provider_t *provider,
+int oidc_request_auth(request_rec *r, const oidc_cfg_t *cfg, const oidc_provider_t *provider,
 		      const oidc_proto_auth_request_t *request, oidc_proto_state_t *proto_state);
 /* Borrowed parameters for starting an OpenID Connect authentication request. */
 typedef struct oidc_request_authn_t {
@@ -155,7 +155,7 @@ typedef struct oidc_request_authn_t {
 
 int oidc_request_authenticate_user(request_rec *r, oidc_cfg_t *c, const oidc_request_authn_t *authn);
 apr_byte_t oidc_request_check_cookie_domain(request_rec *r, const oidc_cfg_t *c, const char *original_url);
-const char *oidc_request_original_method(request_rec *r, oidc_cfg_t *cfg, apr_byte_t handle_discovery_response);
+const char *oidc_request_original_method(request_rec *r, const oidc_cfg_t *cfg, apr_byte_t handle_discovery_response);
 apr_byte_t oidc_request_is_auth_capable(const request_rec *r);
 
 // response.c
@@ -196,7 +196,7 @@ int oidc_check_session_request(request_rec *r, oidc_cfg_t *c, oidc_session_t *se
 void oidc_userinfo_store_claims(request_rec *r, const oidc_cfg_t *c, oidc_session_t *session,
 				const oidc_provider_t *provider, oidc_json_t *userinfo_claims,
 				const char *userinfo_jwt);
-const char *oidc_userinfo_retrieve_claims(request_rec *r, oidc_cfg_t *c, const oidc_provider_t *provider,
+const char *oidc_userinfo_retrieve_claims(request_rec *r, const oidc_cfg_t *c, const oidc_provider_t *provider,
 					  const char *access_token, const char *access_token_type,
 					  oidc_session_t *session, char *id_token_sub, oidc_json_t **userinfo_claims,
 					  char **userinfo_jwt);

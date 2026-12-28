@@ -144,7 +144,7 @@ static void oidc_proto_request_auth_params_add(request_rec *r, oidc_proto_reques
 /*
  * send a Pushed Authorization Request (PAR) to the Provider
  */
-int oidc_proto_request_auth_push(request_rec *r, oidc_cfg_t *cfg, const struct oidc_provider_t *provider,
+int oidc_proto_request_auth_push(request_rec *r, const oidc_cfg_t *cfg, const struct oidc_provider_t *provider,
 				 apr_table_t *params) {
 	char *response = NULL;
 	char *basic_auth = NULL;

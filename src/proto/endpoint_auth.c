@@ -173,8 +173,8 @@ static apr_byte_t oidc_proto_endpoint_auth_client_secret_jwt(request_rec *r, con
 /*
  * helper function that returns the bearer access token as the endpoint authentication method if configured
  */
-static apr_byte_t oidc_proto_endpoint_access_token_bearer(request_rec *r, oidc_cfg_t *cfg,
-							  const char *bearer_access_token, char **bearer_auth_str) {
+static apr_byte_t oidc_proto_endpoint_access_token_bearer(request_rec *r, const char *bearer_access_token,
+							  char **bearer_auth_str) {
 
 	apr_byte_t rv = TRUE;
 
@@ -288,7 +288,7 @@ oidc_proto_endpoint_auth_t oidc_proto_endpoint_auth_provider(const oidc_cfg_t *c
  * Keep this idempotent: retries rebuild the authentication data to obtain a fresh client
  * assertion, so credentials must replace earlier values rather than create duplicates.
  */
-apr_byte_t oidc_proto_endpoint_auth(request_rec *r, oidc_cfg_t *cfg, const oidc_proto_endpoint_auth_t *auth,
+apr_byte_t oidc_proto_endpoint_auth(request_rec *r, const oidc_cfg_t *cfg, const oidc_proto_endpoint_auth_t *auth,
 				    apr_table_t *params, char **basic_auth_str, char **bearer_auth_str) {
 	const char *method = auth->method;
 
@@ -344,7 +344,7 @@ apr_byte_t oidc_proto_endpoint_auth(request_rec *r, oidc_cfg_t *cfg, const oidc_
 								auth->audience, params);
 
 	if (_oidc_strcmp(method, OIDC_PROTO_BEARER_ACCESS_TOKEN) == 0) {
-		return oidc_proto_endpoint_access_token_bearer(r, cfg, auth->bearer_access_token, bearer_auth_str);
+		return oidc_proto_endpoint_access_token_bearer(r, auth->bearer_access_token, bearer_auth_str);
 	}
 
 	oidc_error(r, "uhm, shouldn't be here...");

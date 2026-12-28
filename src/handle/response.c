@@ -120,7 +120,7 @@ apr_byte_t oidc_response_post_preserve_javascript(request_rec *r, const char *lo
 
 	oidc_debug(r, "enter");
 
-	oidc_cfg_t *cfg = ap_get_module_config(r->server->module_config, &auth_openidc_module);
+	const oidc_cfg_t *cfg = ap_get_module_config(r->server->module_config, &auth_openidc_module);
 
 	const char *method = oidc_request_original_method(r, cfg, FALSE);
 
@@ -405,15 +405,15 @@ static apr_byte_t oidc_response_match_state(request_rec *r, oidc_cfg_t *c, const
 	return (*provider != NULL);
 }
 
-typedef apr_byte_t (*oidc_response_flow_fn_t)(request_rec *r, oidc_cfg_t *c, const oidc_proto_state_t *proto_state,
-					      oidc_provider_t *provider, apr_table_t *params, const char *response_mode,
-					      oidc_jwt_t **jwt);
+typedef apr_byte_t (*oidc_response_flow_fn_t)(request_rec *r, const oidc_cfg_t *c,
+					      const oidc_proto_state_t *proto_state, const oidc_provider_t *provider,
+					      apr_table_t *params, const char *response_mode, oidc_jwt_t **jwt);
 
 /*
  * handle the different flows (hybrid, implicit, Authorization Code)
  */
-static apr_byte_t oidc_response_flows(request_rec *r, oidc_cfg_t *c, const oidc_proto_state_t *proto_state,
-				      oidc_provider_t *provider, apr_table_t *params, const char *response_mode,
+static apr_byte_t oidc_response_flows(request_rec *r, const oidc_cfg_t *c, const oidc_proto_state_t *proto_state,
+				      const oidc_provider_t *provider, apr_table_t *params, const char *response_mode,
 				      oidc_jwt_t **jwt) {
 
 	static const struct {

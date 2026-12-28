@@ -124,7 +124,7 @@ static apr_byte_t oidc_proto_token_endpoint_dpop_prepare(request_rec *r, const o
  * add the configured token endpoint client authentication to the request; may be called more than
  * once for the same params table (see the DPoP nonce retry) since all methods overwrite
  */
-static apr_byte_t oidc_proto_token_endpoint_request_auth(request_rec *r, oidc_cfg_t *cfg,
+static apr_byte_t oidc_proto_token_endpoint_request_auth(request_rec *r, const oidc_cfg_t *cfg,
 							 const oidc_provider_t *provider, apr_table_t *params,
 							 char **basic_auth, char **bearer_auth) {
 
@@ -137,10 +137,10 @@ static apr_byte_t oidc_proto_token_endpoint_request_auth(request_rec *r, oidc_cf
  * retry the token endpoint call with a new DPoP header that carries the server-provided nonce;
  * on success, replaces *j_result with the freshly decoded response
  */
-static apr_byte_t oidc_proto_token_endpoint_dpop_retry(request_rec *r, oidc_cfg_t *cfg, const oidc_provider_t *provider,
-						       apr_table_t *params, char **basic_auth, char **bearer_auth,
-						       apr_hash_t *response_hdrs, char **response,
-						       oidc_json_t **j_result) {
+static apr_byte_t oidc_proto_token_endpoint_dpop_retry(request_rec *r, const oidc_cfg_t *cfg,
+						       const oidc_provider_t *provider, apr_table_t *params,
+						       char **basic_auth, char **bearer_auth, apr_hash_t *response_hdrs,
+						       char **response, oidc_json_t **j_result) {
 
 	char *dpop = NULL;
 
@@ -220,7 +220,7 @@ static apr_byte_t oidc_proto_token_endpoint_response_parse(request_rec *r, const
 /*
  * send a code/refresh request to the token endpoint and return the parsed contents
  */
-apr_byte_t oidc_proto_token_endpoint_request(request_rec *r, oidc_cfg_t *cfg, const oidc_provider_t *provider,
+apr_byte_t oidc_proto_token_endpoint_request(request_rec *r, const oidc_cfg_t *cfg, const oidc_provider_t *provider,
 					     apr_table_t *params, oidc_proto_token_response_t *tokens) {
 
 	apr_byte_t rv = FALSE;
@@ -271,7 +271,7 @@ end:
 /*
  * refreshes the access_token/id_token /refresh_token received from the OP using the refresh_token
  */
-apr_byte_t oidc_proto_token_refresh_request(request_rec *r, oidc_cfg_t *cfg, const oidc_provider_t *provider,
+apr_byte_t oidc_proto_token_refresh_request(request_rec *r, const oidc_cfg_t *cfg, const oidc_provider_t *provider,
 					    const char *rtoken, oidc_proto_token_response_t *tokens) {
 
 	oidc_debug(r, "enter");

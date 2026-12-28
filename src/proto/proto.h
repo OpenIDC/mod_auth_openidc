@@ -139,7 +139,7 @@ typedef struct oidc_proto_endpoint_auth_t {
 
 oidc_proto_endpoint_auth_t oidc_proto_endpoint_auth_provider(const oidc_cfg_t *cfg, const oidc_provider_t *provider,
 							     oidc_proto_endpoint_auth_aud_t audience);
-apr_byte_t oidc_proto_endpoint_auth(request_rec *r, oidc_cfg_t *cfg, const oidc_proto_endpoint_auth_t *auth,
+apr_byte_t oidc_proto_endpoint_auth(request_rec *r, const oidc_cfg_t *cfg, const oidc_proto_endpoint_auth_t *auth,
 				    apr_table_t *params, char **basic_auth_str, char **bearer_auth_str);
 
 // discovery.c
@@ -155,17 +155,17 @@ apr_byte_t oidc_proto_dpop_use_nonce(request_rec *r, const oidc_cfg_t *cfg, cons
 				     const char *access_token, char **dpop);
 
 // idtoken.c
-apr_byte_t oidc_proto_idtoken_parse(request_rec *r, oidc_cfg_t *cfg, const oidc_provider_t *provider,
+apr_byte_t oidc_proto_idtoken_parse(request_rec *r, const oidc_cfg_t *cfg, const oidc_provider_t *provider,
 				    const char *id_token, const char *nonce, oidc_jwt_t **jwt, apr_byte_t is_code_flow);
-apr_byte_t oidc_proto_idtoken_validate_aud_and_azp(request_rec *r, oidc_cfg_t *cfg, const oidc_provider_t *provider,
+apr_byte_t oidc_proto_idtoken_validate_aud_and_azp(request_rec *r, const oidc_provider_t *provider,
 						   const oidc_jwt_payload_t *id_token_payload);
 // non-static for test.c
-apr_byte_t oidc_proto_idtoken_validate_access_token(request_rec *r, oidc_provider_t *provider, const oidc_jwt_t *jwt,
-						    const char *response_type, const char *access_token);
-apr_byte_t oidc_proto_idtoken_validate_code(request_rec *r, oidc_provider_t *provider, const oidc_jwt_t *jwt,
-					    const char *response_type, const char *code);
-apr_byte_t oidc_proto_idtoken_validate_nonce(request_rec *r, oidc_cfg_t *cfg, const oidc_provider_t *provider,
-					     const char *nonce, const oidc_jwt_t *jwt);
+apr_byte_t oidc_proto_idtoken_validate_access_token(request_rec *r, const oidc_jwt_t *jwt, const char *response_type,
+						    const char *access_token);
+apr_byte_t oidc_proto_idtoken_validate_code(request_rec *r, const oidc_jwt_t *jwt, const char *response_type,
+					    const char *code);
+apr_byte_t oidc_proto_idtoken_validate_nonce(request_rec *r, const oidc_provider_t *provider, const char *nonce,
+					     const oidc_jwt_t *jwt);
 
 // jwks.c
 apr_byte_t oidc_proto_jwks_uri_keys(request_rec *r, const oidc_cfg_t *cfg, oidc_jwt_t *jwt,
@@ -219,29 +219,30 @@ apr_byte_t oidc_proto_request_auth_params_set(request_rec *r, const oidc_cfg_t *
 					      const oidc_proto_auth_request_t *request,
 					      const oidc_proto_state_t *proto_state, apr_table_t *params);
 /* send the assembled parameters to the Pushed Authorization Request endpoint and redirect (RFC 9126) */
-int oidc_proto_request_auth_push(request_rec *r, oidc_cfg_t *cfg, const struct oidc_provider_t *provider,
+int oidc_proto_request_auth_push(request_rec *r, const oidc_cfg_t *cfg, const struct oidc_provider_t *provider,
 				 apr_table_t *params);
 
 // response.c
-apr_byte_t oidc_proto_response_is_post(const request_rec *r, oidc_cfg_t *cfg);
-apr_byte_t oidc_proto_response_is_redirect(request_rec *r, oidc_cfg_t *cfg);
-apr_byte_t oidc_proto_response_code_idtoken_token(request_rec *r, oidc_cfg_t *c, const oidc_proto_state_t *proto_state,
-						  oidc_provider_t *provider, apr_table_t *params,
+apr_byte_t oidc_proto_response_is_post(const request_rec *r);
+apr_byte_t oidc_proto_response_is_redirect(const request_rec *r);
+apr_byte_t oidc_proto_response_code_idtoken_token(request_rec *r, const oidc_cfg_t *c,
+						  const oidc_proto_state_t *proto_state,
+						  const oidc_provider_t *provider, apr_table_t *params,
 						  const char *response_mode, oidc_jwt_t **jwt);
-apr_byte_t oidc_proto_response_code_idtoken(request_rec *r, oidc_cfg_t *c, const oidc_proto_state_t *proto_state,
-					    oidc_provider_t *provider, apr_table_t *params, const char *response_mode,
-					    oidc_jwt_t **jwt);
-apr_byte_t oidc_proto_response_code_token(request_rec *r, oidc_cfg_t *c, const oidc_proto_state_t *proto_state,
-					  oidc_provider_t *provider, apr_table_t *params, const char *response_mode,
-					  oidc_jwt_t **jwt);
-apr_byte_t oidc_proto_response_code(request_rec *r, oidc_cfg_t *c, const oidc_proto_state_t *proto_state,
-				    oidc_provider_t *provider, apr_table_t *params, const char *response_mode,
+apr_byte_t oidc_proto_response_code_idtoken(request_rec *r, const oidc_cfg_t *c, const oidc_proto_state_t *proto_state,
+					    const oidc_provider_t *provider, apr_table_t *params,
+					    const char *response_mode, oidc_jwt_t **jwt);
+apr_byte_t oidc_proto_response_code_token(request_rec *r, const oidc_cfg_t *c, const oidc_proto_state_t *proto_state,
+					  const oidc_provider_t *provider, apr_table_t *params,
+					  const char *response_mode, oidc_jwt_t **jwt);
+apr_byte_t oidc_proto_response_code(request_rec *r, const oidc_cfg_t *c, const oidc_proto_state_t *proto_state,
+				    const oidc_provider_t *provider, apr_table_t *params, const char *response_mode,
 				    oidc_jwt_t **jwt);
-apr_byte_t oidc_proto_response_idtoken_token(request_rec *r, oidc_cfg_t *c, const oidc_proto_state_t *proto_state,
-					     oidc_provider_t *provider, apr_table_t *params, const char *response_mode,
-					     oidc_jwt_t **jwt);
-apr_byte_t oidc_proto_response_idtoken(request_rec *r, oidc_cfg_t *c, const oidc_proto_state_t *proto_state,
-				       oidc_provider_t *provider, apr_table_t *params, const char *response_mode,
+apr_byte_t oidc_proto_response_idtoken_token(request_rec *r, const oidc_cfg_t *c, const oidc_proto_state_t *proto_state,
+					     const oidc_provider_t *provider, apr_table_t *params,
+					     const char *response_mode, oidc_jwt_t **jwt);
+apr_byte_t oidc_proto_response_idtoken(request_rec *r, const oidc_cfg_t *c, const oidc_proto_state_t *proto_state,
+				       const oidc_provider_t *provider, apr_table_t *params, const char *response_mode,
 				       oidc_jwt_t **jwt);
 
 // state.c
@@ -290,9 +291,9 @@ typedef struct oidc_proto_token_response_t {
 	char *scope;
 } oidc_proto_token_response_t;
 
-apr_byte_t oidc_proto_token_endpoint_request(request_rec *r, oidc_cfg_t *cfg, const oidc_provider_t *provider,
+apr_byte_t oidc_proto_token_endpoint_request(request_rec *r, const oidc_cfg_t *cfg, const oidc_provider_t *provider,
 					     apr_table_t *params, oidc_proto_token_response_t *tokens);
-apr_byte_t oidc_proto_token_refresh_request(request_rec *r, oidc_cfg_t *cfg, const oidc_provider_t *provider,
+apr_byte_t oidc_proto_token_refresh_request(request_rec *r, const oidc_cfg_t *cfg, const oidc_provider_t *provider,
 					    const char *rtoken, oidc_proto_token_response_t *tokens);
 
 // userinfo.c

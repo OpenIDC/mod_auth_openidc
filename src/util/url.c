@@ -171,7 +171,7 @@ static const char *_oidc_util_url_cur_port(const request_rec *r, const char *sch
  */
 const char *oidc_util_url_cur_host(request_rec *r, oidc_hdr_x_forwarded_t x_forwarded_headers) {
 	const char *host_str = NULL;
-	char *p = NULL;
+	const char *p = NULL;
 
 	if (x_forwarded_headers & OIDC_HDR_FORWARDED)
 		host_str = oidc_http_hdr_forwarded_get(r, "host");
@@ -181,19 +181,16 @@ const char *oidc_util_url_cur_host(request_rec *r, oidc_hdr_x_forwarded_t x_forw
 	if (host_str == NULL)
 		host_str = oidc_http_hdr_in_host_get(r);
 	if (host_str) {
-		char *dup = apr_pstrdup(r->pool, host_str);
-
-		if (dup[0] == '[') {
-			p = strchr(dup, ']');
+		if (host_str[0] == '[') {
+			p = strchr(host_str, ']');
 			if (p)
 				p = strchr(p, ':');
 		} else {
-			p = strchr(dup, ':');
+			p = strchr(host_str, ':');
 		}
 
-		if (p != NULL)
-			*p = '\0';
-		host_str = dup;
+		host_str = apr_pstrmemdup(r->pool, host_str,
+					  (p != NULL) ? (apr_size_t)(p - host_str) : _oidc_strlen(host_str));
 	} else {
 		/* no Host header, HTTP 1.0 */
 		host_str = ap_get_server_name(r);
@@ -331,7 +328,7 @@ apr_byte_t oidc_util_url_matches_redirect_uri(request_rec *r, const oidc_cfg_t *
 /*
  * see if the currently accessed path has a certain query parameter
  */
-apr_byte_t oidc_util_url_has_parameter(request_rec *r, const char *param) {
+apr_byte_t oidc_util_url_has_parameter(const request_rec *r, const char *param) {
 	if (r->args == NULL)
 		return FALSE;
 	const char *option1 = apr_psprintf(r->pool, "%s=", param);

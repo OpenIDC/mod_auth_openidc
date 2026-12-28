@@ -118,15 +118,15 @@ typedef enum {
 
 /* the atoms: one prototype each */
 
-/* const char *oidc_cmd_provider_<member>_set(cmd_parms *, void *, const char *, ...) */
+/* declares oidc_cmd_provider_<member>_set, the handler of the directive */
 #define OIDC_CMD_PROVIDER_MEMBER_FUNC_DECL(member, ...)                                                                \
 	const char *oidc_cmd_provider_##member##_set(cmd_parms *, void *, const char *, ##__VA_ARGS__);
 
-/* const char *oidc_cfg_provider_<member>_set(apr_pool_t *, oidc_provider_t *, <itype>, ...) */
+/* declares oidc_cfg_provider_<member>_set, the setter */
 #define OIDC_CFG_PROVIDER_MEMBER_FUNC_SET_DECL(member, itype, ...)                                                     \
 	const char *oidc_cfg_provider_##member##_set(apr_pool_t *, oidc_provider_t *, itype, ##__VA_ARGS__);
 
-/* <rtype> oidc_cfg_provider_<member>_get(const oidc_provider_t *) */
+/* declares oidc_cfg_provider_<member>_get, the getter */
 #define OIDC_CFG_PROVIDER_MEMBER_FUNC_GET_DECL(member, rtype)                                                          \
 	rtype oidc_cfg_provider_##member##_get(const oidc_provider_t *);
 

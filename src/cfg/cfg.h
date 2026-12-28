@@ -222,10 +222,10 @@ apr_byte_t oidc_cfg_crypto_passphrase_derive_keys_cached(apr_pool_t *pool, apr_h
  * generated in cfg_int.h/cfg.c; token-pasted names require a preprocessing-aware index.
  */
 
-/* const char *oidc_cmd_<member>_set(cmd_parms *, void *, ...) */
+/* declares oidc_cmd_<member>_set, the handler of the directive */
 #define OIDC_CMD_MEMBER_FUNC_DECL(member, ...) const char *oidc_cmd_##member##_set(cmd_parms *, void *, ##__VA_ARGS__);
 
-/* <type> oidc_cfg_<member>_get(const oidc_cfg_t *) */
+/* declares oidc_cfg_<member>_get, the getter */
 #define OIDC_CFG_MEMBER_FUNC_GET_DECL(member, type) type oidc_cfg_##member##_get(const oidc_cfg_t *cfg);
 
 #define OIDC_CFG_MEMBER_FUNCS_DECL(member, type, ...)                                                                  \

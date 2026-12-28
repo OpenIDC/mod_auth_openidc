@@ -101,11 +101,11 @@ typedef enum {
 
 /* Generate per-directory directive-handler and request-aware getter declarations. */
 
-/* const char *oidc_cmd_dir_<member>_set(cmd_parms *, void *, const char *, ...) */
+/* declares oidc_cmd_dir_<member>_set, the handler of the directive */
 #define OIDC_CMD_DIR_MEMBER_FUNC_DECL(member, ...)                                                                     \
 	const char *oidc_cmd_dir_##member##_set(cmd_parms *, void *, const char *, ##__VA_ARGS__);
 
-/* <type> oidc_cfg_dir_<member>_get(request_rec *) */
+/* declares oidc_cfg_dir_<member>_get, the getter */
 #define OIDC_CFG_DIR_MEMBER_FUNC_GET_DECL(member, type) type oidc_cfg_dir_##member##_get(request_rec *r);
 
 #define OIDC_CFG_DIR_MEMBER_FUNCS(member, type, ...)                                                                   \

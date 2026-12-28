@@ -52,14 +52,8 @@
 #include "util/request_state.h"
 #include "util/url.h"
 
-static apr_byte_t oidc_authz_match_json_string(request_rec *r, const char *spec, oidc_json_t *val, const char *key) {
-	return (_oidc_strcmp(oidc_json_string_value(val), spec) == 0);
-}
-
-static apr_byte_t oidc_authz_match_json_integer(request_rec *r, const char *spec, oidc_json_t *val, const char *key) {
+static apr_byte_t oidc_authz_match_json_integer(request_rec *r, const char *spec, const oidc_json_t *val) {
 	oidc_json_int_t i = 0;
-	if ((spec == NULL) || (val == NULL))
-		return FALSE;
 	if (sscanf(spec, "%" OIDC_JSON_INT_FORMAT, &i) != 1) {
 		oidc_warn(r, "integer parsing error for spec input: %s", spec);
 		return FALSE;
@@ -67,10 +61,8 @@ static apr_byte_t oidc_authz_match_json_integer(request_rec *r, const char *spec
 	return (oidc_json_integer_value(val) == i);
 }
 
-static apr_byte_t oidc_authz_match_json_real(request_rec *r, const char *spec, oidc_json_t *val, const char *key) {
+static apr_byte_t oidc_authz_match_json_real(request_rec *r, const char *spec, const oidc_json_t *val) {
 	double d = 0;
-	if ((spec == NULL) || (val == NULL))
-		return FALSE;
 	if (sscanf(spec, "%lf", &d) != 1) {
 		oidc_warn(r, "double parsing error for spec input: %s", spec);
 		return FALSE;
@@ -78,69 +70,40 @@ static apr_byte_t oidc_authz_match_json_real(request_rec *r, const char *spec, o
 	return (oidc_json_real_value(val) == d);
 }
 
-static apr_byte_t oidc_authz_match_json_true(request_rec *r, const char *spec, oidc_json_t *val, const char *key) {
-	if ((spec == NULL) || (val == NULL))
+/*
+ * match a value that is not an array or an object, on its own or as an element of an array
+ */
+static apr_byte_t oidc_authz_match_json_scalar(request_rec *r, const char *spec, const oidc_json_t *val,
+					       const char *key) {
+	switch (oidc_json_typeof(val)) {
+	case OIDC_JSON_TYPE_STRING:
+		return (_oidc_strcmp(oidc_json_string_value(val), spec) == 0);
+	case OIDC_JSON_TYPE_INTEGER:
+		return oidc_authz_match_json_integer(r, spec, val);
+	case OIDC_JSON_TYPE_REAL:
+		return oidc_authz_match_json_real(r, spec, val);
+	case OIDC_JSON_TYPE_TRUE:
+		return (_oidc_strcmp(spec, "true") == 0);
+	case OIDC_JSON_TYPE_FALSE:
+		return (_oidc_strcmp(spec, "false") == 0);
+	case OIDC_JSON_TYPE_NULL:
+		return (_oidc_strcmp(spec, "null") == 0);
+	default:
+		oidc_warn(r, "unhandled JSON object type [%d] for key \"%s\"", oidc_json_typeof(val), key);
 		return FALSE;
-	return (_oidc_strcmp(spec, "true") == 0);
+	}
 }
 
-static apr_byte_t oidc_authz_match_json_false(request_rec *r, const char *spec, oidc_json_t *val, const char *key) {
-	if ((spec == NULL) || (val == NULL))
-		return FALSE;
-	return (_oidc_strcmp(spec, "false") == 0);
-}
-
-static apr_byte_t oidc_authz_match_json_null(request_rec *r, const char *spec, oidc_json_t *val, const char *key) {
-	if ((spec == NULL) || (val == NULL))
-		return FALSE;
-	return (_oidc_strcmp(spec, "null") == 0);
-}
-
-typedef apr_byte_t(oidc_match_json_function_t)(request_rec *r, const char *spec, oidc_json_t *val, const char *key);
-
-typedef struct oidc_authz_json_handler_t {
-	oidc_json_type_t type;
-	oidc_match_json_function_t *handler;
-} oidc_authz_json_handler_t;
-
-static apr_byte_t oidc_authz_match_json_array(request_rec *r, const char *spec, oidc_json_t *val, const char *key);
-
-// clang-format off
-static oidc_authz_json_handler_t _oidc_authz_json_handlers[] = {
-	{ OIDC_JSON_TYPE_ARRAY, oidc_authz_match_json_array },
-	{ OIDC_JSON_TYPE_STRING, oidc_authz_match_json_string },
-	{ OIDC_JSON_TYPE_INTEGER, oidc_authz_match_json_integer },
-	{ OIDC_JSON_TYPE_REAL, oidc_authz_match_json_real },
-	{ OIDC_JSON_TYPE_TRUE, oidc_authz_match_json_true },
-	{ OIDC_JSON_TYPE_FALSE, oidc_authz_match_json_false },
-	{ OIDC_JSON_TYPE_NULL, oidc_authz_match_json_null },
-	{ 0, NULL}
-};
-// clang-format on
-
-static apr_byte_t oidc_authz_match_json_array_elem(request_rec *r, const char *spec, oidc_json_t *e, const char *key) {
-	// avoid recursing into a nested array; matching needs to be done with the "." syntax
-	if (oidc_json_typeof(e) != OIDC_JSON_TYPE_ARRAY)
-		// loop over the JSON object type handlers
-		for (const oidc_authz_json_handler_t *h = _oidc_authz_json_handlers; h->handler; h++)
-			if (h->type == oidc_json_typeof(e))
-				// found the handler for this type: its result decides the match
-				return h->handler(r, spec, e, key);
-
-	oidc_warn(r, "unhandled in-array JSON object type [%d] for key \"%s\"", oidc_json_typeof(e), key);
-	return FALSE;
-}
-
-static apr_byte_t oidc_authz_match_json_array(request_rec *r, const char *spec, oidc_json_t *val, const char *key) {
-	oidc_json_t *e = NULL;
-
-	if ((spec == NULL) || (val == NULL) || (key == NULL))
-		return FALSE;
-
+static apr_byte_t oidc_authz_match_json_array(request_rec *r, const char *spec, const oidc_json_t *val,
+					      const char *key) {
 	// loop over the elements in the array, trying to find a match
 	for (size_t i = 0; i < oidc_json_array_size(val); i++) {
-		e = oidc_json_array_get(val, i);
-		if (oidc_authz_match_json_array_elem(r, spec, e, key) == TRUE)
+		const oidc_json_t *e = oidc_json_array_get(val, i);
+		// avoid recursing into a nested array or object; matching needs to be done with the "." syntax
+		if (oidc_json_is_array(e) || oidc_json_is_object(e))
+			oidc_warn(r, "unhandled in-array JSON object type [%d] for key \"%s\"", oidc_json_typeof(e),
+				  key);
+		else if (oidc_authz_match_json_scalar(r, spec, e, key) == TRUE)
 			return TRUE;
 	}
 	return FALSE;
@@ -152,14 +115,9 @@ static apr_byte_t oidc_authz_match_value(request_rec *r, const char *spec, oidc_
 
 	oidc_debug(r, "matching: spec=%s, key=%s", spec, key);
 
-	for (const oidc_authz_json_handler_t *h = _oidc_authz_json_handlers; h->handler; h++) {
-		if (h->type == oidc_json_typeof(val))
-			return h->handler(r, spec, val, key);
-	}
-
-	oidc_warn(r, "unhandled JSON object type [%d] for key \"%s\"", oidc_json_typeof(val), (const char *)key);
-
-	return FALSE;
+	if (oidc_json_is_array(val))
+		return oidc_authz_match_json_array(r, spec, val, key);
+	return oidc_authz_match_json_scalar(r, spec, val, key);
 }
 
 typedef apr_byte_t(oidc_match_pcre_function_t)(request_rec *r, const char *, const oidc_json_t *, const char *,
@@ -277,6 +235,9 @@ static apr_byte_t oidc_authz_separator_dot(request_rec *r, const char *spec, oid
 		  key);
 	return FALSE;
 }
+
+/* not a pointer to const: the children of an object are visited with an iterator, which takes a non-const object */
+typedef apr_byte_t(oidc_match_json_function_t)(request_rec *r, const char *spec, oidc_json_t *val, const char *key);
 
 /* dispatch on the separator character that introduces the spec, rather than on a JSON type */
 typedef struct oidc_authz_separator_handler_t {

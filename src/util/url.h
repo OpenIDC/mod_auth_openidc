@@ -48,7 +48,7 @@
 #include "cfg/cfg.h"
 
 apr_byte_t oidc_util_url_cur_matches(request_rec *r, const char *url);
-apr_byte_t oidc_util_url_has_parameter(request_rec *r, const char *param);
+apr_byte_t oidc_util_url_has_parameter(const request_rec *r, const char *param);
 apr_byte_t oidc_util_url_parameter_get(request_rec *r, const char *name, char **value);
 const char *oidc_util_url_cur_host(request_rec *r, oidc_hdr_x_forwarded_t x_forwarded_headers);
 char *oidc_util_url_cur(request_rec *r, oidc_hdr_x_forwarded_t x_forwarded_headers);

@@ -268,9 +268,9 @@ end:
  * remote refresh failure the refresh_token is locked out of future refresh
  * attempts for OIDC_REFRESH_CACHE_TTL seconds
  */
-static apr_byte_t oidc_refresh_token_grant_obtain_tokens(request_rec *r, oidc_cfg_t *c, const oidc_provider_t *provider,
-							 const char *refresh_token, oidc_proto_token_response_t *tokens,
-							 apr_time_t *ts) {
+static apr_byte_t oidc_refresh_token_grant_obtain_tokens(request_rec *r, const oidc_cfg_t *c,
+							 const oidc_provider_t *provider, const char *refresh_token,
+							 oidc_proto_token_response_t *tokens, apr_time_t *ts) {
 
 	/* see if it was refreshed very recently and we can re-use the results from the cache */
 	oidc_refresh_token_cache_result_t rv = oidc_refresh_token_cache_get(r, refresh_token, tokens, ts);
@@ -343,7 +343,7 @@ static apr_byte_t oidc_refresh_token_grant_id_token_sub_match(request_rec *r, co
  * optionally its serialized form, update the session expiry when no fixed
  * max-duration is configured and return it to the caller
  */
-static void oidc_refresh_token_grant_apply_id_token(request_rec *r, oidc_cfg_t *c, oidc_session_t *session,
+static void oidc_refresh_token_grant_apply_id_token(request_rec *r, const oidc_cfg_t *c, oidc_session_t *session,
 						    const oidc_provider_t *provider, char *s_id_token,
 						    char **new_id_token) {
 
@@ -410,7 +410,7 @@ static void oidc_refresh_token_grant_set_expires(request_rec *r, oidc_session_t 
 /*
  * execute refresh token grant to refresh the existing access token
  */
-apr_byte_t oidc_refresh_token_grant(request_rec *r, oidc_cfg_t *c, oidc_session_t *session,
+apr_byte_t oidc_refresh_token_grant(request_rec *r, const oidc_cfg_t *c, oidc_session_t *session,
 				    const oidc_provider_t *provider, char **new_access_token,
 				    char **new_access_token_type, char **new_id_token) {
 

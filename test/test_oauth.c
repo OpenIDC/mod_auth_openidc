@@ -40,8 +40,8 @@
 /* handle/oauth.c exports this as non-static but has no header declaration; the
  * metadata-retrieve tests below drive the helper directly to cover the
  * HTTP + JSON-decode branches */
-extern apr_byte_t oidc_oauth_metadata_provider_retrieve(request_rec *r, const oidc_cfg_t *cfg, const char *issuer,
-							const char *url, oidc_json_t **j_metadata, char **response);
+extern apr_byte_t oidc_oauth_metadata_provider_retrieve(request_rec *r, const oidc_cfg_t *cfg, const char *url,
+							oidc_json_t **j_metadata, char **response);
 
 /*
  * Tests for oidc_oauth_get_bearer_token — exercise the Authorization-header
@@ -1281,10 +1281,9 @@ START_TEST(test_oauth_metadata_provider_retrieve_success) {
 
 	oidc_json_t *metadata = NULL;
 	char *response = NULL;
-	ck_assert_int_eq(oidc_oauth_metadata_provider_retrieve(r, c, "https://idp.example.com",
-							       oidc_test_http_server_url(srv, r->pool), &metadata,
-							       &response),
-			 TRUE);
+	ck_assert_int_eq(
+	    oidc_oauth_metadata_provider_retrieve(r, c, oidc_test_http_server_url(srv, r->pool), &metadata, &response),
+	    TRUE);
 	ck_assert_ptr_nonnull(metadata);
 	ck_assert_str_eq(oidc_json_string_value(oidc_json_object_get(metadata, "issuer")), "https://idp.example.com");
 
@@ -1308,10 +1307,9 @@ START_TEST(test_oauth_metadata_provider_retrieve_invalid_json) {
 
 	oidc_json_t *metadata = NULL;
 	char *response = NULL;
-	ck_assert_int_eq(oidc_oauth_metadata_provider_retrieve(r, c, "https://idp.example.com",
-							       oidc_test_http_server_url(srv, r->pool), &metadata,
-							       &response),
-			 FALSE);
+	ck_assert_int_eq(
+	    oidc_oauth_metadata_provider_retrieve(r, c, oidc_test_http_server_url(srv, r->pool), &metadata, &response),
+	    FALSE);
 	ck_assert_ptr_null(metadata);
 
 	(void)oidc_test_http_server_wait(srv);
@@ -1649,7 +1647,7 @@ END_TEST
 static void e2e_metrics_setup(request_rec *r) {
 	oidc_test_setenv(r->pool, "OIDC_METRICS_CACHE_STORAGE_INTERVAL", "100");
 	ck_assert_ptr_null(oidc_cmd_metrics_hook_data_set(oidc_test_cmd_get(OIDCMetricsData), NULL, "authz"));
-	ck_assert_int_eq(oidc_metrics_post_config(r->server->process->pconf, r->server), TRUE);
+	ck_assert_int_eq(oidc_metrics_post_config(r->server), TRUE);
 	ck_assert_int_eq(oidc_metrics_child_init(r->server->process->pconf, r->server), APR_SUCCESS);
 }
 

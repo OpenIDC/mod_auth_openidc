@@ -201,11 +201,9 @@ const char *oidc_metadata_issuer_to_filename(request_rec *r, const char *issuer)
  * get the issuer from a metadata filename (cq. urldecode it)
  */
 const char *oidc_metadata_filename_to_issuer(request_rec *r, const char *filename) {
-	char *result = apr_pstrdup(r->pool, filename);
-	char *p = strrchr(result, '.');
-	*p = '\0';
-	p = oidc_http_url_decode(r, result);
-	return apr_psprintf(r->pool, "https://%s", p);
+	const char *ext = strrchr(filename, '.');
+	const char *name = apr_pstrmemdup(r->pool, filename, ext - filename);
+	return apr_psprintf(r->pool, "https://%s", oidc_http_url_decode(r, name));
 }
 
 /*

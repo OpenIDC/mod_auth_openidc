@@ -90,7 +90,7 @@ START_TEST(test_proto_validate_access_token) {
 	ck_assert_jwt_parses(r->pool, s, jwt, NULL, err);
 
 	const char *access_token = "jHkWEdUXMU1BwAsC4vtUsZwnNvTIxEl0z9K3vx5KF0Y";
-	ck_assert_int_eq(oidc_proto_idtoken_validate_access_token(r, NULL, jwt, "id_token token", access_token), TRUE);
+	ck_assert_int_eq(oidc_proto_idtoken_validate_access_token(r, jwt, "id_token token", access_token), TRUE);
 
 	oidc_jose_jwt_destroy(jwt);
 }
@@ -118,7 +118,7 @@ START_TEST(test_proto_validate_code) {
 	ck_assert_jwt_parses(r->pool, s, jwt, NULL, err);
 
 	const char *code = "Qcb0Orv1zh30vL1MPRsbm-diHiMwcLyZvn1arpZv-Jxf_11jnpEX3Tgfvk";
-	ck_assert_int_eq(oidc_proto_idtoken_validate_code(r, NULL, jwt, "code id_token", code), TRUE);
+	ck_assert_int_eq(oidc_proto_idtoken_validate_code(r, jwt, "code id_token", code), TRUE);
 
 	oidc_jose_jwt_destroy(jwt);
 }
@@ -256,8 +256,8 @@ START_TEST(test_proto_validate_nonce) {
 	 * validation below is the replay */
 	oidc_cache_set_nonce(r, nonce, NULL, 0);
 
-	ck_assert_int_eq(oidc_proto_idtoken_validate_nonce(r, c, oidc_cfg_provider_get(c), nonce, jwt), TRUE);
-	ck_assert_int_eq(oidc_proto_idtoken_validate_nonce(r, c, oidc_cfg_provider_get(c), nonce, jwt), FALSE);
+	ck_assert_int_eq(oidc_proto_idtoken_validate_nonce(r, oidc_cfg_provider_get(c), nonce, jwt), TRUE);
+	ck_assert_int_eq(oidc_proto_idtoken_validate_nonce(r, oidc_cfg_provider_get(c), nonce, jwt), FALSE);
 	oidc_jose_jwt_destroy(jwt);
 }
 END_TEST
@@ -289,11 +289,11 @@ START_TEST(test_proto_validate_nonce_cache_errors_fail_open) {
 	c->cache.impl = &e2e_replay_cache;
 
 	e2e_replay_cache_failure_mode = 1;
-	ck_assert_int_eq(oidc_proto_idtoken_validate_nonce(r, c, oidc_cfg_provider_get(c), "cache-error-nonce", jwt),
+	ck_assert_int_eq(oidc_proto_idtoken_validate_nonce(r, oidc_cfg_provider_get(c), "cache-error-nonce", jwt),
 			 TRUE);
 
 	e2e_replay_cache_failure_mode = 2;
-	ck_assert_int_eq(oidc_proto_idtoken_validate_nonce(r, c, oidc_cfg_provider_get(c), "cache-error-nonce", jwt),
+	ck_assert_int_eq(oidc_proto_idtoken_validate_nonce(r, oidc_cfg_provider_get(c), "cache-error-nonce", jwt),
 			 TRUE);
 
 	c->cache.impl = old_impl;
@@ -1942,8 +1942,7 @@ START_TEST(test_proto_validate_hash_error_paths) {
 	jwt = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
 	jwt->header.alg = apr_pstrdup(r->pool, "RS256");
 	oidc_json_object_set_new(jwt->payload.value.json, "at_hash", oidc_json_string("YWJjZA"));
-	ck_assert_int_eq(oidc_proto_idtoken_validate_access_token(r, NULL, jwt, "id_token token", "an-access-token"),
-			 FALSE);
+	ck_assert_int_eq(oidc_proto_idtoken_validate_access_token(r, jwt, "id_token token", "an-access-token"), FALSE);
 	oidc_jose_jwt_destroy(jwt);
 
 	/* the left half of the SHA-256 hash of the access token passes; a value of that length that differs does
@@ -1959,8 +1958,8 @@ START_TEST(test_proto_validate_hash_error_paths) {
 		jwt = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
 		jwt->header.alg = apr_pstrdup(r->pool, "RS256");
 		oidc_json_object_set_new(jwt->payload.value.json, "at_hash", oidc_json_string(values[i].at_hash));
-		ck_assert_msg(oidc_proto_idtoken_validate_access_token(r, NULL, jwt, "id_token token",
-								       "an-access-token") == values[i].valid,
+		ck_assert_msg(oidc_proto_idtoken_validate_access_token(r, jwt, "id_token token", "an-access-token") ==
+				  values[i].valid,
 			      "at_hash \"%s\"", values[i].at_hash);
 		oidc_jose_jwt_destroy(jwt);
 	}
@@ -1969,27 +1968,24 @@ START_TEST(test_proto_validate_hash_error_paths) {
 	jwt = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
 	jwt->header.alg = apr_pstrdup(r->pool, "RS256");
 	oidc_json_object_set_new(jwt->payload.value.json, "at_hash", oidc_json_string("!!!"));
-	ck_assert_int_eq(oidc_proto_idtoken_validate_access_token(r, NULL, jwt, "id_token token", "an-access-token"),
-			 FALSE);
+	ck_assert_int_eq(oidc_proto_idtoken_validate_access_token(r, jwt, "id_token token", "an-access-token"), FALSE);
 	oidc_jose_jwt_destroy(jwt);
 
 	/* a hash-string failure surfaces when the JWT algorithm is unknown */
 	jwt = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
 	jwt->header.alg = apr_pstrdup(r->pool, "XX999");
 	oidc_json_object_set_new(jwt->payload.value.json, "at_hash", oidc_json_string("YWJjZA"));
-	ck_assert_int_eq(oidc_proto_idtoken_validate_access_token(r, NULL, jwt, "id_token token", "an-access-token"),
-			 FALSE);
+	ck_assert_int_eq(oidc_proto_idtoken_validate_access_token(r, jwt, "id_token token", "an-access-token"), FALSE);
 	oidc_jose_jwt_destroy(jwt);
 
 	/* a missing at_hash fails for flows that require it but passes for the code flow */
 	jwt = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
 	jwt->header.alg = apr_pstrdup(r->pool, "RS256");
-	ck_assert_int_eq(oidc_proto_idtoken_validate_access_token(r, NULL, jwt, "id_token token", "an-access-token"),
-			 FALSE);
-	ck_assert_int_eq(oidc_proto_idtoken_validate_access_token(r, NULL, jwt, "code", "an-access-token"), TRUE);
+	ck_assert_int_eq(oidc_proto_idtoken_validate_access_token(r, jwt, "id_token token", "an-access-token"), FALSE);
+	ck_assert_int_eq(oidc_proto_idtoken_validate_access_token(r, jwt, "code", "an-access-token"), TRUE);
 
 	/* a missing c_hash fails for flows that require it */
-	ck_assert_int_eq(oidc_proto_idtoken_validate_code(r, NULL, jwt, "code id_token", "a-code"), FALSE);
+	ck_assert_int_eq(oidc_proto_idtoken_validate_code(r, jwt, "code id_token", "a-code"), FALSE);
 	oidc_jose_jwt_destroy(jwt);
 }
 END_TEST
@@ -2208,25 +2204,24 @@ END_TEST
 
 START_TEST(test_proto_response_is_post_and_redirect) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 
 	r->method_number = M_POST;
-	ck_assert_msg(oidc_proto_response_is_post(r, c) == TRUE, "POST method must be detected");
-	ck_assert_msg(oidc_proto_response_is_redirect(r, c) == FALSE,
+	ck_assert_msg(oidc_proto_response_is_post(r) == TRUE, "POST method must be detected");
+	ck_assert_msg(oidc_proto_response_is_redirect(r) == FALSE,
 		      "POST method must not be classified as a redirect response");
 
 	r->method_number = M_GET;
 	r->args = "state=abc&foo=bar";
-	ck_assert_msg(oidc_proto_response_is_redirect(r, c) == FALSE,
+	ck_assert_msg(oidc_proto_response_is_redirect(r) == FALSE,
 		      "GET without id_token or code must not be a redirect response");
-	ck_assert_msg(oidc_proto_response_is_post(r, c) == FALSE, "GET method must not be detected as POST");
+	ck_assert_msg(oidc_proto_response_is_post(r) == FALSE, "GET method must not be detected as POST");
 
 	r->args = "code=abc123&state=xyz";
-	ck_assert_msg(oidc_proto_response_is_redirect(r, c) == TRUE,
+	ck_assert_msg(oidc_proto_response_is_redirect(r) == TRUE,
 		      "GET with code parameter must be classified as a redirect response");
 
 	r->args = "id_token=eyJ.x.y&state=xyz";
-	ck_assert_msg(oidc_proto_response_is_redirect(r, c) == TRUE,
+	ck_assert_msg(oidc_proto_response_is_redirect(r) == TRUE,
 		      "GET with id_token parameter must be classified as a redirect response");
 }
 END_TEST
@@ -2274,7 +2269,7 @@ START_TEST(test_proto_idtoken_validate_aud_string_match) {
 	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_json_t *claims = json_pack("{s:s}", "aud", "client_id");
 	oidc_jwt_payload_t p = make_payload(claims);
-	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, c, oidc_cfg_provider_get(c), &p), TRUE);
+	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, oidc_cfg_provider_get(c), &p), TRUE);
 	oidc_json_decref(claims);
 }
 END_TEST
@@ -2284,7 +2279,7 @@ START_TEST(test_proto_idtoken_validate_aud_string_mismatch) {
 	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_json_t *claims = json_pack("{s:s}", "aud", "different_client");
 	oidc_jwt_payload_t p = make_payload(claims);
-	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, c, oidc_cfg_provider_get(c), &p), FALSE);
+	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, oidc_cfg_provider_get(c), &p), FALSE);
 	oidc_json_decref(claims);
 }
 END_TEST
@@ -2295,7 +2290,7 @@ START_TEST(test_proto_idtoken_validate_aud_array_with_client_id) {
 	/* azp is present here so the multi-aud SHOULD warning doesn't fire as a hard error */
 	oidc_json_t *claims = json_pack("{s:[s,s],s:s}", "aud", "other-rp", "client_id", "azp", "client_id");
 	oidc_jwt_payload_t p = make_payload(claims);
-	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, c, oidc_cfg_provider_get(c), &p), TRUE);
+	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, oidc_cfg_provider_get(c), &p), TRUE);
 	oidc_json_decref(claims);
 }
 END_TEST
@@ -2305,7 +2300,7 @@ START_TEST(test_proto_idtoken_validate_aud_array_without_client_id) {
 	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_json_t *claims = json_pack("{s:[s,s]}", "aud", "other-rp", "yet-another");
 	oidc_jwt_payload_t p = make_payload(claims);
-	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, c, oidc_cfg_provider_get(c), &p), FALSE);
+	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, oidc_cfg_provider_get(c), &p), FALSE);
 	oidc_json_decref(claims);
 }
 END_TEST
@@ -2315,7 +2310,7 @@ START_TEST(test_proto_idtoken_validate_aud_missing) {
 	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_json_t *claims = json_pack("{s:s}", "sub", "alice");
 	oidc_jwt_payload_t p = make_payload(claims);
-	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, c, oidc_cfg_provider_get(c), &p), FALSE);
+	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, oidc_cfg_provider_get(c), &p), FALSE);
 	oidc_json_decref(claims);
 }
 END_TEST
@@ -2325,7 +2320,7 @@ START_TEST(test_proto_idtoken_validate_aud_wrong_type) {
 	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_json_t *claims = json_pack("{s:i}", "aud", 42);
 	oidc_jwt_payload_t p = make_payload(claims);
-	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, c, oidc_cfg_provider_get(c), &p), FALSE);
+	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, oidc_cfg_provider_get(c), &p), FALSE);
 	oidc_json_decref(claims);
 }
 END_TEST
@@ -2347,7 +2342,7 @@ START_TEST(test_proto_idtoken_validate_aud_values_string_special_at) {
 	/* a single-valued aud matching the client_id via the "@" special value */
 	oidc_json_t *claims = json_pack("{s:s}", "aud", "client_id");
 	oidc_jwt_payload_t p = make_payload(claims);
-	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, c, oidc_cfg_provider_get(c), &p), TRUE);
+	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, oidc_cfg_provider_get(c), &p), TRUE);
 	oidc_json_decref(claims);
 }
 END_TEST
@@ -2358,7 +2353,7 @@ START_TEST(test_proto_idtoken_validate_aud_values_string_no_match) {
 	set_provider_aud_values(r, oidc_cfg_provider_get(c), "@", "https://api.example.com");
 	oidc_json_t *claims = json_pack("{s:s}", "aud", "https://untrusted.example.com");
 	oidc_jwt_payload_t p = make_payload(claims);
-	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, c, oidc_cfg_provider_get(c), &p), FALSE);
+	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, oidc_cfg_provider_get(c), &p), FALSE);
 	oidc_json_decref(claims);
 }
 END_TEST
@@ -2371,7 +2366,7 @@ START_TEST(test_proto_idtoken_validate_aud_values_array_exhaustive_match) {
 	oidc_json_t *claims =
 	    json_pack("{s:[s,s],s:s}", "aud", "client_id", "https://api.example.com", "azp", "client_id");
 	oidc_jwt_payload_t p = make_payload(claims);
-	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, c, oidc_cfg_provider_get(c), &p), TRUE);
+	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, oidc_cfg_provider_get(c), &p), TRUE);
 	oidc_json_decref(claims);
 }
 END_TEST
@@ -2383,7 +2378,7 @@ START_TEST(test_proto_idtoken_validate_aud_values_array_missing_configured) {
 	/* the configured https://api.example.com value is not present in the aud array */
 	oidc_json_t *claims = json_pack("{s:[s],s:s}", "aud", "client_id", "azp", "client_id");
 	oidc_jwt_payload_t p = make_payload(claims);
-	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, c, oidc_cfg_provider_get(c), &p), FALSE);
+	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, oidc_cfg_provider_get(c), &p), FALSE);
 	oidc_json_decref(claims);
 }
 END_TEST
@@ -2396,7 +2391,7 @@ START_TEST(test_proto_idtoken_validate_aud_values_array_untrusted_extra) {
 	oidc_json_t *claims =
 	    json_pack("{s:[s,s],s:s}", "aud", "client_id", "https://evil.example.com", "azp", "client_id");
 	oidc_jwt_payload_t p = make_payload(claims);
-	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, c, oidc_cfg_provider_get(c), &p), FALSE);
+	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, oidc_cfg_provider_get(c), &p), FALSE);
 	oidc_json_decref(claims);
 }
 END_TEST
@@ -2407,7 +2402,7 @@ START_TEST(test_proto_idtoken_validate_azp_mismatch) {
 	/* aud is valid (matches client_id), but azp claims a different party */
 	oidc_json_t *claims = json_pack("{s:s,s:s}", "aud", "client_id", "azp", "evil-rp");
 	oidc_jwt_payload_t p = make_payload(claims);
-	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, c, oidc_cfg_provider_get(c), &p), FALSE);
+	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, oidc_cfg_provider_get(c), &p), FALSE);
 	oidc_json_decref(claims);
 }
 END_TEST
@@ -3302,8 +3297,8 @@ START_TEST(test_proto_response_code_token_request) {
 }
 END_TEST
 
-typedef apr_byte_t (*e2e_response_handler_t)(request_rec *, oidc_cfg_t *, const oidc_proto_state_t *, oidc_provider_t *,
-					     apr_table_t *, const char *, oidc_jwt_t **);
+typedef apr_byte_t (*e2e_response_handler_t)(request_rec *, const oidc_cfg_t *, const oidc_proto_state_t *,
+					     const oidc_provider_t *, apr_table_t *, const char *, oidc_jwt_t **);
 
 /* the authorization response of a hybrid or implicit flow, with the given id_token in it */
 static apr_table_t *e2e_front_channel_params(request_rec *r, apr_byte_t with_code, const char *id_token,

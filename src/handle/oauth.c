@@ -60,8 +60,8 @@
 /*
  * retrieve the OAuth 2.0 metadata discovery document from the specified URL
  */
-apr_byte_t oidc_oauth_metadata_provider_retrieve(request_rec *r, const oidc_cfg_t *cfg, const char *issuer,
-						 const char *url, oidc_json_t **j_metadata, char **response) {
+apr_byte_t oidc_oauth_metadata_provider_retrieve(request_rec *r, const oidc_cfg_t *cfg, const char *url,
+						 oidc_json_t **j_metadata, char **response) {
 
 	/* get provider metadata from the specified URL with the specified parameters */
 	oidc_http_options_t opts = oidc_http_options_short(r, cfg, oidc_cfg_oauth_ssl_validate_server_get(cfg));
@@ -96,7 +96,7 @@ static oidc_cfg_t *oidc_oauth_provider_config(request_rec *r, oidc_cfg_t *c) {
 
 	if (s_json == NULL) {
 
-		if (oidc_oauth_metadata_provider_retrieve(r, c, NULL, metadata_url, &j_provider, &s_json) == FALSE) {
+		if (oidc_oauth_metadata_provider_retrieve(r, c, metadata_url, &j_provider, &s_json) == FALSE) {
 			oidc_error(r, "could not retrieve metadata from url: %s", metadata_url);
 			return c;
 		}
@@ -128,7 +128,8 @@ static oidc_cfg_t *oidc_oauth_provider_config(request_rec *r, oidc_cfg_t *c) {
 /*
  * validate an access token against the validation endpoint of the Authorization server and gets a response back
  */
-static apr_byte_t oidc_oauth_validate_access_token(request_rec *r, oidc_cfg_t *c, const char *token, char **response) {
+static apr_byte_t oidc_oauth_validate_access_token(request_rec *r, const oidc_cfg_t *c, const char *token,
+						   char **response) {
 
 	oidc_debug(r, "enter");
 
@@ -614,7 +615,8 @@ static apr_byte_t oidc_oauth_introspection_validate_and_cache(request_rec *r, co
 /*
  * fetch and validate an introspection result for the given access_token from the AS
  */
-static apr_byte_t oidc_oauth_introspect(request_rec *r, oidc_cfg_t *c, const char *access_token, oidc_json_t **result) {
+static apr_byte_t oidc_oauth_introspect(request_rec *r, const oidc_cfg_t *c, const char *access_token,
+					oidc_json_t **result) {
 	char *s_json = NULL;
 
 	/* not cached, go out and validate the access_token against the Authorization server and get the JSON
@@ -665,7 +667,7 @@ static void oidc_oauth_shape_introspection_token(oidc_json_t *result, oidc_json_
 /*
  * resolve and validate an access_token against the configured Authorization Server
  */
-static apr_byte_t oidc_oauth_resolve_access_token(request_rec *r, oidc_cfg_t *c, const char *access_token,
+static apr_byte_t oidc_oauth_resolve_access_token(request_rec *r, const oidc_cfg_t *c, const char *access_token,
 						  oidc_json_t **token, char **response) {
 	oidc_json_t *result = NULL;
 

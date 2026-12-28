@@ -54,8 +54,8 @@
  * check that it matches the nonce value in the id_token payload
  */
 // non-static for test.c
-apr_byte_t oidc_proto_idtoken_validate_nonce(request_rec *r, oidc_cfg_t *cfg, const oidc_provider_t *provider,
-					     const char *nonce, const oidc_jwt_t *jwt) {
+apr_byte_t oidc_proto_idtoken_validate_nonce(request_rec *r, const oidc_provider_t *provider, const char *nonce,
+					     const oidc_jwt_t *jwt) {
 
 	oidc_jose_error_t err;
 
@@ -210,7 +210,7 @@ static apr_byte_t oidc_proto_idtoken_validate_aud_array(request_rec *r, const oi
 /*
  * validate the "aud" and "azp" claims in the id_token payload
  */
-apr_byte_t oidc_proto_idtoken_validate_aud_and_azp(request_rec *r, oidc_cfg_t *cfg, const oidc_provider_t *provider,
+apr_byte_t oidc_proto_idtoken_validate_aud_and_azp(request_rec *r, const oidc_provider_t *provider,
 						   const oidc_jwt_payload_t *id_token_payload) {
 	char *azp = NULL;
 	const oidc_json_t *aud = NULL;
@@ -286,8 +286,8 @@ static apr_byte_t oidc_proto_validate_hash(request_rec *r, const char *alg, cons
 /*
  * check a hash value in the id_token against the corresponding hash calculated over a provided value
  */
-static apr_byte_t oidc_proto_validate_hash_value(request_rec *r, oidc_provider_t *provider, const oidc_jwt_t *jwt,
-						 const char *response_type, const char *value, const char *key,
+static apr_byte_t oidc_proto_validate_hash_value(request_rec *r, const oidc_jwt_t *jwt, const char *response_type,
+						 const char *value, const char *key,
 						 apr_array_header_t *required_for_flows) {
 
 	/*
@@ -323,12 +323,12 @@ static apr_byte_t oidc_proto_validate_hash_value(request_rec *r, oidc_provider_t
 /*
  * check the at_hash value in the id_token against the access_token
  */
-apr_byte_t oidc_proto_idtoken_validate_access_token(request_rec *r, oidc_provider_t *provider, const oidc_jwt_t *jwt,
-						    const char *response_type, const char *access_token) {
+apr_byte_t oidc_proto_idtoken_validate_access_token(request_rec *r, const oidc_jwt_t *jwt, const char *response_type,
+						    const char *access_token) {
 	apr_array_header_t *required_for_flows = apr_array_make(r->pool, 2, sizeof(const char *));
 	APR_ARRAY_PUSH(required_for_flows, const char *) = OIDC_PROTO_RESPONSE_TYPE_IDTOKEN_TOKEN;
 	APR_ARRAY_PUSH(required_for_flows, const char *) = OIDC_PROTO_RESPONSE_TYPE_CODE_IDTOKEN_TOKEN;
-	if (oidc_proto_validate_hash_value(r, provider, jwt, response_type, access_token, OIDC_CLAIM_AT_HASH,
+	if (oidc_proto_validate_hash_value(r, jwt, response_type, access_token, OIDC_CLAIM_AT_HASH,
 					   required_for_flows) == FALSE) {
 		oidc_error(r, "could not validate access token against \"%s\" claim value", OIDC_CLAIM_AT_HASH);
 		OIDC_METRICS_ERROR_REASON(r, "at_hash");
@@ -340,13 +340,13 @@ apr_byte_t oidc_proto_idtoken_validate_access_token(request_rec *r, oidc_provide
 /*
  * check the c_hash value in the id_token against the code
  */
-apr_byte_t oidc_proto_idtoken_validate_code(request_rec *r, oidc_provider_t *provider, const oidc_jwt_t *jwt,
-					    const char *response_type, const char *code) {
+apr_byte_t oidc_proto_idtoken_validate_code(request_rec *r, const oidc_jwt_t *jwt, const char *response_type,
+					    const char *code) {
 	apr_array_header_t *required_for_flows = apr_array_make(r->pool, 2, sizeof(const char *));
 	APR_ARRAY_PUSH(required_for_flows, const char *) = OIDC_PROTO_RESPONSE_TYPE_CODE_IDTOKEN;
 	APR_ARRAY_PUSH(required_for_flows, const char *) = OIDC_PROTO_RESPONSE_TYPE_CODE_IDTOKEN_TOKEN;
-	if (oidc_proto_validate_hash_value(r, provider, jwt, response_type, code, OIDC_CLAIM_C_HASH,
-					   required_for_flows) == FALSE) {
+	if (oidc_proto_validate_hash_value(r, jwt, response_type, code, OIDC_CLAIM_C_HASH, required_for_flows) ==
+	    FALSE) {
 		oidc_error(r, "could not validate code against \"%s\" claim value", OIDC_CLAIM_C_HASH);
 		OIDC_METRICS_ERROR_REASON(r, "c_hash");
 		return FALSE;
@@ -357,14 +357,14 @@ apr_byte_t oidc_proto_idtoken_validate_code(request_rec *r, oidc_provider_t *pro
 /*
  * check whether the provided JWT is a valid id_token for the specified "provider"
  */
-static apr_byte_t oidc_proto_validate_idtoken(request_rec *r, oidc_cfg_t *cfg, const oidc_provider_t *provider,
-					      oidc_jwt_t *jwt, const char *nonce) {
+static apr_byte_t oidc_proto_validate_idtoken(request_rec *r, const oidc_provider_t *provider, oidc_jwt_t *jwt,
+					      const char *nonce) {
 
 	oidc_debug(r, "enter, jwt.header=\"%s\", jwt.payload=\"%s\", nonce=\"%s\"", jwt->header.value.str,
 		   jwt->payload.value.str, nonce);
 
 	/* if a nonce is passed, verify it; otherwise we're doing a ("code") flow where the nonce is optional */
-	if ((nonce != NULL) && (oidc_proto_idtoken_validate_nonce(r, cfg, provider, nonce, jwt) == FALSE)) {
+	if ((nonce != NULL) && (oidc_proto_idtoken_validate_nonce(r, provider, nonce, jwt) == FALSE)) {
 		OIDC_METRICS_ERROR_REASON(r, "nonce");
 		return FALSE;
 	}
@@ -385,7 +385,7 @@ static apr_byte_t oidc_proto_validate_idtoken(request_rec *r, oidc_cfg_t *cfg, c
 	}
 
 	/* verify the "aud" and "azp" values */
-	if (oidc_proto_idtoken_validate_aud_and_azp(r, cfg, provider, &jwt->payload) == FALSE) {
+	if (oidc_proto_idtoken_validate_aud_and_azp(r, provider, &jwt->payload) == FALSE) {
 		OIDC_METRICS_ERROR_REASON(r, "aud");
 		return FALSE;
 	}
@@ -396,7 +396,7 @@ static apr_byte_t oidc_proto_validate_idtoken(request_rec *r, oidc_cfg_t *cfg, c
 /*
  * check whether the provided string is a valid id_token and return its parsed contents
  */
-apr_byte_t oidc_proto_idtoken_parse(request_rec *r, oidc_cfg_t *cfg, const oidc_provider_t *provider,
+apr_byte_t oidc_proto_idtoken_parse(request_rec *r, const oidc_cfg_t *cfg, const oidc_provider_t *provider,
 				    const char *id_token, const char *nonce, oidc_jwt_t **jwt,
 				    apr_byte_t is_code_flow) {
 
@@ -468,7 +468,7 @@ apr_byte_t oidc_proto_idtoken_parse(request_rec *r, oidc_cfg_t *cfg, const oidc_
 	}
 
 	/* this is where the meat is */
-	if (oidc_proto_validate_idtoken(r, cfg, provider, *jwt, nonce) == FALSE) {
+	if (oidc_proto_validate_idtoken(r, provider, *jwt, nonce) == FALSE) {
 		oidc_error(r, "id_token payload could not be validated, aborting");
 		oidc_jose_jwt_destroy(*jwt);
 		*jwt = NULL;

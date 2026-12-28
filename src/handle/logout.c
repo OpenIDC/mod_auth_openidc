@@ -388,7 +388,7 @@ static int oidc_logout_backchannel_get_provider(request_rec *r, oidc_cfg_t *cfg,
 	return OK;
 }
 
-static int oidc_logout_backchannel_verify_jwt(request_rec *r, oidc_cfg_t *cfg, oidc_jwt_t *jwt,
+static int oidc_logout_backchannel_verify_jwt(request_rec *r, const oidc_cfg_t *cfg, oidc_jwt_t *jwt,
 					      const oidc_provider_t *provider, const oidc_jwk_t *jwk) {
 	if (oidc_proto_jwt_verify(
 		r, cfg, jwt, oidc_cfg_provider_jwks_uri_get(provider),
@@ -404,7 +404,7 @@ static int oidc_logout_backchannel_verify_jwt(request_rec *r, oidc_cfg_t *cfg, o
 		FALSE, TRUE, oidc_cfg_provider_idtoken_iat_slack_get(provider)) == FALSE)
 		return HTTP_BAD_REQUEST;
 	/* verify the "aud" and "azp" values */
-	if (oidc_proto_idtoken_validate_aud_and_azp(r, cfg, provider, &jwt->payload) == FALSE)
+	if (oidc_proto_idtoken_validate_aud_and_azp(r, provider, &jwt->payload) == FALSE)
 		return HTTP_BAD_REQUEST;
 	return OK;
 }
@@ -587,7 +587,7 @@ static apr_byte_t oidc_logout_validate_url(request_rec *r, const oidc_cfg_t *c, 
  * (optionally refreshed), post_logout_redirect_uri and any configured
  * extra logout request parameters
  */
-static char *oidc_logout_build_op_request(request_rec *r, oidc_cfg_t *c, oidc_session_t *session,
+static char *oidc_logout_build_op_request(request_rec *r, const oidc_cfg_t *c, oidc_session_t *session,
 					  const oidc_provider_t *provider, const char *post_logout_url) {
 
 	char *id_token_hint = NULL;

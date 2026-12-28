@@ -2598,18 +2598,17 @@ END_TEST
 
 START_TEST(test_handle_is_discovery_response) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 
 	/* the default args have neither iss nor disc_user => FALSE */
-	ck_assert_int_eq(oidc_discovery_is_response(r, c), FALSE);
+	ck_assert_int_eq(oidc_discovery_is_response(r), FALSE);
 
 	/* iss parameter present => TRUE */
 	r->args = "iss=https%3A%2F%2Fidp.example.com";
-	ck_assert_int_eq(oidc_discovery_is_response(r, c), TRUE);
+	ck_assert_int_eq(oidc_discovery_is_response(r), TRUE);
 
 	/* disc_user parameter present => TRUE */
 	r->args = "disc_user=alice%40example.com";
-	ck_assert_int_eq(oidc_discovery_is_response(r, c), TRUE);
+	ck_assert_int_eq(oidc_discovery_is_response(r), TRUE);
 }
 END_TEST
 

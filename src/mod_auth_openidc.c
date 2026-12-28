@@ -336,13 +336,6 @@ static int oidc_javascript_implicit(request_rec *r, oidc_cfg_t *c) {
 }
 
 /*
- * handle an authorization response using the fragment(+POST) response_mode with the Implicit Client profile
- */
-static apr_byte_t oidc_redirect_uri_match_response_post(request_rec *r, oidc_cfg_t *c) {
-	return oidc_proto_response_is_post(r, c);
-}
-
-/*
  * pass the request on to the content handler; avoid:
  * "No authentication done but request not allowed without authentication"
  * by setting r->user
@@ -403,14 +396,14 @@ static int oidc_redirect_uri_handle_info(request_rec *r, oidc_cfg_t *c, oidc_ses
 /*
  * match a "bare" request to the redirect URI, indicating implicit flow using the fragment response_mode
  */
-static apr_byte_t oidc_redirect_uri_match_bare(request_rec *r, oidc_cfg_t *c) {
+static apr_byte_t oidc_redirect_uri_match_bare(const request_rec *r) {
 	return (r->args == NULL) || (_oidc_strcmp(r->args, "") == 0);
 }
 
 /* dispatch-table entry for one redirect_uri sub-feature */
 typedef struct oidc_redirect_uri_dispatch_t {
 	/* matches the request to this sub-feature; when NULL the request matches on the query parameter below */
-	apr_byte_t (*match)(request_rec *r, oidc_cfg_t *c);
+	apr_byte_t (*match)(const request_rec *r);
 	/* query parameter that selects this sub-feature when match is NULL */
 	const char *parameter;
 	/* require an authenticated session, returning HTTP_UNAUTHORIZED (before counting) when there is none */
@@ -436,7 +429,7 @@ static const oidc_redirect_uri_dispatch_t _oidc_redirect_uri_dispatch[] = {
      .metric = OM_REDIRECT_URI_AUTHN_RESPONSE_REDIRECT,
      .timing = TRUE},
     {.parameter = OIDC_REDIRECT_URI_REQUEST_LOGOUT, .handle = oidc_logout, .metric = OM_REDIRECT_URI_REQUEST_LOGOUT},
-    {.match = oidc_redirect_uri_match_response_post,
+    {.match = oidc_proto_response_is_post,
      .handle = oidc_response_authorization_post,
      .metric = OM_REDIRECT_URI_AUTHN_RESPONSE_POST,
      .timing = TRUE},
@@ -487,7 +480,7 @@ int oidc_redirect_uri_request(request_rec *r, oidc_cfg_t *c, oidc_session_t *ses
 
 		entry = &_oidc_redirect_uri_dispatch[i];
 
-		if (entry->match ? (entry->match(r, c) == FALSE)
+		if (entry->match ? (entry->match(r) == FALSE)
 				 : (oidc_util_url_has_parameter(r, entry->parameter) == FALSE))
 			continue;
 
@@ -632,8 +625,8 @@ static int oidc_check_mixed_userid_oauth(request_rec *r, oidc_cfg_t *c) {
 }
 
 int oidc_fixups(request_rec *r) {
-	oidc_cfg_t *c = ap_get_module_config(r->server->module_config, &auth_openidc_module);
-	if (oidc_content_enabled(r, c) == TRUE) {
+	const oidc_cfg_t *c = ap_get_module_config(r->server->module_config, &auth_openidc_module);
+	if (oidc_content_enabled(r) == TRUE) {
 		OIDC_METRICS_TIMING_REQUEST_ADD(r, c, OM_MOD_AUTH_OPENIDC);
 		return OK;
 	}
@@ -653,7 +646,7 @@ int oidc_check_user_id(request_rec *r) {
 	oidc_debug(r, "incoming request: \"%s?%s\", ap_is_initial_req(r)=%d", r->parsed_uri.path,
 		   oidc_http_log_redact_body(r, r->args), ap_is_initial_req(r));
 
-	if (oidc_content_enabled(r, c) == FALSE) {
+	if (oidc_content_enabled(r) == FALSE) {
 		OIDC_METRICS_COUNTER_INC(r, c, OM_AUTHTYPE_DECLINED);
 		return DECLINED;
 	}
@@ -724,7 +717,7 @@ int oidc_server_post_config(apr_pool_t *pool, oidc_cfg_t *cfg, server_rec *s) {
 		return HTTP_INTERNAL_SERVER_ERROR;
 	if (oidc_refresh_mutex_post_config(s) != TRUE)
 		return HTTP_INTERNAL_SERVER_ERROR;
-	if ((oidc_cfg_metrics_hook_data_get(cfg) != NULL) && (oidc_metrics_post_config(pool, s) != TRUE))
+	if ((oidc_cfg_metrics_hook_data_get(cfg) != NULL) && (oidc_metrics_post_config(s) != TRUE))
 		return HTTP_INTERNAL_SERVER_ERROR;
 	return OK;
 }
@@ -911,9 +904,7 @@ static const char oidc_filter_name[] = "oidc_filter_in_filter";
  */
 static void oidc_filter_in_insert_filter(request_rec *r) {
 
-	oidc_cfg_t *c = ap_get_module_config(r->server->module_config, &auth_openidc_module);
-
-	if (oidc_content_enabled(r, c) == FALSE)
+	if (oidc_content_enabled(r) == FALSE)
 		return;
 
 	if (ap_is_initial_req(r) == 0)

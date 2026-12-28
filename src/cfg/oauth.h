@@ -62,10 +62,10 @@ typedef enum {
 
 /* Generate OAuth directive-handler, setter, and getter declarations; bodies live in oauth.c. */
 
-/* <type> oidc_cfg_oauth_<member>_get(const oidc_cfg_t *) */
+/* declares oidc_cfg_oauth_<member>_get, the getter */
 #define OIDC_CFG_OAUTH_MEMBER_FUNC_GET_DECL(member, type) type oidc_cfg_oauth_##member##_get(const oidc_cfg_t *cfg);
 
-/* const char *oidc_cmd_oauth_<member>_set(cmd_parms *, void *, ...) */
+/* declares oidc_cmd_oauth_<member>_set, the handler of the directive */
 #define OIDC_CMD_OAUTH_MEMBER_FUNC_DECL(member, ...)                                                                   \
 	const char *oidc_cmd_oauth_##member##_set(cmd_parms *, void *, ##__VA_ARGS__);
 
@@ -74,7 +74,7 @@ typedef enum {
 	OIDC_CMD_OAUTH_MEMBER_FUNC_DECL(member, const char *, ##__VA_ARGS__);                                          \
 	OIDC_CFG_OAUTH_MEMBER_FUNC_GET_DECL(member, type)
 
-/* const char *oidc_cfg_oauth_<member>_set(apr_pool_t *, oidc_cfg_t *, const char *) */
+/* declares oidc_cfg_oauth_<member>_set, the setter */
 #define OIDC_CFG_OAUTH_MEMBER_FUNC_SET_DECL(member)                                                                    \
 	const char *oidc_cfg_oauth_##member##_set(apr_pool_t *, oidc_cfg_t *, const char *);
 
