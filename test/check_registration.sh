@@ -16,6 +16,12 @@
 # cleanly yet silently never runs, so `make check` stays green while the test
 # does nothing.  This script runs as part of `make check`.
 #
+# A suite that is more than one file (test_handle, test_proto) has the same
+# hole one level up: test_<suite>_<topic>.c registers its tests in a function
+# named after the file, oidc_test_<suite>_<topic>(), and when the file with
+# main() does not call that function, none of them run.  So a file without a
+# main() must define that function and another file must call it.
+#
 # Notes:
 #  - POSIX sh only: $(SHELL) is dash on the CI/build hosts, so no bashisms.
 #  - Every grep uses -a (force text): some test sources embed non-text bytes
@@ -64,6 +70,34 @@ for f in "$dir"/test_*.c; do
 	fi
 done
 
+for f in "$dir"/test_*.c; do
+	[ -e "$f" ] || continue
+	# the file with main() is the one that calls
+	if grep -aqE '^int[[:space:]]+main[[:space:]]*\(' "$f"; then
+		continue
+	fi
+	base=$(basename "$f" .c)
+	fn="oidc_$base"
+	if ! grep -aqE "^void[[:space:]]+$fn[[:space:]]*\(" "$f"; then
+		status=1
+		echo "ERROR: $base.c has no main() and does not define $fn()" \
+			"to add its tests to a suite -- they will not run" >&2
+		continue
+	fi
+	called=0
+	for g in "$dir"/test_*.c; do
+		[ "$g" != "$f" ] || continue
+		if grep -aqE "^[[:space:]]+$fn[[:space:]]*\(" "$g"; then
+			called=1
+			break
+		fi
+	done
+	if [ "$called" -eq 0 ]; then
+		status=1
+		echo "ERROR: $base.c: $fn() is never called -- none of its tests will run" >&2
+	fi
+done
+
 if [ "$checked" -eq 0 ]; then
 	echo "ERROR: no test_*.c sources found under '$dir' -- cannot verify registration" >&2
 	exit 1
@@ -72,7 +106,8 @@ fi
 if [ "$status" -eq 0 ]; then
 	echo "PASS: registration check -- every START_TEST in $checked file(s) is wired into a suite"
 else
-	echo "FAIL: register the test(s) above with a tcase_add_test(...) call in the suite builder" >&2
+	echo "FAIL: register the test(s) above with a tcase_add_test(...) call in the suite builder," \
+		"and call the function of a file from the main() of its suite" >&2
 fi
 
 exit "$status"

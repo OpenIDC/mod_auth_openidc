@@ -90,6 +90,16 @@ and its test executable.
 make -C src && make -C test test_http && (cd test && ./test_http)
 ```
 
+There is one test program for each directory of `src/`. The two largest are
+more than one file: `test_handle` and `test_proto` have a file for each
+source file that they cover, `test/test_handle_logout.c` for
+`src/handle/logout.c`, whose tests are one test case of the suite. To run
+that test case only:
+
+```sh
+make -C src && make -C test test_handle && (cd test && CK_RUN_CASE=logout ./test_handle)
+```
+
 Run `make check` before submitting changes. It also checks test registration,
 directives, the configuration reference, layering and naming, and replays
 the [test corpora](test/fuzz/README.md).

@@ -46,6 +46,8 @@ noinst_HEADERS = \
 	fault.h \
 	check_util.h \
 	http_server.h \
+	test_handle.h \
+	test_proto.h \
 	fuzz/fuzz.h
 
 
@@ -107,6 +109,49 @@ oidc_unit_tests = \
 	test_oauth \
 	test_metadata \
 	test_metrics
+
+# test_proto and test_handle are one file for each source file that they cover, plus the file with
+# main and what those have in common; the others are the one file that automake takes them to be
+test_proto_SOURCES = \
+	test_proto.c \
+	test_proto_core.c \
+	test_proto_discovery.c \
+	test_proto_dpop.c \
+	test_proto_endpoint_auth.c \
+	test_proto_idtoken.c \
+	test_proto_jwks.c \
+	test_proto_jwt.c \
+	test_proto_pkce.c \
+	test_proto_profile.c \
+	test_proto_request.c \
+	test_proto_request_object.c \
+	test_proto_response.c \
+	test_proto_state.c \
+	test_proto_token.c \
+	test_proto_userinfo.c
+
+test_handle_SOURCES = \
+	test_handle.c \
+	test_handle_authz.c \
+	test_handle_check_session.c \
+	test_handle_content.c \
+	test_handle_discovery.c \
+	test_handle_dispatch.c \
+	test_handle_dpop.c \
+	test_handle_existing_session.c \
+	test_handle_hooks.c \
+	test_handle_info.c \
+	test_handle_jwks.c \
+	test_handle_logout.c \
+	test_handle_pass.c \
+	test_handle_provider.c \
+	test_handle_redirect_url.c \
+	test_handle_refresh.c \
+	test_handle_request.c \
+	test_handle_request_uri.c \
+	test_handle_response.c \
+	test_handle_revoke.c \
+	test_handle_userinfo.c
 
 # fuzz targets: each pairs a libFuzzer entry point (fuzz/fuzz_*.c) with the
 # standalone corpus-replay driver (fuzz/standalone.c) so it builds with the

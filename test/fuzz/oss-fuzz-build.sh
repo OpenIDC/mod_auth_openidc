@@ -180,7 +180,7 @@ done | sort -u | grep -vE '/(libc|libm|libdl|librt|libpthread|libstdc\+\+|libgcc
 # seed corpora and dictionaries
 #
 # fuzz_url additionally gets the curated open-redirect payload list, one input
-# per file -- the same 834 payloads test_handle.c asserts are all rejected.
+# per file -- the same 834 payloads test_handle_redirect_url.c asserts are all rejected.
 # ---------------------------------------------------------------------------
 for t in $targets; do
 	seed="$WORK/seed_$t"

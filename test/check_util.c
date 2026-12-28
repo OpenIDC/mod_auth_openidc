@@ -42,7 +42,17 @@
  **************************************************************************/
 
 #include "check_util.h"
+#include "util.h"
 #include <openssl/evp.h>
+
+TCase *oidc_test_tcase(Suite *s, const char *name, int timeout) {
+	TCase *tc = tcase_create(name);
+	tcase_add_checked_fixture(tc, oidc_test_setup, oidc_test_teardown);
+	if (timeout > 0)
+		tcase_set_timeout(tc, timeout);
+	suite_add_tcase(s, tc);
+	return tc;
+}
 
 int oidc_test_suite_run(Suite *s) {
 	int n_failed = 0;

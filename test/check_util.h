@@ -134,4 +134,10 @@
 
 int oidc_test_suite_run(Suite *s);
 
+/*
+ * add a test case to a suite, with the fixture of util.h around each of its tests; timeout is in
+ * seconds for one test, 0 for the default (CK_DEFAULT_TIMEOUT, see Makefile.am)
+ */
+TCase *oidc_test_tcase(Suite *s, const char *name, int timeout);
+
 #endif // _MOD_AUTH_OPENIDC_TEST_CHECK_UTIL_H_
