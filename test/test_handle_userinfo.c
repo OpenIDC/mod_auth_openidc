@@ -271,6 +271,52 @@ START_TEST(test_handle_userinfo_retrieve_retry_fails) {
 }
 END_TEST
 
+/*
+ * a request that is repeated with a DPoP nonce and then gets no answer is not an access token that the provider
+ * refused: the 401 was the challenge for the nonce, and the access token is not refreshed for it
+ */
+START_TEST(test_handle_userinfo_retrieve_dpop_nonce_retry_no_answer) {
+	oidc_session_t *session = NULL;
+	oidc_session_load(r, &session);
+	oidc_session_set_refresh_token(r, session, "RT-DPOP-NONCE");
+	cmd_parms *cmd = oidc_test_cmd_get(OIDCPrivateKeyFiles);
+	ck_assert_ptr_null(
+	    oidc_cmd_private_keys_set(cmd, NULL, apr_psprintf(r->pool, "rsa-dpop#%s/private.pem", oidc_test_srcdir())));
+
+	apr_table_t *nonce_hdrs = apr_table_make(r->pool, 1);
+	apr_table_set(nonce_hdrs, "DPoP-Nonce", "server-nonce-1");
+	oidc_test_http_response_t resp = {.status_code = 401,
+					  .content_type = "application/json",
+					  .body = "{\"error\":\"use_dpop_nonce\"}",
+					  .extra_headers = nonce_hdrs};
+	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
+	ck_assert_ptr_nonnull(srv);
+	oidc_cfg_provider_userinfo_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
+	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
+	/* the server answers one request: the second one connects, and waits for an answer until it times out */
+	cfg->http_timeout_long.request_timeout = 1;
+
+	/* a dead token endpoint, so that a refresh that is tried leaves the marker of one that failed */
+	int free_port = oidc_test_http_free_port(r->pool);
+	ck_assert_int_ne(free_port, 0);
+	oidc_cfg_provider_token_endpoint_url_set(r->pool, provider,
+						 apr_psprintf(r->pool, "http://127.0.0.1:%d/token", free_port));
+
+	oidc_proto_userinfo_response_t userinfo = {0};
+	apr_byte_t result =
+	    oidc_userinfo_retrieve_claims(r, cfg, provider, "AT-DPOP", "DPoP", session, NULL, &userinfo);
+	ck_assert_int_eq(result, FALSE);
+	/* no refresh was tried: one that fails leaves its marker for the refresh token */
+	char *cached = NULL;
+	oidc_cache_get_refresh_token(r, "RT-DPOP-NONCE", &cached);
+	ck_assert_ptr_null(cached);
+	ck_assert_int_eq(userinfo.response_code, 0);
+
+	oidc_test_http_server_stop(srv);
+	oidc_session_free(r, session);
+}
+END_TEST
+
 /* a JWT with the given claims, signed with HS256 and the key that the module derives from the client secret */
 static char *test_handle_userinfo_sign_hs256(const char *secret, oidc_json_t *payload) {
 	oidc_jose_error_t err;
@@ -827,6 +873,7 @@ void oidc_test_handle_userinfo(Suite *s) {
 	tcase_add_test(tc, test_handle_userinfo_retrieve_refresh_fails);
 	tcase_add_test(tc, test_handle_userinfo_retrieve_retry_fails);
 	tcase_add_test(tc, test_handle_userinfo_retrieve_retry_after_signed_jwt);
+	tcase_add_test(tc, test_handle_userinfo_retrieve_dpop_nonce_retry_no_answer);
 	tcase_add_test(tc, test_handle_userinfo_refresh_claims_short_circuits);
 	tcase_add_test(tc, test_handle_userinfo_pass_as_jwt_negatives);
 	tcase_add_test(tc, test_handle_userinfo_pass_as_claims);

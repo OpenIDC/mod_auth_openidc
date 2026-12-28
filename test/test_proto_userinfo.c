@@ -526,6 +526,36 @@ START_TEST(test_proto_userinfo_request_dpop_nonce_retry) {
 END_TEST
 
 /* a DPoP retry that still yields an error response is a hard failure */
+/* the request that is repeated with a DPoP nonce gets no answer: the status of the challenge is not its status */
+START_TEST(test_proto_userinfo_request_dpop_nonce_retry_no_answer) {
+	const char *dir = oidc_test_srcdir();
+	cmd_parms *cmd = oidc_test_cmd_get(OIDCPrivateKeyFiles);
+	ck_assert_ptr_null(oidc_cmd_private_keys_set(cmd, NULL, apr_psprintf(r->pool, "rsa-dpop#%s/private.pem", dir)));
+
+	apr_table_t *nonce_hdrs = apr_table_make(r->pool, 1);
+	apr_table_set(nonce_hdrs, "DPoP-Nonce", "server-nonce-1");
+	oidc_test_http_response_t resp = {.status_code = 401,
+					  .content_type = "application/json",
+					  .body = "{\"error\":\"use_dpop_nonce\"}",
+					  .extra_headers = nonce_hdrs};
+	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
+	ck_assert_ptr_nonnull(srv);
+	oidc_cfg_provider_userinfo_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
+	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
+	/* the server answers one request: the second one connects, and waits for an answer until it times out */
+	cfg->http_timeout_long.request_timeout = 1;
+
+	oidc_proto_userinfo_response_t userinfo = {0};
+	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT-DPOP", "DPoP", &userinfo), FALSE);
+	ck_assert_int_eq(userinfo.response_code, 0);
+	ck_assert_ptr_null(userinfo.claims);
+	ck_assert_ptr_null(userinfo.s_claims);
+	ck_assert_ptr_null(userinfo.jwt);
+
+	oidc_test_http_server_stop(srv);
+}
+END_TEST
+
 START_TEST(test_proto_userinfo_request_dpop_nonce_retry_still_error) {
 	const char *dir = oidc_test_srcdir();
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCPrivateKeyFiles);
@@ -730,6 +760,7 @@ void oidc_test_proto_userinfo(Suite *s) {
 	tcase_add_test(tc, test_proto_userinfo_response_encrypted_jwt);
 	tcase_add_test(tc, test_proto_userinfo_response_encrypted_jwt_decrypt_fails);
 	tcase_add_test(tc, test_proto_userinfo_request_dpop_nonce_retry);
+	tcase_add_test(tc, test_proto_userinfo_request_dpop_nonce_retry_no_answer);
 	tcase_add_test(tc, test_proto_userinfo_request_dpop_nonce_retry_still_error);
 	tcase_add_test(tc, test_proto_userinfo_response_jwt_body_unparsable);
 	tcase_add_test(tc, test_proto_userinfo_response_jwt_no_client_secret);

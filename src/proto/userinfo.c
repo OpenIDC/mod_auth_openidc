@@ -163,6 +163,11 @@ static apr_byte_t oidc_proto_userinfo_endpoint_call(request_rec *r, const oidc_c
 
 	const apr_time_t timing_start = oidc_metrics_timing_start(cfg);
 
+	/* a request that gets no answer has no status: not the one of the request before it either, which for the
+	 * request that is repeated with a DPoP nonce is the 401 that asked for the nonce. With that left in place the
+	 * caller would take a request that failed on the way for an access token that the provider refused */
+	userinfo->response_code = 0;
+
 	oidc_http_options_t opts = oidc_http_options_long(r, cfg, oidc_cfg_provider_ssl_validate_server_get(provider));
 	oidc_http_options_client_cert(&opts, provider);
 	opts.dpop = dpop;
@@ -270,9 +275,9 @@ apr_byte_t oidc_proto_userinfo_request(request_rec *r, const oidc_cfg_t *cfg, co
 	const char *method =
 	    oidc_cfg_provider_userinfo_token_method_get(provider) == OIDC_USER_INFO_TOKEN_METHOD_POST ? "POST" : "GET";
 
-	/* the status is the one of this request: a result that was used for a request before, as for the one that is
-	 * repeated after a refresh of the access token, must not keep the status of that one when this one gets no
-	 * answer, or is not sent at all */
+	/* a result that was used for a request before, as for the one that is repeated after a refresh of the access
+	 * token, must not keep the status of that request when nothing is sent here: every request that is sent
+	 * clears it by itself */
 	userinfo->response_code = 0;
 
 	oidc_debug(r, "enter, endpoint=%s, access_token=%s, token_type=%s",
