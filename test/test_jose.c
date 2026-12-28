@@ -915,7 +915,7 @@ static char *_jose_test_jwe_set_header(apr_pool_t *pool, const char *jwe, const 
 	char *b64 = NULL;
 	size_t b64_len = 0;
 	ck_assert(cjose_base64url_encode((const uint8_t *)hdr, _oidc_strlen(hdr), &b64, &b64_len, &cjose_err));
-	char *rv = apr_pstrcat(pool, apr_pstrmemdup(pool, b64, b64_len), strchr(jwe, OIDC_CHAR_DOT), NULL);
+	char *rv = apr_pstrcat(pool, apr_pstrmemdup(pool, b64, b64_len), strchr(jwe, '.'), NULL);
 	cjose_get_dealloc()(b64);
 	return rv;
 }
@@ -1983,7 +1983,7 @@ START_TEST(test_jose_legacy_jwt_parse_hs256) {
 	oidc_jose_jwk_destroy(jwk);
 
 	/* corrupt the header byte then re-parse: both forms must fail */
-	s[5] = OIDC_CHAR_DOT;
+	s[5] = '.';
 	jwt = NULL;
 	ck_assert_int_eq(oidc_jose_jwt_parse(pool, s, &jwt, NULL, FALSE, &err), FALSE);
 	oidc_jose_jwt_destroy(jwt);

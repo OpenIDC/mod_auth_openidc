@@ -104,7 +104,7 @@ const char *oidc_http_hdr_value_for_log(const request_rec *r, const char *name, 
 
 	/* a redirect is logged with the values of the parameters that carry a token or a code masked */
 	if (_oidc_strcasecmp(name, OIDC_HTTP_HDR_LOCATION) == 0) {
-		const char *query = strchr(value, OIDC_CHAR_QUERY);
+		const char *query = strchr(value, '?');
 		if (query == NULL)
 			return value;
 		return apr_pstrcat(r->pool, apr_pstrmemdup(r->pool, value, (apr_size_t)(query - value) + 1),
@@ -147,7 +147,7 @@ static apr_byte_t oidc_http_hdr_in_contains(const request_rec *r, const char *na
 	if (value) {
 		elem = apr_strtok(apr_pstrdup(r->pool, value), separator, &ctx);
 		while (elem != NULL) {
-			while (*elem == OIDC_CHAR_SPACE)
+			while (*elem == ' ')
 				elem++;
 			if ((_oidc_strncmp(elem, needle, _oidc_strlen(needle)) == 0) &&
 			    ((elem[_oidc_strlen(needle)] == '\0') ||
@@ -168,7 +168,7 @@ static char *oidc_http_hdr_value_sanitize(const request_rec *r, const char *valu
 	char *s_value = apr_pstrdup(r->pool, value);
 	char *p = NULL;
 	while ((p = strpbrk(s_value, "\r\n")))
-		*p = OIDC_CHAR_SPACE;
+		*p = ' ';
 	return s_value;
 }
 
@@ -265,7 +265,9 @@ const char *oidc_http_hdr_in_user_agent_get(const request_rec *r) {
  * obtain the X-Forwarded-For header value from the HTTP request
  */
 const char *oidc_http_hdr_in_x_forwarded_for_get(const request_rec *r) {
-	return oidc_http_hdr_in_get_left_most_only(r, OIDC_HTTP_HDR_X_FORWARDED_FOR, OIDC_STR_COMMA OIDC_STR_SPACE);
+	return oidc_http_hdr_in_get_left_most_only(r, OIDC_HTTP_HDR_X_FORWARDED_FOR,
+						   ","
+						   " ");
 }
 
 /*
@@ -314,7 +316,7 @@ const char *oidc_http_hdr_in_accept_get(const request_rec *r) {
  * check if a specified value exists in the HTTP Accept request header
  */
 apr_byte_t oidc_http_hdr_in_accept_contains(const request_rec *r, const char *needle) {
-	return oidc_http_hdr_in_contains(r, OIDC_HTTP_HDR_ACCEPT, OIDC_STR_COMMA, OIDC_CHAR_SEMI_COLON, needle);
+	return oidc_http_hdr_in_contains(r, OIDC_HTTP_HDR_ACCEPT, ",", ';', needle);
 }
 
 /*
@@ -328,28 +330,34 @@ const char *oidc_http_hdr_in_authorization_get(const request_rec *r) {
  * obtain the X-Forwarded-Proto header value from the HTTP request
  */
 const char *oidc_http_hdr_in_x_forwarded_proto_get(const request_rec *r) {
-	return oidc_http_hdr_in_get_left_most_only(r, OIDC_HTTP_HDR_X_FORWARDED_PROTO, OIDC_STR_COMMA OIDC_STR_SPACE);
+	return oidc_http_hdr_in_get_left_most_only(r, OIDC_HTTP_HDR_X_FORWARDED_PROTO,
+						   ","
+						   " ");
 }
 
 /*
  * obtain the X-Forwarded-Port header value from the HTTP request
  */
 const char *oidc_http_hdr_in_x_forwarded_port_get(const request_rec *r) {
-	return oidc_http_hdr_in_get_left_most_only(r, OIDC_HTTP_HDR_X_FORWARDED_PORT, OIDC_STR_COMMA OIDC_STR_SPACE);
+	return oidc_http_hdr_in_get_left_most_only(r, OIDC_HTTP_HDR_X_FORWARDED_PORT,
+						   ","
+						   " ");
 }
 
 /*
  * obtain the X-Forwarded-Host header value from the HTTP request
  */
 const char *oidc_http_hdr_in_x_forwarded_host_get(const request_rec *r) {
-	return oidc_http_hdr_in_get_left_most_only(r, OIDC_HTTP_HDR_X_FORWARDED_HOST, OIDC_STR_COMMA OIDC_STR_SPACE);
+	return oidc_http_hdr_in_get_left_most_only(r, OIDC_HTTP_HDR_X_FORWARDED_HOST,
+						   ","
+						   " ");
 }
 
 /*
  * obtain the Forwarded header value from the HTTP request
  */
 const char *oidc_http_hdr_in_forwarded_get(const request_rec *r) {
-	return oidc_http_hdr_in_get_left_most_only(r, OIDC_HTTP_HDR_FORWARDED, OIDC_STR_COMMA);
+	return oidc_http_hdr_in_get_left_most_only(r, OIDC_HTTP_HDR_FORWARDED, ",");
 }
 
 /*

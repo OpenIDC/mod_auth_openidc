@@ -360,7 +360,7 @@ const char *oidc_cfg_parse_relative_or_absolute_url(apr_pool_t *pool, const char
 	if (arg == NULL)
 		return "input cannot be empty";
 
-	if (arg[0] == OIDC_CHAR_FORWARD_SLASH) {
+	if (arg[0] == '/') {
 		// relative uri
 		if (apr_uri_parse(pool, arg, &uri) == APR_SUCCESS)
 			*value = apr_pstrdup(pool, arg);
@@ -381,7 +381,7 @@ const char *oidc_cfg_parse_relative_or_absolute_url(apr_pool_t *pool, const char
 const char *oidc_cfg_parse_is_valid_response_type(apr_pool_t *pool, const char *arg) {
 	if (oidc_cfg_parse_flow_is_supported(pool, arg) == FALSE) {
 		return apr_psprintf(pool, "oidc_valid_response_type: type must be one of %s",
-				    apr_array_pstrcat(pool, oidc_cfg_parse_supported_flows(pool), OIDC_CHAR_PIPE));
+				    apr_array_pstrcat(pool, oidc_cfg_parse_supported_flows(pool), '|'));
 	}
 	return NULL;
 }
@@ -401,7 +401,7 @@ const char *oidc_cfg_parse_is_valid_response_mode(apr_pool_t *pool, const char *
 const char *oidc_cfg_parse_is_valid_signed_response_alg(apr_pool_t *pool, const char *arg) {
 	if (oidc_jose_jws_algorithm_is_supported(pool, arg) == FALSE) {
 		return apr_psprintf(pool, "unsupported/invalid signing algorithm '%s'; must be one of [%s]", arg,
-				    apr_array_pstrcat(pool, oidc_jose_jws_supported_algorithms(pool), OIDC_CHAR_PIPE));
+				    apr_array_pstrcat(pool, oidc_jose_jws_supported_algorithms(pool), '|'));
 	}
 	return NULL;
 }
@@ -412,7 +412,7 @@ const char *oidc_cfg_parse_is_valid_signed_response_alg(apr_pool_t *pool, const 
 const char *oidc_cfg_parse_is_valid_encrypted_response_alg(apr_pool_t *pool, const char *arg) {
 	if (oidc_jose_jwe_algorithm_is_supported(pool, arg) == FALSE) {
 		return apr_psprintf(pool, "unsupported/invalid encryption algorithm '%s'; must be one of [%s]", arg,
-				    apr_array_pstrcat(pool, oidc_jose_jwe_supported_algorithms(pool), OIDC_CHAR_PIPE));
+				    apr_array_pstrcat(pool, oidc_jose_jwe_supported_algorithms(pool), '|'));
 	}
 	return NULL;
 }
@@ -423,7 +423,7 @@ const char *oidc_cfg_parse_is_valid_encrypted_response_alg(apr_pool_t *pool, con
 const char *oidc_cfg_parse_is_valid_encrypted_response_enc(apr_pool_t *pool, const char *arg) {
 	if (oidc_jose_jwe_encryption_is_supported(pool, arg) == FALSE) {
 		return apr_psprintf(pool, "unsupported/invalid encryption type '%s'; must be one of [%s]", arg,
-				    apr_array_pstrcat(pool, oidc_jose_jwe_supported_encryptions(pool), OIDC_CHAR_PIPE));
+				    apr_array_pstrcat(pool, oidc_jose_jwe_supported_encryptions(pool), '|'));
 	}
 	return NULL;
 }
@@ -489,7 +489,7 @@ static const char *oidc_cfg_parse_key_value(apr_pool_t *pool, const char *enc, c
 #define OIDC_KEY_TUPLE_SEPARATOR "#"
 #define OIDC_KEY_SIG_PREFIX OIDC_JOSE_JWK_SIG_STR ":"
 #define OIDC_KEY_ENC_PREFIX OIDC_JOSE_JWK_ENC_STR ":"
-#define OIDC_KEY_ALG_SEPARATOR OIDC_STR_AT
+#define OIDC_KEY_ALG_SEPARATOR "@"
 #define OIDC_KEY_ALG_LIST_SEPARATOR "+"
 
 /*
@@ -547,7 +547,7 @@ static const char *oidc_cfg_parse_key_alg_prefix(apr_pool_t *pool, const char *t
 	if ((at == NULL) || (at == tuple))
 		return tuple;
 	for (const char *c = tuple; c < at; c++)
-		if ((*c == OIDC_KEY_TUPLE_SEPARATOR[0]) || (*c == OIDC_CHAR_FORWARD_SLASH))
+		if ((*c == OIDC_KEY_TUPLE_SEPARATOR[0]) || (*c == '/'))
 			return tuple;
 	char *candidate = apr_pstrndup(pool, tuple, at - tuple);
 	for (const char *tok = apr_strtok(apr_pstrdup(pool, candidate), OIDC_KEY_ALG_LIST_SEPARATOR, &last);
@@ -811,7 +811,7 @@ const char *oidc_cfg_parse_http_timeout(apr_pool_t *pool, const char *arg1, cons
 	}
 	if (arg3) {
 		s = apr_pstrdup(pool, arg3);
-		p = _oidc_strstr(s, OIDC_STR_COLON);
+		p = _oidc_strstr(s, ":");
 		if (p) {
 			*p = '\0';
 			p++;

@@ -206,7 +206,7 @@ static int oidc_state_cookies_process_one(request_rec *r, const oidc_cfg_t *c, c
 static int oidc_state_cookies_parse_token(request_rec *r, const oidc_cfg_t *c, char *cookie,
 					  const char *currentCookieName, oidc_state_cookies_t **first,
 					  oidc_state_cookies_t **last) {
-	while (*cookie == OIDC_CHAR_SPACE)
+	while (*cookie == ' ')
 		cookie++;
 
 	if (_oidc_strstr(cookie, oidc_cfg_dir_state_cookie_prefix_get(r)) != cookie)
@@ -216,9 +216,9 @@ static int oidc_state_cookies_parse_token(request_rec *r, const oidc_cfg_t *c, c
 	/* stop at the string terminator as well as at '='; the previous "cookie != NULL" condition could
 	 * never be false (cookie is only incremented) so a state-prefixed token without a '=' would scan
 	 * past the end of the buffer (out-of-bounds read, and a subsequent out-of-bounds NUL write) */
-	while ((*cookie != '\0') && (*cookie != OIDC_CHAR_EQUAL))
+	while ((*cookie != '\0') && (*cookie != '='))
 		cookie++;
-	if (*cookie != OIDC_CHAR_EQUAL)
+	if (*cookie != '=')
 		return 0;
 
 	*cookie = '\0';
@@ -243,11 +243,11 @@ int oidc_state_cookies_clean_expired(request_rec *r, const oidc_cfg_t *c, const 
 	if (cookies == NULL)
 		goto out;
 
-	char *cookie = apr_strtok(cookies, OIDC_STR_SEMI_COLON, &tokenizerCtx);
+	char *cookie = apr_strtok(cookies, ";", &tokenizerCtx);
 	while (cookie != NULL) {
 		number_of_valid_state_cookies +=
 		    oidc_state_cookies_parse_token(r, c, cookie, currentCookieName, &first, &last);
-		cookie = apr_strtok(NULL, OIDC_STR_SEMI_COLON, &tokenizerCtx);
+		cookie = apr_strtok(NULL, ";", &tokenizerCtx);
 	}
 
 out:

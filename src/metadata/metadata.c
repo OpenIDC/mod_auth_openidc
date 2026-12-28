@@ -129,10 +129,10 @@ apr_byte_t oidc_metadata_list(request_rec *r, oidc_cfg_t *cfg, apr_array_header_
 	while (apr_dir_read(&fi, APR_FINFO_NAME, dir) == APR_SUCCESS) {
 
 		/* skip "." and ".." entries */
-		if (fi.name[0] == OIDC_CHAR_DOT)
+		if (fi.name[0] == '.')
 			continue;
 		/* skip other non-provider entries */
-		const char *ext = strrchr(fi.name, OIDC_CHAR_DOT);
+		const char *ext = strrchr(fi.name, '.');
 		if (ext == NULL)
 			continue;
 		ext++;
@@ -191,7 +191,7 @@ const char *oidc_metadata_issuer_to_filename(request_rec *r, const char *issuer)
 
 	/* strip trailing '/' */
 	int n = (int)_oidc_strlen(p);
-	if ((n > 0) && (p[n - 1] == OIDC_CHAR_FORWARD_SLASH))
+	if ((n > 0) && (p[n - 1] == '/'))
 		p[n - 1] = '\0';
 
 	return oidc_http_url_encode(r, p);
@@ -202,7 +202,7 @@ const char *oidc_metadata_issuer_to_filename(request_rec *r, const char *issuer)
  */
 const char *oidc_metadata_filename_to_issuer(request_rec *r, const char *filename) {
 	char *result = apr_pstrdup(r->pool, filename);
-	char *p = strrchr(result, OIDC_CHAR_DOT);
+	char *p = strrchr(result, '.');
 	*p = '\0';
 	p = oidc_http_url_decode(r, result);
 	return apr_psprintf(r->pool, "https://%s", p);

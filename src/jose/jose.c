@@ -564,7 +564,7 @@ apr_byte_t oidc_jose_ecdh_es_supported(void) {
 	const char *version = cjose_version();
 	char *minor = NULL;
 	const long major = strtol(version, &minor, 10);
-	if ((minor == version) || (*minor != OIDC_CHAR_DOT))
+	if ((minor == version) || (*minor != '.'))
 		return FALSE;
 	return ((major > 0) || (strtol(minor + 1, NULL, 10) >= OIDC_JOSE_CJOSE_VERSION_ECDH_ES_MINOR));
 #else

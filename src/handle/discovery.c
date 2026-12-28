@@ -112,11 +112,10 @@ static int oidc_discovery_request_external(request_rec *r, const oidc_cfg_t *cfg
 	const char *path_auth_request_params = oidc_cfg_dir_path_auth_request_params_get(r);
 
 	/* assemble the parameters for external discovery */
-	char *url = apr_psprintf(r->pool, "%s%s%s=%s&%s=%s&%s=%s&%s=%s", discover_url,
-				 strchr(discover_url, '?') != NULL ? "&" : "?",
-				 OIDC_DISC_RT_PARAM, oidc_http_url_encode(r, current_url), OIDC_DISC_RM_PARAM, method,
-				 OIDC_DISC_CB_PARAM, oidc_http_url_encode(r, oidc_util_url_redirect_uri(r, cfg)),
-				 OIDC_CSRF_NAME, oidc_http_url_encode(r, csrf));
+	char *url = apr_psprintf(
+	    r->pool, "%s%s%s=%s&%s=%s&%s=%s&%s=%s", discover_url, strchr(discover_url, '?') != NULL ? "&" : "?",
+	    OIDC_DISC_RT_PARAM, oidc_http_url_encode(r, current_url), OIDC_DISC_RM_PARAM, method, OIDC_DISC_CB_PARAM,
+	    oidc_http_url_encode(r, oidc_util_url_redirect_uri(r, cfg)), OIDC_CSRF_NAME, oidc_http_url_encode(r, csrf));
 
 	if (path_scopes != NULL)
 		url = apr_psprintf(r->pool, "%s&%s=%s", url, OIDC_DISC_SC_PARAM, oidc_http_url_encode(r, path_scopes));
@@ -143,82 +142,90 @@ static int oidc_discovery_request_external(request_rec *r, const oidc_cfg_t *cfg
 /*
  * append the list of statically configured providers as selection links to the discovery page
  */
-static const char *oidc_discovery_page_providers(request_rec *r, const oidc_cfg_t *cfg, const apr_array_header_t *arr,
-						 const char *current_url, const char *method, const char *csrf,
-						 const char *s) {
+static void oidc_discovery_page_providers(request_rec *r, const oidc_cfg_t *cfg, const apr_array_header_t *arr,
+					  const char *current_url, const char *method, const char *csrf,
+					  apr_array_header_t *chunks) {
 
 	const char *path_scopes = oidc_cfg_dir_path_scope_get(r);
 	const char *path_auth_request_params = oidc_cfg_dir_path_auth_request_params_get(r);
+	const char *escaped_redirect_uri = oidc_util_html_escape(r->pool, oidc_util_url_redirect_uri(r, cfg));
+	const char *encoded_current_url = oidc_http_url_encode(r, current_url);
+	const char *encoded_scopes = (path_scopes != NULL) ? oidc_http_url_encode(r, path_scopes) : NULL;
+	const char *encoded_params =
+	    (path_auth_request_params != NULL) ? oidc_http_url_encode(r, path_auth_request_params) : NULL;
 
 	for (int i = 0; i < arr->nelts; i++) {
 
 		const char *issuer = APR_ARRAY_IDX(arr, i, const char *);
 
 		/* Escape the unencoded redirect URI only; escaping the full href would double-encode &amp;. */
-		char *href = apr_psprintf(r->pool, "%s?%s=%s&amp;%s=%s&amp;%s=%s&amp;%s=%s",
-					  oidc_util_html_escape(r->pool, oidc_util_url_redirect_uri(r, cfg)),
+		char *href = apr_psprintf(r->pool, "%s?%s=%s&amp;%s=%s&amp;%s=%s&amp;%s=%s", escaped_redirect_uri,
 					  OIDC_DISC_OP_PARAM, oidc_http_url_encode(r, issuer), OIDC_DISC_RT_PARAM,
-					  oidc_http_url_encode(r, current_url), OIDC_DISC_RM_PARAM, method,
-					  OIDC_CSRF_NAME, csrf);
+					  encoded_current_url, OIDC_DISC_RM_PARAM, method, OIDC_CSRF_NAME, csrf);
 
-		if (path_scopes != NULL)
-			href = apr_psprintf(r->pool, "%s&amp;%s=%s", href, OIDC_DISC_SC_PARAM,
-					    oidc_http_url_encode(r, path_scopes));
-		if (path_auth_request_params != NULL)
-			href = apr_psprintf(r->pool, "%s&amp;%s=%s", href, OIDC_DISC_AR_PARAM,
-					    oidc_http_url_encode(r, path_auth_request_params));
+		if (encoded_scopes != NULL)
+			href = apr_psprintf(r->pool, "%s&amp;%s=%s", href, OIDC_DISC_SC_PARAM, encoded_scopes);
+		if (encoded_params != NULL)
+			href = apr_psprintf(r->pool, "%s&amp;%s=%s", href, OIDC_DISC_AR_PARAM, encoded_params);
 
 		const char *display = (_oidc_strstr(issuer, "https://") == NULL)
 					  ? apr_pstrdup(r->pool, issuer)
 					  : apr_pstrdup(r->pool, issuer + _oidc_strlen("https://"));
 
-		/* strip port number */
 		/* point back to the redirect_uri, where the selection is handled, with an IDP selection and return_to
 		 * URL */
-		s = apr_psprintf(r->pool, "%s<p><a href=\"%s\">%s</a></p>\n", s, href,
-				 oidc_util_html_escape(r->pool, display));
+		APR_ARRAY_PUSH(chunks, const char *) = apr_psprintf(r->pool, "<p><a href=\"%s\">%s</a></p>\n", href,
+								    oidc_util_html_escape(r->pool, display));
 	}
+}
 
-	return s;
+static void oidc_discovery_html_hidden_input(apr_pool_t *pool, apr_array_header_t *chunks, const char *name,
+					     const char *value) {
+	APR_ARRAY_PUSH(chunks, const char *) = apr_psprintf(
+	    pool, "<p><input type=\"hidden\" name=\"%s\" value=\"%s\"><p>\n", name, oidc_util_html_escape(pool, value));
 }
 
 /*
  * append the form to enter an account or issuer name for dynamic OP discovery to the discovery page
  */
-static const char *oidc_discovery_page_form(request_rec *r, const oidc_cfg_t *cfg, const char *current_url,
-					    const char *method, const char *csrf, const char *s) {
+static void oidc_discovery_page_form(request_rec *r, const oidc_cfg_t *cfg, const char *current_url, const char *method,
+				     const char *csrf, apr_array_header_t *chunks) {
 
 	const char *path_scopes = oidc_cfg_dir_path_scope_get(r);
 	const char *path_auth_request_params = oidc_cfg_dir_path_auth_request_params_get(r);
 
 	/* same as the provider links above: the redirect URI is the only value here that does not
 	 * arrive escaped, and a relative OIDCRedirectURI resolves it against the request's host */
-	s = apr_psprintf(r->pool, "%s<form method=\"get\" action=\"%s\">\n", s,
+	APR_ARRAY_PUSH(chunks, const char *) =
+	    apr_psprintf(r->pool, "<form method=\"get\" action=\"%s\">\n",
 			 oidc_util_html_escape(r->pool, oidc_util_url_redirect_uri(r, cfg)));
-	s = apr_psprintf(r->pool, "%s<p><input type=\"hidden\" name=\"%s\" value=\"%s\"><p>\n", s, OIDC_DISC_RT_PARAM,
-			 oidc_util_html_escape(r->pool, current_url));
-	s = apr_psprintf(r->pool, "%s<p><input type=\"hidden\" name=\"%s\" value=\"%s\"><p>\n", s, OIDC_DISC_RM_PARAM,
-			 oidc_util_html_escape(r->pool, method));
-	s = apr_psprintf(r->pool, "%s<p><input type=\"hidden\" name=\"%s\" value=\"%s\"><p>\n", s, OIDC_CSRF_NAME,
-			 oidc_util_html_escape(r->pool, csrf));
+	oidc_discovery_html_hidden_input(r->pool, chunks, OIDC_DISC_RT_PARAM, current_url);
+	oidc_discovery_html_hidden_input(r->pool, chunks, OIDC_DISC_RM_PARAM, method);
+	oidc_discovery_html_hidden_input(r->pool, chunks, OIDC_CSRF_NAME, csrf);
 
 	if (path_scopes != NULL)
-		s = apr_psprintf(r->pool, "%s<p><input type=\"hidden\" name=\"%s\" value=\"%s\"><p>\n", s,
-				 OIDC_DISC_SC_PARAM, oidc_util_html_escape(r->pool, path_scopes));
+		oidc_discovery_html_hidden_input(r->pool, chunks, OIDC_DISC_SC_PARAM, path_scopes);
 	if (path_auth_request_params != NULL)
-		s = apr_psprintf(r->pool, "%s<p><input type=\"hidden\" name=\"%s\" value=\"%s\"><p>\n", s,
-				 OIDC_DISC_AR_PARAM, oidc_util_html_escape(r->pool, path_auth_request_params));
+		oidc_discovery_html_hidden_input(r->pool, chunks, OIDC_DISC_AR_PARAM, path_auth_request_params);
 
-	s = apr_psprintf(r->pool,
-			 "%s<p>Or enter your account name (eg. &quot;mike@seed.gluu.org&quot;, or an IDP identifier "
-			 "(eg. &quot;mitreid.org&quot;):</p>\n",
-			 s);
-	s = apr_psprintf(r->pool, "%s<p><input type=\"text\" name=\"%s\" value=\"%s\"></p>\n", s, OIDC_DISC_OP_PARAM,
-			 "");
-	s = apr_psprintf(r->pool, "%s<p><input type=\"submit\" value=\"Submit\"></p>\n", s);
-	s = apr_psprintf(r->pool, "%s</form>\n", s);
+	APR_ARRAY_PUSH(chunks, const char *) =
+	    "<p>Or enter your account name (eg. &quot;mike@seed.gluu.org&quot;, or an IDP identifier "
+	    "(eg. &quot;mitreid.org&quot;):</p>\n"
+	    "<p><input type=\"text\" name=\"" OIDC_DISC_OP_PARAM "\" value=\"\"></p>\n"
+	    "<p><input type=\"submit\" value=\"Submit\"></p>\n"
+	    "</form>\n";
+}
 
-	return s;
+/*
+ * render the where-are-you-from IDP discovery HTML body
+ */
+static const char *oidc_discovery_render_page(request_rec *r, const oidc_cfg_t *cfg, const apr_array_header_t *arr,
+					      const char *current_url, const char *method, const char *csrf) {
+	apr_array_header_t *chunks = apr_array_make(r->pool, arr->nelts + 10, sizeof(const char *));
+	APR_ARRAY_PUSH(chunks, const char *) = "\t\t\t<h3>Select your OpenID Connect Identity Provider</h3>\n";
+	oidc_discovery_page_providers(r, cfg, arr, current_url, method, csrf, chunks);
+	oidc_discovery_page_form(r, cfg, current_url, method, csrf, chunks);
+	return apr_array_pstrcat(r->pool, chunks, '\0');
 }
 
 /*
@@ -249,14 +256,7 @@ int oidc_discovery_request(request_rec *r, oidc_cfg_t *cfg) {
 						 "No configured providers found, contact your administrator",
 						 HTTP_UNAUTHORIZED);
 
-	/* assemble a where-are-you-from IDP discovery HTML page */
-	const char *s = "\t\t\t<h3>Select your OpenID Connect Identity Provider</h3>\n";
-
-	/* list all configured providers in there */
-	s = oidc_discovery_page_providers(r, cfg, arr, current_url, method, csrf, s);
-
-	/* add an option to enter an account or issuer name for dynamic OP discovery */
-	s = oidc_discovery_page_form(r, cfg, current_url, method, csrf, s);
+	const char *body = oidc_discovery_render_page(r, cfg, arr, current_url, method, csrf);
 
 	oidc_http_cookie_set(r, OIDC_CSRF_NAME, csrf, -1, oidc_discovery_csrf_cookie_samesite(r, cfg));
 
@@ -267,7 +267,7 @@ int oidc_discovery_request(request_rec *r, oidc_cfg_t *cfg) {
 		html_head = apr_psprintf(r->pool, "%s%s", html_head, javascript);
 
 	/* now send the HTML contents to the user agent */
-	return oidc_util_html_send(r, "OpenID Connect Provider Discovery", html_head, javascript_method, s, OK);
+	return oidc_util_html_send(r, "OpenID Connect Provider Discovery", html_head, javascript_method, body, OK);
 }
 
 /*

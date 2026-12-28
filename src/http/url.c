@@ -155,7 +155,7 @@ static char *oidc_http_encode_params(request_rec *r, const apr_table_t *params,
 				     int (*encoder)(void *, const char *, const char *)) {
 	oidc_http_encode_t ctx = {r, apr_array_make(r->pool, apr_table_elts(params)->nelts, sizeof(const char *))};
 	apr_table_do(encoder, &ctx, params, NULL);
-	return (ctx.elems->nelts > 0) ? apr_array_pstrcat(r->pool, ctx.elems, OIDC_CHAR_AMP) : NULL;
+	return (ctx.elems->nelts > 0) ? apr_array_pstrcat(r->pool, ctx.elems, '&') : NULL;
 }
 
 /*
@@ -171,7 +171,7 @@ char *oidc_http_url_query_encoded(request_rec *r, const char *url, const apr_tab
 		const char *encoded_params = oidc_http_encode_params(r, params, oidc_http_add_form_url_encoded_param);
 		const char *sep = NULL;
 		if (encoded_params)
-			sep = strchr(url, OIDC_CHAR_QUERY) != NULL ? OIDC_STR_AMP : OIDC_STR_QUERY;
+			sep = strchr(url, '?') != NULL ? "&" : "?";
 		result = apr_psprintf(r->pool, "%s%s%s", url, sep ? sep : "", encoded_params ? encoded_params : "");
 
 		const char *log_params = oidc_http_encode_params(r, params, oidc_http_add_form_encoded_param_for_log);

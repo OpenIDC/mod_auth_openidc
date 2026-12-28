@@ -124,9 +124,9 @@ apr_byte_t oidc_util_issuer_match(const char *a, const char *b) {
 		int n1 = (int)_oidc_strlen(a);
 		int n2 = (int)_oidc_strlen(b);
 		int n = 0;
-		if ((n1 == n2 + 1) && (a[n1 - 1] == OIDC_CHAR_FORWARD_SLASH))
+		if ((n1 == n2 + 1) && (a[n1 - 1] == '/'))
 			n = n2;
-		else if ((n2 == n1 + 1) && (b[n2 - 1] == OIDC_CHAR_FORWARD_SLASH))
+		else if ((n2 == n1 + 1) && (b[n2 - 1] == '/'))
 			n = n1;
 		if ((n == 0) || (_oidc_strncmp(a, b, n) != 0))
 			return FALSE;
@@ -197,10 +197,10 @@ void oidc_util_table_add_query_encoded_params(apr_pool_t *pool, apr_table_t *tab
 	const char *v = NULL;
 	const char *p = params;
 	while (p && (*p)) {
-		v = ap_getword(pool, &p, OIDC_CHAR_AMP);
+		v = ap_getword(pool, &p, '&');
 		if (v == NULL)
 			break;
-		key = apr_pstrdup(pool, ap_getword(pool, &v, OIDC_CHAR_EQUAL));
+		key = apr_pstrdup(pool, ap_getword(pool, &v, '='));
 		ap_unescape_url(key);
 		value = apr_pstrdup(pool, v);
 		ap_unescape_url(value);

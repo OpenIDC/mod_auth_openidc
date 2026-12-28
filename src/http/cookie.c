@@ -37,9 +37,9 @@ static char *oidc_http_cookie_request_path(request_rec *r) {
 	const char *p;
 	p = r->parsed_uri.path;
 	if ((p == NULL) || (p[0] == '\0'))
-		return apr_pstrdup(r->pool, OIDC_STR_FORWARD_SLASH);
+		return apr_pstrdup(r->pool, "/");
 	for (i = _oidc_strlen(p) - 1; i > 0; i--)
-		if (p[i] == OIDC_CHAR_FORWARD_SLASH)
+		if (p[i] == '/')
 			break;
 	return apr_pstrndup(r->pool, p, i + 1);
 }
@@ -177,16 +177,16 @@ char *oidc_http_cookie_get(request_rec *r, const char *cookieName) {
 	if (cookies != NULL) {
 
 		/* tokenize on ; to find the cookie we want */
-		cookie = apr_strtok(cookies, OIDC_STR_SEMI_COLON, &tokenizerCtx);
+		cookie = apr_strtok(cookies, ";", &tokenizerCtx);
 
 		while (cookie != NULL) {
 
-			while (*cookie == OIDC_CHAR_SPACE)
+			while (*cookie == ' ')
 				cookie++;
 
 			/* see if we've found the cookie that we're looking for */
 			if ((_oidc_strncmp(cookie, cookieName, _oidc_strlen(cookieName)) == 0) &&
-			    (cookie[_oidc_strlen(cookieName)] == OIDC_CHAR_EQUAL)) {
+			    (cookie[_oidc_strlen(cookieName)] == '=')) {
 
 				/* skip to the meat of the parameter (the value after the '=') */
 				cookie += (_oidc_strlen(cookieName) + 1);
@@ -196,7 +196,7 @@ char *oidc_http_cookie_get(request_rec *r, const char *cookieName) {
 			}
 
 			/* go to the next cookie */
-			cookie = apr_strtok(NULL, OIDC_STR_SEMI_COLON, &tokenizerCtx);
+			cookie = apr_strtok(NULL, ";", &tokenizerCtx);
 		}
 	}
 

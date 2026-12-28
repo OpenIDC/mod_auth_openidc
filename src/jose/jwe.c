@@ -191,7 +191,7 @@ static apr_byte_t oidc_jwe_gcm_tag_is_valid(cjose_jwe_t *jwe, const char *compac
 		return TRUE;
 
 	/* the Authentication Tag is the last part of the compact serialization */
-	const char *s_tag = strrchr(compact, OIDC_CHAR_DOT);
+	const char *s_tag = strrchr(compact, '.');
 	if ((s_tag == NULL) ||
 	    (cjose_base64url_decode(s_tag + 1, _oidc_strlen(s_tag + 1), &tag, &tag_len, &cjose_err) == false)) {
 		oidc_jose_error(err, "could not decode the Authentication Tag of the encrypted JWT");
@@ -218,7 +218,7 @@ static apr_byte_t oidc_jwe_gcm_tag_is_valid(cjose_jwe_t *jwe, const char *compac
 static apr_byte_t oidc_jwe_is_compact_jwe(const char *input) {
 	int n = 0;
 	for (const char *p = input; (p != NULL) && (*p != '\0'); p++)
-		if (*p == OIDC_CHAR_DOT)
+		if (*p == '.')
 			n++;
 	return (n == OIDC_JWE_COMPACT_SEPARATORS);
 }
@@ -232,7 +232,7 @@ static void oidc_jwe_import_error(apr_pool_t *pool, const char *input, const cha
 	char *alg = NULL;
 	char *enc = NULL;
 	oidc_json_t *json = NULL;
-	const char *dot = input ? strchr(input, OIDC_CHAR_DOT) : NULL;
+	const char *dot = input ? strchr(input, '.') : NULL;
 
 	if ((dot != NULL) && (oidc_util_base64url_decode(pool, &hdr, apr_pstrmemdup(pool, input, dot - input)) > 0) &&
 	    (oidc_json_parse(pool, hdr, 0, &json, NULL) == TRUE)) {

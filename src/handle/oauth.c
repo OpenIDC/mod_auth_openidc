@@ -219,7 +219,7 @@ static const char *oidc_oauth_token_from_auth_header(request_rec *r, oidc_oauth_
 		return NULL;
 
 	oidc_debug(r, "authorization header found");
-	scheme = ap_getword(r->pool, &auth_line, OIDC_CHAR_SPACE);
+	scheme = ap_getword(r->pool, &auth_line, ' ');
 
 	if ((_oidc_strnatcasecmp(scheme, OIDC_PROTO_BEARER) == 0) &&
 	    (accept_token_in & OIDC_OAUTH_ACCEPT_TOKEN_IN_HEADER)) {

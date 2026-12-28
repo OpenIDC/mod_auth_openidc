@@ -286,9 +286,9 @@ typedef struct oidc_authz_separator_handler_t {
 
 // clang-format off
 static oidc_authz_separator_handler_t _oidc_authz_separator_handlers[] = {
-	{ OIDC_CHAR_COLON, oidc_authz_match_value },
-	{ OIDC_CHAR_TILDE, oidc_authz_match_pcre },
-	{ OIDC_CHAR_DOT, oidc_authz_separator_dot },
+	{ ':', oidc_authz_match_value },
+	{ '~', oidc_authz_match_pcre },
+	{ '.', oidc_authz_separator_dot },
 	{ 0, NULL }
 };
 // clang-format on
@@ -325,8 +325,7 @@ static const char *oidc_authz_value_claim(const char *attr_spec, oidc_json_t *cl
 	while (iter) {
 		const char *key = oidc_json_object_iter_key(iter);
 		const size_t len = _oidc_strlen(key);
-		if ((_oidc_strncmp(attr_spec, key, len) == 0) &&
-		    ((attr_spec[len] == OIDC_CHAR_COLON) || (attr_spec[len] == OIDC_CHAR_TILDE)) &&
+		if ((_oidc_strncmp(attr_spec, key, len) == 0) && ((attr_spec[len] == ':') || (attr_spec[len] == '~')) &&
 		    ((result == NULL) || (len < result_len))) {
 			result = key;
 			result_len = len;

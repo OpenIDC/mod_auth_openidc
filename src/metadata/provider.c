@@ -243,9 +243,8 @@ apr_byte_t oidc_metadata_provider_get(request_rec *r, oidc_cfg_t *cfg, const cha
 			 ((_oidc_strstr(issuer, "http://") == issuer) || (_oidc_strstr(issuer, "https://") == issuer))
 			     ? issuer
 			     : apr_psprintf(r->pool, "https://%s", issuer));
-	url =
-	    apr_psprintf(r->pool, "%s%s.well-known/openid-configuration", url,
-			 (url && url[_oidc_strlen(url) - 1] != OIDC_CHAR_FORWARD_SLASH) ? OIDC_STR_FORWARD_SLASH : "");
+	url = apr_psprintf(r->pool, "%s%s.well-known/openid-configuration", url,
+			   (url && url[_oidc_strlen(url) - 1] != '/') ? "/" : "");
 
 	/* get the metadata for the issuer using OpenID Connect Discovery and validate it */
 	if (oidc_metadata_provider_retrieve(r, cfg, issuer, url, j_provider, &response) == FALSE) {

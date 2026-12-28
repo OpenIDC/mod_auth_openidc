@@ -143,7 +143,7 @@ apr_byte_t oidc_response_post_preserve_javascript(request_rec *r, const char *lo
 		APR_ARRAY_PUSH(pairs, const char *) = apr_psprintf(
 		    r->pool, "'%s': '%s'", oidc_http_url_encode(r, elts[i].key), oidc_http_url_encode(r, elts[i].val));
 	}
-	char *json = apr_psprintf(r->pool, "{ %s }", apr_array_pstrcat(r->pool, pairs, OIDC_CHAR_COMMA));
+	char *json = apr_psprintf(r->pool, "{ %s }", apr_array_pstrcat(r->pool, pairs, ','));
 
 	const char *preserve_tmpl = oidc_cfg_post_preserve_template_get(cfg);
 	if ((preserve_tmpl != NULL) &&
@@ -152,19 +152,19 @@ apr_byte_t oidc_response_post_preserve_javascript(request_rec *r, const char *lo
 					     OIDC_POST_PRESERVE_ESCAPE_JAVASCRIPT) == OK))
 		return TRUE;
 
-	const char *jmethod = "preserveOnLoad()";
-	const char *jscript = apr_psprintf(
-	    r->pool,
+	static const char preserve_js_tmpl[] =
 	    "    <script type=\"text/javascript\">\n"
 	    "      function %s {\n"
 	    "        sessionStorage.setItem('mod_auth_openidc_preserve_post_params', JSON.stringify(%s));\n"
 	    "        %s"
 	    "      }\n"
-	    "    </script>\n",
-	    jmethod, json,
-	    location
-		? apr_psprintf(r->pool, "window.location='%s';\n", oidc_util_html_javascript_escape(r->pool, location))
-		: "");
+	    "    </script>\n";
+
+	const char *jmethod = "preserveOnLoad()";
+	const char *redirect_stmt = location ? apr_psprintf(r->pool, "window.location='%s';\n",
+							    oidc_util_html_javascript_escape(r->pool, location))
+					     : "";
+	const char *jscript = apr_psprintf(r->pool, preserve_js_tmpl, jmethod, json, redirect_stmt);
 
 	if (javascript_method)
 		*javascript_method = apr_pstrdup(r->pool, jmethod);
@@ -179,41 +179,42 @@ apr_byte_t oidc_response_post_preserve_javascript(request_rec *r, const char *lo
  */
 static int oidc_response_post_preserved_restore(request_rec *r, const char *original_url) {
 
+	static const char restore_js_tmpl[] =
+	    "    <script type=\"text/javascript\">\n"
+	    "      function str_decode(string) {\n"
+	    "        try {\n"
+	    "          result = decodeURIComponent(string);\n"
+	    "        } catch (e) {\n"
+	    "          result =  unescape(string);\n"
+	    "        }\n"
+	    "        return result;\n"
+	    "      }\n"
+	    "      function %s {\n"
+	    "        var mod_auth_openidc_preserve_post_params = "
+	    "JSON.parse(sessionStorage.getItem('mod_auth_openidc_preserve_post_params'));\n"
+	    "\t\t sessionStorage.removeItem('mod_auth_openidc_preserve_post_params');\n"
+	    "        for (var key in mod_auth_openidc_preserve_post_params) {\n"
+	    "          var input = document.createElement(\"input\");\n"
+	    "          input.type = \"hidden\";\n"
+	    "          input.name = str_decode(key);\n"
+	    "          input.value = str_decode(mod_auth_openidc_preserve_post_params[key]);\n"
+	    "          document.forms[0].appendChild(input);\n"
+	    "        }\n"
+	    "        document.forms[0].action = \"%s\";\n"
+	    "        HTMLFormElement.prototype.submit.call(document.forms[0]);\n"
+	    "      }\n"
+	    "    </script>\n";
+	static const char restore_html_body[] = "    <p>Restoring...</p>\n"
+						"    <form method=\"post\"></form>\n";
+
 	oidc_debug(r, "enter: original_url=%s", original_url);
 
 	const char *method = "postOnLoad()";
 	const char *script =
-	    apr_psprintf(r->pool,
-			 "    <script type=\"text/javascript\">\n"
-			 "      function str_decode(string) {\n"
-			 "        try {\n"
-			 "          result = decodeURIComponent(string);\n"
-			 "        } catch (e) {\n"
-			 "          result =  unescape(string);\n"
-			 "        }\n"
-			 "        return result;\n"
-			 "      }\n"
-			 "      function %s {\n"
-			 "        var mod_auth_openidc_preserve_post_params = "
-			 "JSON.parse(sessionStorage.getItem('mod_auth_openidc_preserve_post_params'));\n"
-			 "\t\t sessionStorage.removeItem('mod_auth_openidc_preserve_post_params');\n"
-			 "        for (var key in mod_auth_openidc_preserve_post_params) {\n"
-			 "          var input = document.createElement(\"input\");\n"
-			 "          input.type = \"hidden\";\n"
-			 "          input.name = str_decode(key);\n"
-			 "          input.value = str_decode(mod_auth_openidc_preserve_post_params[key]);\n"
-			 "          document.forms[0].appendChild(input);\n"
-			 "        }\n"
-			 "        document.forms[0].action = \"%s\";\n"
-			 "        HTMLFormElement.prototype.submit.call(document.forms[0]);\n"
-			 "      }\n"
-			 "    </script>\n",
-			 method, oidc_util_html_javascript_escape(r->pool, original_url));
+	    apr_psprintf(r->pool, restore_js_tmpl, method, oidc_util_html_javascript_escape(r->pool, original_url));
 
-	const char *body = "    <p>Restoring...</p>\n"
-			   "    <form method=\"post\"></form>\n";
-
-	return oidc_util_html_content_prep(r, OIDC_REQUEST_STATE_KEY_HTML, "Restoring...", script, method, body);
+	return oidc_util_html_content_prep(r, OIDC_REQUEST_STATE_KEY_HTML, "Restoring...", script, method,
+					   restore_html_body);
 }
 
 char *oidc_response_make_sid_iss_unique(request_rec *r, const char *sid, const char *issuer) {
@@ -460,7 +461,7 @@ static apr_byte_t oidc_response_set_request_user(request_rec *r, const oidc_cfg_
 	const char *issuer = oidc_cfg_provider_issuer_get(provider);
 	char *claim_name = apr_pstrdup(r->pool, oidc_cfg_remote_user_claim_name_get(c));
 	int n = (int)_oidc_strlen(claim_name);
-	apr_byte_t post_fix_with_issuer = (n > 0) && (claim_name[n - 1] == OIDC_CHAR_AT);
+	apr_byte_t post_fix_with_issuer = (n > 0) && (claim_name[n - 1] == '@');
 	if (post_fix_with_issuer == TRUE) {
 		claim_name[n - 1] = '\0';
 		issuer = (_oidc_strstr(issuer, "https://") == NULL)
@@ -493,7 +494,7 @@ static apr_byte_t oidc_response_set_request_user(request_rec *r, const oidc_cfg_
 	}
 
 	if (post_fix_with_issuer == TRUE)
-		remote_user = apr_psprintf(r->pool, "%s%s%s", remote_user, OIDC_STR_AT, issuer);
+		remote_user = apr_psprintf(r->pool, "%s%s%s", remote_user, "@", issuer);
 
 	r->user = apr_pstrdup(r->pool, remote_user);
 

@@ -138,10 +138,10 @@ int oidc_cache_memcache_post_config(apr_pool_t *pool, server_rec *s, oidc_cfg_t 
 
 	/* loop over the provided memcache servers to find out the number of servers configured */
 	char *cache_config = apr_pstrdup(pool, oidc_cfg_cache_memcache_servers_get(cfg));
-	split = apr_strtok(cache_config, OIDC_STR_SPACE, &tok);
+	split = apr_strtok(cache_config, " ", &tok);
 	while (split) {
 		nservers++;
-		split = apr_strtok(NULL, OIDC_STR_SPACE, &tok);
+		split = apr_strtok(NULL, " ", &tok);
 	}
 
 	/* allocated space for the number of servers */
@@ -207,13 +207,13 @@ int oidc_cache_memcache_add_servers(apr_pool_t *pool, server_rec *s, const oidc_
 				    oidc_cache_cfg_memcache_t *context) {
 	char *tok;
 	char *cache_config = apr_pstrdup(pool, oidc_cfg_cache_memcache_servers_get(cfg));
-	char *split = apr_strtok(cache_config, OIDC_STR_SPACE, &tok);
+	char *split = apr_strtok(cache_config, " ", &tok);
 	while (split) {
 		int rc = context->add_server(s, pool, context, split, context->min, context->smax, context->hmax,
 					     context->ttl);
 		if (rc != OK)
 			return rc;
-		split = apr_strtok(NULL, OIDC_STR_SPACE, &tok);
+		split = apr_strtok(NULL, " ", &tok);
 	}
 
 	return OK;

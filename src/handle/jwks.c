@@ -67,8 +67,7 @@ int oidc_jwks_request(request_rec *r, const oidc_cfg_t *c) {
 		}
 	}
 
-	const char *jwks =
-	    apr_psprintf(r->pool, "{ \"keys\" : [%s ] }", apr_array_pstrcat(r->pool, elems, OIDC_CHAR_COMMA));
+	const char *jwks = apr_psprintf(r->pool, "{ \"keys\" : [%s ] }", apr_array_pstrcat(r->pool, elems, ','));
 
 	return oidc_http_send(r, jwks, _oidc_strlen(jwks), OIDC_HTTP_CONTENT_TYPE_JSON, OK);
 }

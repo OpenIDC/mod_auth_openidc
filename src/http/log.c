@@ -87,16 +87,16 @@ const char *oidc_http_log_redact_body(const request_rec *r, const char *data) {
 	 * in the input length plus 3 bytes per parameter
 	 */
 	for (const char *c = data; *c != '\0'; c++)
-		if (*c == OIDC_CHAR_AMP)
+		if (*c == '&')
 			n_params++;
 	char *result = apr_palloc(pool, _oidc_strlen(data) + (3 * n_params) + 1);
 	char *out = result;
 	const char *param = data;
 
 	for (;;) {
-		const char *param_end = strchr(param, OIDC_CHAR_AMP);
+		const char *param_end = strchr(param, '&');
 		const size_t param_len = (param_end != NULL) ? (size_t)(param_end - param) : _oidc_strlen(param);
-		const char *eq = memchr(param, OIDC_CHAR_EQUAL, param_len);
+		const char *eq = memchr(param, '=', param_len);
 		/* only a "<name>=" at the parameter boundary is redacted, so that e.g. "xcode=" is not taken for
 		 * "code=" */
 		const apr_byte_t redact =
@@ -113,7 +113,7 @@ const char *oidc_http_log_redact_body(const request_rec *r, const char *data) {
 		}
 		if (param_end == NULL)
 			break;
-		*out = OIDC_CHAR_AMP;
+		*out = '&';
 		out++;
 		param = param_end + 1;
 	}
@@ -158,14 +158,14 @@ static const char *oidc_http_redact_json_member(apr_pool_t *pool, const char *da
 		const char *p = match + needle_len;
 		while ((*p == ' ') || (*p == '\t'))
 			p++;
-		if (*p != OIDC_CHAR_COLON) {
+		if (*p != ':') {
 			pos = match + needle_len;
 			continue;
 		}
 		p++;
 		while ((*p == ' ') || (*p == '\t'))
 			p++;
-		if (*p != OIDC_CHAR_DQUOTE) {
+		if (*p != '"') {
 			pos = match + needle_len;
 			continue;
 		}
@@ -178,7 +178,7 @@ static const char *oidc_http_redact_json_member(apr_pool_t *pool, const char *da
 		out += 3;
 		/* If the closing quote is missing, mask to the end rather than leak a partial token; the
 		 * closing quote itself is copied with the next chunk and the scan resumes after the mask. */
-		const char *value_end = strchr(p, OIDC_CHAR_DQUOTE);
+		const char *value_end = strchr(p, '"');
 		copied = (value_end != NULL) ? value_end : p + _oidc_strlen(p);
 		pos = copied;
 	}

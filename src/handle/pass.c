@@ -152,7 +152,7 @@ static const char *oidc_strip_cookies_match(const char *cookie, const apr_array_
 	for (int i = 0; i < strip->nelts; i++) {
 		const char *name = APR_ARRAY_IDX(strip, i, const char *);
 		size_t name_len = _oidc_strlen(name);
-		if ((_oidc_strncmp(cookie, name, name_len) == 0) && (cookie[name_len] == OIDC_CHAR_EQUAL))
+		if ((_oidc_strncmp(cookie, name, name_len) == 0) && (cookie[name_len] == '='))
 			return name;
 	}
 	return NULL;
@@ -169,7 +169,8 @@ static void oidc_strip_cookies_keep(const request_rec *r, const char *cookie, co
 		return;
 	}
 	if (kept->nelts > 0)
-		APR_ARRAY_PUSH(kept, const char *) = OIDC_STR_SEMI_COLON OIDC_STR_SPACE;
+		APR_ARRAY_PUSH(kept, const char *) = ";"
+						     " ";
 	APR_ARRAY_PUSH(kept, const char *) = cookie;
 }
 
@@ -185,23 +186,23 @@ void oidc_pass_strip_cookies(request_rec *r) {
 		return;
 
 	oidc_debug(r, "looking for the following cookies to strip from cookie header: %s",
-		   apr_array_pstrcat(r->pool, strip, OIDC_CHAR_COMMA));
+		   apr_array_pstrcat(r->pool, strip, ','));
 
 	/* the cookies that are kept, joined once at the end: appending each one to the result so far copies all of
 	 * it again for every cookie, i.e. takes memory quadratic in their number, gigabytes for a few header lines */
 	apr_array_header_t *kept = apr_array_make(r->pool, 8, sizeof(const char *));
 	char *ctx = NULL;
-	const char *cookie = apr_strtok(cookies, OIDC_STR_SEMI_COLON, &ctx);
+	const char *cookie = apr_strtok(cookies, ";", &ctx);
 	while (cookie != NULL) {
 
-		while (*cookie == OIDC_CHAR_SPACE)
+		while (*cookie == ' ')
 			cookie++;
 
 		/* an all-whitespace token would otherwise survive as an empty cookie segment in the result */
 		if (*cookie != '\0')
 			oidc_strip_cookies_keep(r, cookie, strip, kept);
 
-		cookie = apr_strtok(NULL, OIDC_STR_SEMI_COLON, &ctx);
+		cookie = apr_strtok(NULL, ";", &ctx);
 	}
 
 	oidc_http_hdr_in_cookie_set(r, (kept->nelts > 0) ? apr_array_pstrcat(r->pool, kept, 0) : NULL);

@@ -138,7 +138,7 @@ apr_byte_t oidc_proto_discovery_account_based(request_rec *r, oidc_cfg_t *cfg, c
 	oidc_debug(r, "enter, acct=%s", acct);
 
 	const char *resource = apr_psprintf(r->pool, "acct:%s", acct);
-	const char *domain = strrchr(acct, OIDC_CHAR_AT);
+	const char *domain = strrchr(acct, '@');
 	if (domain == NULL) {
 		oidc_error(r, "invalid account name");
 		return FALSE;

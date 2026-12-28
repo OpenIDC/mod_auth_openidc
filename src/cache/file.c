@@ -353,7 +353,7 @@ static void oidc_cache_file_clean_entry(request_rec *r, oidc_cfg_t *cfg, const c
 	char s_err[128];
 
 	/* skip non-cache entries, cq. the ".", ".." and the metadata file */
-	if ((fi->name[0] == OIDC_CHAR_DOT) || (_oidc_strstr(fi->name, OIDC_CACHE_FILE_PREFIX) != fi->name) ||
+	if ((fi->name[0] == '.') || (_oidc_strstr(fi->name, OIDC_CACHE_FILE_PREFIX) != fi->name) ||
 	    (_oidc_strcmp(fi->name, metadata_filename) == 0))
 		return;
 

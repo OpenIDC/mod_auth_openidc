@@ -90,7 +90,7 @@ static const char *_oidc_util_url_port_from_host_hdr(const char *host_hdr) {
 		p = host_hdr;
 
 	if (p) {
-		p = strchr(p, OIDC_CHAR_COLON);
+		p = strchr(p, ':');
 		// skip over the ":" to point to the actual port number
 		if (p)
 			p++;
@@ -186,9 +186,9 @@ const char *oidc_util_url_cur_host(request_rec *r, oidc_hdr_x_forwarded_t x_forw
 		if (dup[0] == '[') {
 			p = strchr(dup, ']');
 			if (p)
-				p = strchr(p, OIDC_CHAR_COLON);
+				p = strchr(p, ':');
 		} else {
-			p = strchr(dup, OIDC_CHAR_COLON);
+			p = strchr(dup, ':');
 		}
 
 		if (p != NULL)
@@ -285,7 +285,7 @@ char *oidc_util_url_cur(request_rec *r, oidc_hdr_x_forwarded_t x_forwarded_heade
  * infer a full absolute URL from the (optional) relative one
  */
 const char *oidc_util_url_abs(request_rec *r, const oidc_cfg_t *cfg, const char *url) {
-	if ((url != NULL) && (url[0] == OIDC_CHAR_FORWARD_SLASH)) {
+	if ((url != NULL) && (url[0] == '/')) {
 		url =
 		    apr_pstrcat(r->pool, _oidc_util_url_base_cur(r, oidc_cfg_x_forwarded_headers_get(cfg)), url, NULL);
 		oidc_debug(r, "determined absolute url: %s", url);
@@ -359,9 +359,9 @@ apr_byte_t oidc_util_url_parameter_get(request_rec *r, const char *name, char **
 	 * than the whole query string on every lookup */
 	p = r->args;
 	while (*p != '\0') {
-		const char *end = strchr(p, OIDC_CHAR_AMP);
+		const char *end = strchr(p, '&');
 		const size_t len = (end != NULL) ? (size_t)(end - p) : _oidc_strlen(p);
-		if ((len > name_len) && (p[name_len] == OIDC_CHAR_EQUAL) && (_oidc_strncmp(p, name, name_len) == 0)) {
+		if ((len > name_len) && (p[name_len] == '=') && (_oidc_strncmp(p, name, name_len) == 0)) {
 			match = p + name_len + 1;
 			match_len = len - name_len - 1;
 		}

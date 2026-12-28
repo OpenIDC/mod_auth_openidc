@@ -169,10 +169,10 @@ static apr_byte_t oidc_util_read_form_encoded_params_impl(request_rec *r, apr_ta
 	apr_table_t *params = apr_table_make(apr_table_elts(table)->pool, 16);
 
 	while (p && (*p)) {
-		val = ap_getword(r->pool, &p, OIDC_CHAR_AMP);
+		val = ap_getword(r->pool, &p, '&');
 		if (val == NULL)
 			break;
-		key = ap_getword(r->pool, &val, OIDC_CHAR_EQUAL);
+		key = ap_getword(r->pool, &val, '=');
 		key = oidc_http_url_decode(r, key);
 		val = oidc_http_url_decode(r, val);
 		if (oidc_util_param_must_not_repeat(no_repeat, key) &&

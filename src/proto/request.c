@@ -69,9 +69,9 @@ static apr_hash_t *oidc_proto_request_query_index(request_rec *r) {
 	apr_hash_t *index = apr_hash_make(r->pool);
 	const char *p = r->args;
 	while ((p != NULL) && (*p != '\0')) {
-		const char *end = strchr(p, OIDC_CHAR_AMP);
+		const char *end = strchr(p, '&');
 		const size_t len = (end != NULL) ? (size_t)(end - p) : _oidc_strlen(p);
-		const char *eq = memchr(p, OIDC_CHAR_EQUAL, len);
+		const char *eq = memchr(p, '=', len);
 		if (eq != NULL)
 			apr_hash_set(index, apr_pstrmemdup(r->pool, p, (apr_size_t)(eq - p)), APR_HASH_KEY_STRING,
 				     apr_pstrmemdup(r->pool, eq + 1, len - (size_t)(eq - p) - 1));
@@ -114,13 +114,13 @@ static void oidc_proto_request_auth_params_add(request_rec *r, oidc_proto_reques
 
 	while (*auth_request_params) {
 		apr_byte_t from_request = FALSE;
-		val = ap_getword(r->pool, &auth_request_params, OIDC_CHAR_AMP);
+		val = ap_getword(r->pool, &auth_request_params, '&');
 		if (val == NULL)
 			break;
-		key = ap_getword(r->pool, (const char **)&val, OIDC_CHAR_EQUAL);
+		key = ap_getword(r->pool, (const char **)&val, '=');
 		ap_unescape_url(key);
 		ap_unescape_url(val);
-		if (_oidc_strcmp(val, OIDC_STR_HASH) == 0) {
+		if (_oidc_strcmp(val, "#") == 0) {
 			val = oidc_proto_request_auth_param_forward(r, ctx, key);
 			if (val == NULL)
 				continue;
@@ -238,7 +238,7 @@ static void oidc_proto_request_auth_scope_set(request_rec *r, const struct oidc_
 	const char *scope = oidc_cfg_provider_scope_get(provider);
 	if (path_scope != NULL)
 		scope = ((scope != NULL) && (_oidc_strcmp(scope, "") != 0))
-			    ? apr_pstrcat(r->pool, scope, OIDC_STR_SPACE, path_scope, NULL)
+			    ? apr_pstrcat(r->pool, scope, " ", path_scope, NULL)
 			    : path_scope;
 
 	if (scope == NULL)

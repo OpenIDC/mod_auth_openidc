@@ -302,9 +302,7 @@ static int oidc_handle_existing_session(request_rec *r, oidc_cfg_t *cfg, oidc_se
  */
 static int oidc_javascript_implicit(request_rec *r, oidc_cfg_t *c) {
 
-	oidc_debug(r, "enter");
-
-	const char *java_script =
+	static const char implicit_js[] =
 	    "    <script type=\"text/javascript\">\n"
 	    "      function postOnLoad() {\n"
 	    "        encoded = location.hash.substring(1).split('&');\n"
@@ -322,17 +320,19 @@ static int oidc_javascript_implicit(request_rec *r, oidc_cfg_t *c) {
 	    "      }\n"
 	    "    </script>\n";
 
-	const char *html_body = "    <p>Submitting...</p>\n"
-				"    <form method=\"post\" action=\"\">\n"
-				"      <p>\n"
-				"        <input type=\"hidden\" name=\"" OIDC_PROTO_RESPONSE_MODE
-				"\" value=\"" OIDC_PROTO_RESPONSE_MODE_FRAGMENT "\">\n"
-				"      </p>\n"
-				"    </form>\n";
+	static const char implicit_html_body[] = "    <p>Submitting...</p>\n"
+						 "    <form method=\"post\" action=\"\">\n"
+						 "      <p>\n"
+						 "        <input type=\"hidden\" name=\"" OIDC_PROTO_RESPONSE_MODE
+						 "\" value=\"" OIDC_PROTO_RESPONSE_MODE_FRAGMENT "\">\n"
+						 "      </p>\n"
+						 "    </form>\n";
+
+	oidc_debug(r, "enter");
 
 	/* prepare HTML/Javascript page to be sent in the content handler */
-	return oidc_util_html_content_prep(r, OIDC_REQUEST_STATE_KEY_HTML, "Submitting...", java_script, "postOnLoad()",
-					   html_body);
+	return oidc_util_html_content_prep(r, OIDC_REQUEST_STATE_KEY_HTML, "Submitting...", implicit_js, "postOnLoad()",
+					   implicit_html_body);
 }
 
 /*
