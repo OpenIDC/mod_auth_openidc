@@ -131,8 +131,8 @@ typedef struct oidc_http_options_t {
 	apr_hash_t *response_hdrs;
 } oidc_http_options_t;
 
-oidc_http_options_t oidc_http_options_short(request_rec *r, oidc_cfg_t *cfg, int ssl_validate_server);
-oidc_http_options_t oidc_http_options_long(request_rec *r, oidc_cfg_t *cfg, int ssl_validate_server);
+oidc_http_options_t oidc_http_options_short(request_rec *r, const oidc_cfg_t *cfg, int ssl_validate_server);
+oidc_http_options_t oidc_http_options_long(request_rec *r, const oidc_cfg_t *cfg, int ssl_validate_server);
 void oidc_http_options_client_cert(oidc_http_options_t *opts, const oidc_provider_t *provider);
 
 /* A successful transfer returns the response body in r->pool. Check response_code separately for HTTP errors. */

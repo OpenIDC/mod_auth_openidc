@@ -178,7 +178,7 @@ static apr_byte_t oidc_logout_cleanup_by_sid(request_rec *r, const char *sid, co
 	// not extracted: that ends a session that has expired the way its browser would, with a cookie in a response
 	// that goes to the provider here, and what is needed of it is read from its contents
 	if (oidc_cfg_session_type_get(cfg) != OIDC_SESSION_TYPE_CLIENT_COOKIE)
-		loaded = (oidc_session_load_cache_by_uuid(r, cfg, uuid, &session) != FALSE) && (session.state != NULL);
+		loaded = (oidc_session_load_cache_by_uuid(r, cfg, uuid, &session) == TRUE) && (session.state != NULL);
 
 	// revoke tokens if we can get a handle on those
 	if ((loaded == TRUE) && (revoke_tokens == TRUE))
@@ -221,7 +221,7 @@ static oidc_provider_t *oidc_logout_request_front_channel_provider(request_rec *
 	if (oidc_util_url_parameter_get(r, OIDC_REDIRECT_URI_REQUEST_SID, sid) == FALSE)
 		return NULL;
 
-	if (oidc_util_url_parameter_get(r, OIDC_REDIRECT_URI_REQUEST_ISS, &iss) != FALSE)
+	if (oidc_util_url_parameter_get(r, OIDC_REDIRECT_URI_REQUEST_ISS, &iss) == TRUE)
 		return oidc_provider_for_issuer(r, c, iss, FALSE);
 
 	/*
@@ -555,7 +555,7 @@ out:
  * url already contains a query string
  */
 static char *oidc_logout_url_append(request_rec *r, const char *url, const char *suffix) {
-	const char *sep = (strchr(url, OIDC_CHAR_QUERY) != NULL) ? OIDC_STR_AMP : OIDC_STR_QUERY;
+	const char *sep = (strchr(url, '?') != NULL) ? "&" : "?";
 	return apr_pstrcat(r->pool, url, sep, suffix, NULL);
 }
 

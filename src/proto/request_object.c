@@ -266,11 +266,12 @@ static void oidc_proto_request_object_params_copy(request_rec *r, oidc_json_t *r
  */
 static oidc_jwk_t *oidc_proto_request_object_signing_jwk_get(request_rec *r, const oidc_cfg_t *cfg,
 							     const struct oidc_provider_t *provider,
-							     oidc_jwt_t *request_object, int *jwk_needs_destroy) {
+							     oidc_jwt_t *request_object,
+							     apr_byte_t *jwk_needs_destroy) {
 	oidc_jwk_t *sjwk = NULL;
 	int kty = oidc_jose_jwt_alg2kty(request_object);
 
-	*jwk_needs_destroy = 0;
+	*jwk_needs_destroy = FALSE;
 
 	switch (kty) {
 	case OIDC_JOSE_JWK_KTY_RSA:
@@ -291,7 +292,7 @@ static oidc_jwk_t *oidc_proto_request_object_signing_jwk_get(request_rec *r, con
 	}
 	case OIDC_JOSE_JWK_KTY_OCT:
 		oidc_util_key_symmetric_create(r, oidc_cfg_provider_client_secret_get(provider), 0, NULL, FALSE, &sjwk);
-		*jwk_needs_destroy = 1;
+		*jwk_needs_destroy = TRUE;
 		return sjwk;
 	default:
 		oidc_error(r, "unsupported signing algorithm, no key type for algorithm: %s",
@@ -306,7 +307,7 @@ static oidc_jwk_t *oidc_proto_request_object_signing_jwk_get(request_rec *r, con
 static apr_byte_t oidc_proto_request_object_sign(request_rec *r, const oidc_cfg_t *cfg,
 						 const struct oidc_provider_t *provider, oidc_jwt_t *request_object) {
 	oidc_jose_error_t err;
-	int jwk_needs_destroy = 0;
+	apr_byte_t jwk_needs_destroy = FALSE;
 
 	oidc_jwk_t *sjwk =
 	    oidc_proto_request_object_signing_jwk_get(r, cfg, provider, request_object, &jwk_needs_destroy);

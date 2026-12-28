@@ -2541,9 +2541,8 @@ START_TEST(test_proto_discovery_webfinger) {
 
 	/* with validation on, the self-signed certificate is refused and no request is made; without a retry, which
 	 * would wait for a server that has given up */
-	oidc_http_timeout_t *timeout = oidc_cfg_http_timeout_short_get(c);
-	int retries = timeout->retries;
-	timeout->retries = 0;
+	ck_assert_ptr_null(
+	    oidc_cmd_http_timeout_short_set(oidc_test_cmd_get(OIDCHTTPTimeoutShort), NULL, "5", "2", "0:300"));
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 1);
 	srv = oidc_test_http_server_start_tls(r->pool, &resp, 1, cert, key);
 	ck_assert_ptr_nonnull(srv);
@@ -2555,7 +2554,6 @@ START_TEST(test_proto_discovery_webfinger) {
 	ck_assert_ptr_null(issuer);
 	ck_assert_int_eq(oidc_test_http_server_request_count(srv), 0);
 	oidc_test_http_server_stop(srv);
-	timeout->retries = retries;
 }
 END_TEST
 #endif
@@ -2914,7 +2912,7 @@ static const char *e2e_form_param(apr_pool_t *pool, const char *body, const char
 	*count = 0;
 	while ((p != NULL) && (p = _oidc_strstr(p, needle)) != NULL) {
 		/* only match at the start of the body or right after a parameter separator */
-		if ((p == body) || (*(p - 1) == OIDC_CHAR_AMP)) {
+		if ((p == body) || (*(p - 1) == '&')) {
 			(*count)++;
 			p += _oidc_strlen(needle);
 			const char *amp = _oidc_strstr(p, "&");
@@ -5592,7 +5590,7 @@ START_TEST(test_proto_auth_request_params_forward_once) {
 		APR_ARRAY_PUSH(pairs, const char *) = "redirect_uri=#";
 		APR_ARRAY_PUSH(pairs, const char *) = "resource=#";
 	}
-	const char *auth_request_params = apr_array_pstrcat(r->pool, pairs, OIDC_CHAR_AMP);
+	const char *auth_request_params = apr_array_pstrcat(r->pool, pairs, '&');
 
 	oidc_proto_state_t *ps = e2e_make_proto_state(r);
 	oidc_proto_auth_request_t request = {

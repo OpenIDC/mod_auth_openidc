@@ -82,7 +82,7 @@ apr_byte_t oidc_request_check_cookie_domain(request_rec *r, const oidc_cfg_t *c,
 			return FALSE;
 		}
 	} else {
-		if (!oidc_util_cookie_domain_valid(o_uri.hostname, cookie_domain)) {
+		if (oidc_util_cookie_domain_valid(o_uri.hostname, cookie_domain) == FALSE) {
 			oidc_error(r,
 				   "the domain (%s) configured in " OIDCCookieDomain
 				   " does not match the URL hostname (%s) of the URL being accessed (%s): setting "
@@ -286,7 +286,8 @@ int oidc_request_auth(request_rec *r, oidc_cfg_t *cfg, const oidc_provider_t *pr
 /* PKCE applies to flows that return an authorization code. */
 static apr_byte_t oidc_request_prepare_pkce(request_rec *r, const oidc_provider_t *provider, char **pkce_state,
 					    char **code_challenge) {
-	if (!oidc_util_spaced_string_contains(r->pool, oidc_cfg_provider_response_type_get(provider), OIDC_PROTO_CODE))
+	if (oidc_util_spaced_string_contains(r->pool, oidc_cfg_provider_response_type_get(provider), OIDC_PROTO_CODE) ==
+	    FALSE)
 		return TRUE;
 	const oidc_proto_pkce_t *pkce = oidc_proto_profile_pkce_get(provider);
 	if (pkce == &oidc_pkce_none)

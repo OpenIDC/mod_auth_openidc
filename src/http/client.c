@@ -130,7 +130,7 @@ size_t oidc_http_response_header(const char *buffer, size_t size, size_t nitems,
 	hdr = apr_pstrndup(ctx->r->pool, buffer, nitems * size);
 
 	/* search for a name: value pair */
-	value = _oidc_strstr(hdr, OIDC_STR_COLON);
+	value = _oidc_strstr(hdr, ":");
 	if (value == NULL)
 		return nitems * size;
 
@@ -403,11 +403,11 @@ static oidc_http_options_t oidc_http_options(request_rec *r, const oidc_cfg_t *c
 	return opts;
 }
 
-oidc_http_options_t oidc_http_options_short(request_rec *r, oidc_cfg_t *cfg, int ssl_validate_server) {
+oidc_http_options_t oidc_http_options_short(request_rec *r, const oidc_cfg_t *cfg, int ssl_validate_server) {
 	return oidc_http_options(r, cfg, oidc_cfg_http_timeout_short_get(cfg), ssl_validate_server);
 }
 
-oidc_http_options_t oidc_http_options_long(request_rec *r, oidc_cfg_t *cfg, int ssl_validate_server) {
+oidc_http_options_t oidc_http_options_long(request_rec *r, const oidc_cfg_t *cfg, int ssl_validate_server) {
 	return oidc_http_options(r, cfg, oidc_cfg_http_timeout_long_get(cfg), ssl_validate_server);
 }
 

@@ -80,7 +80,7 @@ const char *oidc_cfg_string_list_add(apr_pool_t *pool, apr_array_header_t **list
 #define OIDC_DEFAULT_ACTION_ON_USERINFO_ERROR OIDC_ON_ERROR_502
 OIDC_CFG_MEMBER_FUNC_TYPE_GET(action_on_userinfo_error, oidc_on_error_action_t, OIDC_DEFAULT_ACTION_ON_USERINFO_ERROR)
 
-#define OIDC_CFG_MEMBER_FUNCS_HTTP_TIMEOUT(member, def_val)                                                            \
+#define OIDC_CFG_MEMBER_FUNCS_HTTP_TIMEOUT(member, def_req, def_conn, def_retries, def_interval)                       \
 	const char *oidc_cmd_##member##_set(cmd_parms *cmd, void *ptr, const char *arg1, const char *arg2,             \
 					    const char *arg3) {                                                        \
 		oidc_cfg_t *cfg =                                                                                      \
@@ -89,10 +89,15 @@ OIDC_CFG_MEMBER_FUNC_TYPE_GET(action_on_userinfo_error, oidc_on_error_action_t, 
 		return OIDC_CONFIG_DIR_RV(cmd, rv);                                                                    \
 	}                                                                                                              \
                                                                                                                        \
-	oidc_http_timeout_t *oidc_cfg_##member##_get(oidc_cfg_t *cfg) {                                                \
+	const oidc_http_timeout_t *oidc_cfg_##member##_get(const oidc_cfg_t *cfg) {                                    \
+		static const oidc_http_timeout_t def = {                                                               \
+		    .request_timeout = def_req,                                                                        \
+		    .connect_timeout = def_conn,                                                                       \
+		    .retries = def_retries,                                                                            \
+		    .retry_interval = def_interval,                                                                    \
+		};                                                                                                     \
 		if (cfg->member.request_timeout == OIDC_CONFIG_POS_INT_UNSET)                                          \
-			/* NB: we are modifying in-config but post_config/merge has finished by now  */                \
-			cfg->member.request_timeout = def_val;                                                         \
+			return &def;                                                                                   \
 		return &cfg->member;                                                                                   \
 	}
 
@@ -106,15 +111,19 @@ OIDC_CFG_MEMBER_FUNC_TYPE_GET(action_on_userinfo_error, oidc_on_error_action_t, 
 #define OIDC_DEFAULT_HTTP_RETRY_INTERVAL_LONG 500
 /* timeouts in seconds for HTTP calls that should take a short time (registry/discovery related) */
 #define OIDC_DEFAULT_HTTP_REQUEST_TIMEOUT_SHORT 5
-/* connect timeout in seconds for HTTP calls that may take a long time */
+/* connect timeout in seconds for HTTP calls that should take a short time */
 #define OIDC_DEFAULT_HTTP_CONNECT_TIMEOUT_SHORT 2
 /* nr of retries for HTTP calls that should take a short time */
 #define OIDC_DEFAULT_HTTP_RETRIES_SHORT 1
 /* retry interval in milliseconds for HTTP calls that should take a short time */
 #define OIDC_DEFAULT_HTTP_RETRY_INTERVAL_SHORT 300
 
-OIDC_CFG_MEMBER_FUNCS_HTTP_TIMEOUT(http_timeout_long, OIDC_DEFAULT_HTTP_REQUEST_TIMEOUT_LONG)
-OIDC_CFG_MEMBER_FUNCS_HTTP_TIMEOUT(http_timeout_short, OIDC_DEFAULT_HTTP_REQUEST_TIMEOUT_SHORT)
+OIDC_CFG_MEMBER_FUNCS_HTTP_TIMEOUT(http_timeout_long, OIDC_DEFAULT_HTTP_REQUEST_TIMEOUT_LONG,
+				   OIDC_DEFAULT_HTTP_CONNECT_TIMEOUT_LONG, OIDC_DEFAULT_HTTP_RETRIES_LONG,
+				   OIDC_DEFAULT_HTTP_RETRY_INTERVAL_LONG)
+OIDC_CFG_MEMBER_FUNCS_HTTP_TIMEOUT(http_timeout_short, OIDC_DEFAULT_HTTP_REQUEST_TIMEOUT_SHORT,
+				   OIDC_DEFAULT_HTTP_CONNECT_TIMEOUT_SHORT, OIDC_DEFAULT_HTTP_RETRIES_SHORT,
+				   OIDC_DEFAULT_HTTP_RETRY_INTERVAL_SHORT)
 
 const char *oidc_cmd_crypto_passphrase_set(cmd_parms *cmd, void *struct_ptr, const char *arg1, const char *arg2) {
 	oidc_cfg_t *cfg = (oidc_cfg_t *)ap_get_module_config(cmd->server->module_config, &auth_openidc_module);

@@ -138,7 +138,7 @@ static int oidc_check_config_openid_openidc_cookie_domain(server_rec *s, const o
 		return OK;
 	}
 
-	if (!oidc_util_cookie_domain_valid(r_uri->hostname, cookie_domain)) {
+	if (oidc_util_cookie_domain_valid(r_uri->hostname, cookie_domain) == FALSE) {
 		oidc_check_serror(s,
 				  "the domain (%s) configured in " OIDCCookieDomain
 				  " does not match the URL hostname (%s) of the configured " OIDCRedirectURI
@@ -257,7 +257,7 @@ static int oidc_check_config_openid_openidc(apr_pool_t *pool, server_rec *s, oid
 	if (rc != OK)
 		return rc;
 
-	apr_byte_t redirect_uri_is_relative = (redirect_uri[0] == OIDC_CHAR_FORWARD_SLASH);
+	apr_byte_t redirect_uri_is_relative = (redirect_uri[0] == '/');
 	apr_uri_t r_uri;
 	apr_uri_parse(pool, redirect_uri, &r_uri);
 
@@ -642,11 +642,11 @@ static int oidc_config_check_vhost_config(apr_pool_t *pool, server_rec *s, apr_h
 		return HTTP_INTERNAL_SERVER_ERROR;
 
 	const oidc_provider_t *provider = oidc_cfg_provider_get(cfg);
-	const int openidc_configured = (oidc_cfg_metadata_dir_get(cfg) != NULL) ||
-				       (oidc_cfg_provider_issuer_get(provider) != NULL) ||
-				       (oidc_cfg_provider_metadata_url_get(provider) != NULL);
+	const apr_byte_t openidc_configured = (oidc_cfg_metadata_dir_get(cfg) != NULL) ||
+					      (oidc_cfg_provider_issuer_get(provider) != NULL) ||
+					      (oidc_cfg_provider_metadata_url_get(provider) != NULL);
 
-	const int oauth_configured =
+	const apr_byte_t oauth_configured =
 	    (oidc_cfg_oauth_metadata_url_get(cfg) != NULL) || (oidc_cfg_oauth_client_id_get(cfg) != NULL) ||
 	    (oidc_cfg_oauth_client_secret_get(cfg) != NULL) ||
 	    (oidc_cfg_oauth_introspection_endpoint_url_get(cfg) != NULL) ||
@@ -657,8 +657,8 @@ static int oidc_config_check_vhost_config(apr_pool_t *pool, server_rec *s, apr_h
 	 * Without OAuth RS settings, an explicitly configured OIDCRedirectURI implies RP intent.
 	 * An inherited URI does not, because unrelated vhosts commonly inherit the server default.
 	 */
-	const int rp_intent = (oidc_cfg_redirect_uri_get(cfg) != NULL) && (!oidc_cfg_redirect_uri_inherited_get(cfg)) &&
-			      (!oauth_configured);
+	const apr_byte_t rp_intent = (oidc_cfg_redirect_uri_get(cfg) != NULL) &&
+				     (!oidc_cfg_redirect_uri_inherited_get(cfg)) && (oauth_configured == FALSE);
 
 	if ((openidc_configured || rp_intent) && (oidc_check_config_openid_openidc(pool, s, cfg) != OK))
 		return HTTP_INTERNAL_SERVER_ERROR;
@@ -699,7 +699,7 @@ static int oidc_config_check_merged_vhost_configs(apr_pool_t *pool, server_rec *
 /*
  * check if any merged vhost configs exist
  */
-static int oidc_config_merged_vhost_configs_exist(server_rec *s) {
+static apr_byte_t oidc_config_merged_vhost_configs_exist(server_rec *s) {
 	server_rec *sp = s;
 	while (sp != NULL) {
 		const oidc_cfg_t *cfg = ap_get_module_config(sp->module_config, &auth_openidc_module);
@@ -713,7 +713,7 @@ static int oidc_config_merged_vhost_configs_exist(server_rec *s) {
 
 /* Check only the base config when nothing was merged; otherwise check every merged vhost. */
 int oidc_cfg_check_vhosts(apr_pool_t *pool, server_rec *s) {
-	if (!oidc_config_merged_vhost_configs_exist(s)) {
+	if (oidc_config_merged_vhost_configs_exist(s) == FALSE) {
 		/* nothing merged, only check the base vhost -- a single server_rec, so there is
 		 * nothing for a kdf_cache to deduplicate */
 		return oidc_config_check_vhost_config(pool, s, NULL);

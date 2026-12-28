@@ -113,7 +113,7 @@ static int oidc_discovery_request_external(request_rec *r, const oidc_cfg_t *cfg
 
 	/* assemble the parameters for external discovery */
 	char *url = apr_psprintf(r->pool, "%s%s%s=%s&%s=%s&%s=%s&%s=%s", discover_url,
-				 strchr(discover_url, OIDC_CHAR_QUERY) != NULL ? OIDC_STR_AMP : OIDC_STR_QUERY,
+				 strchr(discover_url, '?') != NULL ? "&" : "?",
 				 OIDC_DISC_RT_PARAM, oidc_http_url_encode(r, current_url), OIDC_DISC_RM_PARAM, method,
 				 OIDC_DISC_CB_PARAM, oidc_http_url_encode(r, oidc_util_url_redirect_uri(r, cfg)),
 				 OIDC_CSRF_NAME, oidc_http_url_encode(r, csrf));
@@ -273,7 +273,8 @@ int oidc_discovery_request(request_rec *r, oidc_cfg_t *cfg) {
 /*
  * check if the target_link_uri matches to configuration settings to prevent an open redirect
  */
-static int oidc_discovery_target_link_uri_match(request_rec *r, const oidc_cfg_t *cfg, const char *target_link_uri) {
+static apr_byte_t oidc_discovery_target_link_uri_match(request_rec *r, const oidc_cfg_t *cfg,
+						       const char *target_link_uri) {
 
 	apr_uri_t o_uri;
 	apr_uri_parse(r->pool, target_link_uri, &o_uri);
@@ -322,9 +323,9 @@ static int oidc_discovery_target_link_uri_match(request_rec *r, const oidc_cfg_t
 			return FALSE;
 		} else if (_oidc_strlen(o_uri.path) > _oidc_strlen(cookie_path)) {
 			int n = (int)_oidc_strlen(cookie_path);
-			if ((n > 0) && (cookie_path[n - 1] == OIDC_CHAR_FORWARD_SLASH))
+			if ((n > 0) && (cookie_path[n - 1] == '/'))
 				n--;
-			if (o_uri.path[n] != OIDC_CHAR_FORWARD_SLASH) {
+			if (o_uri.path[n] != '/') {
 				oidc_error(r,
 					   "the path (%s) configured in " OIDCCookiePath
 					   " does not match the URL path (%s) of the \"target_link_uri\" (%s): "
@@ -497,14 +498,14 @@ static apr_byte_t oidc_discovery_response_resolve_issuer(request_rec *r, oidc_cf
 		return TRUE;
 	}
 
-	if (_oidc_strstr(*issuer, OIDC_STR_AT) != NULL) {
+	if (_oidc_strstr(*issuer, "@") != NULL) {
 
 		if (*login_hint == NULL)
 			*login_hint = apr_pstrdup(r->pool, *issuer);
 
 		/* same reasoning as above: gate the domain that account-based (webfinger) discovery
 		 * would otherwise probe, before the outbound HTTP call is made */
-		const char *domain = strrchr(*issuer, OIDC_CHAR_AT);
+		const char *domain = strrchr(*issuer, '@');
 		const char *domain_issuer = apr_psprintf(r->pool, "https://%s", domain ? domain + 1 : *issuer);
 		if (oidc_discovery_issuer_allowed(r, c, domain_issuer) == FALSE) {
 			*rv = oidc_util_html_send_error(
@@ -539,7 +540,7 @@ static int oidc_discovery_response_authenticate(request_rec *r, oidc_cfg_t *c, c
 
 	/* strip trailing '/' */
 	int n = (int)_oidc_strlen(issuer);
-	if ((n > 0) && (issuer[n - 1] == OIDC_CHAR_FORWARD_SLASH))
+	if ((n > 0) && (issuer[n - 1] == '/'))
 		issuer[n - 1] = '\0';
 
 	if (oidc_discovery_issuer_allowed(r, c, issuer) == FALSE)

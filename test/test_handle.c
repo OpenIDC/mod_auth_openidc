@@ -6800,10 +6800,8 @@ START_TEST(test_handle_logout_frontchannel_by_sid_does_not_revoke) {
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 
 	/* Bound the positive-control POST so an unexpected earlier revocation fails quickly. */
-	oidc_http_timeout_t *timeout = oidc_cfg_http_timeout_long_get(c);
-	timeout->request_timeout = 1;
-	timeout->connect_timeout = 1;
-	timeout->retries = 0;
+	ck_assert_ptr_null(
+	    oidc_cmd_http_timeout_long_set(oidc_test_cmd_get(OIDCHTTPTimeoutLong), NULL, "1", "1", "0:500"));
 
 	/* create and persist a session indexed by sid, holding a token that could be revoked */
 	const char *uuid = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
