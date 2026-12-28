@@ -526,8 +526,11 @@ apr_time_t oidc_metrics_timing_start(const oidc_cfg_t *cfg) {
 void oidc_metrics_timing_stop(request_rec *r, const oidc_cfg_t *cfg, oidc_metrics_timing_type_t type,
 			      apr_time_t start) {
 	apr_hash_t *classes = oidc_cfg_metrics_hook_data_get(cfg);
-	if ((classes != NULL) &&
-	    (apr_hash_get(classes, _oidc_metrics_timings_info[type].class_name, APR_HASH_KEY_STRING) != NULL))
+	/* no start, no sample: 0 is what oidc_metrics_timing_start gives when nothing is collected, and taken for a
+	 * time it would add a sample of the size of the time since 1970 */
+	if ((start <= 0) || (classes == NULL))
+		return;
+	if (apr_hash_get(classes, _oidc_metrics_timings_info[type].class_name, APR_HASH_KEY_STRING) != NULL)
 		oidc_metrics_timing_add(r, type, apr_time_now() - start);
 }
 

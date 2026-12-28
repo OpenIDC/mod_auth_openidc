@@ -103,7 +103,8 @@ void oidc_metrics_timing_add(request_rec *r, oidc_metrics_timing_type_t type, ap
  *	oidc_metrics_timing_stop(r, cfg, OM_PROVIDER_TOKEN, timing_start);
  *
  * Without OIDCMetricsData neither asks for the time, and the sample is added only when the class of the timing is
- * one that is collected.
+ * one that is collected. A start of 0, which is what a timer gives that was started without OIDCMetricsData, adds
+ * nothing.
  */
 apr_time_t oidc_metrics_timing_start(const oidc_cfg_t *cfg);
 void oidc_metrics_timing_stop(request_rec *r, const oidc_cfg_t *cfg, oidc_metrics_timing_type_t type, apr_time_t start);

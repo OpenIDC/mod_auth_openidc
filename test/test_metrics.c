@@ -1085,6 +1085,27 @@ END_TEST
 
 /* the timing of a request over two of its hooks: a stop that no start went before adds nothing and says so, and
  * one after a start adds the time since as a sample; a timing of a class that is not collected is left out */
+/* a timer that was not started adds no sample */
+START_TEST(test_metrics_timing_stop_without_start) {
+	request_rec *r = oidc_test_request_get();
+	const oidc_cfg_t *cfg = oidc_test_cfg_get();
+	oidc_json_t *json = NULL;
+	e2e_metrics_setup_flushed(r);
+
+	oidc_metrics_timing_stop(r, cfg, OM_PROVIDER_TOKEN, 0);
+	const apr_time_t timing_start = oidc_metrics_timing_start(cfg);
+	ck_assert_msg(timing_start > 0, "a timing did not start with metrics switched on");
+	oidc_metrics_timing_stop(r, cfg, OM_PROVIDER_TOKEN, timing_start);
+
+	const char *body = metrics_json_wait_for(r, "\"provider.token\"", 5000);
+	const oidc_json_t *timing = e2e_metrics_json_provider_token(r, body, &json);
+	ck_assert_int_eq(oidc_json_integer_value(oidc_json_object_get(timing, "count")), 1);
+	oidc_json_decref(json);
+
+	e2e_metrics_teardown_flushed(r);
+}
+END_TEST
+
 START_TEST(test_metrics_timing_request) {
 	request_rec *r = oidc_test_request_get();
 	const oidc_cfg_t *cfg = oidc_test_cfg_get();
@@ -1219,6 +1240,7 @@ int main(void) {
 	tcase_add_test(flushed, test_metrics_handle_request_flushed_json_default_no_reset);
 	tcase_add_test(flushed, test_metrics_handle_request_flushed_reset_nested_counter);
 	tcase_add_test(flushed, test_metrics_handle_request_flushed_reset_timing);
+	tcase_add_test(flushed, test_metrics_timing_stop_without_start);
 	tcase_add_test(flushed, test_metrics_timing_request);
 	tcase_add_test(flushed, test_metrics_handle_request_flushed_counter_inc_twice_before_flush);
 	tcase_add_test(flushed, test_metrics_flushed_twice_updates_entries);
