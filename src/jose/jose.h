@@ -253,12 +253,16 @@ void oidc_jose_jwk_list_destroy(apr_array_header_t *keys_list);
 oidc_jwk_t *oidc_jose_jwk_create_symmetric_key(apr_pool_t *pool, const char *kid, const unsigned char *key,
 					       unsigned int key_len, apr_byte_t set_kid, oidc_jose_error_t *err);
 
+/* jwk_pem.c */
 /* parse an X.509 PEM formatted certificate file with a public key to a JWK struct */
-apr_byte_t oidc_jose_jwk_parse_pem_public_key(apr_pool_t *pool, const char *kid, const char *filename, oidc_jwk_t **jwk,
+apr_byte_t oidc_jose_jwk_pem_parse_public_key(apr_pool_t *pool, const char *kid, const char *filename, oidc_jwk_t **jwk,
 					      oidc_jose_error_t *err);
 /* parse an X.509 PEM formatted private key file to a JWK */
-apr_byte_t oidc_jose_jwk_parse_pem_private_key(apr_pool_t *pool, const char *kid, const char *filename,
+apr_byte_t oidc_jose_jwk_pem_parse_private_key(apr_pool_t *pool, const char *kid, const char *filename,
 					       oidc_jwk_t **jwk, oidc_jose_error_t *err);
+/* the same for a key or certificate in PEM that was read into a BIO */
+apr_byte_t oidc_jose_jwk_pem_bio_to_jwk(apr_pool_t *pool, BIO *input, const char *kid, oidc_jwk_t **jwk,
+					apr_byte_t is_private_key, oidc_jose_error_t *err);
 
 /*
  * JSON Web Token handling
@@ -341,9 +345,6 @@ int oidc_jose_jwt_alg2kty(const oidc_jwt_t *jwt);
 int oidc_jose_alg2kty(const char *alg);
 /* return the key size for an algorithm */
 unsigned int oidc_jose_alg2keysize(const char *alg);
-
-apr_byte_t oidc_jose_jwk_pem_bio_to_jwk(apr_pool_t *pool, BIO *input, const char *kid, oidc_jwk_t **jwk,
-					apr_byte_t is_private_key, oidc_jose_error_t *err);
 
 /* the decoded header of a compact-serialized JWT, and the alg, enc and kid values from it when asked for */
 char *oidc_jose_jwt_header_peek(request_rec *r, const char *jwt, char **alg, char **enc, char **kid);

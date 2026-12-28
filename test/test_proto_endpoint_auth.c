@@ -422,7 +422,7 @@ START_TEST(test_proto_endpoint_auth_private_key_jwt_client_keys) {
 	oidc_jose_error_t err;
 	oidc_jwk_t *jwk = NULL;
 	char *priv_path = apr_psprintf(r->pool, "%s/private.pem", dir);
-	ck_assert_msg(oidc_jose_jwk_parse_pem_private_key(r->pool, "client-1", priv_path, &jwk, &err) == TRUE,
+	ck_assert_msg(oidc_jose_jwk_pem_parse_private_key(r->pool, "client-1", priv_path, &jwk, &err) == TRUE,
 		      "parse private pem failed");
 
 	apr_array_header_t *client_keys = apr_array_make(r->pool, 1, sizeof(oidc_jwk_t *));

@@ -405,7 +405,7 @@ START_TEST(test_proto_profile_token_endpoint_auth_alg) {
 	/* an Elliptic Curve key keeps the algorithm of its curve: ES512 for the P-521 test key, which no permitted
 	 * algorithm can be used with */
 	oidc_jwk_t *ec = NULL;
-	ck_assert_msg(oidc_jose_jwk_parse_pem_private_key(pool, "ec-1", apr_psprintf(pool, "%s/ecpriv.key", dir), &ec,
+	ck_assert_msg(oidc_jose_jwk_pem_parse_private_key(pool, "ec-1", apr_psprintf(pool, "%s/ecpriv.key", dir), &ec,
 							  &err) == TRUE,
 		      "could not load EC key: %s", oidc_jose_e2s(pool, err));
 	oidc_jose_jwk_list_destroy(cfg->private_keys);

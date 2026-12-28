@@ -248,13 +248,13 @@ int key2jwk(int argc, char **argv, apr_pool_t *pool) {
 	int is_private_key = (argc > 3);
 
 	if (is_private_key) {
-		if (oidc_jose_jwk_parse_pem_private_key(pool, NULL, argv[2], &jwk, &err) == FALSE) {
-			fprintf(stderr, "oidc_jose_jwk_parse_pem_private_key failed: %s", oidc_jose_e2s(pool, err));
+		if (oidc_jose_jwk_pem_parse_private_key(pool, NULL, argv[2], &jwk, &err) == FALSE) {
+			fprintf(stderr, "oidc_jose_jwk_pem_parse_private_key failed: %s", oidc_jose_e2s(pool, err));
 			return -1;
 		}
 	} else {
-		if (oidc_jose_jwk_parse_pem_public_key(pool, NULL, argv[2], &jwk, &err) == FALSE) {
-			fprintf(stderr, "oidc_jose_jwk_parse_pem_public_key failed: %s", oidc_jose_e2s(pool, err));
+		if (oidc_jose_jwk_pem_parse_public_key(pool, NULL, argv[2], &jwk, &err) == FALSE) {
+			fprintf(stderr, "oidc_jose_jwk_pem_parse_public_key failed: %s", oidc_jose_e2s(pool, err));
 			return -1;
 		}
 	}

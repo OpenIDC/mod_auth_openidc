@@ -53,6 +53,12 @@ request is `r`, the server configuration (`oidc_cfg_t`) is `cfg`, a session
 is `session` and a provider is `provider`. The naming check refuses a
 configuration named `c` and a session named `z`.
 
+In [jose/](src/jose/), `jwk.c` parses, copies and serializes keys, and
+`jwk_pem.c` makes one from a key or certificate in PEM or from the `x5c` of
+a JWK: that is where OpenSSL reads key material. `jwt.c` parses, signs and
+verifies, `jwe.c` encrypts and decrypts, and `jose.c` has what they share:
+the algorithms, hashing, compression and errors.
+
 In [metrics/](src/metrics/), `metrics.c` collects process-local samples.
 `thread.c` schedules a flush, which takes the process mutex before
 `storage.c` takes the global mutex to merge samples into shared memory.

@@ -671,8 +671,8 @@ const char *oidc_cfg_parse_passphrase(apr_pool_t *pool, const char *arg, char **
 static const char *oidc_cfg_parse_pem_key(apr_pool_t *pool, apr_byte_t is_private, const char *kid, const char *fname,
 					  oidc_jwk_t **jwk) {
 	oidc_jose_error_t err;
-	apr_byte_t rv = is_private ? oidc_jose_jwk_parse_pem_private_key(pool, kid, fname, jwk, &err)
-				   : oidc_jose_jwk_parse_pem_public_key(pool, kid, fname, jwk, &err);
+	apr_byte_t rv = is_private ? oidc_jose_jwk_pem_parse_private_key(pool, kid, fname, jwk, &err)
+				   : oidc_jose_jwk_pem_parse_public_key(pool, kid, fname, jwk, &err);
 	if (rv == FALSE)
 		return apr_psprintf(pool, "oidc_jwk_parse_pem_%s_key failed for (kid=%s) \"%s\": %s",
 				    is_private ? "private" : "public", kid ? kid : "", fname, oidc_jose_e2s(pool, err));

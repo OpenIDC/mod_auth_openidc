@@ -423,9 +423,9 @@ START_TEST(test_jose_jwk_and_json_and_copy_lists) {
 	char *pub_path = apr_psprintf(pool, "%s/public.pem", dir);
 
 	oidc_jwk_t *pub = NULL;
-	if (oidc_jose_jwk_parse_pem_public_key(pool, NULL, pub_path, &pub, &err) != TRUE) {
+	if (oidc_jose_jwk_pem_parse_public_key(pool, NULL, pub_path, &pub, &err) != TRUE) {
 		char *e = oidc_jose_e2s(pool, err);
-		ck_abort_msg("oidc_jose_jwk_parse_pem_public_key failed: %s", e);
+		ck_abort_msg("oidc_jose_jwk_pem_parse_public_key failed: %s", e);
 	}
 	ck_assert_ptr_nonnull(pub);
 	ck_assert_ptr_nonnull(pub->kid);
@@ -774,13 +774,13 @@ START_TEST(test_jwt_sign_verify_and_encrypt_decrypt) {
 	char *priv_path = apr_psprintf(pool, "%s/private.pem", dir);
 
 	oidc_jwk_t *pub = NULL;
-	if (oidc_jose_jwk_parse_pem_public_key(pool, NULL, pub_path, &pub, &err) != TRUE) {
+	if (oidc_jose_jwk_pem_parse_public_key(pool, NULL, pub_path, &pub, &err) != TRUE) {
 		char *e = oidc_jose_e2s(pool, err);
 		ck_abort_msg("parse public pem failed: %s", e);
 	}
 	ck_assert_ptr_nonnull(pub);
 	oidc_jwk_t *priv = NULL;
-	if (oidc_jose_jwk_parse_pem_private_key(pool, NULL, priv_path, &priv, &err) != TRUE) {
+	if (oidc_jose_jwk_pem_parse_private_key(pool, NULL, priv_path, &priv, &err) != TRUE) {
 		char *e = oidc_jose_e2s(pool, err);
 		ck_abort_msg("parse private pem failed: %s", e);
 	}
@@ -822,10 +822,10 @@ static char *_jose_test_build_jwe(apr_pool_t *pool, oidc_jwk_t **out_pub, oidc_j
 	char *priv_path = apr_psprintf(pool, "%s/private.pem", dir);
 
 	oidc_jwk_t *pub = NULL;
-	ck_assert_msg(oidc_jose_jwk_parse_pem_public_key(pool, NULL, pub_path, &pub, &err) == TRUE,
+	ck_assert_msg(oidc_jose_jwk_pem_parse_public_key(pool, NULL, pub_path, &pub, &err) == TRUE,
 		      "parse public pem failed");
 	oidc_jwk_t *priv = NULL;
-	ck_assert_msg(oidc_jose_jwk_parse_pem_private_key(pool, NULL, priv_path, &priv, &err) == TRUE,
+	ck_assert_msg(oidc_jose_jwk_pem_parse_private_key(pool, NULL, priv_path, &priv, &err) == TRUE,
 		      "parse private pem failed");
 
 	oidc_jwt_t *jwe = oidc_jose_jwt_new(pool, 1, 0);
@@ -931,7 +931,7 @@ START_TEST(test_jwe_decrypt_refuses_rsa1_5) {
 	oidc_jwk_t *priv = NULL;
 	const char *payload = "this is a secret";
 
-	ck_assert_int_eq(oidc_jose_jwk_parse_pem_private_key(
+	ck_assert_int_eq(oidc_jose_jwk_pem_parse_private_key(
 			     pool, NULL, apr_psprintf(pool, "%s/%s", oidc_test_srcdir(), "private.pem"), &priv, &err),
 			 TRUE);
 	apr_hash_t *keys = apr_hash_make(pool);
@@ -1093,9 +1093,9 @@ START_TEST(test_jwe_encrypt_decrypt_cbc_hs_cty) {
 	oidc_jwk_t *pub = NULL;
 	oidc_jwk_t *priv = NULL;
 	ck_assert_int_eq(
-	    oidc_jose_jwk_parse_pem_public_key(pool, NULL, apr_psprintf(pool, "%s/public.pem", dir), &pub, &err), TRUE);
+	    oidc_jose_jwk_pem_parse_public_key(pool, NULL, apr_psprintf(pool, "%s/public.pem", dir), &pub, &err), TRUE);
 	ck_assert_int_eq(
-	    oidc_jose_jwk_parse_pem_private_key(pool, NULL, apr_psprintf(pool, "%s/private.pem", dir), &priv, &err),
+	    oidc_jose_jwk_pem_parse_private_key(pool, NULL, apr_psprintf(pool, "%s/private.pem", dir), &priv, &err),
 	    TRUE);
 	apr_hash_t *keys = apr_hash_make(pool);
 	apr_hash_set(keys, priv->kid, APR_HASH_KEY_STRING, priv);
@@ -1629,9 +1629,9 @@ START_TEST(test_jwk_json_parse_and_jwks) {
 	char *pub_path = apr_psprintf(pool, "%s/public.pem", dir);
 
 	oidc_jwk_t *pub = NULL;
-	if (oidc_jose_jwk_parse_pem_public_key(pool, NULL, pub_path, &pub, &err) != TRUE) {
+	if (oidc_jose_jwk_pem_parse_public_key(pool, NULL, pub_path, &pub, &err) != TRUE) {
 		char *e = oidc_jose_e2s(pool, err);
-		ck_abort_msg("oidc_jose_jwk_parse_pem_public_key failed: %s", e);
+		ck_abort_msg("oidc_jose_jwk_pem_parse_public_key failed: %s", e);
 	}
 	ck_assert_ptr_nonnull(pub);
 
@@ -1736,7 +1736,7 @@ START_TEST(test_jwk_json_x5c_parse_ec) {
 	apr_pool_t *pool = oidc_test_pool_get();
 	oidc_jose_error_t err = {{'\0'}, 0, {'\0'}, {'\0'}};
 	oidc_jwk_t *cert = NULL;
-	ck_assert_int_eq(oidc_jose_jwk_parse_pem_public_key(
+	ck_assert_int_eq(oidc_jose_jwk_pem_parse_public_key(
 			     pool, NULL, apr_psprintf(pool, "%s/eccert.pem", oidc_test_srcdir()), &cert, &err),
 			 TRUE);
 	ck_assert_int_eq(cert->x5c->nelts, 1);
@@ -2538,7 +2538,7 @@ START_TEST(test_jwk_copy_preserves_x5c) {
 	const char *dir = oidc_test_srcdir();
 	snprintf(certificateFile, 512, "%s/%s", dir, "/certificate.pem");
 
-	ck_assert_int_eq(oidc_jose_jwk_parse_pem_public_key(pool, NULL, certificateFile, &jwk, &err), TRUE);
+	ck_assert_int_eq(oidc_jose_jwk_pem_parse_public_key(pool, NULL, certificateFile, &jwk, &err), TRUE);
 	ck_assert_ptr_nonnull(jwk->x5c);
 	ck_assert_int_gt(jwk->x5c->nelts, 0);
 
@@ -2578,7 +2578,7 @@ START_TEST(test_jwk_pem_certificate_chain) {
 	fwrite(buf, 1, len, out);
 	fclose(out);
 
-	ck_assert_int_eq(oidc_jose_jwk_parse_pem_public_key(pool, NULL, chainFile, &jwk, &err), TRUE);
+	ck_assert_int_eq(oidc_jose_jwk_pem_parse_public_key(pool, NULL, chainFile, &jwk, &err), TRUE);
 	ck_assert_ptr_nonnull(jwk->x5c);
 	ck_assert_int_eq(jwk->x5c->nelts, 2);
 
@@ -2596,7 +2596,7 @@ START_TEST(test_jwk_pem_parse_negatives) {
 	oidc_jwk_t *jwk = NULL;
 
 	/* nonexistent file */
-	ck_assert_int_eq(oidc_jose_jwk_parse_pem_private_key(pool, NULL, "/nonexistent/no-such-key.pem", &jwk, &err),
+	ck_assert_int_eq(oidc_jose_jwk_pem_parse_private_key(pool, NULL, "/nonexistent/no-such-key.pem", &jwk, &err),
 			 FALSE);
 
 	/* garbage content */
@@ -2606,7 +2606,7 @@ START_TEST(test_jwk_pem_parse_negatives) {
 	fputs("this is not a PEM file at all", out);
 	fclose(out);
 	jwk = NULL;
-	ck_assert_int_eq(oidc_jose_jwk_parse_pem_private_key(pool, NULL, garbageFile, &jwk, &err), FALSE);
+	ck_assert_int_eq(oidc_jose_jwk_pem_parse_private_key(pool, NULL, garbageFile, &jwk, &err), FALSE);
 	remove(garbageFile);
 
 	/* an Ed25519 public key: parses as PEM but is not an RSA/EC key */
@@ -2619,7 +2619,7 @@ START_TEST(test_jwk_pem_parse_negatives) {
 	      out);
 	fclose(out);
 	jwk = NULL;
-	ck_assert_int_eq(oidc_jose_jwk_parse_pem_public_key(pool, NULL, ed25519File, &jwk, &err), FALSE);
+	ck_assert_int_eq(oidc_jose_jwk_pem_parse_public_key(pool, NULL, ed25519File, &jwk, &err), FALSE);
 	remove(ed25519File);
 }
 END_TEST
@@ -2639,7 +2639,7 @@ START_TEST(test_jwk_default_jws_alg_curves) {
 	char ecPrivateKeyFile[512];
 	const char *dir = oidc_test_srcdir();
 	snprintf(ecPrivateKeyFile, 512, "%s/%s", dir, "/ecpriv.key");
-	ck_assert_int_eq(oidc_jose_jwk_parse_pem_private_key(pool, NULL, ecPrivateKeyFile, &jwk, &err), TRUE);
+	ck_assert_int_eq(oidc_jose_jwk_pem_parse_private_key(pool, NULL, ecPrivateKeyFile, &jwk, &err), TRUE);
 	ck_assert_str_eq(oidc_jose_jwk_default_jws_alg(jwk), "ES512");
 	oidc_jose_jwk_destroy(jwk);
 
@@ -2807,8 +2807,8 @@ END_TEST
 /* a key from a PEM file, as OIDCPublicKeyFiles, OIDCPrivateKeyFiles and their friends read one */
 static apr_byte_t test_jose_fault_op_pem(apr_pool_t *pool, oidc_jose_error_t *err, apr_byte_t is_private) {
 	oidc_jwk_t *jwk = NULL;
-	apr_byte_t rc = is_private ? oidc_jose_jwk_parse_pem_private_key(pool, NULL, test_jose_fault_file, &jwk, err)
-				   : oidc_jose_jwk_parse_pem_public_key(pool, NULL, test_jose_fault_file, &jwk, err);
+	apr_byte_t rc = is_private ? oidc_jose_jwk_pem_parse_private_key(pool, NULL, test_jose_fault_file, &jwk, err)
+				   : oidc_jose_jwk_pem_parse_public_key(pool, NULL, test_jose_fault_file, &jwk, err);
 	if (rc == FALSE)
 		return FALSE;
 	ck_assert_msg(jwk->cjose_jwk != NULL, "no key with %s", test_jose_fault_round);

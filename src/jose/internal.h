@@ -69,6 +69,15 @@ OIDC_STATIC_ASSERT(OIDC_JOSE_JWK_KTY_OCT == CJOSE_JWK_KTY_OCT, kty_oct);
  */
 apr_byte_t oidc_jose_ecdh_es_supported(void);
 
+/* jwk.c: an empty key, and the key identifier of one: the given one, or else a hash of key_params */
+oidc_jwk_t *oidc_jose_jwk_new(apr_pool_t *pool);
+apr_byte_t oidc_jose_jwk_set_or_generate_kid(apr_pool_t *pool, cjose_jwk_t *cjose_jwk, const char *s_kid,
+					     const char *key_params, int key_params_len, oidc_jose_error_t *err);
+
+/* jwk_pem.c: the key of the first certificate in the "x5c" member of a JWK, as a cjose key */
+apr_byte_t oidc_jose_jwk_pem_parse_x5c(apr_pool_t *pool, const oidc_json_t *json, cjose_jwk_t **jwk,
+				       oidc_jose_error_t *err);
+
 /* assemble an error report; the oidc_jose_error* macros in jose/jose.h expand to this */
 void _oidc_jose_error_set(oidc_jose_error_t *error, const char *source, const int line, const char *function,
 			  const char *fmt, ...);

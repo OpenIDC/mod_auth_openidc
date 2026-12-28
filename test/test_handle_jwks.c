@@ -58,7 +58,7 @@ START_TEST(test_handle_jwks_request_never_publishes_private_key) {
 
 	/* OIDCPublicKeyFiles does not accept a private key, so put one in the list of keys directly */
 	ck_assert_int_eq(
-	    oidc_jose_jwk_parse_pem_private_key(
+	    oidc_jose_jwk_pem_parse_private_key(
 		r->pool, "rsa-priv", apr_psprintf(r->pool, "%s/private.pem", oidc_test_srcdir()), &jwk, &err),
 	    TRUE);
 	APR_ARRAY_PUSH(cfg->public_keys, const oidc_jwk_t *) = jwk;

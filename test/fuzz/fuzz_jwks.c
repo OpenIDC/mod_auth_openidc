@@ -18,7 +18,7 @@
  * parsed as a set (oidc_jose_jwks_parse_json), a bare "kty" object as a single key
  * (oidc_jose_jwk_parse_json). That covers the per-kty material parsing in
  * jose/jwk.c -- RSA n/e/d, EC crv/x/y, oct k, the optional x5c certificate
- * chain and x5t thumbprints -- and the re-serialization and default-alg
+ * chain (jose/jwk_pem.c) and x5t thumbprints -- and the re-serialization and default-alg
  * helpers are run over every key that parsed, so the round trip is stressed
  * with whatever the parser accepted rather than only with what it rejects.
  */

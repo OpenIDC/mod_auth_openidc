@@ -348,11 +348,11 @@ START_TEST(test_proto_jwt_alg_for_key) {
 	oidc_jwk_t *rsa = NULL;
 	oidc_jwk_t *ec = NULL;
 
-	ck_assert_msg(oidc_jose_jwk_parse_pem_private_key(r->pool, "rsa-1",
+	ck_assert_msg(oidc_jose_jwk_pem_parse_private_key(r->pool, "rsa-1",
 							  apr_psprintf(r->pool, "%s/private.pem", oidc_test_srcdir()),
 							  &rsa, &err) == TRUE,
 		      "could not load RSA key: %s", oidc_jose_e2s(r->pool, err));
-	ck_assert_msg(oidc_jose_jwk_parse_pem_private_key(r->pool, "ec-1",
+	ck_assert_msg(oidc_jose_jwk_pem_parse_private_key(r->pool, "ec-1",
 							  apr_psprintf(r->pool, "%s/ecpriv.key", oidc_test_srcdir()),
 							  &ec, &err) == TRUE,
 		      "could not load EC key: %s", oidc_jose_e2s(r->pool, err));
@@ -420,7 +420,7 @@ static const char *e2e_rsa_public_jwk_json(request_rec *r, apr_byte_t altered) {
 	oidc_jose_error_t err;
 	oidc_jwk_t *jwk = NULL;
 	char *s_json = NULL;
-	ck_assert_int_eq(oidc_jose_jwk_parse_pem_public_key(
+	ck_assert_int_eq(oidc_jose_jwk_pem_parse_public_key(
 			     r->pool, NULL, apr_psprintf(r->pool, "%s/public.pem", oidc_test_srcdir()), &jwk, &err),
 			 TRUE);
 	ck_assert_int_eq(oidc_jose_jwk_to_json(r->pool, jwk, &s_json, &err), TRUE);
@@ -438,7 +438,7 @@ static const char *e2e_rsa_public_jwk_json(request_rec *r, apr_byte_t altered) {
 static oidc_jwt_t *e2e_rs256_jwt_without_kid(request_rec *r) {
 	oidc_jose_error_t err;
 	oidc_jwk_t *jwk = NULL;
-	ck_assert_int_eq(oidc_jose_jwk_parse_pem_private_key(
+	ck_assert_int_eq(oidc_jose_jwk_pem_parse_private_key(
 			     r->pool, NULL, apr_psprintf(r->pool, "%s/private.pem", oidc_test_srcdir()), &jwk, &err),
 			 TRUE);
 	oidc_jwt_t *jwt = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
@@ -514,7 +514,7 @@ END_TEST
 START_TEST(test_proto_jwt_verify_static_keys_without_jwks_uri) {
 	oidc_jose_error_t err;
 	oidc_jwk_t *jwk = NULL;
-	ck_assert_int_eq(oidc_jose_jwk_parse_pem_public_key(
+	ck_assert_int_eq(oidc_jose_jwk_pem_parse_public_key(
 			     r->pool, NULL, apr_psprintf(r->pool, "%s/public.pem", oidc_test_srcdir()), &jwk, &err),
 			 TRUE);
 	apr_hash_t *static_keys = apr_hash_make(r->pool);
