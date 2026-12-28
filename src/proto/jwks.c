@@ -154,8 +154,9 @@ static apr_byte_t oidc_proto_jwks_key_get(request_rec *r, oidc_jwt_t *jwt, const
  * get the keys from the (possibly cached) set of JWKs on the jwk_uri that corresponds with the key specified in the
  * header
  */
-apr_byte_t oidc_proto_jwks_uri_keys(request_rec *r, oidc_cfg_t *cfg, oidc_jwt_t *jwt, const oidc_jwks_uri_t *jwks_uri,
-				    int ssl_validate_server, apr_hash_t *keys, apr_byte_t *force_refresh) {
+apr_byte_t oidc_proto_jwks_uri_keys(request_rec *r, const oidc_cfg_t *cfg, oidc_jwt_t *jwt,
+				    const oidc_jwks_uri_t *jwks_uri, int ssl_validate_server, apr_hash_t *keys,
+				    apr_byte_t *force_refresh) {
 
 	oidc_json_t *j_jwks = NULL;
 

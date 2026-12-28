@@ -209,7 +209,7 @@ static oidc_json_t *oidc_metadata_client_registration_build(request_rec *r, cons
 	return data;
 }
 
-static apr_byte_t oidc_metadata_client_registration_send(request_rec *r, oidc_cfg_t *cfg,
+static apr_byte_t oidc_metadata_client_registration_send(request_rec *r, const oidc_cfg_t *cfg,
 							 const oidc_provider_t *provider, const oidc_json_t *data,
 							 char **response) {
 	/* Registration can use an RFC 8705 mTLS endpoint alias, too. */
@@ -219,7 +219,7 @@ static apr_byte_t oidc_metadata_client_registration_send(request_rec *r, oidc_cf
 	return oidc_http_post_json(r, oidc_cfg_provider_registration_endpoint_url_get(provider), data, &opts, response);
 }
 
-apr_byte_t oidc_metadata_client_register(request_rec *r, oidc_cfg_t *cfg, const oidc_provider_t *provider,
+apr_byte_t oidc_metadata_client_register(request_rec *r, const oidc_cfg_t *cfg, const oidc_provider_t *provider,
 					 oidc_json_t **j_client, char **response) {
 
 	oidc_json_t *data = oidc_metadata_client_registration_build(r, cfg, provider);
@@ -251,7 +251,7 @@ const char *oidc_metadata_client_file_path(request_rec *r, const char *issuer) {
  * see if we have client metadata and check its validity
  * if not, use OpenID Connect Client Registration to get it, check it and store it
  */
-apr_byte_t oidc_metadata_client_get(request_rec *r, oidc_cfg_t *cfg, const char *issuer,
+apr_byte_t oidc_metadata_client_get(request_rec *r, const oidc_cfg_t *cfg, const char *issuer,
 				    const oidc_provider_t *provider, oidc_json_t **j_client) {
 
 	/* get the full file path to the client metadata for this issuer */

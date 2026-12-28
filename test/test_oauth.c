@@ -40,7 +40,7 @@
 /* handle/oauth.c exports this as non-static but has no header declaration; the
  * metadata-retrieve tests below drive the helper directly to cover the
  * HTTP + JSON-decode branches */
-extern apr_byte_t oidc_oauth_metadata_provider_retrieve(request_rec *r, oidc_cfg_t *cfg, const char *issuer,
+extern apr_byte_t oidc_oauth_metadata_provider_retrieve(request_rec *r, const oidc_cfg_t *cfg, const char *issuer,
 							const char *url, oidc_json_t **j_metadata, char **response);
 
 /*

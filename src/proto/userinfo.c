@@ -51,7 +51,7 @@
  * parse a JWT response from the userinfo endpoint: at this point the response is not a JSON object
  * if the response is an encrypted and/or signed JWT, decrypt/verify it before validating it
  */
-static apr_byte_t oidc_proto_userinfo_response_jwt_parse(request_rec *r, oidc_cfg_t *cfg,
+static apr_byte_t oidc_proto_userinfo_response_jwt_parse(request_rec *r, const oidc_cfg_t *cfg,
 							 const oidc_provider_t *provider, char **response,
 							 oidc_json_t **claims, char **userinfo_jwt) {
 	apr_byte_t rv = FALSE;
@@ -155,9 +155,10 @@ static void oidc_proto_userinfo_composite_claims_warn(request_rec *r, const oidc
 /*
  * send the request to the userinfo endpoint
  */
-static apr_byte_t oidc_proto_userinfo_endpoint_call(request_rec *r, oidc_cfg_t *cfg, const oidc_provider_t *provider,
-						    const char *access_token, const char *dpop, char **response,
-						    long *response_code, apr_hash_t *response_hdrs) {
+static apr_byte_t oidc_proto_userinfo_endpoint_call(request_rec *r, const oidc_cfg_t *cfg,
+						    const oidc_provider_t *provider, const char *access_token,
+						    const char *dpop, char **response, long *response_code,
+						    apr_hash_t *response_hdrs) {
 
 	OIDC_METRICS_TIMING_START(r, cfg);
 
@@ -213,9 +214,9 @@ static apr_byte_t oidc_proto_userinfo_request_dpop_init(request_rec *r, const oi
 /*
  * call the userinfo endpoint and decode the response as either a JSON object or a JWT
  */
-static apr_byte_t oidc_proto_userinfo_response_resolve(request_rec *r, oidc_cfg_t *cfg, const oidc_provider_t *provider,
-						       const char *access_token, const char *dpop,
-						       apr_hash_t *response_hdrs, char **s_userinfo,
+static apr_byte_t oidc_proto_userinfo_response_resolve(request_rec *r, const oidc_cfg_t *cfg,
+						       const oidc_provider_t *provider, const char *access_token,
+						       const char *dpop, apr_hash_t *response_hdrs, char **s_userinfo,
 						       long *response_code, oidc_json_t **userinfo_claims,
 						       char **userinfo_jwt) {
 	if (oidc_proto_userinfo_endpoint_call(r, cfg, provider, access_token, dpop, s_userinfo, response_code,
@@ -261,7 +262,7 @@ static apr_byte_t oidc_proto_userinfo_request_validate_sub(request_rec *r, const
 /*
  * get claims from the OP UserInfo endpoint using the provided access_token
  */
-apr_byte_t oidc_proto_userinfo_request(request_rec *r, oidc_cfg_t *cfg, const oidc_provider_t *provider,
+apr_byte_t oidc_proto_userinfo_request(request_rec *r, const oidc_cfg_t *cfg, const oidc_provider_t *provider,
 				       const char *id_token_sub, const char *access_token,
 				       const char *access_token_type, char **s_userinfo, char **userinfo_jwt,
 				       oidc_json_t **userinfo_claims, long *response_code) {

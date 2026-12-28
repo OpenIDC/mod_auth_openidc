@@ -60,8 +60,8 @@
 /*
  * retrieve the OAuth 2.0 metadata discovery document from the specified URL
  */
-apr_byte_t oidc_oauth_metadata_provider_retrieve(request_rec *r, oidc_cfg_t *cfg, const char *issuer, const char *url,
-						 oidc_json_t **j_metadata, char **response) {
+apr_byte_t oidc_oauth_metadata_provider_retrieve(request_rec *r, const oidc_cfg_t *cfg, const char *issuer,
+						 const char *url, oidc_json_t **j_metadata, char **response) {
 
 	/* get provider metadata from the specified URL with the specified parameters */
 	oidc_http_options_t opts = oidc_http_options_short(r, cfg, oidc_cfg_oauth_ssl_validate_server_get(cfg));
@@ -573,8 +573,8 @@ static apr_byte_t oidc_oauth_introspection_active_is_valid(request_rec *r, const
 /*
  * validate the introspection response (active claim + expiry) and cache it on success
  */
-static apr_byte_t oidc_oauth_introspection_validate_and_cache(request_rec *r, oidc_cfg_t *c, const char *access_token,
-							      oidc_json_t *result) {
+static apr_byte_t oidc_oauth_introspection_validate_and_cache(request_rec *r, const oidc_cfg_t *c,
+							      const char *access_token, oidc_json_t *result) {
 	const oidc_json_t *active = oidc_json_object_get(result, OIDC_PROTO_ACTIVE);
 	apr_time_t cache_until = apr_time_now() + apr_time_from_sec(OIDC_OAUTH_CACHE_DEFAULT_EXPIRY_SECONDS);
 

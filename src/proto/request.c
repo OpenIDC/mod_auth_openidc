@@ -257,7 +257,7 @@ static void oidc_proto_request_auth_scope_set(request_rec *r, const struct oidc_
  * assemble all parameters that go into the authentication request; returns FALSE when the request must not be
  * sent, i.e. when the configured request object could not be added
  */
-apr_byte_t oidc_proto_request_auth_params_set(request_rec *r, oidc_cfg_t *cfg, const oidc_provider_t *provider,
+apr_byte_t oidc_proto_request_auth_params_set(request_rec *r, const oidc_cfg_t *cfg, const oidc_provider_t *provider,
 					      const oidc_proto_auth_request_t *request,
 					      const oidc_proto_state_t *proto_state, apr_table_t *params) {
 

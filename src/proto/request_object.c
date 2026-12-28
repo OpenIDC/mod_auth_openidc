@@ -166,7 +166,7 @@ static int oidc_proto_request_object_delete_from_request(void *rec, const char *
 /*
  * obtain the public key for a provider to encrypt the request object with
  */
-static apr_byte_t oidc_proto_request_object_encryption_jwk_by_type(request_rec *r, oidc_cfg_t *cfg,
+static apr_byte_t oidc_proto_request_object_encryption_jwk_by_type(request_rec *r, const oidc_cfg_t *cfg,
 								   const struct oidc_provider_t *provider, int key_type,
 								   oidc_jwk_t **jwk) {
 
@@ -330,7 +330,7 @@ static apr_byte_t oidc_proto_request_object_sign(request_rec *r, const oidc_cfg_
  * NB: signing_alg is only used to preserve the original (technically incorrect, but stable) error message that
  * references the signing algorithm rather than the encryption algorithm
  */
-static oidc_jwk_t *oidc_proto_request_object_encryption_jwk_get(request_rec *r, oidc_cfg_t *cfg,
+static oidc_jwk_t *oidc_proto_request_object_encryption_jwk_get(request_rec *r, const oidc_cfg_t *cfg,
 								const struct oidc_provider_t *provider,
 								const oidc_jwt_t *jwe, const char *signing_alg) {
 	oidc_jwk_t *ejwk = NULL;
@@ -356,8 +356,9 @@ static oidc_jwk_t *oidc_proto_request_object_encryption_jwk_get(request_rec *r, 
 /*
  * encrypt the (already serialized) signed request object into a JWE and return the compact serialization
  */
-static char *oidc_proto_request_object_encrypt(request_rec *r, oidc_cfg_t *cfg, const struct oidc_provider_t *provider,
-					       oidc_jwt_t *jwe, const char *cser, const char *signing_alg) {
+static char *oidc_proto_request_object_encrypt(request_rec *r, const oidc_cfg_t *cfg,
+					       const struct oidc_provider_t *provider, oidc_jwt_t *jwe,
+					       const char *cser, const char *signing_alg) {
 	oidc_jose_error_t err;
 	char *serialized = NULL;
 
@@ -387,7 +388,8 @@ static char *oidc_proto_request_object_encrypt(request_rec *r, oidc_cfg_t *cfg, 
 /*
  * generate a request object
  */
-static char *oidc_proto_request_object_create(request_rec *r, oidc_cfg_t *cfg, const struct oidc_provider_t *provider,
+static char *oidc_proto_request_object_create(request_rec *r, const oidc_cfg_t *cfg,
+					      const struct oidc_provider_t *provider,
 					      oidc_json_t *request_object_config, apr_table_t *params, int ttl) {
 
 	oidc_jose_error_t err;
@@ -464,9 +466,9 @@ out:
 /*
  * generate a request object and pass it by reference in the authorization request
  */
-static char *oidc_proto_request_uri_create(request_rec *r, oidc_cfg_t *cfg, const struct oidc_provider_t *provider,
-					   oidc_json_t *request_object_config, const char *redirect_uri,
-					   apr_table_t *params, int ttl) {
+static char *oidc_proto_request_uri_create(request_rec *r, const oidc_cfg_t *cfg,
+					   const struct oidc_provider_t *provider, oidc_json_t *request_object_config,
+					   const char *redirect_uri, apr_table_t *params, int ttl) {
 
 	oidc_debug(r, "enter");
 
@@ -505,8 +507,9 @@ static char *oidc_proto_request_uri_create(request_rec *r, oidc_cfg_t *cfg, cons
  * request object could not be added, in which case the authorization request must not be sent: it would go out
  * without the protection that the request object gives it, and without the parameters that were moved into it
  */
-apr_byte_t oidc_proto_request_object_param_add(request_rec *r, oidc_cfg_t *cfg, const struct oidc_provider_t *provider,
-					       const char *redirect_uri, apr_table_t *params) {
+apr_byte_t oidc_proto_request_object_param_add(request_rec *r, const oidc_cfg_t *cfg,
+					       const struct oidc_provider_t *provider, const char *redirect_uri,
+					       apr_table_t *params) {
 
 	apr_byte_t rv = FALSE;
 

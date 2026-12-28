@@ -139,7 +139,7 @@ static apr_byte_t oidc_metadata_jwks_is_valid(request_rec *r, const char *url, c
 /*
  * helper function to get the JWKs for the specified issuer
  */
-static apr_byte_t oidc_metadata_jwks_retrieve_and_cache(request_rec *r, oidc_cfg_t *cfg,
+static apr_byte_t oidc_metadata_jwks_retrieve_and_cache(request_rec *r, const oidc_cfg_t *cfg,
 							const oidc_jwks_uri_t *jwks_uri, int ssl_validate_server,
 							oidc_json_t **j_jwks) {
 
@@ -224,7 +224,7 @@ static apr_byte_t oidc_metadata_jwks_retrieve_and_cache(request_rec *r, oidc_cfg
 /*
  * return JWKs for the specified issuer
  */
-apr_byte_t oidc_metadata_jwks_get(request_rec *r, oidc_cfg_t *cfg, const oidc_jwks_uri_t *jwks_uri,
+apr_byte_t oidc_metadata_jwks_get(request_rec *r, const oidc_cfg_t *cfg, const oidc_jwks_uri_t *jwks_uri,
 				  int ssl_validate_server, oidc_json_t **j_jwks, apr_byte_t *refresh) {
 	char *value = NULL;
 	const char *url = jwks_uri->signed_uri ? jwks_uri->signed_uri : jwks_uri->uri;

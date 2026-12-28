@@ -190,8 +190,9 @@ static apr_hash_t *oidc_proto_jwt_verify_keys_merge(request_rec *r, apr_hash_t *
 /*
  * verify the signature on a JWT using the dynamically obtained and statically configured keys
  */
-apr_byte_t oidc_proto_jwt_verify(request_rec *r, oidc_cfg_t *cfg, oidc_jwt_t *jwt, const oidc_jwks_uri_t *jwks_uri,
-				 int ssl_validate_server, apr_hash_t *static_keys, const char *alg) {
+apr_byte_t oidc_proto_jwt_verify(request_rec *r, const oidc_cfg_t *cfg, oidc_jwt_t *jwt,
+				 const oidc_jwks_uri_t *jwks_uri, int ssl_validate_server, apr_hash_t *static_keys,
+				 const char *alg) {
 
 	oidc_jose_error_t err;
 	apr_hash_t *dynamic_keys = NULL;

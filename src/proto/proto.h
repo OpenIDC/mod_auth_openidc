@@ -168,12 +168,14 @@ apr_byte_t oidc_proto_idtoken_validate_nonce(request_rec *r, oidc_cfg_t *cfg, co
 					     const char *nonce, const oidc_jwt_t *jwt);
 
 // jwks.c
-apr_byte_t oidc_proto_jwks_uri_keys(request_rec *r, oidc_cfg_t *cfg, oidc_jwt_t *jwt, const oidc_jwks_uri_t *jwks_uri,
-				    int ssl_validate_server, apr_hash_t *keys, apr_byte_t *force_refresh);
+apr_byte_t oidc_proto_jwks_uri_keys(request_rec *r, const oidc_cfg_t *cfg, oidc_jwt_t *jwt,
+				    const oidc_jwks_uri_t *jwks_uri, int ssl_validate_server, apr_hash_t *keys,
+				    apr_byte_t *force_refresh);
 
 // jwt.c
-apr_byte_t oidc_proto_jwt_verify(request_rec *r, oidc_cfg_t *cfg, oidc_jwt_t *jwt, const oidc_jwks_uri_t *jwks_uri,
-				 int ssl_validate_server, apr_hash_t *symmetric_keys, const char *alg);
+apr_byte_t oidc_proto_jwt_verify(request_rec *r, const oidc_cfg_t *cfg, oidc_jwt_t *jwt,
+				 const oidc_jwks_uri_t *jwks_uri, int ssl_validate_server, apr_hash_t *symmetric_keys,
+				 const char *alg);
 apr_byte_t oidc_proto_jwt_validate(request_rec *r, oidc_jwt_t *jwt, const char *iss, apr_byte_t exp_is_mandatory,
 				   apr_byte_t iat_is_mandatory, int iat_slack);
 const char *oidc_proto_jwt_alg_for_key(const oidc_jwk_t *jwk, apr_byte_t use_psa_for_rsa);
@@ -198,8 +200,9 @@ int oidc_proto_return_www_authenticate(request_rec *r, const char *error, const 
 
 // request.c
 /* proto/request_object.c: add a JAR "request"/"request_uri" parameter to the authorization request */
-apr_byte_t oidc_proto_request_object_param_add(request_rec *r, oidc_cfg_t *cfg, const struct oidc_provider_t *provider,
-					       const char *redirect_uri, apr_table_t *params);
+apr_byte_t oidc_proto_request_object_param_add(request_rec *r, const oidc_cfg_t *cfg,
+					       const struct oidc_provider_t *provider, const char *redirect_uri,
+					       apr_table_t *params);
 
 /* Borrowed inputs for the authorization endpoint, alongside the protocol state saved for the callback. */
 typedef struct oidc_proto_auth_request_t {
@@ -212,7 +215,7 @@ typedef struct oidc_proto_auth_request_t {
 	const char *path_scope;
 } oidc_proto_auth_request_t;
 
-apr_byte_t oidc_proto_request_auth_params_set(request_rec *r, oidc_cfg_t *cfg, const oidc_provider_t *provider,
+apr_byte_t oidc_proto_request_auth_params_set(request_rec *r, const oidc_cfg_t *cfg, const oidc_provider_t *provider,
 					      const oidc_proto_auth_request_t *request,
 					      const oidc_proto_state_t *proto_state, apr_table_t *params);
 /* send the assembled parameters to the Pushed Authorization Request endpoint and redirect (RFC 9126) */
@@ -293,7 +296,7 @@ apr_byte_t oidc_proto_token_refresh_request(request_rec *r, oidc_cfg_t *cfg, con
 					    const char *rtoken, oidc_proto_token_response_t *tokens);
 
 // userinfo.c
-apr_byte_t oidc_proto_userinfo_request(request_rec *r, oidc_cfg_t *cfg, const oidc_provider_t *provider,
+apr_byte_t oidc_proto_userinfo_request(request_rec *r, const oidc_cfg_t *cfg, const oidc_provider_t *provider,
 				       const char *id_token_sub, const char *access_token,
 				       const char *access_token_type, char **s_userinfo, char **userinfo_jwt,
 				       oidc_json_t **userinfo_claims, long *response_code);
