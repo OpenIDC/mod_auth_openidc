@@ -174,51 +174,75 @@ size_t oidc_http_response_header(const char *buffer, size_t size, size_t nitems,
 				   curl_easy_strerror(_oidc_curl_rc));                                                 \
 	} while (0)
 
-#define OIDC_HTTP_CURL_SETOPT_SSL(r, curl, env_var_value, option, value)                                               \
+/* if the name of a libcurl constant is in the environment variable value, assign (=) or add (|=) it to the target */
+#define OIDC_HTTP_CURL_SSL_OPTION(r, env_var_value, target, op, value)                                                 \
 	do {                                                                                                           \
 		if (_oidc_strstr((env_var_value), #value) != NULL) {                                                   \
-			oidc_debug((r), "curl_easy_setopt(%s): %s (%ld)", #option, #value, (long)(value));             \
-			OIDC_HTTP_CURL_SETOPT((r), (curl), (option), (long)(value));                                   \
+			oidc_debug((r), "SSL option: %s (%ld)", #value, (long)(value));                                \
+			target op(unsigned long)(value);                                                               \
 		}                                                                                                      \
 	} while (0)
 
+/*
+ * get the values for CURLOPT_SSL_OPTIONS and CURLOPT_SSLVERSION from a string with the names of libcurl constants;
+ * libcurl replaces the previous value of an option when it is set again, so everything that is named has to be
+ * combined in one value: the CURLSSLOPT_* flags are bits, a TLS version is one minimum plus one maximum, both of
+ * them a number and not a bit, so the highest one named is used
+ */
+void oidc_http_curl_ssl_options_parse(request_rec *r, const char *env_var_value, long *ssl_options, long *ssl_version) {
+	unsigned long options = 0;
+	unsigned long version_min = 0;
+	unsigned long version_max = 0;
+#if LIBCURL_VERSION_NUM >= 0x071900
+	OIDC_HTTP_CURL_SSL_OPTION(r, env_var_value, options, |=, CURLSSLOPT_ALLOW_BEAST);
+#endif
+#if LIBCURL_VERSION_NUM >= 0x072c00
+	OIDC_HTTP_CURL_SSL_OPTION(r, env_var_value, options, |=, CURLSSLOPT_NO_REVOKE);
+#endif
+#if LIBCURL_VERSION_NUM >= 0x074400
+	OIDC_HTTP_CURL_SSL_OPTION(r, env_var_value, options, |=, CURLSSLOPT_NO_PARTIALCHAIN);
+#endif
+#if LIBCURL_VERSION_NUM >= 0x074600
+	OIDC_HTTP_CURL_SSL_OPTION(r, env_var_value, options, |=, CURLSSLOPT_REVOKE_BEST_EFFORT);
+#endif
+#if LIBCURL_VERSION_NUM >= 0x074700
+	OIDC_HTTP_CURL_SSL_OPTION(r, env_var_value, options, |=, CURLSSLOPT_NATIVE_CA);
+#endif
+#if LIBCURL_VERSION_NUM >= 0x072200
+	OIDC_HTTP_CURL_SSL_OPTION(r, env_var_value, version_min, =, CURL_SSLVERSION_TLSv1_0);
+	OIDC_HTTP_CURL_SSL_OPTION(r, env_var_value, version_min, =, CURL_SSLVERSION_TLSv1_1);
+	OIDC_HTTP_CURL_SSL_OPTION(r, env_var_value, version_min, =, CURL_SSLVERSION_TLSv1_2);
+#endif
+#if LIBCURL_VERSION_NUM >= 0x073400
+	OIDC_HTTP_CURL_SSL_OPTION(r, env_var_value, version_min, =, CURL_SSLVERSION_TLSv1_3);
+#endif
+#if LIBCURL_VERSION_NUM >= 0x073600
+	OIDC_HTTP_CURL_SSL_OPTION(r, env_var_value, version_max, =, CURL_SSLVERSION_MAX_TLSv1_0);
+	OIDC_HTTP_CURL_SSL_OPTION(r, env_var_value, version_max, =, CURL_SSLVERSION_MAX_TLSv1_1);
+	OIDC_HTTP_CURL_SSL_OPTION(r, env_var_value, version_max, =, CURL_SSLVERSION_MAX_TLSv1_2);
+	OIDC_HTTP_CURL_SSL_OPTION(r, env_var_value, version_max, =, CURL_SSLVERSION_MAX_TLSv1_3);
+#endif
+	*ssl_options = (long)options;
+	*ssl_version = (long)(version_min | version_max);
+}
+
 static void oidc_http_set_curl_ssl_options(request_rec *r, CURL *curl) {
 	const char *env_var_value = NULL;
+	long ssl_options = 0;
+	long ssl_version = 0;
 	if (r->subprocess_env != NULL)
 		env_var_value = apr_table_get(r->subprocess_env, OIDC_CURLOPT_SSL_OPTIONS_ENV_VAR_NAME);
 	if (env_var_value == NULL)
 		return;
 	oidc_debug(r, "SSL options environment variable %s=%s found", OIDC_CURLOPT_SSL_OPTIONS_ENV_VAR_NAME,
 		   env_var_value);
+	oidc_http_curl_ssl_options_parse(r, env_var_value, &ssl_options, &ssl_version);
 #if LIBCURL_VERSION_NUM >= 0x071900
-	OIDC_HTTP_CURL_SETOPT_SSL(r, curl, env_var_value, CURLOPT_SSL_OPTIONS, CURLSSLOPT_ALLOW_BEAST);
+	if (ssl_options != 0)
+		OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_SSL_OPTIONS, ssl_options);
 #endif
-#if LIBCURL_VERSION_NUM >= 0x072c00
-	OIDC_HTTP_CURL_SETOPT_SSL(r, curl, env_var_value, CURLOPT_SSL_OPTIONS, CURLSSLOPT_NO_REVOKE);
-#endif
-#if LIBCURL_VERSION_NUM >= 0x074400
-	OIDC_HTTP_CURL_SETOPT_SSL(r, curl, env_var_value, CURLOPT_SSL_OPTIONS, CURLSSLOPT_NO_PARTIALCHAIN);
-#endif
-#if LIBCURL_VERSION_NUM >= 0x074600
-	OIDC_HTTP_CURL_SETOPT_SSL(r, curl, env_var_value, CURLOPT_SSL_OPTIONS, CURLSSLOPT_REVOKE_BEST_EFFORT);
-#endif
-#if LIBCURL_VERSION_NUM >= 0x074700
-	OIDC_HTTP_CURL_SETOPT_SSL(r, curl, env_var_value, CURLOPT_SSL_OPTIONS, CURLSSLOPT_NATIVE_CA);
-#endif
-#if LIBCURL_VERSION_NUM >= 0x072200
-	OIDC_HTTP_CURL_SETOPT_SSL(r, curl, env_var_value, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_0);
-	OIDC_HTTP_CURL_SETOPT_SSL(r, curl, env_var_value, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_1);
-	OIDC_HTTP_CURL_SETOPT_SSL(r, curl, env_var_value, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_2);
-#endif
-#if LIBCURL_VERSION_NUM >= 0x073400
-	OIDC_HTTP_CURL_SETOPT_SSL(r, curl, env_var_value, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_3);
-#endif
-#if LIBCURL_VERSION_NUM >= 0x073600
-	OIDC_HTTP_CURL_SETOPT_SSL(r, curl, env_var_value, CURLOPT_SSLVERSION, CURL_SSLVERSION_MAX_TLSv1_0);
-	OIDC_HTTP_CURL_SETOPT_SSL(r, curl, env_var_value, CURLOPT_SSLVERSION, CURL_SSLVERSION_MAX_TLSv1_1);
-	OIDC_HTTP_CURL_SETOPT_SSL(r, curl, env_var_value, CURLOPT_SSLVERSION, CURL_SSLVERSION_MAX_TLSv1_2);
-	OIDC_HTTP_CURL_SETOPT_SSL(r, curl, env_var_value, CURLOPT_SSLVERSION, CURL_SSLVERSION_MAX_TLSv1_3);
-#endif
+	if (ssl_version != 0)
+		OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_SSLVERSION, ssl_version);
 }
 
 /*

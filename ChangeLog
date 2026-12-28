@@ -1,6 +1,9 @@
 12/28/2026
 - config: refuse a negative number in OIDCHTTPTimeoutLong and OIDCHTTPTimeoutShort at startup; -1 as the request timeout
   was taken for "not configured"
+- http: apply all of the options in the environment variable CURLOPT_SSL_OPTIONS; only the last TLS version and the
+  last CURLSSLOPT_* flag had effect, so that "CURL_SSLVERSION_TLSv1_3 CURL_SSLVERSION_MAX_TLSv1_3" set the maximum
+  but not the minimum and TLS 1.2 could still be negotiated
 
 12/27/2026
 - log a warning at startup for an OIDCRedirectURLsAllowed expression that looks like it allows redirects to other

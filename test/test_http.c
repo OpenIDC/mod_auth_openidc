@@ -1115,6 +1115,43 @@ START_TEST(test_interface_env_var_passthrough) {
 }
 END_TEST
 
+/* everything that is named in CURLOPT_SSL_OPTIONS ends up in the value, not only what comes last */
+START_TEST(test_curl_ssl_options_parse) {
+	request_rec *r = oidc_test_request_get();
+	long options = -1;
+	long version = -1;
+
+	oidc_http_curl_ssl_options_parse(r, "", &options, &version);
+	ck_assert_int_eq(options, 0);
+	ck_assert_int_eq(version, 0);
+
+#if LIBCURL_VERSION_NUM >= 0x074700
+	oidc_http_curl_ssl_options_parse(r, "CURLSSLOPT_NO_REVOKE CURLSSLOPT_NATIVE_CA", &options, &version);
+	ck_assert_int_eq(options, (long)CURLSSLOPT_NO_REVOKE | (long)CURLSSLOPT_NATIVE_CA);
+	ck_assert_int_eq(version, 0);
+#endif
+
+#if LIBCURL_VERSION_NUM >= 0x073600
+	/* the minimum survives a maximum, in either order */
+	oidc_http_curl_ssl_options_parse(r, "CURL_SSLVERSION_TLSv1_3 CURL_SSLVERSION_MAX_TLSv1_3", &options, &version);
+	ck_assert_int_eq(options, 0);
+	ck_assert_int_eq(version, (long)CURL_SSLVERSION_TLSv1_3 | (long)CURL_SSLVERSION_MAX_TLSv1_3);
+	oidc_http_curl_ssl_options_parse(r, "CURL_SSLVERSION_MAX_TLSv1_3 CURL_SSLVERSION_TLSv1_2", &options, &version);
+	ck_assert_int_eq(version, (long)CURL_SSLVERSION_TLSv1_2 | (long)CURL_SSLVERSION_MAX_TLSv1_3);
+
+	/* either one by itself */
+	oidc_http_curl_ssl_options_parse(r, "CURL_SSLVERSION_TLSv1_2", &options, &version);
+	ck_assert_int_eq(version, CURL_SSLVERSION_TLSv1_2);
+	oidc_http_curl_ssl_options_parse(r, "CURL_SSLVERSION_MAX_TLSv1_2", &options, &version);
+	ck_assert_int_eq(version, CURL_SSLVERSION_MAX_TLSv1_2);
+
+	/* versions are numbers, not bits: 1.1 and 1.2 do not add up to 1.3, the highest one is used */
+	oidc_http_curl_ssl_options_parse(r, "CURL_SSLVERSION_TLSv1_1 CURL_SSLVERSION_TLSv1_2", &options, &version);
+	ck_assert_int_eq(version, CURL_SSLVERSION_TLSv1_2);
+#endif
+}
+END_TEST
+
 START_TEST(test_http_options) {
 	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *cfg = oidc_test_cfg_get();
@@ -1843,6 +1880,7 @@ int main(void) {
 	tcase_add_test(curl_helpers, test_build_header_list_no_inputs);
 	tcase_add_test(curl_helpers, test_user_agent_defaults_and_override);
 	tcase_add_test(curl_helpers, test_interface_env_var_passthrough);
+	tcase_add_test(curl_helpers, test_curl_ssl_options_parse);
 
 	TCase *e2e = tcase_create("e2e_curl");
 	tcase_add_checked_fixture(e2e, oidc_test_setup, oidc_test_teardown);

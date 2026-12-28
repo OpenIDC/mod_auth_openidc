@@ -93,6 +93,9 @@ const char *oidc_http_user_agent(request_rec *r);
 /* oidc_http_log_redact_body() is declared in the public http/http.h */
 const char *oidc_http_log_redact_json(const request_rec *r, const char *data);
 
+/* get the values for CURLOPT_SSL_OPTIONS and CURLOPT_SSLVERSION, 0 for none, from the names of libcurl constants */
+void oidc_http_curl_ssl_options_parse(request_rec *r, const char *env_var_value, long *ssl_options, long *ssl_version);
+
 /* return the configured local interface (CURLOPT_INTERFACE) or NULL if unset */
 const char *oidc_http_interface(const request_rec *r);
 
