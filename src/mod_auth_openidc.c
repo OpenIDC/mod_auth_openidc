@@ -97,7 +97,7 @@ static int oidc_check_userid_openidc_existing_session(request_rec *r, oidc_cfg_t
  */
 static int oidc_check_userid_openidc(request_rec *r, oidc_cfg_t *cfg) {
 
-	OIDC_METRICS_TIMING_START(r, cfg);
+	const apr_time_t timing_start = oidc_metrics_timing_start(cfg);
 
 	if (oidc_util_url_redirect_uri(r, cfg) == NULL) {
 		oidc_error(r, "configuration error: the authentication type is set to \"" OIDC_AUTH_TYPE_OPENID_CONNECT
@@ -123,7 +123,7 @@ static int oidc_check_userid_openidc(request_rec *r, oidc_cfg_t *cfg) {
 	if (session->remote_user != NULL) {
 		int rc = oidc_check_userid_openidc_existing_session(r, cfg, session);
 		if (rc == OK) {
-			OIDC_METRICS_TIMING_ADD(r, cfg, OM_SESSION_VALID);
+			oidc_metrics_timing_stop(r, cfg, OM_SESSION_VALID, timing_start);
 		} else {
 			OIDC_METRICS_COUNTER_INC(r, cfg, OM_SESSION_ERROR_GENERAL);
 		}
@@ -165,7 +165,7 @@ static int oidc_check_mixed_userid_oauth(request_rec *r, oidc_cfg_t *cfg) {
 int oidc_fixups(request_rec *r) {
 	const oidc_cfg_t *cfg = ap_get_module_config(r->server->module_config, &auth_openidc_module);
 	if (oidc_content_enabled(r) == TRUE) {
-		OIDC_METRICS_TIMING_REQUEST_ADD(r, cfg, OM_MOD_AUTH_OPENIDC);
+		oidc_metrics_timing_request_stop(r, cfg, OM_MOD_AUTH_OPENIDC);
 		return OK;
 	}
 	return DECLINED;
@@ -179,7 +179,7 @@ int oidc_check_user_id(request_rec *r) {
 	oidc_cfg_t *cfg = ap_get_module_config(r->server->module_config, &auth_openidc_module);
 	int rv = DECLINED;
 
-	OIDC_METRICS_TIMING_REQUEST_START(r, cfg);
+	oidc_metrics_timing_request_start(r, cfg);
 
 	oidc_debug(r, "incoming request: \"%s?%s\", ap_is_initial_req(r)=%d", r->parsed_uri.path,
 		   oidc_http_log_redact_body(r, r->args), ap_is_initial_req(r));

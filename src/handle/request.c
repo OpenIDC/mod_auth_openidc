@@ -305,7 +305,7 @@ int oidc_request_authenticate_user(request_rec *r, oidc_cfg_t *cfg, const oidc_r
 	oidc_provider_t *provider = authn->provider;
 	int rc;
 
-	OIDC_METRICS_TIMING_START(r, cfg);
+	const apr_time_t timing_start = oidc_metrics_timing_start(cfg);
 
 	oidc_debug(r, "enter");
 
@@ -404,7 +404,7 @@ int oidc_request_authenticate_user(request_rec *r, oidc_cfg_t *cfg, const oidc_r
 	};
 	rc = oidc_request_auth(r, cfg, provider, &request, proto_state);
 
-	OIDC_METRICS_TIMING_ADD(r, cfg, OM_AUTHN_REQUEST);
+	oidc_metrics_timing_stop(r, cfg, OM_AUTHN_REQUEST, timing_start);
 
 	return rc;
 }

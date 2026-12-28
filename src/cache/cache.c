@@ -357,7 +357,7 @@ apr_byte_t oidc_cache_get(request_rec *r, const char *section, const char *key, 
 	if (oidc_cache_get_key(r, key, s_secret, encrypted, &s_key) == FALSE)
 		goto end;
 
-	OIDC_METRICS_TIMING_START(r, cfg);
+	const apr_time_t timing_start = oidc_metrics_timing_start(cfg);
 
 	/* get the value from the cache */
 	if (cfg->cache.impl->get(r, s_section, s_key, &cache_value) == FALSE)
@@ -374,7 +374,7 @@ apr_byte_t oidc_cache_get(request_rec *r, const char *section, const char *key, 
 			goto end;
 	}
 
-	OIDC_METRICS_TIMING_ADD(r, cfg, OM_CACHE_READ);
+	oidc_metrics_timing_stop(r, cfg, OM_CACHE_READ, timing_start);
 
 	rc = TRUE;
 
@@ -440,7 +440,7 @@ apr_byte_t oidc_cache_set(request_rec *r, const char *section, const char *key, 
 		value = encoded;
 	}
 
-	OIDC_METRICS_TIMING_START(r, cfg);
+	const apr_time_t timing_start = oidc_metrics_timing_start(cfg);
 
 	/* store the resulting value in the cache */
 	rc = cfg->cache.impl->set(r, s_section, s_key, value, expiry);
@@ -458,7 +458,7 @@ apr_byte_t oidc_cache_set(request_rec *r, const char *section, const char *key, 
 			rc = FALSE;
 	}
 
-	OIDC_METRICS_TIMING_ADD(r, cfg, OM_CACHE_WRITE);
+	oidc_metrics_timing_stop(r, cfg, OM_CACHE_WRITE, timing_start);
 
 end:
 

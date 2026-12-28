@@ -513,6 +513,50 @@ void oidc_metrics_timing_add(request_rec *r, oidc_metrics_timing_type_t type, ap
 }
 
 /*
+ * the moment that a timing starts at, for oidc_metrics_timing_stop: 0 when no metrics are collected, which saves
+ * asking for the time
+ */
+apr_time_t oidc_metrics_timing_start(const oidc_cfg_t *cfg) {
+	return (oidc_cfg_metrics_hook_data_get(cfg) != NULL) ? apr_time_now() : 0;
+}
+
+/*
+ * add the time that passed since start as a sample of a timing, when the class of that timing is collected
+ */
+void oidc_metrics_timing_stop(request_rec *r, const oidc_cfg_t *cfg, oidc_metrics_timing_type_t type,
+			      apr_time_t start) {
+	apr_hash_t *classes = oidc_cfg_metrics_hook_data_get(cfg);
+	if ((classes != NULL) &&
+	    (apr_hash_get(classes, _oidc_metrics_timings_info[type].class_name, APR_HASH_KEY_STRING) != NULL))
+		oidc_metrics_timing_add(r, type, apr_time_now() - start);
+}
+
+#define OIDC_METRICS_REQUEST_STATE_TIMER_KEY "oidc-metrics-request-timer"
+
+/*
+ * keep the moment that the handling of a request starts at in the state of that request, for a hook that runs later
+ */
+void oidc_metrics_timing_request_start(request_rec *r, const oidc_cfg_t *cfg) {
+	if (oidc_cfg_metrics_hook_data_get(cfg) != NULL)
+		oidc_util_request_state_set(r, OIDC_METRICS_REQUEST_STATE_TIMER_KEY,
+					    apr_psprintf(r->pool, "%" APR_TIME_T_FMT, apr_time_now()));
+}
+
+/*
+ * add the time since oidc_metrics_timing_request_start as a sample of a timing
+ */
+void oidc_metrics_timing_request_stop(request_rec *r, const oidc_cfg_t *cfg, oidc_metrics_timing_type_t type) {
+	apr_time_t start = 0;
+	if (oidc_cfg_metrics_hook_data_get(cfg) == NULL)
+		return;
+	start = _oidc_str_to_time(oidc_util_request_state_get(r, OIDC_METRICS_REQUEST_STATE_TIMER_KEY), -1);
+	if (start > -1)
+		oidc_metrics_timing_stop(r, cfg, type, start);
+	else
+		oidc_warn(r, "metrics: could not add timing because start timer was not found in request state");
+}
+
+/*
  * definitions for handler callbacks
  */
 

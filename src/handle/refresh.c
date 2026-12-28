@@ -282,7 +282,7 @@ static apr_byte_t oidc_refresh_token_grant_obtain_tokens(request_rec *r, const o
 
 	oidc_debug(r, "refreshing refresh_token: %s", oidc_http_log_mask_value(r, refresh_token));
 
-	OIDC_METRICS_TIMING_START(r, cfg);
+	const apr_time_t timing_start = oidc_metrics_timing_start(cfg);
 
 	/* refresh the tokens by calling the token endpoint */
 	if (oidc_proto_token_refresh_request(r, cfg, provider, refresh_token, tokens) == FALSE) {
@@ -305,7 +305,7 @@ static apr_byte_t oidc_refresh_token_grant_obtain_tokens(request_rec *r, const o
 		return FALSE;
 	}
 
-	OIDC_METRICS_TIMING_ADD(r, cfg, OM_PROVIDER_REFRESH);
+	oidc_metrics_timing_stop(r, cfg, OM_PROVIDER_REFRESH, timing_start);
 
 	/* cache the results for other callers */
 	oidc_refresh_token_cache_set(r, refresh_token, tokens, ts);

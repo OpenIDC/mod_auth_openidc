@@ -135,7 +135,7 @@ apr_byte_t oidc_metadata_provider_is_valid(request_rec *r, const oidc_cfg_t *cfg
 apr_byte_t oidc_metadata_provider_retrieve(request_rec *r, oidc_cfg_t *cfg, const char *issuer, const char *url,
 					   oidc_json_t **j_metadata, char **response) {
 
-	OIDC_METRICS_TIMING_START(r, cfg);
+	const apr_time_t timing_start = oidc_metrics_timing_start(cfg);
 
 	/* get provider metadata from the specified URL with the specified parameters */
 	oidc_http_options_t opts =
@@ -145,7 +145,7 @@ apr_byte_t oidc_metadata_provider_retrieve(request_rec *r, oidc_cfg_t *cfg, cons
 		return FALSE;
 	}
 
-	OIDC_METRICS_TIMING_ADD(r, cfg, OM_PROVIDER_METADATA);
+	oidc_metrics_timing_stop(r, cfg, OM_PROVIDER_METADATA, timing_start);
 
 	/* decode and see if it is not an error response somehow */
 	if (oidc_json_decode_and_check_error(r, *response, j_metadata) == FALSE) {

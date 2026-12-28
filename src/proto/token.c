@@ -77,7 +77,7 @@ static apr_byte_t oidc_proto_token_endpoint_call(request_rec *r, const oidc_cfg_
 						 const char *bearer_auth, const char *dpop, char **response,
 						 apr_hash_t *response_hdrs) {
 
-	OIDC_METRICS_TIMING_START(r, cfg);
+	const apr_time_t timing_start = oidc_metrics_timing_start(cfg);
 
 	oidc_http_options_t opts = oidc_http_options_long(r, cfg, oidc_cfg_provider_ssl_validate_server_get(provider));
 	oidc_http_options_client_cert(&opts, provider);
@@ -92,7 +92,7 @@ static apr_byte_t oidc_proto_token_endpoint_call(request_rec *r, const oidc_cfg_
 		return FALSE;
 	}
 
-	OIDC_METRICS_TIMING_ADD(r, cfg, OM_PROVIDER_TOKEN);
+	oidc_metrics_timing_stop(r, cfg, OM_PROVIDER_TOKEN, timing_start);
 
 	return TRUE;
 }

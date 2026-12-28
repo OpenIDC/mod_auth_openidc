@@ -175,7 +175,7 @@ int oidc_proto_request_auth_push(request_rec *r, const oidc_cfg_t *cfg, const st
 	if (oidc_proto_endpoint_auth(r, cfg, &auth, params, &basic_auth, &bearer_auth) == FALSE)
 		goto out;
 
-	OIDC_METRICS_TIMING_START(r, cfg);
+	const apr_time_t timing_start = oidc_metrics_timing_start(cfg);
 
 	oidc_http_options_t opts = oidc_http_options_long(r, cfg, oidc_cfg_provider_ssl_validate_server_get(provider));
 	oidc_http_options_client_cert(&opts, provider);
@@ -186,7 +186,7 @@ int oidc_proto_request_auth_push(request_rec *r, const oidc_cfg_t *cfg, const st
 		goto out;
 	}
 
-	OIDC_METRICS_TIMING_ADD(r, cfg, OM_PROVIDER_PAR);
+	oidc_metrics_timing_stop(r, cfg, OM_PROVIDER_PAR, timing_start);
 
 	/* check for errors, the response itself will have been logged already */
 	if (oidc_json_decode_and_check_error(r, response, &j_result) == FALSE) {

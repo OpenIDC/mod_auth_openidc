@@ -146,7 +146,7 @@ static apr_byte_t oidc_metadata_jwks_retrieve_and_cache(request_rec *r, const oi
 	char *response = NULL;
 	const char *url = (jwks_uri->signed_uri != NULL) ? jwks_uri->signed_uri : jwks_uri->uri;
 
-	OIDC_METRICS_TIMING_START(r, cfg);
+	const apr_time_t timing_start = oidc_metrics_timing_start(cfg);
 
 	/* get the JWKs from the specified URL with the specified parameters */
 	oidc_http_options_t opts = oidc_http_options_long(r, cfg, ssl_validate_server);
@@ -155,7 +155,7 @@ static apr_byte_t oidc_metadata_jwks_retrieve_and_cache(request_rec *r, const oi
 		return FALSE;
 	}
 
-	OIDC_METRICS_TIMING_ADD(r, cfg, OM_PROVIDER_JWKS);
+	oidc_metrics_timing_stop(r, cfg, OM_PROVIDER_JWKS, timing_start);
 
 	if ((jwks_uri->signed_uri != NULL) && (jwks_uri->jwk_list != NULL)) {
 

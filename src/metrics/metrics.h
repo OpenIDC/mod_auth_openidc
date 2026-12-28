@@ -43,6 +43,7 @@
 #ifndef _MOD_AUTH_OPENIDC_METRICS_H_
 #define _MOD_AUTH_OPENIDC_METRICS_H_
 
+#include "cfg/cfg.h"
 #include "const.h" // for the PACKAGE_* defines
 #include "util/request_state.h"
 #include <apr_hash.h>
@@ -94,41 +95,23 @@ extern const oidc_metrics_timing_info_t _oidc_metrics_timings_info[];
 
 void oidc_metrics_timing_add(request_rec *r, oidc_metrics_timing_type_t type, apr_time_t elapsed);
 
-#define OIDC_METRICS_TIMING_VAR apr_time_t _oidc_metrics_tstart = 0;
+/*
+ * Time something: take the start, and hand it back with the timing that it is a sample of.
+ *
+ *	const apr_time_t timing_start = oidc_metrics_timing_start(cfg);
+ *	...
+ *	oidc_metrics_timing_stop(r, cfg, OM_PROVIDER_TOKEN, timing_start);
+ *
+ * Without OIDCMetricsData neither asks for the time, and the sample is added only when the class of the timing is
+ * one that is collected.
+ */
+apr_time_t oidc_metrics_timing_start(const oidc_cfg_t *cfg);
+void oidc_metrics_timing_stop(request_rec *r, const oidc_cfg_t *cfg, oidc_metrics_timing_type_t type, apr_time_t start);
 
-#define OIDC_METRICS_TIMING_START(r, cfg)                                                                              \
-	OIDC_METRICS_TIMING_VAR                                                                                        \
-	if (oidc_cfg_metrics_hook_data_get(cfg) != NULL) {                                                             \
-		_oidc_metrics_tstart = apr_time_now();                                                                 \
-	}
-
-#define OIDC_METRICS_TIMING_ADD(r, cfg, type)                                                                          \
-	if (oidc_cfg_metrics_hook_data_get(cfg) != NULL) {                                                             \
-		if (apr_hash_get(oidc_cfg_metrics_hook_data_get(cfg), _oidc_metrics_timings_info[type].class_name,     \
-				 APR_HASH_KEY_STRING) != NULL) {                                                       \
-			oidc_metrics_timing_add(r, type, apr_time_now() - _oidc_metrics_tstart);                       \
-		}                                                                                                      \
-	}
-#define OIDC_METRICS_REQUEST_STATE_TIMER_KEY "oidc-metrics-request-timer"
-
-#define OIDC_METRICS_TIMING_REQUEST_START(r, cfg)                                                                      \
-	if (oidc_cfg_metrics_hook_data_get(cfg) != NULL) {                                                             \
-		oidc_util_request_state_set(r, OIDC_METRICS_REQUEST_STATE_TIMER_KEY,                                   \
-					    apr_psprintf(r->pool, "%" APR_TIME_T_FMT, apr_time_now()));                \
-	}
-
-#define OIDC_METRICS_TIMING_REQUEST_ADD(r, cfg, type)                                                                  \
-	OIDC_METRICS_TIMING_VAR                                                                                        \
-	if (oidc_cfg_metrics_hook_data_get(cfg) != NULL) {                                                             \
-		_oidc_metrics_tstart =                                                                                 \
-		    _oidc_str_to_time(oidc_util_request_state_get(r, OIDC_METRICS_REQUEST_STATE_TIMER_KEY), -1);       \
-		if (_oidc_metrics_tstart > -1) {                                                                       \
-			OIDC_METRICS_TIMING_ADD(r, cfg, type);                                                         \
-		} else {                                                                                               \
-			oidc_warn(r,                                                                                   \
-				  "metrics: could not add timing because start timer was not found in request state"); \
-		}                                                                                                      \
-	}
+/* the same over two hooks of one request: the start is kept in the state of the request; a stop without a start
+ * adds nothing and logs a warning */
+void oidc_metrics_timing_request_start(request_rec *r, const oidc_cfg_t *cfg);
+void oidc_metrics_timing_request_stop(request_rec *r, const oidc_cfg_t *cfg, oidc_metrics_timing_type_t type);
 
 // NB: order must match what is defined in metrics.c in array _oidc_metrics_counters_info
 /* Generate both counter enum values and metadata, preserving their index correspondence. */

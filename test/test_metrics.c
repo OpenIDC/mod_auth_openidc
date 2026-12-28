@@ -363,9 +363,9 @@ START_TEST(test_metrics_handle_request_with_samples) {
 	OIDC_METRICS_COUNTER_INC(r, cfg, OM_AUTHN_REQUEST_ERROR_URL);
 	OIDC_METRICS_COUNTER_INC_VALUE(r, cfg, OM_PROVIDER_HTTP_RESPONSE_CODE, "200");
 
-	OIDC_METRICS_TIMING_START(r, cfg);
+	const apr_time_t timing_start = oidc_metrics_timing_start(cfg);
 	apr_sleep(apr_time_from_msec(1));
-	OIDC_METRICS_TIMING_ADD(r, cfg, OM_PROVIDER_TOKEN);
+	oidc_metrics_timing_stop(r, cfg, OM_PROVIDER_TOKEN, timing_start);
 
 	r->args = "format=json&reset=true";
 	int rc = oidc_metrics_handle_request(r);
@@ -379,9 +379,9 @@ END_TEST
 
 static void e2e_force_metrics_flush(request_rec *r, oidc_cfg_t *cfg) {
 	OIDC_METRICS_COUNTER_INC(r, cfg, OM_AUTHN_REQUEST_ERROR_URL);
-	OIDC_METRICS_TIMING_START(r, cfg);
+	const apr_time_t timing_start = oidc_metrics_timing_start(cfg);
 	apr_sleep(apr_time_from_msec(1));
-	OIDC_METRICS_TIMING_ADD(r, cfg, OM_PROVIDER_TOKEN);
+	oidc_metrics_timing_stop(r, cfg, OM_PROVIDER_TOKEN, timing_start);
 	/* the thread first sleeps up to 100ms of randomized jitter, then one flush tick of
 	 * OIDC_METRICS_CACHE_STORAGE_INTERVAL (=100ms here); a fixed sleep races that on a
 	 * loaded builder, so poll the "internal" handler, which returns NOT_FOUND until the
@@ -573,9 +573,9 @@ START_TEST(test_metrics_handle_request_flushed_reset_timing) {
 	oidc_json_t *json = NULL;
 	e2e_metrics_setup_flushed(r);
 
-	OIDC_METRICS_TIMING_START(r, cfg);
+	const apr_time_t timing_start = oidc_metrics_timing_start(cfg);
 	apr_sleep(apr_time_from_msec(2));
-	OIDC_METRICS_TIMING_ADD(r, cfg, OM_PROVIDER_TOKEN);
+	oidc_metrics_timing_stop(r, cfg, OM_PROVIDER_TOKEN, timing_start);
 	oidc_json_t *timing =
 	    e2e_metrics_json_provider_token(r, metrics_json_wait_for(r, "\"provider.token\"", 5000), &json);
 	ck_assert_int_eq(oidc_json_integer_value(oidc_json_object_get(timing, "count")), 1);
@@ -722,9 +722,9 @@ START_TEST(test_metrics_flushed_twice_updates_entries) {
 		OIDC_METRICS_COUNTER_INC(r, cfg, OM_AUTHN_REQUEST_ERROR_URL);
 		OIDC_METRICS_COUNTER_INC_VALUE(r, cfg, OM_PROVIDER_HTTP_RESPONSE_CODE, "200");
 		OIDC_METRICS_COUNTER_INC_NAME_VALUE(r, cfg, OM_CLAIM_ID_TOKEN, "email", "alice@example.com");
-		OIDC_METRICS_TIMING_START(r, cfg);
+		const apr_time_t timing_start = oidc_metrics_timing_start(cfg);
 		apr_sleep(apr_time_from_msec(1));
-		OIDC_METRICS_TIMING_ADD(r, cfg, OM_PROVIDER_TOKEN);
+		oidc_metrics_timing_stop(r, cfg, OM_PROVIDER_TOKEN, timing_start);
 	}
 	ck_assert_ptr_nonnull(_oidc_strstr(metrics_json_wait_for(r, "\"200\"", 5000), "\"200\""));
 
@@ -736,9 +736,9 @@ START_TEST(test_metrics_flushed_twice_updates_entries) {
 		OIDC_METRICS_COUNTER_INC_VALUE(r, cfg, OM_PROVIDER_HTTP_RESPONSE_CODE, "200");
 		OIDC_METRICS_COUNTER_INC_VALUE(r, cfg, OM_PROVIDER_HTTP_RESPONSE_CODE, "404");
 		OIDC_METRICS_COUNTER_INC_NAME_VALUE(r, cfg, OM_CLAIM_ID_TOKEN, "email", "alice@example.com");
-		OIDC_METRICS_TIMING_START(r, cfg);
+		const apr_time_t timing_start = oidc_metrics_timing_start(cfg);
 		apr_sleep(apr_time_from_msec(1));
-		OIDC_METRICS_TIMING_ADD(r, cfg, OM_PROVIDER_TOKEN);
+		oidc_metrics_timing_stop(r, cfg, OM_PROVIDER_TOKEN, timing_start);
 	}
 	const char *body = metrics_json_wait_for(r, "\"404\"", 5000);
 	ck_assert_ptr_nonnull(body);
@@ -1061,6 +1061,55 @@ START_TEST(test_metrics_shm_size_env_out_of_bounds) {
 }
 END_TEST
 
+/* without OIDCMetricsData nothing asks for the time and nothing is kept or added, also when the subsystem was never
+ * set up; with it a timing starts at the time now */
+START_TEST(test_metrics_timing_start_without_and_with_metrics) {
+	request_rec *r = oidc_test_request_get();
+	const oidc_cfg_t *cfg = oidc_test_cfg_get();
+
+	ck_assert_msg(oidc_metrics_timing_start(cfg) == 0, "a timing started without OIDCMetricsData");
+	oidc_metrics_timing_stop(r, cfg, OM_PROVIDER_TOKEN, 0);
+	oidc_metrics_timing_request_start(r, cfg);
+	oidc_test_log_start(APLOG_WARNING);
+	oidc_metrics_timing_request_stop(r, cfg, OM_PROVIDER_TOKEN);
+	ck_assert_str_eq(oidc_test_log_errors_stop(), "");
+
+	metrics_subsystem_setup(r);
+	const apr_time_t before = apr_time_now();
+	const apr_time_t timing_start = oidc_metrics_timing_start(cfg);
+	ck_assert_msg((timing_start >= before) && (timing_start <= apr_time_now()),
+		      "a timing did not start at the time now");
+	metrics_subsystem_teardown(r);
+}
+END_TEST
+
+/* the timing of a request over two of its hooks: a stop that no start went before adds nothing and says so, and
+ * one after a start adds the time since as a sample; a timing of a class that is not collected is left out */
+START_TEST(test_metrics_timing_request) {
+	request_rec *r = oidc_test_request_get();
+	const oidc_cfg_t *cfg = oidc_test_cfg_get();
+	oidc_json_t *json = NULL;
+	e2e_metrics_setup_flushed(r);
+
+	oidc_test_log_start(APLOG_WARNING);
+	oidc_metrics_timing_request_stop(r, cfg, OM_PROVIDER_TOKEN);
+	ck_assert_ptr_nonnull(_oidc_strstr(oidc_test_log_errors_stop(), "start timer was not found"));
+
+	oidc_metrics_timing_request_start(r, cfg);
+	/* "authn" is not one of the classes that the fixture collects */
+	oidc_metrics_timing_request_stop(r, cfg, OM_AUTHN_REQUEST);
+	oidc_metrics_timing_request_stop(r, cfg, OM_PROVIDER_TOKEN);
+
+	const char *body = metrics_json_wait_for(r, "\"provider.token\"", 5000);
+	const oidc_json_t *timing = e2e_metrics_json_provider_token(r, body, &json);
+	ck_assert_int_eq(oidc_json_integer_value(oidc_json_object_get(timing, "count")), 1);
+	ck_assert_ptr_null(_oidc_strstr(body, "\"authn."));
+	oidc_json_decref(json);
+
+	e2e_metrics_teardown_flushed(r);
+}
+END_TEST
+
 /* a negative elapsed time is discarded; a sum overflow resets the timing entry */
 START_TEST(test_metrics_timing_negative_and_overflow) {
 	request_rec *r = oidc_test_request_get();
@@ -1091,9 +1140,9 @@ START_TEST(test_metrics_flushed_staggered_families) {
 	ck_assert_ptr_nonnull(metrics_json_wait_for(r, "connect", 5000));
 
 	/* round 2: timings only */
-	OIDC_METRICS_TIMING_START(r, cfg);
+	const apr_time_t timing_start = oidc_metrics_timing_start(cfg);
 	apr_sleep(apr_time_from_msec(1));
-	OIDC_METRICS_TIMING_ADD(r, cfg, OM_PROVIDER_TOKEN);
+	oidc_metrics_timing_stop(r, cfg, OM_PROVIDER_TOKEN, timing_start);
 	ck_assert_ptr_nonnull(metrics_json_wait_for(r, "token", 5000));
 
 	e2e_metrics_teardown_flushed(r);
@@ -1156,6 +1205,7 @@ int main(void) {
 	tcase_add_test(lifecycle, test_metrics_readiness_not_collected);
 	tcase_add_test(lifecycle, test_metrics_handle_request_format_unknown);
 	tcase_add_test(lifecycle, test_metrics_handle_request_with_samples);
+	tcase_add_test(lifecycle, test_metrics_timing_start_without_and_with_metrics);
 
 	TCase *flushed = tcase_create("flushed");
 	tcase_add_checked_fixture(flushed, oidc_test_setup, oidc_test_teardown);
@@ -1169,6 +1219,7 @@ int main(void) {
 	tcase_add_test(flushed, test_metrics_handle_request_flushed_json_default_no_reset);
 	tcase_add_test(flushed, test_metrics_handle_request_flushed_reset_nested_counter);
 	tcase_add_test(flushed, test_metrics_handle_request_flushed_reset_timing);
+	tcase_add_test(flushed, test_metrics_timing_request);
 	tcase_add_test(flushed, test_metrics_handle_request_flushed_counter_inc_twice_before_flush);
 	tcase_add_test(flushed, test_metrics_flushed_twice_updates_entries);
 	tcase_add_test(flushed, test_metrics_session_fallback_cookie_counts_saves_only);

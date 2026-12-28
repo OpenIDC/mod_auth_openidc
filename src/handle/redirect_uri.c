@@ -228,7 +228,7 @@ int oidc_redirect_uri_request(request_rec *r, oidc_cfg_t *cfg, oidc_session_t *s
 	const oidc_redirect_uri_dispatch_t *entry = NULL;
 	int rc = OK;
 
-	OIDC_METRICS_TIMING_START(r, cfg);
+	const apr_time_t timing_start = oidc_metrics_timing_start(cfg);
 
 	for (int i = 0; i < (int)(sizeof(_oidc_redirect_uri_dispatch) / sizeof(oidc_redirect_uri_dispatch_t)); i++) {
 
@@ -246,7 +246,7 @@ int oidc_redirect_uri_request(request_rec *r, oidc_cfg_t *cfg, oidc_session_t *s
 		rc = entry->handle ? entry->handle(r, cfg, session) : entry->handle_no_session(r, cfg);
 
 		if (entry->timing) {
-			OIDC_METRICS_TIMING_ADD(r, cfg, OM_AUTHN_RESPONSE);
+			oidc_metrics_timing_stop(r, cfg, OM_AUTHN_RESPONSE, timing_start);
 		}
 
 		return rc;
