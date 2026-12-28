@@ -124,55 +124,36 @@ static apr_byte_t oidc_proto_validate_code_response(request_rec *r, const char *
 	return TRUE;
 }
 
+static apr_byte_t oidc_proto_validate_response_param(request_rec *r, const char *requested_response_type,
+						     const char *type_token, const char *param_name,
+						     const char *param_value) {
+	if (oidc_util_spaced_string_contains(r->pool, requested_response_type, type_token)) {
+		if (param_value == NULL) {
+			oidc_error(
+			    r,
+			    "the requested response type was (%s) but the response does not contain a \"%s\" parameter",
+			    requested_response_type, param_name);
+			return FALSE;
+		}
+	} else if (param_value != NULL) {
+		oidc_error(r, "the requested response type was (%s) but the response contains a \"%s\" parameter",
+			   requested_response_type, param_name);
+		return FALSE;
+	}
+	return TRUE;
+}
+
 /*
  * validate the response parameters provided by the OP against the requested response type
  */
 static apr_byte_t oidc_proto_validate_response_type(request_rec *r, const char *requested_response_type,
 						    const char *code, const char *id_token, const char *access_token) {
-
-	if (oidc_util_spaced_string_contains(r->pool, requested_response_type, OIDC_PROTO_RESPONSE_TYPE_CODE)) {
-		if (code == NULL) {
-			oidc_error(
-			    r,
-			    "the requested response type was (%s) but the response does not contain a \"%s\" parameter",
-			    requested_response_type, OIDC_PROTO_CODE);
-			return FALSE;
-		}
-	} else if (code != NULL) {
-		oidc_error(r, "the requested response type was (%s) but the response contains a \"%s\" parameter",
-			   requested_response_type, OIDC_PROTO_CODE);
-		return FALSE;
-	}
-
-	if (oidc_util_spaced_string_contains(r->pool, requested_response_type, OIDC_PROTO_RESPONSE_TYPE_IDTOKEN)) {
-		if (id_token == NULL) {
-			oidc_error(r,
-				   "the requested response type was (%s) but the response does not contain an \"%s\" "
-				   "parameter",
-				   requested_response_type, OIDC_PROTO_ID_TOKEN);
-			return FALSE;
-		}
-	} else if (id_token != NULL) {
-		oidc_error(r, "the requested response type was (%s) but the response contains an \"%s\" parameter",
-			   requested_response_type, OIDC_PROTO_ID_TOKEN);
-		return FALSE;
-	}
-
-	if (oidc_util_spaced_string_contains(r->pool, requested_response_type, OIDC_PROTO_RESPONSE_TYPE_TOKEN)) {
-		if (access_token == NULL) {
-			oidc_error(r,
-				   "the requested response type was (%s) but the response does not contain an \"%s\" "
-				   "parameter",
-				   requested_response_type, OIDC_PROTO_ACCESS_TOKEN);
-			return FALSE;
-		}
-	} else if (access_token != NULL) {
-		oidc_error(r, "the requested response type was (%s) but the response contains an \"%s\" parameter",
-			   requested_response_type, OIDC_PROTO_ACCESS_TOKEN);
-		return FALSE;
-	}
-
-	return TRUE;
+	return oidc_proto_validate_response_param(r, requested_response_type, OIDC_PROTO_RESPONSE_TYPE_CODE,
+						  OIDC_PROTO_CODE, code) &&
+	       oidc_proto_validate_response_param(r, requested_response_type, OIDC_PROTO_RESPONSE_TYPE_IDTOKEN,
+						  OIDC_PROTO_ID_TOKEN, id_token) &&
+	       oidc_proto_validate_response_param(r, requested_response_type, OIDC_PROTO_RESPONSE_TYPE_TOKEN,
+						  OIDC_PROTO_ACCESS_TOKEN, access_token);
 }
 
 /*

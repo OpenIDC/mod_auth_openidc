@@ -404,6 +404,10 @@ static apr_byte_t oidc_response_match_state(request_rec *r, oidc_cfg_t *c, const
 	return (*provider != NULL);
 }
 
+typedef apr_byte_t (*oidc_response_flow_fn_t)(request_rec *r, oidc_cfg_t *c, const oidc_proto_state_t *proto_state,
+					      oidc_provider_t *provider, apr_table_t *params, const char *response_mode,
+					      oidc_jwt_t **jwt);
+
 /*
  * handle the different flows (hybrid, implicit, Authorization Code)
  */
@@ -411,30 +415,33 @@ static apr_byte_t oidc_response_flows(request_rec *r, oidc_cfg_t *c, const oidc_
 				      oidc_provider_t *provider, apr_table_t *params, const char *response_mode,
 				      oidc_jwt_t **jwt) {
 
-	apr_byte_t rc = FALSE;
+	static const struct {
+		const char *response_type;
+		oidc_response_flow_fn_t handle;
+	} flows[] = {
+	    {.response_type = OIDC_PROTO_RESPONSE_TYPE_CODE_IDTOKEN_TOKEN,
+	     .handle = oidc_proto_response_code_idtoken_token},
+	    {.response_type = OIDC_PROTO_RESPONSE_TYPE_CODE_IDTOKEN, .handle = oidc_proto_response_code_idtoken},
+	    {.response_type = OIDC_PROTO_RESPONSE_TYPE_CODE_TOKEN, .handle = oidc_proto_response_code_token},
+	    {.response_type = OIDC_PROTO_RESPONSE_TYPE_CODE, .handle = oidc_proto_response_code},
+	    {.response_type = OIDC_PROTO_RESPONSE_TYPE_IDTOKEN_TOKEN, .handle = oidc_proto_response_idtoken_token},
+	    {.response_type = OIDC_PROTO_RESPONSE_TYPE_IDTOKEN, .handle = oidc_proto_response_idtoken},
+	};
 
 	const char *requested_response_type = oidc_proto_state_get_response_type(proto_state);
+	apr_byte_t rc = FALSE;
+	apr_byte_t matched = FALSE;
 
-	/* handle the requested response type/mode */
-	if (oidc_util_spaced_string_equals(r->pool, requested_response_type,
-					   OIDC_PROTO_RESPONSE_TYPE_CODE_IDTOKEN_TOKEN)) {
-		rc = oidc_proto_response_code_idtoken_token(r, c, proto_state, provider, params, response_mode, jwt);
-	} else if (oidc_util_spaced_string_equals(r->pool, requested_response_type,
-						  OIDC_PROTO_RESPONSE_TYPE_CODE_IDTOKEN)) {
-		rc = oidc_proto_response_code_idtoken(r, c, proto_state, provider, params, response_mode, jwt);
-	} else if (oidc_util_spaced_string_equals(r->pool, requested_response_type,
-						  OIDC_PROTO_RESPONSE_TYPE_CODE_TOKEN)) {
-		rc = oidc_proto_response_code_token(r, c, proto_state, provider, params, response_mode, jwt);
-	} else if (oidc_util_spaced_string_equals(r->pool, requested_response_type, OIDC_PROTO_RESPONSE_TYPE_CODE)) {
-		rc = oidc_proto_response_code(r, c, proto_state, provider, params, response_mode, jwt);
-	} else if (oidc_util_spaced_string_equals(r->pool, requested_response_type,
-						  OIDC_PROTO_RESPONSE_TYPE_IDTOKEN_TOKEN)) {
-		rc = oidc_proto_response_idtoken_token(r, c, proto_state, provider, params, response_mode, jwt);
-	} else if (oidc_util_spaced_string_equals(r->pool, requested_response_type, OIDC_PROTO_RESPONSE_TYPE_IDTOKEN)) {
-		rc = oidc_proto_response_idtoken(r, c, proto_state, provider, params, response_mode, jwt);
-	} else {
-		oidc_error(r, "unsupported response type: \"%s\"", requested_response_type);
+	for (size_t i = 0; i < sizeof(flows) / sizeof(flows[0]); i++) {
+		if (oidc_util_spaced_string_equals(r->pool, requested_response_type, flows[i].response_type) == FALSE)
+			continue;
+		matched = TRUE;
+		rc = flows[i].handle(r, c, proto_state, provider, params, response_mode, jwt);
+		break;
 	}
+
+	if (matched == FALSE)
+		oidc_error(r, "unsupported response type: \"%s\"", requested_response_type);
 
 	if ((rc == FALSE) && (*jwt != NULL)) {
 		oidc_jose_jwt_destroy(*jwt);

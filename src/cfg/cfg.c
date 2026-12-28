@@ -149,33 +149,27 @@ const char *oidc_cfg_crypto_passphrase_secret2_get(const oidc_cfg_t *cfg) {
 	return cfg->crypto_passphrase.secret2;
 }
 
-/* Derive finalized passphrases once, before requests use them for JWE operations. */
-apr_byte_t oidc_cfg_passphrase_derive_keys(oidc_crypto_passphrase_t *cp) {
+static apr_byte_t oidc_cfg_passphrase_derive_one(apr_pool_t *pool, apr_hash_t *kdf_cache, const char *secret,
+						 unsigned char *derived_key, apr_byte_t *derived_key_set) {
 	/* an empty (non-NULL) secret is treated as "not configured", matching
 	 * oidc_util_key_symmetric_create()'s existing behavior for a client_secret */
-	if ((cp->secret1 != NULL) && (_oidc_strlen(cp->secret1) > 0) && (cp->derived_key1_set == FALSE)) {
-		if (oidc_util_key_derive_passphrase_key(cp->secret1, cp->derived_key1,
-							OIDC_CRYPTO_PASSPHRASE_DERIVED_KEY_LEN) == FALSE)
+	if ((secret == NULL) || (_oidc_strlen(secret) == 0) || (*derived_key_set != FALSE))
+		return TRUE;
+
+	const unsigned char *cached = (kdf_cache != NULL) ? apr_hash_get(kdf_cache, secret, APR_HASH_KEY_STRING) : NULL;
+	if (cached != NULL) {
+		_oidc_memcpy(derived_key, cached, OIDC_CRYPTO_PASSPHRASE_DERIVED_KEY_LEN);
+	} else {
+		if (oidc_util_key_derive_passphrase_key(secret, derived_key, OIDC_CRYPTO_PASSPHRASE_DERIVED_KEY_LEN) ==
+		    FALSE)
 			return FALSE;
-		cp->derived_key1_set = TRUE;
+		if (kdf_cache != NULL)
+			apr_hash_set(kdf_cache, apr_pstrdup(pool, secret), APR_HASH_KEY_STRING,
+				     apr_pmemdup(pool, derived_key, OIDC_CRYPTO_PASSPHRASE_DERIVED_KEY_LEN));
 	}
 
-	if ((cp->secret2 != NULL) && (_oidc_strlen(cp->secret2) > 0) && (cp->derived_key2_set == FALSE)) {
-		if (oidc_util_key_derive_passphrase_key(cp->secret2, cp->derived_key2,
-							OIDC_CRYPTO_PASSPHRASE_DERIVED_KEY_LEN) == FALSE)
-			return FALSE;
-		cp->derived_key2_set = TRUE;
-	}
-
+	*derived_key_set = TRUE;
 	return TRUE;
-}
-
-/*
- * thin wrapper around oidc_cfg_passphrase_derive_keys() for the passphrase embedded in a
- * server config; see that function for details
- */
-apr_byte_t oidc_cfg_crypto_passphrase_derive_keys(oidc_cfg_t *cfg) {
-	return oidc_cfg_passphrase_derive_keys(&cfg->crypto_passphrase);
 }
 
 /*
@@ -184,40 +178,23 @@ apr_byte_t oidc_cfg_crypto_passphrase_derive_keys(oidc_cfg_t *cfg) {
  */
 apr_byte_t oidc_cfg_passphrase_derive_keys_cached(apr_pool_t *pool, apr_hash_t *kdf_cache,
 						  oidc_crypto_passphrase_t *cp) {
-	const unsigned char *cached = NULL;
+	if (oidc_cfg_passphrase_derive_one(pool, kdf_cache, cp->secret1, cp->derived_key1, &cp->derived_key1_set) ==
+	    FALSE)
+		return FALSE;
+	return oidc_cfg_passphrase_derive_one(pool, kdf_cache, cp->secret2, cp->derived_key2, &cp->derived_key2_set);
+}
 
-	if (kdf_cache == NULL)
-		return oidc_cfg_passphrase_derive_keys(cp);
+/* Derive finalized passphrases once, before requests use them for JWE operations. */
+apr_byte_t oidc_cfg_passphrase_derive_keys(oidc_crypto_passphrase_t *cp) {
+	return oidc_cfg_passphrase_derive_keys_cached(NULL, NULL, cp);
+}
 
-	if ((cp->secret1 != NULL) && (_oidc_strlen(cp->secret1) > 0) && (cp->derived_key1_set == FALSE)) {
-		cached = apr_hash_get(kdf_cache, cp->secret1, APR_HASH_KEY_STRING);
-		if (cached != NULL) {
-			_oidc_memcpy(cp->derived_key1, cached, OIDC_CRYPTO_PASSPHRASE_DERIVED_KEY_LEN);
-		} else {
-			if (oidc_util_key_derive_passphrase_key(cp->secret1, cp->derived_key1,
-								OIDC_CRYPTO_PASSPHRASE_DERIVED_KEY_LEN) == FALSE)
-				return FALSE;
-			apr_hash_set(kdf_cache, apr_pstrdup(pool, cp->secret1), APR_HASH_KEY_STRING,
-				     apr_pmemdup(pool, cp->derived_key1, OIDC_CRYPTO_PASSPHRASE_DERIVED_KEY_LEN));
-		}
-		cp->derived_key1_set = TRUE;
-	}
-
-	if ((cp->secret2 != NULL) && (_oidc_strlen(cp->secret2) > 0) && (cp->derived_key2_set == FALSE)) {
-		cached = apr_hash_get(kdf_cache, cp->secret2, APR_HASH_KEY_STRING);
-		if (cached != NULL) {
-			_oidc_memcpy(cp->derived_key2, cached, OIDC_CRYPTO_PASSPHRASE_DERIVED_KEY_LEN);
-		} else {
-			if (oidc_util_key_derive_passphrase_key(cp->secret2, cp->derived_key2,
-								OIDC_CRYPTO_PASSPHRASE_DERIVED_KEY_LEN) == FALSE)
-				return FALSE;
-			apr_hash_set(kdf_cache, apr_pstrdup(pool, cp->secret2), APR_HASH_KEY_STRING,
-				     apr_pmemdup(pool, cp->derived_key2, OIDC_CRYPTO_PASSPHRASE_DERIVED_KEY_LEN));
-		}
-		cp->derived_key2_set = TRUE;
-	}
-
-	return TRUE;
+/*
+ * thin wrapper around oidc_cfg_passphrase_derive_keys() for the passphrase embedded in a
+ * server config; see that function for details
+ */
+apr_byte_t oidc_cfg_crypto_passphrase_derive_keys(oidc_cfg_t *cfg) {
+	return oidc_cfg_passphrase_derive_keys(&cfg->crypto_passphrase);
 }
 
 /*
