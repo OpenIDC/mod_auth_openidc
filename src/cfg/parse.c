@@ -47,6 +47,7 @@
 #include "util/util.h"
 #include <apr_file_io.h>
 #include <apr_strings.h>
+#include <limits.h>
 
 /* separators used in "flattened" string/option lists */
 #define OIDC_LIST_OPTIONS_START "["
@@ -798,14 +799,15 @@ const char *oidc_cfg_parse_http_timeout(apr_pool_t *pool, const char *arg1, cons
 	const char *rv = NULL;
 	const char *s = NULL;
 	char *p = NULL;
-	/* validate strictly rather than defaulting a typo silently to 0 (= an infinite curl timeout) */
+	/* validate strictly rather than defaulting a typo silently to 0 (= an infinite curl timeout);
+	 * a negative value is refused as well: -1 is how an unset timeout is marked, see the getters in cfg.c */
 	if (arg1) {
-		rv = oidc_cfg_parse_int(pool, arg1, &http_timeout->request_timeout);
+		rv = oidc_cfg_parse_int_min_max(pool, arg1, &http_timeout->request_timeout, 0, INT_MAX);
 		if (rv != NULL)
 			return rv;
 	}
 	if (arg2) {
-		rv = oidc_cfg_parse_int(pool, arg2, &http_timeout->connect_timeout);
+		rv = oidc_cfg_parse_int_min_max(pool, arg2, &http_timeout->connect_timeout, 0, INT_MAX);
 		if (rv != NULL)
 			return rv;
 	}
@@ -815,11 +817,11 @@ const char *oidc_cfg_parse_http_timeout(apr_pool_t *pool, const char *arg1, cons
 		if (p) {
 			*p = '\0';
 			p++;
-			rv = oidc_cfg_parse_int(pool, p, &http_timeout->retry_interval);
+			rv = oidc_cfg_parse_int_min_max(pool, p, &http_timeout->retry_interval, 0, INT_MAX);
 			if (rv != NULL)
 				return rv;
 		}
-		rv = oidc_cfg_parse_int(pool, s, &http_timeout->retries);
+		rv = oidc_cfg_parse_int_min_max(pool, s, &http_timeout->retries, 0, INT_MAX);
 		if (rv != NULL)
 			return rv;
 	}

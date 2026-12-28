@@ -1151,6 +1151,26 @@ START_TEST(test_cfg_parse_http_timeout) {
 	ck_assert_ptr_nonnull(oidc_cfg_parse_http_timeout(pool, "30x", NULL, NULL, &t));
 	ck_assert_ptr_nonnull(oidc_cfg_parse_http_timeout(pool, "9999999999999", NULL, NULL, &t));
 	ck_assert_int_eq(t.request_timeout, 42);
+
+	/* a negative value is refused in every position and leaves the field as it was: -1 marks an unset timeout */
+	t.connect_timeout = 2;
+	t.retries = 3;
+	t.retry_interval = 4;
+	ck_assert_ptr_nonnull(oidc_cfg_parse_http_timeout(pool, "-1", "3", "5:100", &t));
+	ck_assert_ptr_nonnull(oidc_cfg_parse_http_timeout(pool, NULL, "-1", NULL, &t));
+	ck_assert_ptr_nonnull(oidc_cfg_parse_http_timeout(pool, NULL, NULL, "-1", &t));
+	ck_assert_ptr_nonnull(oidc_cfg_parse_http_timeout(pool, NULL, NULL, "5:-1", &t));
+	ck_assert_int_eq(t.request_timeout, 42);
+	ck_assert_int_eq(t.connect_timeout, 2);
+	ck_assert_int_eq(t.retries, 3);
+	ck_assert_int_eq(t.retry_interval, 4);
+
+	/* 0 is still accepted */
+	ck_assert_ptr_null(oidc_cfg_parse_http_timeout(pool, "0", "0", "0:0", &t));
+	ck_assert_int_eq(t.request_timeout, 0);
+	ck_assert_int_eq(t.connect_timeout, 0);
+	ck_assert_int_eq(t.retries, 0);
+	ck_assert_int_eq(t.retry_interval, 0);
 }
 END_TEST
 

@@ -1,3 +1,7 @@
+12/28/2026
+- config: refuse a negative number in OIDCHTTPTimeoutLong and OIDCHTTPTimeoutShort at startup; -1 as the request timeout
+  was taken for "not configured"
+
 12/27/2026
 - log a warning at startup for an OIDCRedirectURLsAllowed expression that looks like it allows redirects to other
   hosts than intended: one that does not start with a "^", that does not mark where the hostname ends, that has a
