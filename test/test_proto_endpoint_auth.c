@@ -46,8 +46,6 @@
 #include "test_proto.h"
 
 START_TEST(test_proto_endpoint_auth_no_client_id) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	apr_table_t *params = apr_table_make(r->pool, 1);
 	char *basic = NULL;
 	char *bearer = NULL;
@@ -66,8 +64,6 @@ START_TEST(test_proto_endpoint_auth_no_client_id) {
 END_TEST
 
 START_TEST(test_proto_endpoint_auth_basic_and_post) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	apr_table_t *params = NULL;
 	char *basic = NULL;
 	char *bearer = NULL;
@@ -128,8 +124,6 @@ START_TEST(test_proto_endpoint_auth_basic_and_post) {
 END_TEST
 
 START_TEST(test_proto_endpoint_auth_bearer) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	apr_table_t *params = apr_table_make(r->pool, 1);
 	char *basic = NULL;
 	char *bearer = NULL;
@@ -153,8 +147,6 @@ START_TEST(test_proto_endpoint_auth_bearer) {
 END_TEST
 
 START_TEST(test_proto_endpoint_auth_mtls) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	apr_table_t *params = NULL;
 	char *basic = NULL;
 	char *bearer = NULL;
@@ -184,8 +176,6 @@ START_TEST(test_proto_endpoint_auth_mtls) {
 END_TEST
 
 START_TEST(test_proto_endpoint_auth_unknown_method) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	apr_table_t *params = apr_table_make(r->pool, 1);
 	char *basic = NULL;
 	char *bearer = NULL;
@@ -206,8 +196,6 @@ START_TEST(test_proto_endpoint_auth_unknown_method) {
 END_TEST
 
 START_TEST(test_proto_endpoint_auth_client_secret_jwt) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	apr_table_t *params = apr_table_make(r->pool, 2);
 	char *basic = NULL;
 	char *bearer = NULL;
@@ -260,7 +248,6 @@ END_TEST
 
 /* RFC 10070: a client assertion addressed to the issuer identifier is explicitly typed, any other is not */
 START_TEST(test_proto_endpoint_auth_client_assertion_typ) {
-	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	char *basic = NULL;
 	char *bearer = NULL;
@@ -313,8 +300,6 @@ START_TEST(test_proto_endpoint_auth_client_assertion_typ) {
 END_TEST
 
 START_TEST(test_proto_endpoint_auth_private_key_jwt_no_keys) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	apr_table_t *params = apr_table_make(r->pool, 1);
 	char *basic = NULL;
 	char *bearer = NULL;
@@ -333,7 +318,6 @@ START_TEST(test_proto_endpoint_auth_private_key_jwt_no_keys) {
 END_TEST
 
 START_TEST(test_proto_endpoint_auth_private_key_jwt_with_rsa_key) {
-	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
 	/* load test/private.pem so cfg->private_keys has an RSA key with kid "rsa-1" */
@@ -400,7 +384,6 @@ START_TEST(test_proto_endpoint_auth_private_key_jwt_with_rsa_key) {
 END_TEST
 
 START_TEST(test_proto_endpoint_auth_private_key_jwt_explicit_alg) {
-	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
 	/* load private.pem as above */
@@ -433,7 +416,6 @@ END_TEST
 /* a per-client signing key (client_keys) takes precedence over the module-wide configured
  * private keys (oidc_proto_endpoint_auth_pick_signing_key's client_keys != empty branch) */
 START_TEST(test_proto_endpoint_auth_private_key_jwt_client_keys) {
-	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
 	const char *dir = oidc_test_srcdir();
@@ -471,8 +453,6 @@ END_TEST
  * circuit yet still cannot be turned into an HMAC key: cjose_jwk_create_oct_spec rejects the
  * zero-length key, so oidc_proto_endpoint_auth_client_secret_jwt's jwk-creation-failed branch fires */
 START_TEST(test_proto_endpoint_auth_client_secret_jwt_empty_secret) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	apr_table_t *params = apr_table_make(r->pool, 2);
 	char *basic = NULL;
 	char *bearer = NULL;
@@ -492,7 +472,6 @@ END_TEST
  * matches since it has no "use" set) is picked, but oidc_jose_jwk_default_jws_alg has no default alg
  * for it, so private_key_jwt without an explicit token_endpoint_auth_alg must fail */
 START_TEST(test_proto_endpoint_auth_private_key_jwt_unsupported_key_type) {
-	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	oidc_jose_error_t err;
 
@@ -537,7 +516,6 @@ static int e2e_table_count(const apr_table_t *table, const char *key) {
  * it added before (never add a 2nd copy) and mint a fresh assertion: this is what allows a retry
  * (the DPoP nonce retry in oidc_proto_token_endpoint_request) to re-authenticate with a new jti */
 START_TEST(test_proto_endpoint_auth_idempotent) {
-	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
 	const char *dir = oidc_test_srcdir();
@@ -585,8 +563,6 @@ END_TEST
 /* a JWT that the module makes carries a jti, which it takes from random bytes: when there are none, no client
  * assertion and no DPoP proof is made, rather than one without the claim by which a server refuses it a second time */
 START_TEST(test_proto_fault_jwt_without_jti) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	apr_table_t *params = apr_table_make(r->pool, 2);
 	char *basic = NULL;
 	char *bearer = NULL;
@@ -649,8 +625,6 @@ static void test_proto_fault_dpop_sweep(request_rec *r, oidc_cfg_t *c, const cha
 
 /* the client assertions and the DPoP proof, when a library under the JOSE layer fails */
 START_TEST(test_proto_fault_jose) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	apr_table_t *params = apr_table_make(r->pool, 2);
 	char *basic = NULL;
 	char *bearer = NULL;

@@ -60,6 +60,11 @@
 static apr_pool_t *pool = NULL;
 static request_rec *request = NULL;
 
+/* the fixture as the tests see it, see util.h */
+request_rec *r = NULL;
+oidc_cfg_t *c = NULL;
+oidc_provider_t *provider = NULL;
+
 /* Cache PBKDF2 by secret across tests; direct KDF tests bypass this optimization. */
 #define OIDC_TEST_KDF_CACHE_MAX 32
 static struct {
@@ -224,6 +229,9 @@ void oidc_test_setup(void) {
 	oidc_test_main_state_set(AP_SQ_MS_RUN_MPM);
 	apr_pool_create(&pool, NULL);
 	request = oidc_test_request_init(pool);
+	r = request;
+	c = oidc_test_cfg_get();
+	provider = oidc_cfg_provider_get(c);
 }
 
 void oidc_test_teardown(void) {
@@ -236,6 +244,9 @@ void oidc_test_teardown(void) {
 	apr_terminate();
 	request = NULL;
 	pool = NULL;
+	r = NULL;
+	c = NULL;
+	provider = NULL;
 }
 
 char *oidc_test_mkdtemp(apr_pool_t *pool, const char *prefix) {

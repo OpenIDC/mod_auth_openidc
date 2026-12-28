@@ -30,8 +30,6 @@
 #include "test_handle.h"
 
 START_TEST(test_handle_legacy_open_redirect) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = ap_get_module_config(r->server->module_config, &auth_openidc_module);
 	char *err_str = NULL, *err_desc = NULL;
 
 	/* a same-host URL is allowed; a different-host URL is not */
@@ -83,8 +81,6 @@ START_TEST(test_handle_legacy_open_redirect) {
 END_TEST
 
 START_TEST(test_handle_mod_validate_redirect_url_backslash_relative) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	char *err_str = NULL, *err_desc = NULL;
 
 	/* a hostname-less URL whose only path is the empty string can't be
@@ -98,8 +94,6 @@ START_TEST(test_handle_mod_validate_redirect_url_backslash_relative) {
 END_TEST
 
 START_TEST(test_handle_mod_validate_redirect_url_allowed) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCRedirectURLsAllowed);
 	ck_assert_ptr_null(oidc_cmd_redirect_urls_allowed_set(cmd, NULL, "^https://[a-z]+\\.example\\.com/"));
 
@@ -121,8 +115,6 @@ START_TEST(test_handle_mod_validate_redirect_url_allowed) {
 END_TEST
 
 START_TEST(test_handle_mod_validate_redirect_url_edge_cases) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	char *err_str = NULL, *err_desc = NULL;
 
 	/* a NULL URL is rejected up front */
@@ -157,8 +149,6 @@ END_TEST
  * slash first, and the resulting "//evil.example.org/" parses as a URL with that hostname, so it is
  * the same-host check that refuses it */
 START_TEST(test_handle_mod_validate_redirect_url_slash_backslash) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	char *err_str = NULL;
 	char *err_desc = NULL;
 	ck_assert_int_eq(
@@ -174,8 +164,6 @@ END_TEST
  * hostname, but a browser strips the whitespace from the Location header and goes to that host; it is
  * refused, also when it matches OIDCRedirectURLsAllowed */
 START_TEST(test_handle_mod_validate_redirect_url_leading_whitespace) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	static const char *const urls[] = {" //evil.example.org/", "\t//evil.example.org/", " /\\evil.example.org/",
 					   " https://evil.example.org/", NULL};
 

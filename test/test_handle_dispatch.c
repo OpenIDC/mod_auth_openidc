@@ -37,8 +37,6 @@
  */
 
 START_TEST(test_handle_dispatch_jwks) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -60,8 +58,6 @@ END_TEST
 /* a request for the info hook is handled as one, with the session checks that come with it, also when it
  * names a request that is served without a session as well: the content handler serves "info" first */
 START_TEST(test_handle_dispatch_info_takes_precedence) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 	r->method_number = M_GET;
@@ -92,8 +88,6 @@ END_TEST
  */
 
 START_TEST(test_handle_dispatch_request_uri) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -107,8 +101,6 @@ START_TEST(test_handle_dispatch_request_uri) {
 END_TEST
 
 START_TEST(test_handle_dispatch_remove_at_cache) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -130,8 +122,6 @@ START_TEST(test_handle_dispatch_remove_at_cache) {
 END_TEST
 
 START_TEST(test_handle_dispatch_revoke_session) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -152,8 +142,6 @@ START_TEST(test_handle_dispatch_revoke_session) {
 END_TEST
 
 START_TEST(test_handle_dispatch_dpop) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -172,8 +160,6 @@ START_TEST(test_handle_dispatch_dpop) {
 END_TEST
 
 START_TEST(test_handle_dispatch_info_no_session_returns_unauthorized) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -190,8 +176,6 @@ START_TEST(test_handle_dispatch_info_no_session_returns_unauthorized) {
 END_TEST
 
 START_TEST(test_handle_dispatch_unknown_args_returns_500) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -208,8 +192,6 @@ START_TEST(test_handle_dispatch_unknown_args_returns_500) {
 END_TEST
 
 START_TEST(test_handle_dispatch_empty_args_routes_to_implicit_flow) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -235,8 +217,6 @@ START_TEST(test_handle_dispatch_empty_args_routes_to_implicit_flow) {
 END_TEST
 
 START_TEST(test_handle_dispatch_logout_takes_precedence_over_post_authn) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -255,9 +235,6 @@ END_TEST
 /* drive an authorization response, a bare error response and a discovery response
  * through the redirect-URI dispatch table (rather than calling the handlers directly) */
 START_TEST(test_handle_dispatch_response_and_discovery) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 
 	/* 1: a complete code-flow authorization response through the dispatcher */
@@ -306,8 +283,6 @@ END_TEST
 /* a healthy session copies its id_token claims, userinfo claims and scope into the
  * request state and passes the id_token payload/serialized forms as app info */
 START_TEST(test_handle_dispatch_existing_session_passes_tokens) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
@@ -341,8 +316,6 @@ START_TEST(test_handle_dispatch_existing_session_passes_tokens) {
 END_TEST
 
 START_TEST(test_handle_dispatch_info_happy_sets_authn_header) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
@@ -366,8 +339,6 @@ END_TEST
 /* the session that the info hook retains for the content handler is released with the request when that
  * handler does not run, here because the request is refused: it was leaked, once for every such request */
 START_TEST(test_handle_info_retained_session_is_released_with_the_request) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	apr_pool_t *pool = NULL;
 

@@ -120,8 +120,6 @@ static void _authz_assert_specs_are(request_rec *r, const char *line, ...) {
 
 /* quoting and escape sequences: a line means what it meant when it was split after it was evaluated */
 START_TEST(test_handle_authz_specs_quoting) {
-	request_rec *r = oidc_test_request_get();
-
 	_authz_assert_specs_are(r, "sub:a sub:b", "sub:a", "sub:b", NULL);
 	_authz_assert_specs_are(r, "  sub:a \t sub:b  ", "sub:a", "sub:b", NULL);
 	_authz_assert_specs_are(r, "\"name:Hans Jones\" 'dept:Human Resources' sub:a", "name:Hans Jones",
@@ -162,8 +160,6 @@ END_TEST
 
 /* what a variable holds is part of the specification that it is written in */
 START_TEST(test_handle_authz_specs_variables) {
-	request_rec *r = oidc_test_request_get();
-
 	apr_table_set(r->headers_in, "X-Dept", "sales");
 	_authz_assert_specs_are(r, "\"dept:%{HTTP:X-Dept}\" sub:a", "dept:sales", "sub:a", NULL);
 	_authz_assert_specs_are(r, "dept:%{HTTP:X-Dept} sub:a", "dept:sales", "sub:a", NULL);
@@ -204,7 +200,6 @@ END_TEST
 /* a line whose variables hold no whitespace, quote or backslash is evaluated to the words that it was split into
  * before */
 START_TEST(test_handle_authz_specs_as_before) {
-	request_rec *r = oidc_test_request_get();
 	static const char *const lines[] = {
 	    "sub:user42",
 	    "\"email~^alice@example\\\\.com$\"",
@@ -295,7 +290,6 @@ static const char *_authz_random_line(request_rec *r, unsigned int *seed, const 
 
 /* the same for lines that are made up of the characters that tell specifications apart */
 START_TEST(test_handle_authz_specs_random) {
-	request_rec *r = oidc_test_request_get();
 	unsigned int seed = 20261209;
 	const void *parsed = NULL;
 	int compared = 0;
@@ -323,7 +317,6 @@ END_TEST
 
 /* a claim is matched against the specifications, and a line that cannot be parsed or evaluated matches nothing */
 START_TEST(test_handle_authz_specs_match) {
-	request_rec *r = oidc_test_request_get();
 	const void *parsed = NULL;
 	oidc_json_t *claims = NULL;
 	r->user = "dummy";
@@ -368,7 +361,6 @@ START_TEST(test_handle_authz_specs_match) {
 END_TEST
 
 START_TEST(test_handle_legacy_authz_worker) {
-	request_rec *r = oidc_test_request_get();
 	r->user = "dummy";
 
 	const char *claims = "{"
@@ -455,7 +447,6 @@ END_TEST
 
 /* a line that is denied is added to OIDC_AUTHZ_ERROR, for an error document to tell what was required */
 START_TEST(test_handle_authz_error_env) {
-	request_rec *r = oidc_test_request_get();
 	r->user = "dummy";
 	oidc_json_t *json = json_pack("{s:s}", "sub", "alice");
 
@@ -477,7 +468,6 @@ END_TEST
  * rest of the value that "Require claim iss:https://..." asks for; when the claim that the spec names is there,
  * it alone decides */
 START_TEST(test_handle_authz_claim_name_cannot_take_over_value) {
-	request_rec *r = oidc_test_request_get();
 	oidc_json_t *json = NULL;
 	r->user = "dummy";
 
@@ -538,7 +528,6 @@ END_TEST
  */
 
 START_TEST(test_handle_authz_24_claim_granted_from_idtoken) {
-	request_rec *r = oidc_test_request_get();
 	r->user = apr_pstrdup(r->pool, "alice");
 	/* seed an id_token in the request state so merge_claims has something to evaluate */
 	oidc_json_t *id_token = json_pack("{s:s}", "sub", "alice");
@@ -554,7 +543,6 @@ END_TEST
 /* Require claims_expr: the jq expression evaluates to true against the
  * claims merged from the request state */
 START_TEST(test_handle_authz_24_claims_expr_granted) {
-	request_rec *r = oidc_test_request_get();
 	r->user = apr_pstrdup(r->pool, "alice");
 	oidc_json_t *id_token = json_pack("{s:s,s:[s,s]}", "sub", "alice", "groups", "users", "admins");
 	oidc_util_request_state_json_set(r, OIDC_REQUEST_STATE_KEY_IDTOKEN, id_token);
@@ -569,7 +557,6 @@ END_TEST
 
 /* Require claims_expr: a jq expression that does not evaluate to true denies */
 START_TEST(test_handle_authz_24_claims_expr_denied) {
-	request_rec *r = oidc_test_request_get();
 	r->user = apr_pstrdup(r->pool, "alice");
 	oidc_json_t *id_token = json_pack("{s:s}", "sub", "alice");
 	oidc_util_request_state_json_set(r, OIDC_REQUEST_STATE_KEY_IDTOKEN, id_token);
@@ -582,7 +569,6 @@ END_TEST
 #endif
 
 START_TEST(test_handle_authz_24_anonymous_unauth_pass) {
-	request_rec *r = oidc_test_request_get();
 	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
 
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCUnAuthAction);
@@ -595,7 +581,6 @@ START_TEST(test_handle_authz_24_anonymous_unauth_pass) {
 END_TEST
 
 START_TEST(test_handle_authz_24_anonymous_skip_via_discovery_state) {
-	request_rec *r = oidc_test_request_get();
 	r->user = apr_pstrdup(r->pool, "");
 	/* discovery state set => skip_to_content_handler short-circuits to GRANTED */
 	oidc_util_request_state_set(r, OIDC_REQUEST_STATE_KEY_DISCOVERY, "1");
@@ -606,7 +591,6 @@ START_TEST(test_handle_authz_24_anonymous_skip_via_discovery_state) {
 END_TEST
 
 START_TEST(test_handle_authz_24_anonymous_options_method) {
-	request_rec *r = oidc_test_request_get();
 	r->user = apr_pstrdup(r->pool, "");
 	r->method_number = M_OPTIONS;
 
@@ -624,7 +608,6 @@ START_TEST(test_handle_authz_24_anonymous_skip_via_each_state) {
 					   OIDC_REQUEST_STATE_KEY_AUTHN_PRESERVE, OIDC_REQUEST_STATE_KEY_HTTP,
 					   OIDC_REQUEST_STATE_KEY_HTML};
 	for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
-		request_rec *r = oidc_test_request_get();
 		r->user = apr_pstrdup(r->pool, "");
 		oidc_util_request_state_set(r, keys[i], "1");
 		ck_assert_msg(oidc_authz_24_checker_claim(r, "claim sub:nobody", NULL) == AUTHZ_GRANTED,
@@ -635,7 +618,6 @@ START_TEST(test_handle_authz_24_anonymous_skip_via_each_state) {
 END_TEST
 
 START_TEST(test_handle_authz_24_anonymous_without_skip_not_granted) {
-	request_rec *r = oidc_test_request_get();
 	r->user = apr_pstrdup(r->pool, "");
 
 	ck_assert_int_ne(oidc_authz_24_checker_claim(r, "claim sub:nobody", NULL), AUTHZ_GRANTED);
@@ -644,7 +626,6 @@ END_TEST
 
 /* OIDCUnAuthAction pass is about anonymous requests: an authenticated user still has to match the claims */
 START_TEST(test_handle_authz_24_authenticated_unauth_pass_still_checks_claims) {
-	request_rec *r = oidc_test_request_get();
 	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCUnAuthAction);
 	ck_assert_ptr_null(oidc_cmd_dir_unauth_action_set(cmd, dir_cfg, "pass", NULL));
@@ -660,7 +641,6 @@ START_TEST(test_handle_authz_24_authenticated_unauth_pass_still_checks_claims) {
 END_TEST
 
 START_TEST(test_handle_authz_24_oauth20_denied) {
-	request_rec *r = oidc_test_request_get();
 	r->user = apr_pstrdup(r->pool, "alice");
 	/* setting r->ap_auth_type doesn't influence ap_auth_type(r) in the fixture
 	 * (that reads from core_dir_config), so we just verify the worker denies
@@ -673,7 +653,6 @@ START_TEST(test_handle_authz_24_oauth20_denied) {
 END_TEST
 
 START_TEST(test_handle_authz_24_oauth20_sets_bearer_scope_error) {
-	request_rec *r = oidc_test_request_get();
 	r->user = apr_pstrdup(r->pool, "alice");
 	/* oidc_test_set_auth_type actually drives ap_auth_type(r), unlike r->ap_auth_type
 	 * in this fixture, so this reaches the OAuth20-specific denial branch in
@@ -691,7 +670,6 @@ START_TEST(test_handle_authz_24_oauth20_sets_bearer_scope_error) {
 END_TEST
 
 START_TEST(test_handle_authz_24_unautz_authenticate_redirects) {
-	request_rec *r = oidc_test_request_get();
 	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
 	r->user = apr_pstrdup(r->pool, "alice");
 	r->ap_auth_type = apr_pstrdup(r->pool, OIDC_AUTH_TYPE_OPENID_CONNECT);
@@ -719,7 +697,6 @@ START_TEST(test_handle_authz_24_unautz_authenticate_redirects) {
 END_TEST
 
 START_TEST(test_handle_authz_24_unautz_authenticate_xhr_denied_401) {
-	request_rec *r = oidc_test_request_get();
 	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
 	r->user = apr_pstrdup(r->pool, "alice");
 	r->ap_auth_type = apr_pstrdup(r->pool, OIDC_AUTH_TYPE_OPENID_CONNECT);
@@ -740,7 +717,6 @@ START_TEST(test_handle_authz_24_unautz_authenticate_xhr_denied_401) {
 END_TEST
 
 START_TEST(test_handle_authz_24_unautz_authenticate_expr_bypasses_xhr_check) {
-	request_rec *r = oidc_test_request_get();
 	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
 	r->user = apr_pstrdup(r->pool, "alice");
 	r->ap_auth_type = apr_pstrdup(r->pool, OIDC_AUTH_TYPE_OPENID_CONNECT);
@@ -767,7 +743,6 @@ START_TEST(test_handle_authz_24_unautz_authenticate_expr_bypasses_xhr_check) {
 END_TEST
 
 START_TEST(test_handle_authz_24_oidc_unautz_return_401) {
-	request_rec *r = oidc_test_request_get();
 	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
 	r->user = apr_pstrdup(r->pool, "alice");
 	r->ap_auth_type = apr_pstrdup(r->pool, OIDC_AUTH_TYPE_OPENID_CONNECT);
@@ -781,7 +756,6 @@ START_TEST(test_handle_authz_24_oidc_unautz_return_401) {
 END_TEST
 
 START_TEST(test_handle_authz_24_oidc_unautz_return_302) {
-	request_rec *r = oidc_test_request_get();
 	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
 	r->user = apr_pstrdup(r->pool, "alice");
 	r->ap_auth_type = apr_pstrdup(r->pool, OIDC_AUTH_TYPE_OPENID_CONNECT);
@@ -802,7 +776,6 @@ END_TEST
 /* with OIDCMetadataDir the provider is chosen on the discovery page that the content handler sends, so the
  * request is let through to it, with an empty user */
 START_TEST(test_handle_authz_24_unautz_authenticate_discovery) {
-	request_rec *r = oidc_test_request_get();
 	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
 	r->user = apr_pstrdup(r->pool, "alice");
 	r->ap_auth_type = apr_pstrdup(r->pool, OIDC_AUTH_TYPE_OPENID_CONNECT);
@@ -819,8 +792,6 @@ END_TEST
 
 /* a step-up authentication request that cannot be made, here for want of the provider's metadata, is denied */
 START_TEST(test_handle_authz_24_unautz_authenticate_fails) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
 	r->user = apr_pstrdup(r->pool, "alice");
 	r->ap_auth_type = apr_pstrdup(r->pool, OIDC_AUTH_TYPE_OPENID_CONNECT);

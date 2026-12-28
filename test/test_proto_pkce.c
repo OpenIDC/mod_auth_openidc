@@ -46,7 +46,6 @@
 #include "test_proto.h"
 
 START_TEST(test_proto_pkce_plain_and_s256) {
-	request_rec *r = oidc_test_request_get();
 	char *state_plain = NULL;
 	char *challenge_plain = NULL;
 	char *verifier_plain = NULL;

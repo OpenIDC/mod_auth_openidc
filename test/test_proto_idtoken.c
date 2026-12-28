@@ -46,8 +46,6 @@
 #include "test_proto.h"
 
 START_TEST(test_proto_validate_access_token) {
-	request_rec *r = oidc_test_request_get();
-
 	// from http://openid.net/specs/openid-connect-core-1_0.html#id_token-tokenExample
 	// A.3  Example using response_type=id_token token
 	const char *s = "eyJraWQiOiIxZTlnZGs3IiwiYWxnIjoiUlMyNTYifQ.ewogIml"
@@ -74,8 +72,6 @@ START_TEST(test_proto_validate_access_token) {
 END_TEST
 
 START_TEST(test_proto_validate_code) {
-	request_rec *r = oidc_test_request_get();
-
 	// from http://openid.net/specs/openid-connect-core-1_0.html#code-id_tokenExample
 	// A.4 Example using response_type=code id_token
 	const char *s = "eyJraWQiOiIxZTlnZGs3IiwiYWxnIjoiUlMyNTYifQ.ewogIml"
@@ -102,9 +98,6 @@ START_TEST(test_proto_validate_code) {
 END_TEST
 
 START_TEST(test_proto_validate_nonce) {
-	request_rec *r = oidc_test_request_get();
-
-	oidc_cfg_t *c = ap_get_module_config(r->server->module_config, &auth_openidc_module);
 	const char *nonce = "avSk7S69G4kEE8Km4bPiOjrfChHt6nO4Z397Lp_bQnc,";
 
 	/*
@@ -171,8 +164,6 @@ static oidc_cache_t e2e_replay_cache = {"replay-failure",     1,   NULL, NULL, e
 /* nonce replay detection fails OPEN: a cache read or write error is logged but must not break a
  * login whose nonce is otherwise valid (the deliberate availability-over-strictness choice) */
 START_TEST(test_proto_validate_nonce_cache_errors_fail_open) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_cache_t *old_impl = (oidc_cache_t *)c->cache.impl;
 	oidc_jwt_t *jwt = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
 
@@ -244,9 +235,6 @@ static char *proto_unsigned_idtoken(request_rec *r, const char *sub, const char 
  * that its "alg" asks for, also when debug logging is off: the "alg" was only read from the header as an argument
  * of a debug log call, which is not evaluated then, so that A128KW and A192KW only worked with LogLevel debug */
 START_TEST(test_proto_idtoken_parse_symmetric_encryption_without_debug_logging) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const char *secret = "idtoken-a128kw-secret-long-enough-1";
 	static const char *const algs[] = {"A128KW", "A192KW", "A256KW"};
 	const int level = r->server->log.level;
@@ -284,9 +272,6 @@ START_TEST(test_proto_idtoken_parse_symmetric_encryption_without_debug_logging) 
 END_TEST
 
 START_TEST(test_proto_idtoken_parse_alg_none) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_jwt_t *jwt = NULL;
 	char *s = NULL;
 
@@ -328,9 +313,6 @@ START_TEST(test_proto_idtoken_parse_alg_none) {
 END_TEST
 
 START_TEST(test_proto_idtoken_parse_error_paths) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_jwt_t *jwt = NULL;
 	const char *secret = "idtoken-parse-secret-long-enough-1";
 
@@ -372,9 +354,6 @@ END_TEST
 /* what an id_token says about itself is checked when it is parsed: who issued it, unless OIDCValidateIssuer is
  * Off, for whom, when, within OIDCIDTokenIatSlack (600 seconds by default), and until when it is valid */
 START_TEST(test_proto_idtoken_parse_claims) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const char *secret = "idtoken-claims-secret-long-enough-1";
 	const char *iss = "https://idp.example.com";
 	oidc_jwt_t *jwt = NULL;
@@ -414,7 +393,6 @@ START_TEST(test_proto_idtoken_parse_claims) {
 END_TEST
 
 START_TEST(test_proto_validate_hash_error_paths) {
-	request_rec *r = oidc_test_request_get();
 	oidc_jwt_t *jwt = NULL;
 
 	/* an at_hash that does not match the access token hash must fail; "YWJjZA" decodes
@@ -482,8 +460,6 @@ static oidc_jwt_payload_t make_payload(oidc_json_t *claims) {
 }
 
 START_TEST(test_proto_idtoken_validate_aud_string_match) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_json_t *claims = json_pack("{s:s}", "aud", "client_id");
 	oidc_jwt_payload_t p = make_payload(claims);
 	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, oidc_cfg_provider_get(c), &p), TRUE);
@@ -492,8 +468,6 @@ START_TEST(test_proto_idtoken_validate_aud_string_match) {
 END_TEST
 
 START_TEST(test_proto_idtoken_validate_aud_string_mismatch) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_json_t *claims = json_pack("{s:s}", "aud", "different_client");
 	oidc_jwt_payload_t p = make_payload(claims);
 	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, oidc_cfg_provider_get(c), &p), FALSE);
@@ -502,8 +476,6 @@ START_TEST(test_proto_idtoken_validate_aud_string_mismatch) {
 END_TEST
 
 START_TEST(test_proto_idtoken_validate_aud_array_with_client_id) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	/* azp is present here so the multi-aud SHOULD warning doesn't fire as a hard error */
 	oidc_json_t *claims = json_pack("{s:[s,s],s:s}", "aud", "other-rp", "client_id", "azp", "client_id");
 	oidc_jwt_payload_t p = make_payload(claims);
@@ -513,8 +485,6 @@ START_TEST(test_proto_idtoken_validate_aud_array_with_client_id) {
 END_TEST
 
 START_TEST(test_proto_idtoken_validate_aud_array_without_client_id) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_json_t *claims = json_pack("{s:[s,s]}", "aud", "other-rp", "yet-another");
 	oidc_jwt_payload_t p = make_payload(claims);
 	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, oidc_cfg_provider_get(c), &p), FALSE);
@@ -523,8 +493,6 @@ START_TEST(test_proto_idtoken_validate_aud_array_without_client_id) {
 END_TEST
 
 START_TEST(test_proto_idtoken_validate_aud_missing) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_json_t *claims = json_pack("{s:s}", "sub", "alice");
 	oidc_jwt_payload_t p = make_payload(claims);
 	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, oidc_cfg_provider_get(c), &p), FALSE);
@@ -533,8 +501,6 @@ START_TEST(test_proto_idtoken_validate_aud_missing) {
 END_TEST
 
 START_TEST(test_proto_idtoken_validate_aud_wrong_type) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_json_t *claims = json_pack("{s:i}", "aud", 42);
 	oidc_jwt_payload_t p = make_payload(claims);
 	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, oidc_cfg_provider_get(c), &p), FALSE);
@@ -553,8 +519,6 @@ static void set_provider_aud_values(request_rec *r, oidc_provider_t *provider, c
 }
 
 START_TEST(test_proto_idtoken_validate_aud_values_string_special_at) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	set_provider_aud_values(r, oidc_cfg_provider_get(c), "@", "https://api.example.com");
 	/* a single-valued aud matching the client_id via the "@" special value */
 	oidc_json_t *claims = json_pack("{s:s}", "aud", "client_id");
@@ -565,8 +529,6 @@ START_TEST(test_proto_idtoken_validate_aud_values_string_special_at) {
 END_TEST
 
 START_TEST(test_proto_idtoken_validate_aud_values_string_no_match) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	set_provider_aud_values(r, oidc_cfg_provider_get(c), "@", "https://api.example.com");
 	oidc_json_t *claims = json_pack("{s:s}", "aud", "https://untrusted.example.com");
 	oidc_jwt_payload_t p = make_payload(claims);
@@ -576,8 +538,6 @@ START_TEST(test_proto_idtoken_validate_aud_values_string_no_match) {
 END_TEST
 
 START_TEST(test_proto_idtoken_validate_aud_values_array_exhaustive_match) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	set_provider_aud_values(r, oidc_cfg_provider_get(c), "@", "https://api.example.com");
 	/* every configured value present in the aud array and no extra values */
 	oidc_json_t *claims =
@@ -589,8 +549,6 @@ START_TEST(test_proto_idtoken_validate_aud_values_array_exhaustive_match) {
 END_TEST
 
 START_TEST(test_proto_idtoken_validate_aud_values_array_missing_configured) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	set_provider_aud_values(r, oidc_cfg_provider_get(c), "@", "https://api.example.com");
 	/* the configured https://api.example.com value is not present in the aud array */
 	oidc_json_t *claims = json_pack("{s:[s],s:s}", "aud", "client_id", "azp", "client_id");
@@ -601,8 +559,6 @@ START_TEST(test_proto_idtoken_validate_aud_values_array_missing_configured) {
 END_TEST
 
 START_TEST(test_proto_idtoken_validate_aud_values_array_untrusted_extra) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	set_provider_aud_values(r, oidc_cfg_provider_get(c), "@", NULL);
 	/* all configured values are present but the aud array carries an unknown extra value */
 	oidc_json_t *claims =
@@ -614,8 +570,6 @@ START_TEST(test_proto_idtoken_validate_aud_values_array_untrusted_extra) {
 END_TEST
 
 START_TEST(test_proto_idtoken_validate_azp_mismatch) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	/* aud is valid (matches client_id), but azp claims a different party */
 	oidc_json_t *claims = json_pack("{s:s,s:s}", "aud", "client_id", "azp", "evil-rp");
 	oidc_jwt_payload_t p = make_payload(claims);

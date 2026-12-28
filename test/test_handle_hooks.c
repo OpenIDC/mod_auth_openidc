@@ -30,7 +30,6 @@
 #include "test_handle.h"
 
 START_TEST(test_handle_mod_check_user_id_unauth_action_407) {
-	request_rec *r = oidc_test_request_get();
 	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCUnAuthAction);
 	ck_assert_ptr_null(oidc_cmd_dir_unauth_action_set(cmd, dir_cfg, "407", NULL));
@@ -42,8 +41,6 @@ END_TEST
 
 /* the authentication hook declines without an AuthType and dispatches oauth20 */
 START_TEST(test_handle_mod_check_user_id_authtype_variants) {
-	request_rec *r = oidc_test_request_get();
-
 	/* an AuthType this module does not own is declined */
 	oidc_test_set_auth_type("Basic");
 	ck_assert_int_eq(oidc_check_user_id(r), DECLINED);
@@ -65,8 +62,6 @@ END_TEST
  */
 
 START_TEST(test_handle_check_user_id_subrequest_does_not_recycle_user) {
-	request_rec *r = oidc_test_request_get();
-
 	/* neither a user authenticated by another module or configuration, nor the empty user set
 	 * by an anonymous "pass" location, may satisfy this location's authentication on a sub-request
 	 * (r->main set) or an internally-redirected request (r->prev set); without a session of its
@@ -94,8 +89,6 @@ START_TEST(test_handle_check_user_id_subrequest_does_not_recycle_user) {
 END_TEST
 
 START_TEST(test_handle_check_user_id_unauthenticated_redirects_to_op) {
-	request_rec *r = oidc_test_request_get();
-
 	/* oidc_handle_unauthenticated_user rejects non-auth-capable requests up-front
 	 * with 401; setting Accept to a wildcard takes the request through the
 	 * authentication dispatch => 302 to the authorization_endpoint */
@@ -119,8 +112,6 @@ END_TEST
  * being sent off to the OP
  */
 START_TEST(test_handle_check_user_id_redirect_uri) {
-	request_rec *r = oidc_test_request_get();
-
 	/* the fixture's OIDCRedirectURI is https://www.example.com/protected/ */
 	ck_assert_int_eq(apr_uri_parse(r->pool, "https://www.example.com/protected/?jwks=1", &r->parsed_uri),
 			 APR_SUCCESS);
@@ -139,8 +130,6 @@ START_TEST(test_handle_check_user_id_redirect_uri) {
 END_TEST
 
 START_TEST(test_handle_check_user_id_unauthenticated_not_auth_capable) {
-	request_rec *r = oidc_test_request_get();
-
 	/* without a wildcard Accept and without OIDCUnAuthExpr the request is not
 	 * considered auth-capable (likely an XHR-style call) => 401 instead of 302 */
 	int rc = oidc_check_user_id(r);
@@ -149,9 +138,6 @@ START_TEST(test_handle_check_user_id_unauthenticated_not_auth_capable) {
 END_TEST
 
 START_TEST(test_handle_check_user_id_existing_session) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-
 	/* build and persist a session under a known uuid, then inject the matching
 	 * session cookie into r->headers_in so the second oidc_session_load (inside
 	 * oidc_check_user_id) finds it in the shm cache and resumes it */
@@ -181,9 +167,6 @@ START_TEST(test_handle_check_user_id_existing_session) {
 END_TEST
 
 START_TEST(test_handle_check_user_id_existing_session_expired) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-
 	/* same setup but session_expires is already in the past => the
 	 * oidc_check_max_session_duration helper short-circuits to a re-authentication
 	 * (302 to OP) when the request is auth-capable */
@@ -213,8 +196,6 @@ START_TEST(test_handle_check_user_id_existing_session_expired) {
 END_TEST
 
 START_TEST(test_handle_check_user_id_unauth_action_pass) {
-	request_rec *r = oidc_test_request_get();
-
 	/* OIDCUnAuthAction "pass" => no session + no redirect, just set r->user="" and OK */
 	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
 	cmd_parms *cmd = oidc_test_cmd_get("OIDCUnAuthAction");
@@ -228,8 +209,6 @@ START_TEST(test_handle_check_user_id_unauth_action_pass) {
 END_TEST
 
 START_TEST(test_handle_check_user_id_unauth_action_return_401) {
-	request_rec *r = oidc_test_request_get();
-
 	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
 	cmd_parms *cmd = oidc_test_cmd_get("OIDCUnAuthAction");
 	ck_assert_ptr_null(oidc_cmd_dir_unauth_action_set(cmd, dir_cfg, "401", NULL));
@@ -240,8 +219,6 @@ START_TEST(test_handle_check_user_id_unauth_action_return_401) {
 END_TEST
 
 START_TEST(test_handle_check_user_id_unauth_action_return_410) {
-	request_rec *r = oidc_test_request_get();
-
 	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
 	cmd_parms *cmd = oidc_test_cmd_get("OIDCUnAuthAction");
 	ck_assert_ptr_null(oidc_cmd_dir_unauth_action_set(cmd, dir_cfg, "410", NULL));
@@ -252,8 +229,6 @@ START_TEST(test_handle_check_user_id_unauth_action_return_410) {
 END_TEST
 
 START_TEST(test_handle_check_user_id_oauth_mixed_options) {
-	request_rec *r = oidc_test_request_get();
-
 	/* AuthType auth-openidc + an OPTIONS request with no bearer token:
 	 * oidc_check_mixed_userid_oauth short-circuits to OK with an empty user */
 	oidc_test_set_auth_type(OIDC_AUTH_TYPE_OPENID_BOTH);
@@ -266,8 +241,6 @@ START_TEST(test_handle_check_user_id_oauth_mixed_options) {
 END_TEST
 
 START_TEST(test_handle_check_user_id_oauth_mixed_browser_fallback) {
-	request_rec *r = oidc_test_request_get();
-
 	/* AuthType auth-openidc, no bearer token and not OPTIONS: the mixed handler
 	 * falls back to the OIDC browser flow => 302 to the OP for an auth-capable
 	 * request */
@@ -280,8 +253,6 @@ START_TEST(test_handle_check_user_id_oauth_mixed_browser_fallback) {
 END_TEST
 
 START_TEST(test_handle_check_user_id_oauth_mixed_bearer) {
-	request_rec *r = oidc_test_request_get();
-
 	/* a bearer token routes the mixed handler to the OAuth resource-server path
 	 * (oidc_oauth_check_userid); with no token validation configured it is
 	 * rejected => 401 */
@@ -294,8 +265,6 @@ START_TEST(test_handle_check_user_id_oauth_mixed_bearer) {
 END_TEST
 
 START_TEST(test_handle_fixups_enabled) {
-	request_rec *r = oidc_test_request_get();
-
 	/* with the module enabled (AuthType openid-connect) the fixups hook runs the
 	 * metrics timing and returns OK */
 	ck_assert_int_eq(oidc_fixups(r), OK);

@@ -62,9 +62,6 @@ static oidc_jwt_t *e2e_make_jwt_for_kid(apr_pool_t *pool, const char *alg, const
 }
 
 START_TEST(test_proto_jwks_uri_keys_kid_match) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-
 	const char *jwks =
 	    "{\"keys\":[{\"kty\":\"oct\",\"kid\":\"k1\",\"use\":\"sig\",\"k\":\"AAECAwQFBgcICQoLDA0ODw\"}]}";
 	oidc_test_http_response_t resp = {.status_code = 200, .content_type = "application/json", .body = jwks};
@@ -91,9 +88,6 @@ END_TEST
 
 /* The second lookup must use the process-local JWK selection cache after the server stops. */
 START_TEST(test_proto_jwks_uri_keys_selection_cached) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-
 	const char *jwks =
 	    "{\"keys\":[{\"kty\":\"oct\",\"kid\":\"k1\",\"use\":\"sig\",\"k\":\"AAECAwQFBgcICQoLDA0ODw\"}]}";
 	oidc_test_http_response_t resp = {.status_code = 200, .content_type = "application/json", .body = jwks};
@@ -133,9 +127,6 @@ START_TEST(test_proto_jwks_uri_keys_selection_cached) {
 END_TEST
 
 START_TEST(test_proto_jwks_uri_keys_no_kid_include_matching_kty) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-
 	/* one sig-usable oct key plus one enc-usable oct key that must be skipped */
 	const char *jwks = "{\"keys\":["
 			   "{\"kty\":\"oct\",\"kid\":\"sigkey\",\"use\":\"sig\",\"k\":\"AAECAwQFBgcICQoLDA0ODw\"},"
@@ -166,9 +157,6 @@ START_TEST(test_proto_jwks_uri_keys_no_kid_include_matching_kty) {
 END_TEST
 
 START_TEST(test_proto_jwks_uri_keys_no_match_after_refresh) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-
 	/* the JWKS has key kid=k1, but the JWT asks for kid=k2 — no match found.
 	 * The function refreshes once and then returns TRUE with an empty result. */
 	const char *jwks = "{\"keys\":[{\"kty\":\"oct\",\"kid\":\"k1\",\"k\":\"AAECAwQFBgcICQoLDA0ODw\"}]}";
@@ -194,9 +182,6 @@ END_TEST
 
 /* key rollover: a kid that is not in the cached JWKs makes the next lookup refresh them from the jwks_uri */
 START_TEST(test_proto_jwks_uri_keys_rollover_refresh) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-
 	const char *k1 = "{\"kty\":\"oct\",\"kid\":\"k1\",\"use\":\"sig\",\"k\":\"AAECAwQFBgcICQoLDA0ODw\"}";
 	const char *k2 = "{\"kty\":\"oct\",\"kid\":\"k2\",\"use\":\"sig\",\"k\":\"EBEPDg0MCwoJCAcGBQQDAgEA\"}";
 	oidc_test_http_response_t resps[2] = {{.status_code = 200,
@@ -241,9 +226,6 @@ START_TEST(test_proto_jwks_uri_keys_rollover_refresh) {
 END_TEST
 
 START_TEST(test_proto_jwks_uri_keys_http_failure) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-
 	int port = oidc_test_http_free_port(r->pool);
 	ck_assert_int_ne(port, 0);
 	oidc_jwks_uri_t uri = {0};
@@ -263,9 +245,6 @@ END_TEST
 /* no kid in the JWT and no "kid" on the matching JWKS entry either: oidc_proto_jwks_key_include_any
  * falls back to indexing the result hash by the entry's ordinal position */
 START_TEST(test_proto_jwks_uri_keys_no_kid_no_kid_field) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-
 	const char *jwks = "{\"keys\":[{\"kty\":\"oct\",\"use\":\"sig\",\"k\":\"AAECAwQFBgcICQoLDA0ODw\"}]}";
 	oidc_test_http_response_t resp = {.status_code = 200, .content_type = "application/json", .body = jwks};
 	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
@@ -293,9 +272,6 @@ END_TEST
 /* a "kid" that the provider repeats, or that equals the position that an earlier key without a "kid" was listed
  * under, replaces that key in the list: the key that is replaced is released, which valgrind checks */
 START_TEST(test_proto_jwks_uri_keys_repeated_kid) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-
 	const char *jwks = "{\"keys\":["
 			   "{\"kty\":\"oct\",\"kid\":\"dup\",\"k\":\"AAECAwQFBgcICQoLDA0ODw\"},"
 			   "{\"kty\":\"oct\",\"kid\":\"dup\",\"k\":\"EBESExQVFhcYGRobHB0eHw\"},"
@@ -329,9 +305,6 @@ END_TEST
 /* a JWKS entry that fails to parse (no recognizable "kty") must be skipped rather than aborting
  * the whole lookup; the well-formed sibling entry is still found */
 START_TEST(test_proto_jwks_uri_keys_malformed_entry_skipped) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-
 	const char *jwks = "{\"keys\":["
 			   "{\"kid\":\"bad1\"},"
 			   "{\"kty\":\"oct\",\"kid\":\"k1\",\"use\":\"sig\",\"k\":\"AAECAwQFBgcICQoLDA0ODw\"}"
@@ -361,9 +334,6 @@ END_TEST
 /* a JWKS entry whose key type cannot match the JWT's algorithm at all (RS256 => RSA, but the
  * entry is oct) is skipped by the kty guard before the kid is ever compared */
 START_TEST(test_proto_jwks_uri_keys_kty_mismatch) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-
 	const char *jwks =
 	    "{\"keys\":[{\"kty\":\"oct\",\"kid\":\"k1\",\"use\":\"sig\",\"k\":\"AAECAwQFBgcICQoLDA0ODw\"}]}";
 	oidc_test_http_response_t resp = {.status_code = 200, .content_type = "application/json", .body = jwks};
@@ -390,9 +360,6 @@ END_TEST
 /* a JWT that carries an x5t thumbprint instead of a kid is matched against the JWKS entries'
  * "x5t" fields once the kid comparison fails to find anything */
 START_TEST(test_proto_jwks_uri_keys_x5t_match) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-
 	const char *jwks = "{\"keys\":[{\"kty\":\"oct\",\"kid\":\"k1\",\"use\":\"sig\",\"x5t\":\"thumb-1\","
 			   "\"k\":\"AAECAwQFBgcICQoLDA0ODw\"}]}";
 	oidc_test_http_response_t resp = {.status_code = 200, .content_type = "application/json", .body = jwks};
@@ -451,8 +418,6 @@ static apr_hash_t *_jwks_select(request_rec *r, oidc_cfg_t *c, const char *jwks,
 /* a JWT that names a key gets that key only: a key of another type is passed over, not the end of the search,
  * and a thumbprint selects a key only when the JWT asks for that thumbprint */
 START_TEST(test_proto_jwks_uri_keys_selects_the_named_key) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	const char *ec = "{\"kty\":\"EC\",\"kid\":\"k1\",\"use\":\"sig\",\"crv\":\"P-256\","
 			 "\"x\":\"utP9pLQXjEXTsHtGzYs2ibNoeHMoqWdZ41fxcA1Fkj8\","
 			 "\"y\":\"QJrA5iUFoLj472O3ZbwWW0xSar1dQRV9voxvqdhuMK0\"}";

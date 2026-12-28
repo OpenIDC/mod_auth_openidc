@@ -55,6 +55,17 @@ void oidc_test_teardown(void);
 apr_pool_t *oidc_test_pool_get(void);
 request_rec *oidc_test_request_get(void);
 oidc_cfg_t *oidc_test_cfg_get(void);
+
+/*
+ * The fixture of the test that runs, for a test to use without fetching it first: the request, the
+ * configuration of its server and the provider of that configuration, i.e. what the two functions
+ * above and oidc_cfg_provider_get return. oidc_test_setup makes them anew before every test, so
+ * what a test does to them is gone with it. A test or a helper that declares one of these names
+ * itself has its own.
+ */
+extern request_rec *r;
+extern oidc_cfg_t *c;
+extern oidc_provider_t *provider;
 cmd_parms *oidc_test_cmd_get(const char *primitive);
 /* a fresh, empty directory under the system temp dir, "<tmp>/<prefix>.<unique>"; NULL when it
  * could not be made; the portable replacement for mkdtemp("/tmp/<prefix>.XXXXXX") */

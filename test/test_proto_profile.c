@@ -347,7 +347,6 @@ END_TEST
  * private_key_jwt key signs with PS256 instead of the RS256 it defaults to, and a configured algorithm still wins
  */
 START_TEST(test_proto_profile_token_endpoint_auth_alg) {
-	request_rec *r = oidc_test_request_get();
 	apr_pool_t *pool = r->pool;
 	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	oidc_provider_t *provider = oidc_cfg_provider_create(pool);

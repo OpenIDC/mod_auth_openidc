@@ -39,7 +39,6 @@
  */
 
 START_TEST(test_handle_response_make_sid_iss_unique) {
-	request_rec *r = oidc_test_request_get();
 	char *u = oidc_response_make_sid_iss_unique(r, "sid123", "https://idp.example.com");
 	ck_assert_ptr_nonnull(u);
 	ck_assert_str_eq(u, "sid123@https://idp.example.com");
@@ -47,7 +46,6 @@ START_TEST(test_handle_response_make_sid_iss_unique) {
 END_TEST
 
 START_TEST(test_handle_response_post_preserve_disabled_by_default) {
-	request_rec *r = oidc_test_request_get();
 	/* OIDCPreservePost defaults to off => returns FALSE without inspecting POST data */
 	char *js = NULL;
 	char *jm = NULL;
@@ -59,9 +57,6 @@ START_TEST(test_handle_response_post_preserve_disabled_by_default) {
 END_TEST
 
 START_TEST(test_handle_response_save_in_session_minimal) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -102,9 +97,6 @@ START_TEST(test_handle_response_save_in_session_minimal) {
 END_TEST
 
 START_TEST(test_handle_response_save_in_session_with_userinfo) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -147,9 +139,6 @@ START_TEST(test_handle_response_save_in_session_with_userinfo) {
 END_TEST
 
 START_TEST(test_handle_response_save_in_session_sub_index) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const char *iss = oidc_cfg_provider_issuer_get(provider);
 
 	/* an id_token carrying a distinct "sid" and "sub" */
@@ -221,8 +210,6 @@ START_TEST(test_handle_response_save_in_session_sub_index) {
 END_TEST
 
 START_TEST(test_handle_response_authorization_redirect_state_mismatch) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -236,8 +223,6 @@ START_TEST(test_handle_response_authorization_redirect_state_mismatch) {
 END_TEST
 
 START_TEST(test_handle_response_authorization_redirect_state_mismatch_with_sso_url) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -257,8 +242,6 @@ START_TEST(test_handle_response_authorization_redirect_state_mismatch_with_sso_u
 END_TEST
 
 START_TEST(test_handle_response_authorization_post_non_post_method) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -274,8 +257,6 @@ END_TEST
 
 /* a form_post authorization response that repeats a security-critical parameter is rejected */
 START_TEST(test_handle_response_authorization_post_duplicate_param) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -291,8 +272,6 @@ END_TEST
 
 /* a query-mode authorization response that repeats a security-critical parameter is rejected */
 START_TEST(test_handle_response_authorization_redirect_duplicate_param) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -304,8 +283,6 @@ START_TEST(test_handle_response_authorization_redirect_duplicate_param) {
 END_TEST
 
 START_TEST(test_handle_response_authorization_post_only_response_mode_fragment) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -345,8 +322,6 @@ static char *e2e_build_state_cookie(request_rec *r, oidc_cfg_t *c, const char *r
 }
 
 START_TEST(test_handle_response_authorization_redirect_error_param) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -362,9 +337,6 @@ START_TEST(test_handle_response_authorization_redirect_error_param) {
 END_TEST
 
 START_TEST(test_handle_response_authorization_redirect_code_flow_happy_path) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -429,9 +401,6 @@ START_TEST(test_handle_response_authorization_redirect_code_flow_happy_path) {
 END_TEST
 
 START_TEST(test_handle_response_authorization_redirect_idtoken_happy_path) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -478,8 +447,6 @@ START_TEST(test_handle_response_authorization_redirect_idtoken_happy_path) {
 END_TEST
 
 START_TEST(test_handle_response_authorization_redirect_unknown_response_type) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -546,9 +513,6 @@ static char *e2e_sign_hybrid_idtoken_handle(request_rec *r, const char *secret, 
 /* hybrid flow "code id_token token": front-channel tokens validated via c_hash/at_hash,
  * arriving fragment-style through the POST entrypoint */
 START_TEST(test_handle_response_hybrid_code_idtoken_token) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -585,9 +549,6 @@ END_TEST
 
 /* hybrid flow "code id_token": the access token comes from the token endpoint */
 START_TEST(test_handle_response_hybrid_code_idtoken) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -624,9 +585,6 @@ END_TEST
 /* hybrid flow "code token" carries no id_token in the front channel: when the token
  * endpoint does not return one either, the handler must refuse to authenticate */
 START_TEST(test_handle_response_hybrid_code_token_no_idtoken) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -660,9 +618,6 @@ END_TEST
 /* implicit flow "id_token token": no code, no token endpoint call; the access token
  * is presented at the userinfo endpoint and the claims land in the session */
 START_TEST(test_handle_response_implicit_idtoken_token) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -701,8 +656,6 @@ END_TEST
 
 /* an expired state (OIDCStateTimeout elapsed) yields the timeout error page */
 START_TEST(test_handle_response_state_expired) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -720,8 +673,6 @@ END_TEST
 /* an expired state with a default SSO URL configured but overridden via the env var
  * still renders the error page and then redirects to the default SSO URL */
 START_TEST(test_handle_response_state_expired_no_default_url_env) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -742,8 +693,6 @@ END_TEST
 
 /* a state cookie whose recomputed fingerprint does not match the state parameter */
 START_TEST(test_handle_response_state_fingerprint_mismatch) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -773,9 +722,6 @@ END_TEST
 /* hybrid "code id_token": the id_token parses but the code exchange fails, so the
  * already-allocated JWT is destroyed on the failure path */
 START_TEST(test_handle_response_hybrid_token_endpoint_error) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -806,9 +752,6 @@ END_TEST
 
 /* a plain code flow against a token endpoint that returns no id_token must not authenticate */
 START_TEST(test_handle_response_code_flow_no_idtoken) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -837,9 +780,6 @@ END_TEST
 
 /* OIDCRemoteUserClaim names a claim that is not in the id_token */
 START_TEST(test_handle_response_remote_user_claim_missing) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -862,9 +802,6 @@ END_TEST
 
 /* a prompt=none re-authentication that comes back as a different user is refused */
 START_TEST(test_handle_response_prompt_none_user_changed) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 	session->remote_user = apr_pstrdup(r->pool, "bob@idp.example.com");
@@ -888,9 +825,6 @@ END_TEST
 
 /* prompt=none with no prior session user must establish the new identity, not reject as changed */
 START_TEST(test_handle_response_prompt_none_no_prior_user) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 	session->remote_user = NULL;
@@ -915,9 +849,6 @@ END_TEST
 
 /* an issuer without an https:// prefix is appended verbatim to the remote user */
 START_TEST(test_handle_response_non_https_issuer_postfix) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -941,9 +872,6 @@ END_TEST
 
 /* a preserved form POST is restored through the configured restore template */
 START_TEST(test_handle_response_post_restore_template) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -968,8 +896,6 @@ END_TEST
 
 /* POST preservation: a failed POST read and the preserve-template success leg */
 START_TEST(test_handle_response_post_preserve_javascript_legs) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCPreservePost);
 	ck_assert_ptr_null(oidc_cmd_dir_preserve_post_set(cmd, dir_cfg, "On"));
@@ -992,8 +918,6 @@ START_TEST(test_handle_response_post_preserve_javascript_legs) {
 END_TEST
 
 START_TEST(test_handle_response_authorization_error_prompt_none) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -1030,8 +954,6 @@ START_TEST(test_handle_response_authorization_error_prompt_none) {
 END_TEST
 
 START_TEST(test_handle_response_browser_back) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -1053,8 +975,6 @@ START_TEST(test_handle_response_browser_back) {
 END_TEST
 
 START_TEST(test_handle_response_post_preserve_javascript) {
-	request_rec *r = oidc_test_request_get();
-
 	/* enable POST preservation for this location and present a form POST with parameters */
 	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCPreservePost);
@@ -1078,9 +998,6 @@ START_TEST(test_handle_response_post_preserve_javascript) {
 END_TEST
 
 START_TEST(test_handle_response_save_in_session_session_mgmt) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -1111,9 +1028,6 @@ START_TEST(test_handle_response_save_in_session_session_mgmt) {
 END_TEST
 
 START_TEST(test_handle_response_save_in_session_no_session_state) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -1145,8 +1059,6 @@ START_TEST(test_handle_response_save_in_session_no_session_state) {
 END_TEST
 
 START_TEST(test_handle_response_state_restore_no_cookie) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -1163,9 +1075,6 @@ START_TEST(test_handle_response_state_restore_no_cookie) {
 END_TEST
 
 START_TEST(test_handle_response_finish_form_post_restore) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -1206,8 +1115,6 @@ START_TEST(test_handle_response_finish_form_post_restore) {
 END_TEST
 
 START_TEST(test_handle_response_authorization_post_state_mismatch) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 

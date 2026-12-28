@@ -46,8 +46,6 @@
 #include "test_proto.h"
 
 START_TEST(test_proto_validate_jwt) {
-	request_rec *r = oidc_test_request_get();
-
 	oidc_jwt_t *jwt = NULL;
 	oidc_jose_error_t err;
 
@@ -108,7 +106,6 @@ START_TEST(test_proto_validate_jwt) {
 END_TEST
 
 START_TEST(test_proto_jwt_validate_edge_cases) {
-	request_rec *r = oidc_test_request_get();
 	apr_pool_t *pool = r->pool;
 	apr_time_t now = apr_time_sec(apr_time_now());
 	oidc_jwt_t *jwt = NULL;
@@ -222,8 +219,6 @@ END_TEST
  * layer the request -- and with no jwks_uri configured at all, a NULL URL plus a retry back-off)
  */
 START_TEST(test_proto_jwt_verify_no_kid_retry_needs_jwks_uri) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_jose_error_t err;
 	oidc_jwt_t *jwt = NULL;
 	oidc_jwks_uri_t jwks_uri;
@@ -285,8 +280,6 @@ START_TEST(test_proto_jwt_verify_no_kid_retry_needs_jwks_uri) {
 END_TEST
 
 START_TEST(test_proto_jwt_verify_paths) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_jose_error_t err;
 	oidc_jwt_t *jwt = NULL;
 	oidc_jwks_uri_t jwks_uri;
@@ -351,7 +344,6 @@ END_TEST
 
 /* the key -> JWS algorithm rule shared by the DPoP proofs, signed_jwt and the FAPI20 private_key_jwt default */
 START_TEST(test_proto_jwt_alg_for_key) {
-	request_rec *r = oidc_test_request_get();
 	oidc_jose_error_t err;
 	oidc_jwk_t *rsa = NULL;
 	oidc_jwk_t *ec = NULL;
@@ -377,7 +369,6 @@ START_TEST(test_proto_jwt_alg_for_key) {
 END_TEST
 
 START_TEST(test_proto_jwt_header_peek) {
-	request_rec *r = oidc_test_request_get();
 	char *alg = NULL;
 	char *enc = NULL;
 	char *kid = NULL;
@@ -470,9 +461,6 @@ static oidc_jwt_t *e2e_rs256_jwt_without_kid(request_rec *r) {
  * refreshes the JWKs from the jwks_uri once and verifies again with the new set
  */
 START_TEST(test_proto_jwt_verify_no_kid_rollover_refresh) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-
 	/* first another RSA key, as before a rollover, then the signing key */
 	oidc_test_http_response_t resps[2] = {
 	    {.status_code = 200,
@@ -499,9 +487,6 @@ END_TEST
 
 /* ... and when the refreshed JWKs do not verify it either, it is refused */
 START_TEST(test_proto_jwt_verify_no_kid_refresh_fails) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-
 	oidc_test_http_response_t resps[2] = {
 	    {.status_code = 200,
 	     .content_type = "application/json",
@@ -527,8 +512,6 @@ END_TEST
 
 /* without a jwks_uri an asymmetric signature is verified with the statically configured keys alone */
 START_TEST(test_proto_jwt_verify_static_keys_without_jwks_uri) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_jose_error_t err;
 	oidc_jwk_t *jwk = NULL;
 	ck_assert_int_eq(oidc_jose_jwk_parse_pem_public_key(

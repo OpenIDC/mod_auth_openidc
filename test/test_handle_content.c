@@ -30,8 +30,6 @@
 #include "test_handle.h"
 
 START_TEST(test_handle_content_handler_jwks) {
-	request_rec *r = oidc_test_request_get();
-
 	/* match the configured OIDCRedirectURI path */
 	r->parsed_uri.path = apr_pstrdup(r->pool, "/protected/");
 	r->args = "jwks";
@@ -41,8 +39,6 @@ START_TEST(test_handle_content_handler_jwks) {
 END_TEST
 
 START_TEST(test_handle_content_handler_unknown_redirect_uri_request) {
-	request_rec *r = oidc_test_request_get();
-
 	/* matches redirect URI but the request carries none of the recognized parameters */
 	r->parsed_uri.path = apr_pstrdup(r->pool, "/protected/");
 	r->args = "";
@@ -53,8 +49,6 @@ START_TEST(test_handle_content_handler_unknown_redirect_uri_request) {
 END_TEST
 
 START_TEST(test_handle_content_handler_non_redirect_no_state) {
-	request_rec *r = oidc_test_request_get();
-
 	/* path does NOT match the configured OIDCRedirectURI and no request state hints are set
 	 * => the dispatcher silently falls through with rc=DECLINED */
 	r->parsed_uri.path = apr_pstrdup(r->pool, "/somewhere/else");
@@ -70,7 +64,6 @@ END_TEST
  */
 
 START_TEST(test_handle_content_handler_redirect_uri_http_state) {
-	request_rec *r = oidc_test_request_get();
 	r->parsed_uri.path = apr_pstrdup(r->pool, "/protected/");
 	r->args = "";
 	oidc_http_content_prep(r, "hi", 2, "text/plain");
@@ -80,7 +73,6 @@ START_TEST(test_handle_content_handler_redirect_uri_http_state) {
 END_TEST
 
 START_TEST(test_handle_content_handler_redirect_uri_html_state) {
-	request_rec *r = oidc_test_request_get();
 	r->parsed_uri.path = apr_pstrdup(r->pool, "/protected/");
 	r->args = "";
 	oidc_util_html_content_prep(r, OIDC_REQUEST_STATE_KEY_HTML, "T", NULL, NULL, "<p>x</p>");
@@ -90,7 +82,6 @@ START_TEST(test_handle_content_handler_redirect_uri_html_state) {
 END_TEST
 
 START_TEST(test_handle_content_handler_redirect_uri_info_no_session) {
-	request_rec *r = oidc_test_request_get();
 	r->parsed_uri.path = apr_pstrdup(r->pool, "/protected/");
 	r->args = "info=json";
 	/* dispatches to oidc_info_request which short-circuits to 401 (no remote_user) */
@@ -119,8 +110,6 @@ static void _content_session_cookie(request_rec *r, oidc_cfg_t *c, const char *u
  * cookie refers to was not checked then
  */
 START_TEST(test_handle_content_handler_info_session_not_authenticated) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	_content_session_cookie(r, c, "alice");
 
 	/* let through without authentication: a CORS preflight, or a request that also asks for the JWKs */
@@ -161,8 +150,6 @@ END_TEST
  * from a request that was authenticated with the session is served from the session cookie
  */
 START_TEST(test_handle_content_handler_info_session_inherited) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	_content_session_cookie(r, c, "alice");
 
 	r->user = "alice";
@@ -175,7 +162,6 @@ START_TEST(test_handle_content_handler_info_session_inherited) {
 END_TEST
 
 START_TEST(test_handle_content_handler_redirect_uri_dpop_disabled) {
-	request_rec *r = oidc_test_request_get();
 	r->parsed_uri.path = apr_pstrdup(r->pool, "/protected/");
 	r->args = "dpop=1";
 	int rc = oidc_content_handler(r);
@@ -185,7 +171,6 @@ START_TEST(test_handle_content_handler_redirect_uri_dpop_disabled) {
 END_TEST
 
 START_TEST(test_handle_content_handler_discovery_state) {
-	request_rec *r = oidc_test_request_get();
 	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
 	r->parsed_uri.path = apr_pstrdup(r->pool, "/somewhere/else");
 	r->args = "";
@@ -200,7 +185,6 @@ START_TEST(test_handle_content_handler_discovery_state) {
 END_TEST
 
 START_TEST(test_handle_content_handler_authn_post_state) {
-	request_rec *r = oidc_test_request_get();
 	r->parsed_uri.path = apr_pstrdup(r->pool, "/somewhere/else");
 	r->args = "";
 	oidc_util_html_content_prep(r, OIDC_REQUEST_STATE_KEY_AUTHN_POST, "Auth", NULL, NULL, "<form>x</form>");
@@ -210,7 +194,6 @@ START_TEST(test_handle_content_handler_authn_post_state) {
 END_TEST
 
 START_TEST(test_handle_content_handler_authn_preserve_state) {
-	request_rec *r = oidc_test_request_get();
 	r->parsed_uri.path = apr_pstrdup(r->pool, "/somewhere/else");
 	r->args = "";
 	oidc_util_html_content_prep(r, OIDC_REQUEST_STATE_KEY_AUTHN_PRESERVE, "Pres", NULL, NULL, "<p>x</p>");
@@ -220,7 +203,6 @@ START_TEST(test_handle_content_handler_authn_preserve_state) {
 END_TEST
 
 START_TEST(test_handle_content_handler_http_state_non_redirect) {
-	request_rec *r = oidc_test_request_get();
 	r->parsed_uri.path = apr_pstrdup(r->pool, "/somewhere/else");
 	r->args = "";
 	oidc_http_content_prep(r, "x", 1, "text/plain");
@@ -230,7 +212,6 @@ START_TEST(test_handle_content_handler_http_state_non_redirect) {
 END_TEST
 
 START_TEST(test_handle_content_handler_html_state_non_redirect) {
-	request_rec *r = oidc_test_request_get();
 	r->parsed_uri.path = apr_pstrdup(r->pool, "/somewhere/else");
 	r->args = "";
 	oidc_util_html_content_prep(r, OIDC_REQUEST_STATE_KEY_HTML, "T", NULL, NULL, "<p>x</p>");

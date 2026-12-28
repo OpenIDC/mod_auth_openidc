@@ -36,9 +36,6 @@
  */
 
 START_TEST(test_handle_refresh_grant_no_refresh_token) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -50,9 +47,6 @@ START_TEST(test_handle_refresh_grant_no_refresh_token) {
 END_TEST
 
 START_TEST(test_handle_refresh_grant_success) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 	oidc_session_set_refresh_token(r, session, "OLD-RT");
@@ -84,9 +78,6 @@ START_TEST(test_handle_refresh_grant_success) {
 END_TEST
 
 START_TEST(test_handle_refresh_grant_failure) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 	oidc_session_set_refresh_token(r, session, "BAD-RT");
@@ -109,9 +100,6 @@ END_TEST
 
 /* a JSON response that is not an OAuth 2.0 error but has no access token either is a failed refresh */
 START_TEST(test_handle_refresh_grant_no_access_token) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 	oidc_session_set_refresh_token(r, session, "RT-GATEWAY");
@@ -138,8 +126,6 @@ START_TEST(test_handle_refresh_grant_no_access_token) {
 END_TEST
 
 START_TEST(test_handle_refresh_before_expiry_ttl_negative) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -152,8 +138,6 @@ START_TEST(test_handle_refresh_before_expiry_ttl_negative) {
 END_TEST
 
 START_TEST(test_handle_refresh_before_expiry_no_expiry_stored) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -166,8 +150,6 @@ START_TEST(test_handle_refresh_before_expiry_no_expiry_stored) {
 END_TEST
 
 START_TEST(test_handle_refresh_before_expiry_no_refresh_token) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 	/* set expires_in => positive expiry stored */
@@ -186,9 +168,6 @@ END_TEST
 #define TEST_REFRESH_FAILED_LOCK_VALUE "alsoneedstobelargerthanafewcharactersbutdifferent"
 
 START_TEST(test_handle_refresh_grant_cached_results_clamps_and_id_token) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -247,9 +226,6 @@ static void e2e_refresh_cache_seed(request_rec *r, oidc_session_t *session, cons
 /* a refreshed id_token whose signature verifies against the provider's key is applied:
  * its claims and its serialized form go into the session and it is handed back to the caller */
 START_TEST(test_handle_refresh_grant_id_token_validated) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -278,9 +254,6 @@ END_TEST
  * serialized form, and it is not handed back as the caller's new id_token. The grant itself
  * still succeeds - the refreshed access token is unaffected by a bad id_token */
 START_TEST(test_handle_refresh_grant_id_token_bad_signature) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -306,9 +279,6 @@ END_TEST
 /* OpenID Connect Core 1.0 section 12.2: a refreshed id_token must not move an established
  * session to a different subject, however well signed it is */
 START_TEST(test_handle_refresh_grant_id_token_sub_mismatch) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -350,9 +320,6 @@ END_TEST
  * 3.1.3.7 item 6 lets the TLS-protected back-channel stand in for the signature check, and a
  * refresh response is such a back-channel response */
 START_TEST(test_handle_refresh_grant_id_token_unsigned) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -407,9 +374,6 @@ static void e2e_refresh_race_populate(void *data) {
  * other caller has cached its results by then and those are used instead of failing the request
  */
 START_TEST(test_handle_refresh_grant_recovers_concurrent_result) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 	oidc_session_set_refresh_token(r, session, "RT-RACE");
@@ -453,9 +417,6 @@ START_TEST(test_handle_refresh_grant_recovers_concurrent_result) {
 END_TEST
 
 START_TEST(test_handle_refresh_grant_cache_locks) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -491,9 +452,6 @@ START_TEST(test_handle_refresh_grant_cache_locks) {
 END_TEST
 
 START_TEST(test_handle_refresh_before_expiry_due_paths) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 	apr_byte_t needs_save = FALSE;
@@ -543,9 +501,6 @@ END_TEST
 
 /* a refresh response without expires_in: the new access token gets the lifetime of the previous one */
 START_TEST(test_handle_refresh_grant_no_expires_in) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 	apr_byte_t needs_save = FALSE;
@@ -592,9 +547,6 @@ END_TEST
 
 /* the interval trigger: due once the access token is older than the interval, without needing an expiry */
 START_TEST(test_handle_refresh_interval_due_paths) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 	apr_byte_t needs_save = FALSE;
@@ -668,9 +620,6 @@ END_TEST
 
 /* a session without a refresh timestamp (none stored at login) is due right away */
 START_TEST(test_handle_refresh_interval_no_timestamp) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 	apr_byte_t needs_save = FALSE;
@@ -693,8 +642,6 @@ static void _session_set_valid_for_host(request_rec *r, oidc_session_t *session)
 }
 
 START_TEST(test_handle_refresh_request_error_arms) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -729,8 +676,6 @@ END_TEST
  */
 
 START_TEST(test_handle_refresh_request_no_return_to) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -743,8 +688,6 @@ START_TEST(test_handle_refresh_request_no_return_to) {
 END_TEST
 
 START_TEST(test_handle_refresh_request_no_access_token_param) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -760,8 +703,6 @@ START_TEST(test_handle_refresh_request_no_access_token_param) {
 END_TEST
 
 START_TEST(test_handle_refresh_request_session_has_no_access_token) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -776,8 +717,6 @@ START_TEST(test_handle_refresh_request_session_has_no_access_token) {
 END_TEST
 
 START_TEST(test_handle_refresh_request_access_token_mismatch) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 	oidc_session_set_access_token(r, session, "AT-SERVER");
@@ -793,9 +732,6 @@ START_TEST(test_handle_refresh_request_access_token_mismatch) {
 END_TEST
 
 START_TEST(test_handle_refresh_request_happy_path) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -838,9 +774,6 @@ END_TEST
  * before a token is refreshed for it
  */
 START_TEST(test_handle_refresh_request_session_checks) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -897,9 +830,6 @@ END_TEST
  */
 
 START_TEST(test_handle_refresh_grant_cache_hit) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 	oidc_session_set_refresh_token(r, session, "RT-CACHED");
@@ -941,9 +871,6 @@ START_TEST(test_handle_refresh_grant_cache_hit) {
 END_TEST
 
 START_TEST(test_handle_refresh_grant_with_id_token) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 	oidc_session_set_refresh_token(r, session, "RT-IDTOKEN");

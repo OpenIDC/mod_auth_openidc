@@ -46,8 +46,6 @@
 #include "test_proto.h"
 
 START_TEST(test_proto_response_is_post_and_redirect) {
-	request_rec *r = oidc_test_request_get();
-
 	r->method_number = M_POST;
 	ck_assert_msg(oidc_proto_response_is_post(r) == TRUE, "POST method must be detected");
 	ck_assert_msg(oidc_proto_response_is_redirect(r) == FALSE,
@@ -72,10 +70,6 @@ END_TEST
 /* plain code flow where the token endpoint fails to return an access token:
  * the code-response validation must reject the response */
 START_TEST(test_proto_response_code_missing_access_token) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
-
 	oidc_test_http_response_t resp = {
 	    .status_code = 200, .content_type = "application/json", .body = "{\"id_token\":\"dummy\"}"};
 	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
@@ -175,9 +169,6 @@ static oidc_proto_state_t *e2e_make_hybrid_proto_state(request_rec *r, oidc_cfg_
 /* "code id_token": the id_token comes from the authorization response (with a
  * valid c_hash) and the access token from the token endpoint */
 START_TEST(test_proto_response_code_idtoken_happy) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const char *secret = "hybrid-flow-shared-secret-code-idtoken";
 
 	oidc_proto_state_t *ps = e2e_make_hybrid_proto_state(r, c, "code id_token", "nonce-hybrid-ci", secret);
@@ -226,9 +217,6 @@ static apr_table_t *e2e_code_response_params(request_rec *r, const char *code, c
  * before its code is redeemed, i.e. the code is never sent to the token endpoint
  */
 START_TEST(test_proto_response_code_iss_required) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const char *secret = "code-flow-shared-secret-require-iss";
 	const char *nonce = "nonce-require-iss";
 
@@ -276,9 +264,6 @@ END_TEST
  * endpoint is scripted for the one response that fits, which then succeeds
  */
 START_TEST(test_proto_response_code_mismatch_refused_before_redeeming) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const char *secret = "code-flow-shared-secret-mismatch";
 	const char *nonce = "nonce-mismatch";
 
@@ -336,9 +321,6 @@ END_TEST
 /* the token request of the code flow carries the grant type, the code, the redirect URI and, with PKCE, the code
  * verifier; the state only with OIDCMetadataDir, where it tells the providers apart */
 START_TEST(test_proto_response_code_token_request) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const char *secret = "code-flow-shared-secret-token-request";
 	const char *nonce = "nonce-token-request";
 	const char *verifier = "the-code-verifier-0123456789-0123456789-0123";
@@ -404,9 +386,6 @@ static apr_table_t *e2e_front_channel_params(request_rec *r, apr_byte_t with_cod
  * the hash of its access token; of the one that fits, what only the token endpoint returns is not taken from it
  */
 START_TEST(test_proto_response_front_channel_flows) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const char *iss = "https://idp.example.com";
 	const struct {
 		const char *response_type;
@@ -522,9 +501,6 @@ END_TEST
  * carries besides the code is not taken: the token endpoint is scripted for the responses in this order
  */
 START_TEST(test_proto_response_code_token_response_checked) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const char *secret = "code-flow-shared-secret-token-response-checked";
 
 	/* each attempt has a nonce of its own: a nonce that was seen before is refused as a replay, whatever else
@@ -594,9 +570,6 @@ END_TEST
 
 /* "code id_token": an id_token whose c_hash is not that of the code is refused before the code is redeemed */
 START_TEST(test_proto_response_code_idtoken_c_hash_checked) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const char *secret = "hybrid-flow-shared-secret-c-hash-checked";
 
 	oidc_test_http_response_t resp = {.status_code = 200,
@@ -655,9 +628,6 @@ static char *e2e_unsigned_idtoken(request_rec *r, const char *nonce, const char 
  * 3.1.3.7 item 6): one in the authorization response of a hybrid flow is refused, before the code is redeemed
  */
 START_TEST(test_proto_response_unsigned_idtoken_code_flow_only) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const char *secret = "flow-shared-secret-unsigned-id-token";
 
 	oidc_test_http_response_t resp = {
@@ -693,9 +663,6 @@ END_TEST
 
 /* a token endpoint response that returns an access token without a token_type is refused in the code flow */
 START_TEST(test_proto_response_code_missing_token_type) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const char *secret = "code-flow-shared-secret-token-type";
 	const char *nonce = "nonce-token-type";
 
@@ -735,9 +702,6 @@ END_TEST
 
 /* an implicit "id_token" response that also carries a "code" parameter is refused */
 START_TEST(test_proto_response_idtoken_unexpected_code) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const char *secret = "implicit-flow-shared-secret-code";
 	const char *nonce = "nonce-implicit-code";
 
@@ -767,9 +731,6 @@ END_TEST
  * id_token from the token endpoint; an access token the token endpoint also
  * returns overrides the fragment one (with a warning) */
 START_TEST(test_proto_response_code_token_happy) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const char *secret = "hybrid-flow-shared-secret-code-token1";
 
 	oidc_proto_state_t *ps = e2e_make_hybrid_proto_state(r, c, "code token", "nonce-hybrid-ct", secret);
@@ -806,9 +767,6 @@ END_TEST
 /* "code token" where the token endpoint fails to return the (required)
  * id_token: the code response validation rejects it */
 START_TEST(test_proto_response_code_token_missing_id_token) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const char *secret = "hybrid-flow-shared-secret-code-token2";
 
 	oidc_proto_state_t *ps = e2e_make_hybrid_proto_state(r, c, "code token", "nonce-hybrid-ct2", secret);
@@ -839,9 +797,6 @@ END_TEST
  * response (validated via c_hash and at_hash), code resolved at the token
  * endpoint */
 START_TEST(test_proto_response_code_idtoken_token_happy) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const char *secret = "hybrid-flow-shared-secret-code-it-tok";
 
 	oidc_proto_state_t *ps = e2e_make_hybrid_proto_state(r, c, "code id_token token", "nonce-hybrid-cit", secret);
@@ -874,9 +829,6 @@ END_TEST
 /* "id_token token": pure implicit flow, no code and no token endpoint call;
  * the access token is validated against the at_hash claim */
 START_TEST(test_proto_response_idtoken_token_happy) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const char *secret = "hybrid-flow-shared-secret-idtok-token";
 
 	oidc_proto_state_t *ps = e2e_make_hybrid_proto_state(r, c, "id_token token", "nonce-hybrid-it", secret);
@@ -901,9 +853,6 @@ END_TEST
  * a missing access_token for a token-carrying flow and an unexpected
  * access_token for a plain code flow are both rejected up front */
 START_TEST(test_proto_response_type_mismatch) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const char *secret = "hybrid-flow-shared-secret-mismatch01";
 	oidc_jwt_t *jwt = NULL;
 
@@ -927,9 +876,6 @@ START_TEST(test_proto_response_type_mismatch) {
 END_TEST
 
 START_TEST(test_proto_response_code_idtoken_missing_code) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_proto_state_t *ps = oidc_proto_state_new();
 	oidc_jwt_t *jwt = NULL;
 	apr_table_t *params = apr_table_make(r->pool, 0);
@@ -944,9 +890,6 @@ START_TEST(test_proto_response_code_idtoken_missing_code) {
 END_TEST
 
 START_TEST(test_proto_response_code_token_missing_code) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_proto_state_t *ps = oidc_proto_state_new();
 	oidc_jwt_t *jwt = NULL;
 	apr_table_t *params = apr_table_make(r->pool, 0);
@@ -958,9 +901,6 @@ START_TEST(test_proto_response_code_token_missing_code) {
 END_TEST
 
 START_TEST(test_proto_response_code_idtoken_token_missing_params) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_proto_state_t *ps = oidc_proto_state_new();
 	oidc_jwt_t *jwt = NULL;
 	apr_table_t *params = apr_table_make(r->pool, 0);
@@ -973,9 +913,6 @@ START_TEST(test_proto_response_code_idtoken_token_missing_params) {
 END_TEST
 
 START_TEST(test_proto_response_idtoken_token_missing_params) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_proto_state_t *ps = oidc_proto_state_new();
 	oidc_jwt_t *jwt = NULL;
 	apr_table_t *params = apr_table_make(r->pool, 0);
@@ -988,9 +925,6 @@ START_TEST(test_proto_response_idtoken_token_missing_params) {
 END_TEST
 
 START_TEST(test_proto_response_code_iss_mismatch) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_proto_state_t *ps = oidc_proto_state_new();
 	oidc_jwt_t *jwt = NULL;
 
@@ -1007,9 +941,6 @@ START_TEST(test_proto_response_code_iss_mismatch) {
 END_TEST
 
 START_TEST(test_proto_response_code_client_id_mismatch) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_proto_state_t *ps = oidc_proto_state_new();
 	oidc_jwt_t *jwt = NULL;
 
@@ -1024,9 +955,6 @@ START_TEST(test_proto_response_code_client_id_mismatch) {
 END_TEST
 
 START_TEST(test_proto_response_code_response_mode_mismatch) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_proto_state_t *ps = oidc_proto_state_new();
 	oidc_jwt_t *jwt = NULL;
 
@@ -1043,9 +971,6 @@ START_TEST(test_proto_response_code_response_mode_mismatch) {
 END_TEST
 
 START_TEST(test_proto_response_code_unexpected_id_token) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_proto_state_t *ps = oidc_proto_state_new();
 	oidc_jwt_t *jwt = NULL;
 

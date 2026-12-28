@@ -46,10 +46,6 @@
 #include "test_proto.h"
 
 START_TEST(test_proto_token_endpoint_request_success) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
-
 	oidc_test_http_response_t resp = {
 	    .status_code = 200,
 	    .content_type = "application/json",
@@ -87,10 +83,6 @@ START_TEST(test_proto_token_endpoint_request_success) {
 END_TEST
 
 START_TEST(test_proto_token_endpoint_request_error) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
-
 	oidc_test_http_response_t resp = {.status_code = 400,
 					  .content_type = "application/json",
 					  .body =
@@ -113,10 +105,6 @@ START_TEST(test_proto_token_endpoint_request_error) {
 END_TEST
 
 START_TEST(test_proto_token_refresh_request_success) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
-
 	oidc_test_http_response_t resp = {
 	    .status_code = 200,
 	    .content_type = "application/json",
@@ -145,10 +133,6 @@ END_TEST
 /* an unsupported token_type combined with a configured userinfo endpoint makes
  * the token-endpoint response parser drop the access token (not a hard error) */
 START_TEST(test_proto_token_endpoint_request_unsupported_token_type) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
-
 	oidc_test_http_response_t resp = {.status_code = 200,
 					  .content_type = "application/json",
 					  .body = "{\"access_token\":\"AT-MAC\",\"token_type\":\"mac\","
@@ -199,9 +183,6 @@ END_TEST
 
 /* "expires_in" as a number, as a string (as old Entra ID / Azure AD versions send it), absent and out of range */
 START_TEST(test_proto_token_endpoint_request_expires_in) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const struct {
 		const char *value;
 		int expected;
@@ -239,10 +220,6 @@ END_TEST
 
 /* OIDCDPoPMode required: a Bearer token-endpoint response must be rejected */
 START_TEST(test_proto_token_endpoint_request_dpop_required_but_bearer) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
-
 	oidc_test_http_response_t resp = {.status_code = 200,
 					  .content_type = "application/json",
 					  .body = "{\"access_token\":\"AT-1\",\"token_type\":\"Bearer\"}"};
@@ -273,10 +250,6 @@ END_TEST
 /* OIDCDPoPMode required: a token-endpoint response that omits token_type entirely must be
  * rejected too, and without handing a NULL token_type to the error log's "%s" */
 START_TEST(test_proto_token_endpoint_request_dpop_required_but_missing_token_type) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
-
 	oidc_test_http_response_t resp = {
 	    .status_code = 200, .content_type = "application/json", .body = "{\"access_token\":\"AT-1\"}"};
 	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
@@ -329,10 +302,6 @@ static const char *e2e_form_param(apr_pool_t *pool, const char *body, const char
 /* a "use_dpop_nonce" error must be retried with a nonce-bound DPoP proof *and* with freshly minted
  * client authentication: reusing the client_assertion of the failed attempt replays its one-time jti */
 START_TEST(test_proto_token_endpoint_request_dpop_nonce_retry_new_assertion) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
-
 	apr_table_t *extra = apr_table_make(r->pool, 1);
 	apr_table_set(extra, OIDC_HTTP_HDR_DPOP_NONCE, "nonce-abc");
 	oidc_test_http_response_t resp[2] = {

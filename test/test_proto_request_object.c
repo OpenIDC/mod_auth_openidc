@@ -46,7 +46,6 @@
 #include "test_proto.h"
 
 START_TEST(test_proto_private_keys_load_from_pem) {
-	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
 	/* load test/private.pem via the OIDCPrivateKeyFiles cmd setter and verify the
@@ -66,10 +65,6 @@ START_TEST(test_proto_private_keys_load_from_pem) {
 END_TEST
 
 START_TEST(test_proto_request_auth_with_request_object_none) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
-
 	/* OIDCRequestObject with sign_alg=none — the request_object becomes an
 	 * unsigned (alg=none) JWT and is appended as the "request" parameter on
 	 * the authorization request URL */
@@ -92,10 +87,6 @@ START_TEST(test_proto_request_auth_with_request_object_none) {
 END_TEST
 
 START_TEST(test_proto_request_auth_with_request_object_rs256) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
-
 	/* load a private key first so the RS256-signed request object can be created */
 	const char *dir = oidc_test_srcdir();
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCPrivateKeyFiles);
@@ -159,9 +150,6 @@ static void e2e_request_object_refused(request_rec *r, oidc_cfg_t *c, oidc_provi
  * non-string and an unknown value -- refuse the authorization request rather than guess
  */
 START_TEST(test_proto_request_auth_request_object_type) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const char *loc = NULL;
 
 	loc = e2e_request_object_location(
@@ -192,9 +180,6 @@ END_TEST
  * unsigned, or without the request object and the parameters that were to be moved into it.
  */
 START_TEST(test_proto_request_auth_request_object_signing_keys) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const char *loc = NULL;
 
 	/* HS256: signed with a key derived from the client secret, no private key needed */
@@ -240,10 +225,6 @@ END_TEST
  * it somewhere other than the redirect URI
  */
 START_TEST(test_proto_request_auth_request_object_url_override) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
-
 	const char *loc = e2e_request_object_location(
 	    r, c, provider, "{\"url\":\"https://jar.example.com/resolve\",\"crypto\":{\"sign_alg\":\"none\"}}",
 	    "state-rourl-1");
@@ -256,10 +237,6 @@ END_TEST
  * from the client_secret: covers the OCT branch of the encryption-JWK resolver
  * and the JWE creation itself */
 START_TEST(test_proto_request_auth_with_request_object_encrypted_symmetric) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
-
 	oidc_cfg_provider_client_secret_set(r->pool, provider, "jar-encryption-shared-secret");
 	oidc_cfg_provider_request_object_set(r->pool, provider,
 					     "{\"crypto\":{\"sign_alg\":\"none\",\"crypt_alg\":\"A128KW\"}}");
@@ -282,9 +259,6 @@ END_TEST
  * JWKs document: covers oidc_request_uri_encryption_jwk_by_type incl. the
  * use=sig skip, the kty-mismatch skip and the kid-copy into the JWE header */
 START_TEST(test_proto_request_auth_with_request_object_encrypted_rsa) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_jose_error_t err;
 
 	/* derive the public encryption JWK from the test RSA private key */
@@ -360,9 +334,6 @@ static oidc_json_t *e2e_request_object_payload(request_rec *r, const char *jws) 
 /* the parameters named in "copy_from_request" are copied into the request object, and only those; a signed one
  * carries them as plain JSON */
 START_TEST(test_proto_request_object_copies_the_named_parameters) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_cfg_provider_client_secret_set(r->pool, provider, "jar-signing-shared-secret-0123456789");
 
 	const char *loc = e2e_request_object_location(r, c, provider,
@@ -383,9 +354,6 @@ END_TEST
  * configured algorithm, and the parameters it is told to remove are left out of the authorization request
  */
 START_TEST(test_proto_request_object_claims) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const char *secret = "jar-signing-shared-secret-0123456789";
 	oidc_jose_error_t err;
 	const struct {
@@ -454,9 +422,6 @@ END_TEST
  * its "alg" takes, by default with A128CBC-HS256, and decrypts to the whole of the signed request object
  */
 START_TEST(test_proto_request_object_encrypted_symmetric_decrypts) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const char *secret = "jar-encryption-shared-secret-0123456789";
 	static const char *const algs[] = {"A128KW", "A256KW"};
 	oidc_jose_error_t err;
@@ -500,9 +465,6 @@ END_TEST
 /* a request object is encrypted with the provider's encryption key, not with a signing key listed before it,
  * and names that key */
 START_TEST(test_proto_request_object_encrypted_to_the_encryption_key) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_jose_error_t err;
 
 	const char *dir = oidc_test_srcdir();
@@ -568,9 +530,6 @@ static const char *e2e_rsa_enc_jwk(request_rec *r, oidc_cfg_t *c) {
  * cached JWKS without a "keys" array, which a fetch would never have stored, refuses the authorization request
  */
 START_TEST(test_proto_request_object_encryption_jwks) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const char *config =
 	    "{\"request_object_type\":\"request\",\"crypto\":{\"sign_alg\":\"none\",\"crypt_alg\":\"RSA-OAEP\"}}";
 
@@ -603,10 +562,6 @@ END_TEST
 /* an unsupported crypt_alg maps to no key type: request object creation fails
  * and the authorization request is refused */
 START_TEST(test_proto_request_auth_with_request_object_encrypt_bad_alg) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
-
 	e2e_request_object_refused(r, c, provider, "{\"crypto\":{\"sign_alg\":\"none\",\"crypt_alg\":\"BOGUS\"}}",
 				   "state-ro-enc-3");
 }
@@ -615,9 +570,6 @@ END_TEST
 #ifdef OIDC_TEST_FAULTS
 /* a request object that cannot be made, or published, refuses the authorization request */
 START_TEST(test_proto_fault_request_object) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const char *by_reference = "{\"crypto\":{\"sign_alg\":\"none\"}}";
 	const char *by_value_unsigned = "{\"request_object_type\":\"request\",\"crypto\":{\"sign_alg\":\"none\"}}";
 	const char *by_value_signed = "{\"request_object_type\":\"request\",\"crypto\":{\"sign_alg\":\"HS256\"}}";
@@ -669,10 +621,6 @@ END_TEST
 #endif
 
 START_TEST(test_proto_request_auth_with_copy_and_remove_from_request) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
-
 	/* same shape as the request_object_rs256 test but with copy_and_remove_from_request
 	 * including "state" — this exercises oidc_request_uri_delete_from_request */
 	const char *dir = oidc_test_srcdir();
@@ -744,8 +692,6 @@ static oidc_json_t *e2e_request_object_copy_params_payload(request_rec *r) {
 }
 
 START_TEST(test_proto_request_auth_request_object_copy_param_types) {
-	request_rec *r = oidc_test_request_get();
-
 	oidc_json_t *payload = e2e_request_object_copy_params_payload(r);
 
 	/* a custom parameter value that parses as JSON is interpreted as its JSON type */

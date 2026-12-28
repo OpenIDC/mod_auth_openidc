@@ -30,8 +30,6 @@
 #include "test_handle.h"
 
 START_TEST(test_handle_legacy_is_auth_capable_request) {
-	request_rec *r = oidc_test_request_get();
-
 	apr_table_set(r->headers_in, "Accept", "*/*");
 	ck_assert_int_eq(oidc_request_is_auth_capable(r), TRUE);
 
@@ -66,8 +64,6 @@ START_TEST(test_handle_legacy_is_auth_capable_request) {
 END_TEST
 
 START_TEST(test_handle_legacy_check_cookie_domain) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = ap_get_module_config(r->server->module_config, &auth_openidc_module);
 	oidc_session_t *session = NULL;
 
 	oidc_session_load(r, &session);
@@ -91,8 +87,6 @@ START_TEST(test_handle_legacy_check_cookie_domain) {
 END_TEST
 
 START_TEST(test_handle_mod_original_request_method_post_form) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
 
 	/* with OIDCPreservePost off the function always returns GET regardless of
@@ -114,9 +108,6 @@ END_TEST
 
 /* the original request method is restored from the discovery response parameter */
 START_TEST(test_handle_mod_original_request_method_discovery_response) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-
 	/* make the current request hit the redirect URI and carry discovery-response params */
 	apr_uri_parse(r->pool, oidc_util_url_redirect_uri(r, c), &r->parsed_uri);
 	r->args = "iss=https%3A%2F%2Fidp.example.com&method=form_post";
@@ -146,9 +137,6 @@ END_TEST
  */
 
 START_TEST(test_handle_request_check_cookie_domain) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-
 	/* a same-host original URL shares cookies with the redirect URI */
 	ck_assert_int_eq(oidc_request_check_cookie_domain(r, c, "https://www.example.com/protected/x"), TRUE);
 
@@ -166,10 +154,6 @@ START_TEST(test_handle_request_check_cookie_domain) {
 END_TEST
 
 START_TEST(test_handle_request_authenticate_user_branches) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
-
 	/* a NULL original URL cannot be stored in the state */
 	ck_assert_int_eq(oidc_request_authenticate_user(r, c, &(oidc_request_authn_t){.provider = provider}),
 			 HTTP_INTERNAL_SERVER_ERROR);
@@ -202,10 +186,6 @@ START_TEST(test_handle_request_authenticate_user_branches) {
 END_TEST
 
 START_TEST(test_handle_request_authenticate_user_too_many_state_cookies) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
-
 	/* an existing valid state cookie + OIDCStateMaxNumberOfCookies 1 (without deleting
 	 * the oldest) means no additional state cookie may be set: 503 */
 	oidc_proto_state_t *ps = oidc_proto_state_new();
@@ -232,9 +212,6 @@ START_TEST(test_handle_request_authenticate_user_too_many_state_cookies) {
 END_TEST
 
 START_TEST(test_handle_request_authenticate_user_discovery_and_static_metadata) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-
 	/* provider == NULL with an OIDCMetadataDir configured: discovery is deferred to the
 	 * content handler by stamping the discovery request state and r->user="" */
 	char *tmpl = oidc_test_mkdtemp(r->pool, "mod_auth_openidc_test");
@@ -251,10 +228,6 @@ START_TEST(test_handle_request_authenticate_user_discovery_and_static_metadata) 
 END_TEST
 
 START_TEST(test_handle_request_authenticate_user_static_config_fails) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
-
 	/* provider == NULL, no metadata dir, but an OIDCProviderMetadataURL that cannot be
 	 * retrieved: oidc_provider_static_config fails and the request errors out */
 	ck_assert_ptr_null(oidc_cfg_provider_metadata_url_set(r->pool, provider, "http://127.0.0.1:1/metadata"));
@@ -271,9 +244,6 @@ END_TEST
  * held
  */
 START_TEST(test_handle_fault_authenticate_without_randomness) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	unsigned int skip = 0;
 
 	for (;; skip++) {

@@ -34,9 +34,6 @@
  */
 
 START_TEST(test_handle_revoke_session_no_id) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-
 	/* no ?revoke_session= => BAD_REQUEST */
 	r->args = "";
 	int rc = oidc_revoke_session(r, c);
@@ -45,9 +42,6 @@ START_TEST(test_handle_revoke_session_no_id) {
 END_TEST
 
 START_TEST(test_handle_revoke_session_server_cache) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-
 	/* test fixture uses server-cache session type; cache_set with NULL value returns TRUE => OK */
 	r->args = "revoke_session=session-uuid-1";
 	int rc = oidc_revoke_session(r, c);
@@ -73,8 +67,6 @@ static oidc_cache_t e2e_no_delete_cache = {"no-delete", 1, NULL, NULL, e2e_no_de
 
 /* a session that could not be removed from the cache is not reported as revoked */
 START_TEST(test_handle_revoke_session_delete_fails) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_cache_t *old_impl = (oidc_cache_t *)c->cache.impl;
 
 	r->args = "revoke_session=session-uuid-1";
@@ -86,9 +78,6 @@ START_TEST(test_handle_revoke_session_delete_fails) {
 END_TEST
 
 START_TEST(test_handle_revoke_at_cache_remove_no_token) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-
 	/* no ?remove_at_cache= value => BAD_REQUEST (same as revoke_session with no id) */
 	r->args = "";
 	int rc = oidc_revoke_at_cache_remove(r, c);
@@ -97,9 +86,6 @@ START_TEST(test_handle_revoke_at_cache_remove_no_token) {
 END_TEST
 
 START_TEST(test_handle_revoke_at_cache_remove_not_cached) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-
 	r->args = "remove_at_cache=AT-not-in-cache";
 	oidc_test_log_errors_start();
 	int rc = oidc_revoke_at_cache_remove(r, c);
@@ -113,9 +99,6 @@ START_TEST(test_handle_revoke_at_cache_remove_not_cached) {
 END_TEST
 
 START_TEST(test_handle_revoke_at_cache_remove_cached) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-
 	/* prime the AT cache then remove */
 	oidc_cache_set_access_token(r, oidc_oauth_cache_key(r, c, "AT-cached"), "{\"sub\":\"alice\"}",
 				    apr_time_now() + apr_time_from_sec(3600));
@@ -128,8 +111,6 @@ END_TEST
 /* with OIDCOAuthServerMetadataURL the validation result is cached under a key that binds the introspection
  * endpoint from the metadata, which the removal must compute the same way */
 START_TEST(test_handle_revoke_at_cache_remove_metadata_url) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	const char *md_url = "https://idp.example.com/.well-known/oauth-authorization-server";
 	char *value = NULL;
 
@@ -155,9 +136,6 @@ END_TEST
 /* a revoked session takes its sid and sub index entries with it, as in a logout, and the response, which goes to the
  * caller of the revocation, sets no session cookie */
 START_TEST(test_handle_revoke_session_removes_index_entries) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	ck_assert_ptr_null(oidc_cfg_provider_backchannel_logout_supported_set(r->pool, provider, 1));
 
 	oidc_session_t *session = e2e_login_session(r, c, provider, "frank", "frank-sid");
@@ -185,8 +163,6 @@ END_TEST
  * be read does: a request that is using it has a copy from when it could
  */
 START_TEST(test_handle_revoke_session_unreadable_leaves_marker) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	const apr_time_t future = apr_time_now() + apr_time_from_sec(3600);
 
 	oidc_session_t *z = NULL;
@@ -210,8 +186,6 @@ END_TEST
 
 /* the revocation endpoint is not authenticated: a request for a session that is not there leaves nothing behind */
 START_TEST(test_handle_revoke_session_unknown_leaves_no_marker) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	const char *uuid = "6666666666666666666666666666666666666666666666666666666666666666";
 
 	r->args = apr_psprintf(r->pool, "revoke_session=%s", uuid);

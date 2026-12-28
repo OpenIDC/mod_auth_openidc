@@ -30,9 +30,6 @@
 #include "test_handle.h"
 
 START_TEST(test_handle_jwks_request_empty_keys) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-
 	/* the fixture has an empty public_keys array => return "{ keys: [] }" with OK */
 	int rc = oidc_jwks_request(r, c);
 	ck_assert_int_eq(rc, OK);
@@ -40,9 +37,6 @@ START_TEST(test_handle_jwks_request_empty_keys) {
 END_TEST
 
 START_TEST(test_handle_jwks_request_with_public_key) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-
 	/* publish one RSA public key (test/public.pem) at the JWKs endpoint so the serialization loop runs */
 	const char *dir = oidc_test_srcdir();
 	const char *err =
@@ -58,8 +52,6 @@ END_TEST
 
 /* the JWKs endpoint publishes public key material only, also for a key that holds a private part */
 START_TEST(test_handle_jwks_request_never_publishes_private_key) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_jose_error_t err;
 	oidc_jwk_t *jwk = NULL;
 	oidc_json_t *json = NULL;

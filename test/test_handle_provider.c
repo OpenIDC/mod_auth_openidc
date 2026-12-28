@@ -42,9 +42,6 @@
 	"}"
 
 START_TEST(test_handle_mod_provider_static_config_no_metadata_url) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-
 	/* default fixture has no metadata_dir and no provider_metadata_url => the
 	 * early-return branch hands back the configured provider as-is */
 	oidc_provider_t *provider = NULL;
@@ -55,8 +52,6 @@ START_TEST(test_handle_mod_provider_static_config_no_metadata_url) {
 END_TEST
 
 START_TEST(test_handle_mod_provider_static_config_metadata_url_cached) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_provider_t *cfg_provider = oidc_cfg_provider_get(c);
 
 	/* configure a metadata URL (no metadata dir) and pre-seed the provider cache,
@@ -75,8 +70,6 @@ START_TEST(test_handle_mod_provider_static_config_metadata_url_cached) {
 END_TEST
 
 START_TEST(test_handle_mod_provider_static_config_metadata_url_fetch) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_provider_t *cfg_provider = oidc_cfg_provider_get(c);
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, cfg_provider, 0);
 
@@ -101,8 +94,6 @@ START_TEST(test_handle_mod_provider_static_config_metadata_url_fetch) {
 END_TEST
 
 START_TEST(test_handle_mod_provider_static_config_metadata_url_fetch_fails) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_provider_t *cfg_provider = oidc_cfg_provider_get(c);
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, cfg_provider, 0);
 
@@ -119,8 +110,6 @@ START_TEST(test_handle_mod_provider_static_config_metadata_url_fetch_fails) {
 END_TEST
 
 START_TEST(test_handle_mod_get_provider_from_session_no_issuer) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -134,8 +123,6 @@ START_TEST(test_handle_mod_get_provider_from_session_no_issuer) {
 END_TEST
 
 START_TEST(test_handle_mod_get_provider_from_session_with_issuer) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 	oidc_session_set_issuer(r, session, oidc_cfg_provider_issuer_get(oidc_cfg_provider_get(c)));
@@ -151,8 +138,6 @@ END_TEST
 /* OIDCProviderMetadataURL: metadata that decodes but is invalid, and metadata that
  * is valid but cannot be parsed into the provider configuration */
 START_TEST(test_handle_mod_static_provider_metadata_url_negatives) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_provider_t *provider = NULL;
 
 	/* 1: decodes as JSON but fails metadata validation (no issuer) */
@@ -171,8 +156,6 @@ END_TEST
 
 /* a session that names an issuer no provider is configured for is corrupted */
 START_TEST(test_handle_mod_get_provider_from_session_unknown_issuer) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 

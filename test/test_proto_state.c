@@ -46,7 +46,6 @@
 #include "test_proto.h"
 
 START_TEST(test_proto_state_getters_setters_and_string) {
-	request_rec *r = oidc_test_request_get();
 	oidc_proto_state_t *ps = oidc_proto_state_new();
 	ck_assert_ptr_nonnull(ps);
 
@@ -89,9 +88,6 @@ START_TEST(test_proto_state_getters_setters_and_string) {
 END_TEST
 
 START_TEST(test_proto_state_cookie_roundtrip) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-
 	oidc_proto_state_t *ps = oidc_proto_state_new();
 	oidc_proto_state_set_nonce(ps, "rndnonce");
 	oidc_proto_state_set_state(ps, "s1");
@@ -113,8 +109,6 @@ START_TEST(test_proto_state_cookie_roundtrip) {
 END_TEST
 
 START_TEST(test_proto_state_timestamp_and_bad_cookie) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_proto_state_t *ps = NULL;
 
 	/* timestamp unset => returns -1 */

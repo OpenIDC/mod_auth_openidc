@@ -49,10 +49,6 @@
  * members and the raw response are passed on as-is (with a warning logged) and the
  * request succeeds */
 START_TEST(test_proto_userinfo_request_composite_claims_passthrough) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
-
 	const char *body = "{\"sub\":\"alice\",\"_claim_names\":{\"address\":\"src1\"},"
 			   "\"_claim_sources\":{\"src1\":{\"JWT\":\"eyJhbGciOiJub25lIn0.e30.\"}}}";
 	oidc_test_http_response_t resp = {.status_code = 200, .content_type = "application/json", .body = body};
@@ -84,10 +80,6 @@ END_TEST
 
 /* a DPoP-bound access token makes the userinfo request carry a DPoP proof */
 START_TEST(test_proto_userinfo_request_dpop) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
-
 	/* DPoP proof creation needs an asymmetric signing key */
 	const char *dir = oidc_test_srcdir();
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCPrivateKeyFiles);
@@ -147,10 +139,6 @@ START_TEST(test_proto_userinfo_request_dpop) {
 END_TEST
 
 START_TEST(test_proto_userinfo_request_success) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
-
 	oidc_test_http_response_t resp = {.status_code = 200,
 					  .content_type = "application/json",
 					  .body = "{\"sub\":\"alice\",\"name\":\"Alice Example\"}"};
@@ -183,10 +171,6 @@ START_TEST(test_proto_userinfo_request_success) {
 END_TEST
 
 START_TEST(test_proto_userinfo_request_sub_mismatch) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
-
 	oidc_test_http_response_t resp = {
 	    .status_code = 200, .content_type = "application/json", .body = "{\"sub\":\"bob\"}"};
 	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
@@ -208,10 +192,6 @@ START_TEST(test_proto_userinfo_request_sub_mismatch) {
 END_TEST
 
 START_TEST(test_proto_userinfo_request_error) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
-
 	oidc_test_http_response_t resp = {.status_code = 401,
 					  .content_type = "application/json",
 					  .body = "{\"error\":\"invalid_token\",\"error_description\":\"expired\"}"};
@@ -233,10 +213,6 @@ START_TEST(test_proto_userinfo_request_error) {
 END_TEST
 
 START_TEST(test_proto_userinfo_request_post_method) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
-
 	oidc_test_http_response_t resp = {.status_code = 200,
 					  .content_type = "application/json",
 					  .body = "{\"sub\":\"alice\",\"name\":\"Alice Example\"}"};
@@ -267,10 +243,6 @@ START_TEST(test_proto_userinfo_request_post_method) {
 END_TEST
 
 START_TEST(test_proto_userinfo_request_missing_sub_required) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
-
 	/* response carries no "sub" claim and OIDC_NO_USERINFO_SUB is not set in the env =>
 	 * oidc_proto_userinfo_request_validate_sub rejects with FALSE */
 	oidc_test_http_response_t resp = {
@@ -295,10 +267,6 @@ START_TEST(test_proto_userinfo_request_missing_sub_required) {
 END_TEST
 
 START_TEST(test_proto_userinfo_request_missing_sub_skipped_via_env) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
-
 	oidc_test_http_response_t resp = {
 	    .status_code = 200, .content_type = "application/json", .body = "{\"name\":\"Alice\"}"};
 	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
@@ -326,10 +294,6 @@ END_TEST
 
 /* a JSON error is not a set of claims, also when nothing else rejects a response without a "sub" */
 START_TEST(test_proto_userinfo_request_error_without_sub_check) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
-
 	oidc_test_http_response_t resp = {
 	    .status_code = 401, .content_type = "application/json", .body = "{\"error\":\"invalid_token\"}"};
 	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
@@ -371,10 +335,6 @@ static char *e2e_sign_userinfo_jwt(request_rec *r, const char *secret) {
 
 /* a userinfo response that is neither JSON nor a JWT is rejected */
 START_TEST(test_proto_userinfo_response_garbage) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
-
 	oidc_test_http_response_t resp = {
 	    .status_code = 200, .content_type = "text/plain", .body = "certainly &not* a JWT"};
 	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
@@ -396,9 +356,6 @@ END_TEST
 
 /* a JWT userinfo response without a configured signed response alg is refused */
 START_TEST(test_proto_userinfo_response_jwt_no_alg_configured) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const char *secret = "userinfo-jwt-response-secret-32-bytes!";
 	oidc_cfg_provider_client_secret_set(r->pool, provider, secret);
 
@@ -423,9 +380,6 @@ END_TEST
 
 /* a signed JWT userinfo response verified with the client secret round-trips */
 START_TEST(test_proto_userinfo_response_signed_jwt) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const char *secret = "userinfo-jwt-response-secret-32-bytes!";
 	oidc_cfg_provider_client_secret_set(r->pool, provider, secret);
 	ck_assert_ptr_null(oidc_cfg_provider_userinfo_signed_response_alg_set(r->pool, provider, "HS256"));
@@ -455,9 +409,6 @@ END_TEST
 
 /* a signed JWT userinfo response with a wrong signature is refused */
 START_TEST(test_proto_userinfo_response_signed_jwt_bad_signature) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_cfg_provider_client_secret_set(r->pool, provider, "userinfo-jwt-response-secret-32-bytes!");
 	ck_assert_ptr_null(oidc_cfg_provider_userinfo_signed_response_alg_set(r->pool, provider, "HS256"));
 
@@ -484,9 +435,6 @@ END_TEST
 /* an encrypted (JWE) userinfo response is decrypted with the client-secret-derived
  * key, of the size that its "alg" takes, before the inner signed JWT is verified */
 START_TEST(test_proto_userinfo_response_encrypted_jwt) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const char *secret = "userinfo-jwt-response-secret-32-bytes!";
 	static const char *const algs[] = {"A128KW", "A192KW", "A256KW"};
 	oidc_cfg_provider_client_secret_set(r->pool, provider, secret);
@@ -536,9 +484,6 @@ END_TEST
 
 /* an expected-encrypted userinfo response that is not actually a JWE fails to decrypt */
 START_TEST(test_proto_userinfo_response_encrypted_jwt_decrypt_fails) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const char *secret = "userinfo-jwt-response-secret-32-bytes!";
 	oidc_cfg_provider_client_secret_set(r->pool, provider, secret);
 	ck_assert_ptr_null(oidc_cfg_provider_userinfo_signed_response_alg_set(r->pool, provider, "HS256"));
@@ -567,10 +512,6 @@ END_TEST
 /* a DPoP userinfo request that is answered with use_dpop_nonce is retried with the
  * nonce from the response header */
 START_TEST(test_proto_userinfo_request_dpop_nonce_retry) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
-
 	const char *dir = oidc_test_srcdir();
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCPrivateKeyFiles);
 	ck_assert_ptr_null(oidc_cmd_private_keys_set(cmd, NULL, apr_psprintf(r->pool, "rsa-dpop#%s/private.pem", dir)));
@@ -608,10 +549,6 @@ END_TEST
 
 /* a DPoP retry that still yields an error response is a hard failure */
 START_TEST(test_proto_userinfo_request_dpop_nonce_retry_still_error) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
-
 	const char *dir = oidc_test_srcdir();
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCPrivateKeyFiles);
 	ck_assert_ptr_null(oidc_cmd_private_keys_set(cmd, NULL, apr_psprintf(r->pool, "rsa-dpop#%s/private.pem", dir)));
@@ -647,9 +584,6 @@ END_TEST
 
 /* a response with a decodable JWT header but an unparsable body */
 START_TEST(test_proto_userinfo_response_jwt_body_unparsable) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_cfg_provider_client_secret_set(r->pool, provider, "userinfo-jwt-response-secret-32-bytes!");
 	ck_assert_ptr_null(oidc_cfg_provider_userinfo_signed_response_alg_set(r->pool, provider, "HS256"));
 
@@ -674,9 +608,6 @@ END_TEST
 
 /* a JWT response cannot be processed when no client secret is configured to derive keys from */
 START_TEST(test_proto_userinfo_response_jwt_no_client_secret) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	ck_assert_ptr_null(oidc_cfg_provider_userinfo_signed_response_alg_set(r->pool, provider, "HS256"));
 
 	oidc_test_http_response_t resp = {.status_code = 200,
@@ -701,10 +632,6 @@ END_TEST
 
 /* POST-method connectivity error and an unsupported token presentation method */
 START_TEST(test_proto_userinfo_endpoint_call_negatives) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
-
 	int free_port = oidc_test_http_free_port(r->pool);
 	ck_assert_int_ne(free_port, 0);
 	oidc_cfg_provider_userinfo_endpoint_url_set(r->pool, provider,
@@ -729,10 +656,6 @@ END_TEST
 
 /* a DPoP request answered with a non-nonce error is not retried */
 START_TEST(test_proto_userinfo_request_dpop_plain_error) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
-
 	const char *dir = oidc_test_srcdir();
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCPrivateKeyFiles);
 	ck_assert_ptr_null(oidc_cmd_private_keys_set(cmd, NULL, apr_psprintf(r->pool, "rsa-dpop#%s/private.pem", dir)));
@@ -758,10 +681,6 @@ END_TEST
 
 /* a DPoP nonce retry whose second response cannot be decoded at all */
 START_TEST(test_proto_userinfo_request_dpop_retry_garbage) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
-
 	const char *dir = oidc_test_srcdir();
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCPrivateKeyFiles);
 	ck_assert_ptr_null(oidc_cmd_private_keys_set(cmd, NULL, apr_psprintf(r->pool, "rsa-dpop#%s/private.pem", dir)));
@@ -809,10 +728,6 @@ static char *e2e_sign_jwt_hs256_payload(request_rec *r, const char *secret, oidc
 }
 
 START_TEST(test_proto_userinfo_request_signed_jwt_response) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
-
 	/* configure HS256 signed userinfo responses; client_secret doubles as the HMAC key */
 	const char *secret = "userinfo-signed-response-secret-long";
 	oidc_cfg_provider_client_secret_set(r->pool, provider, secret);

@@ -57,9 +57,6 @@ static oidc_proto_state_t *_authorization_request_state(const oidc_provider_t *p
 }
 
 START_TEST(test_proto_authorization_request) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-
 	oidc_provider_t *provider = oidc_cfg_provider_create(r->pool);
 
 	oidc_cfg_provider_issuer_set(r->pool, provider, "https://idp.example.com");
@@ -107,10 +104,6 @@ START_TEST(test_proto_authorization_request) {
 END_TEST
 
 START_TEST(test_proto_request_auth_par_redirect) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
-
 	oidc_test_http_response_t resp = {.status_code = 200,
 					  .content_type = "application/json",
 					  .body = "{\"request_uri\":\"urn:ietf:params:oauth:request_uri:abc123\","
@@ -166,9 +159,6 @@ END_TEST
  * usable request_uri refuses the authorization request, instead of the user being sent to the provider without one
  */
 START_TEST(test_proto_request_auth_par_refused) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const char *bodies[] = {"{\"expires_in\":60}", "{\"request_uri\":42,\"expires_in\":60}",
 				"{\"request_uri\":\"\",\"expires_in\":60}"};
 
@@ -229,8 +219,6 @@ START_TEST(test_proto_request_auth_par_refused) {
 END_TEST
 
 START_TEST(test_proto_auth_request_params_cannot_duplicate_ours) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_provider_t *provider = oidc_cfg_provider_create(r->pool);
 
 	oidc_cfg_provider_issuer_set(r->pool, provider, "https://idp.example.com");
@@ -260,8 +248,6 @@ END_TEST
 
 /* Configured parameters may override module values; request-forwarding "#" parameters may not. */
 START_TEST(test_proto_auth_request_params_configured) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_provider_t *provider = oidc_cfg_provider_create(r->pool);
 
 	oidc_cfg_provider_issuer_set(r->pool, provider, "https://idp.example.com");
@@ -299,8 +285,6 @@ END_TEST
 /* a configured "#" forward of a parameter that this module sets itself is dropped: a configured value may replace
  * ours, a value that the request carries may not */
 START_TEST(test_proto_auth_request_params_configured_forward_of_ours) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_provider_t *provider = oidc_cfg_provider_create(r->pool);
 
 	oidc_cfg_provider_issuer_set(r->pool, provider, "https://idp.example.com");
@@ -335,8 +319,6 @@ END_TEST
 
 /* Repeats within a directive remain valid for multi-valued parameters such as RFC 8707 resource. */
 START_TEST(test_proto_auth_request_params_repeated_key) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_provider_t *provider = oidc_cfg_provider_create(r->pool);
 
 	oidc_cfg_provider_issuer_set(r->pool, provider, "https://idp.example.com");
@@ -366,8 +348,6 @@ END_TEST
 
 /* Repeated RFC 8707 resource values may span global and per-path directives. */
 START_TEST(test_proto_auth_request_params_across_directives) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_provider_t *provider = oidc_cfg_provider_create(r->pool);
 
 	oidc_cfg_provider_issuer_set(r->pool, provider, "https://idp.example.com");
@@ -413,8 +393,6 @@ static int test_proto_count_occurrences(const char *haystack, const char *needle
  * allocate the whole query string again (OSS-Fuzz 585215402, 2.6GB for a 259KB query string).
  */
 START_TEST(test_proto_auth_request_params_forward_once) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_provider_t *provider = oidc_cfg_provider_create(r->pool);
 
 	oidc_cfg_provider_issuer_set(r->pool, provider, "https://idp.example.com");
@@ -462,8 +440,6 @@ END_TEST
  * a key that is not ours still repeats, within and across the directives
  */
 START_TEST(test_proto_auth_request_params_configured_override_last_wins) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_provider_t *provider = oidc_cfg_provider_create(r->pool);
 
 	oidc_cfg_provider_issuer_set(r->pool, provider, "https://idp.example.com");
@@ -502,10 +478,6 @@ END_TEST
  * authorization request that was never pushed.
  */
 START_TEST(test_proto_request_auth_par_failures) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
-
 	oidc_cfg_provider_issuer_set(r->pool, provider, "https://idp.example.com");
 	oidc_cfg_provider_authorization_endpoint_url_set(r->pool, provider, "https://idp.example.com/authorize");
 	oidc_cfg_provider_client_id_set(r->pool, provider, "client_id");
@@ -538,8 +510,6 @@ START_TEST(test_proto_request_auth_par_failures) {
 END_TEST
 
 START_TEST(test_proto_request_auth_post_html) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_provider_t *provider = oidc_cfg_provider_create(r->pool);
 
 	oidc_cfg_provider_issuer_set(r->pool, provider, "https://idp.example.com");
@@ -560,8 +530,6 @@ START_TEST(test_proto_request_auth_post_html) {
 END_TEST
 
 START_TEST(test_proto_request_auth_no_client_id) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	/* fresh provider without client_id => function returns INTERNAL_SERVER_ERROR early */
 	oidc_provider_t *provider = oidc_cfg_provider_create(r->pool);
 	oidc_cfg_provider_issuer_set(r->pool, provider, "https://idp.example.com");
@@ -583,8 +551,6 @@ START_TEST(test_proto_request_auth_no_client_id) {
 END_TEST
 
 START_TEST(test_proto_request_auth_unknown_method) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_provider_t *provider = oidc_cfg_provider_create(r->pool);
 	oidc_cfg_provider_issuer_set(r->pool, provider, "https://idp.example.com");
 	oidc_cfg_provider_authorization_endpoint_url_set(r->pool, provider, "https://idp.example.com/authorize");

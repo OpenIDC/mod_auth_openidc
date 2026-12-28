@@ -46,8 +46,6 @@
 #include "test_proto.h"
 
 START_TEST(test_proto_discovery_account_no_at_sign) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	char *issuer = NULL;
 	/* missing '@' is rejected before any HTTP call */
 	ck_assert_int_eq(oidc_proto_discovery_account_based(r, c, "not-an-account", &issuer), FALSE);
@@ -56,10 +54,6 @@ START_TEST(test_proto_discovery_account_no_at_sign) {
 END_TEST
 
 START_TEST(test_proto_discovery_account_unreachable_endpoint) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
-
 	/* drive the account → webfinger path against a known-closed loopback port:
 	 * exercises the "@" split, resource/domain assembly and the HTTP-failure
 	 * return path in oidc_proto_webfinger_discovery without a live server. */
@@ -79,9 +73,6 @@ END_TEST
 
 /* OpenID Connect Discovery 1.0 section 2: the issuer of an account or a URL is asked of its host, at an https URL */
 START_TEST(test_proto_discovery_webfinger) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const char *cert = apr_psprintf(r->pool, "%s/certificate.pem", oidc_test_srcdir());
 	const char *key = apr_psprintf(r->pool, "%s/private.pem", oidc_test_srcdir());
 	oidc_test_http_response_t resp = {.status_code = 200,
@@ -148,7 +139,6 @@ END_TEST
 extern apr_byte_t oidc_proto_discovery_webfinger_issuer_get(request_rec *r, const char *response, char **issuer);
 
 START_TEST(test_proto_discovery_webfinger_issuer_get_happy) {
-	request_rec *r = oidc_test_request_get();
 	const char *resp = "{\"links\":[{\"href\":\"https://idp.example.com\"}]}";
 	char *issuer = NULL;
 	ck_assert_int_eq(oidc_proto_discovery_webfinger_issuer_get(r, resp, &issuer), TRUE);
@@ -157,7 +147,6 @@ START_TEST(test_proto_discovery_webfinger_issuer_get_happy) {
 END_TEST
 
 START_TEST(test_proto_discovery_webfinger_issuer_get_invalid_json) {
-	request_rec *r = oidc_test_request_get();
 	char *issuer = NULL;
 	ck_assert_int_eq(oidc_proto_discovery_webfinger_issuer_get(r, "not json", &issuer), FALSE);
 	ck_assert_ptr_null(issuer);
@@ -165,7 +154,6 @@ START_TEST(test_proto_discovery_webfinger_issuer_get_invalid_json) {
 END_TEST
 
 START_TEST(test_proto_discovery_webfinger_issuer_get_missing_links) {
-	request_rec *r = oidc_test_request_get();
 	char *issuer = NULL;
 	ck_assert_int_eq(oidc_proto_discovery_webfinger_issuer_get(r, "{\"foo\":1}", &issuer), FALSE);
 	ck_assert_ptr_null(issuer);
@@ -173,7 +161,6 @@ START_TEST(test_proto_discovery_webfinger_issuer_get_missing_links) {
 END_TEST
 
 START_TEST(test_proto_discovery_webfinger_issuer_get_links_not_array) {
-	request_rec *r = oidc_test_request_get();
 	char *issuer = NULL;
 	ck_assert_int_eq(oidc_proto_discovery_webfinger_issuer_get(r, "{\"links\":\"oops\"}", &issuer), FALSE);
 	ck_assert_ptr_null(issuer);
@@ -181,7 +168,6 @@ START_TEST(test_proto_discovery_webfinger_issuer_get_links_not_array) {
 END_TEST
 
 START_TEST(test_proto_discovery_webfinger_issuer_get_first_link_not_object) {
-	request_rec *r = oidc_test_request_get();
 	char *issuer = NULL;
 	ck_assert_int_eq(oidc_proto_discovery_webfinger_issuer_get(r, "{\"links\":[\"oops\"]}", &issuer), FALSE);
 	ck_assert_ptr_null(issuer);
@@ -189,7 +175,6 @@ START_TEST(test_proto_discovery_webfinger_issuer_get_first_link_not_object) {
 END_TEST
 
 START_TEST(test_proto_discovery_webfinger_issuer_get_missing_href) {
-	request_rec *r = oidc_test_request_get();
 	char *issuer = NULL;
 	ck_assert_int_eq(oidc_proto_discovery_webfinger_issuer_get(r, "{\"links\":[{\"rel\":\"x\"}]}", &issuer), FALSE);
 	ck_assert_ptr_null(issuer);
@@ -197,7 +182,6 @@ START_TEST(test_proto_discovery_webfinger_issuer_get_missing_href) {
 END_TEST
 
 START_TEST(test_proto_discovery_webfinger_issuer_get_href_not_https) {
-	request_rec *r = oidc_test_request_get();
 	const char *resp = "{\"links\":[{\"href\":\"http://idp.example.com\"}]}";
 	char *issuer = NULL;
 	ck_assert_int_eq(oidc_proto_discovery_webfinger_issuer_get(r, resp, &issuer), FALSE);
@@ -206,10 +190,6 @@ START_TEST(test_proto_discovery_webfinger_issuer_get_href_not_https) {
 END_TEST
 
 START_TEST(test_proto_discovery_url_unreachable_endpoint) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
-
 	/* same idea against a URL input — exercises apr_uri_parse, the host+port
 	 * stitching in oidc_proto_discovery_url_based and the HTTP-failure return
 	 * in the shared webfinger helper. */

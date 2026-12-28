@@ -36,9 +36,6 @@
  */
 
 START_TEST(test_handle_dpop_disabled_by_default) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-
 	/* OIDCDPoPMode defaults to off => the DPoP API is disabled => rc stays at HTTP_BAD_REQUEST */
 	int rc = oidc_dpop_request(r, c);
 	ck_assert_int_eq(rc, HTTP_BAD_REQUEST);
@@ -57,8 +54,6 @@ static void e2e_dpop_enable(request_rec *r, oidc_cfg_t *c) {
 }
 
 START_TEST(test_handle_dpop_missing_access_token) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	e2e_dpop_enable(r, c);
 	r->args = "";
 
@@ -68,8 +63,6 @@ START_TEST(test_handle_dpop_missing_access_token) {
 END_TEST
 
 START_TEST(test_handle_dpop_missing_url_parameter) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	e2e_dpop_enable(r, c);
 	/* access_token is supplied but the url is not */
 	r->args = "dpop=AT-xyz";
@@ -80,8 +73,6 @@ START_TEST(test_handle_dpop_missing_url_parameter) {
 END_TEST
 
 START_TEST(test_handle_dpop_create_fails_without_private_keys) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	e2e_dpop_enable(r, c);
 	/* both required params are present, but the test fixture has an empty private_keys array
 	 * so oidc_proto_dpop_create cannot sign the proof and returns FALSE */
@@ -97,9 +88,6 @@ END_TEST
  * that arrived locally; anything else has to be refused rather than proxied for
  */
 START_TEST(test_handle_dpop_rejects_non_local_request) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-
 	c->dpop_api_enabled = 1;
 	/* without the escape hatch the fixture's request looks remote (remote_ip and local_ip are
 	 * both NULL, and _oidc_strnatcasecmp(NULL, NULL) deliberately reports "different") */
@@ -147,8 +135,6 @@ static const char *e2e_dpop_response_proof(request_rec *r) {
  * proof, for each of the HTTP methods it accepts
  */
 START_TEST(test_handle_dpop_returns_proof) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	const char *dir = oidc_test_srcdir();
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCPrivateKeyFiles);
 	const char *kerr = oidc_cmd_private_keys_set(cmd, NULL, apr_psprintf(r->pool, "rsa-1#%s/private.pem", dir));

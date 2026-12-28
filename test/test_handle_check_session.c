@@ -34,8 +34,6 @@
  */
 
 START_TEST(test_handle_check_session_no_cmd) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -48,8 +46,6 @@ START_TEST(test_handle_check_session_no_cmd) {
 END_TEST
 
 START_TEST(test_handle_check_session_unknown_cmd) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -62,8 +58,6 @@ START_TEST(test_handle_check_session_unknown_cmd) {
 END_TEST
 
 START_TEST(test_handle_check_session_logout) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -78,8 +72,6 @@ START_TEST(test_handle_check_session_logout) {
 END_TEST
 
 START_TEST(test_handle_check_session_iframe_op_unconfigured) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -93,9 +85,6 @@ START_TEST(test_handle_check_session_iframe_op_unconfigured) {
 END_TEST
 
 START_TEST(test_handle_check_session_iframe_op_configured) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -111,9 +100,6 @@ START_TEST(test_handle_check_session_iframe_op_configured) {
 END_TEST
 
 START_TEST(test_handle_check_session_iframe_rp_configured) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -129,8 +115,6 @@ START_TEST(test_handle_check_session_iframe_rp_configured) {
 END_TEST
 
 START_TEST(test_handle_check_session_check_uses_session_path_params) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 

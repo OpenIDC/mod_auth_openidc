@@ -36,9 +36,6 @@
  */
 
 START_TEST(test_handle_logout_op_request_with_id_token_hint) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -67,9 +64,6 @@ START_TEST(test_handle_logout_op_request_with_id_token_hint) {
 END_TEST
 
 START_TEST(test_handle_logout_op_request_no_session_no_extra_params) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -96,8 +90,6 @@ START_TEST(test_handle_logout_op_request_no_session_no_extra_params) {
 END_TEST
 
 START_TEST(test_handle_logout_local_no_return_url) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -116,8 +108,6 @@ END_TEST
  * a Set-Cookie header for each of the chunks that it announces
  */
 START_TEST(test_handle_logout_client_cookie_chunk_count_out_of_bounds) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	int set_cookies = 0;
 
@@ -143,8 +133,6 @@ START_TEST(test_handle_logout_client_cookie_chunk_count_out_of_bounds) {
 END_TEST
 
 START_TEST(test_handle_logout_local_with_return_url) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -159,8 +147,6 @@ START_TEST(test_handle_logout_local_with_return_url) {
 END_TEST
 
 START_TEST(test_handle_logout_invalid_return_url) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -174,8 +160,6 @@ START_TEST(test_handle_logout_invalid_return_url) {
 END_TEST
 
 START_TEST(test_handle_logout_request_no_url_no_session) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -188,8 +172,6 @@ START_TEST(test_handle_logout_request_no_url_no_session) {
 END_TEST
 
 START_TEST(test_handle_logout_request_frontchannel_get) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -207,8 +189,6 @@ START_TEST(test_handle_logout_request_frontchannel_get) {
 END_TEST
 
 START_TEST(test_handle_logout_request_frontchannel_img) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -297,9 +277,6 @@ static char *e2e_encrypt_symmetric(request_rec *r, const char *plaintext, const 
 }
 
 START_TEST(test_handle_logout_backchannel_happy_path) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -328,9 +305,6 @@ END_TEST
  * eviction): a back-channel logout for it must still succeed and clear the index, and must not
  * hand an untouched (uninitialized) session struct to oidc_session_extract */
 START_TEST(test_handle_logout_backchannel_dangling_sid_index) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -366,9 +340,6 @@ END_TEST
  * makes REQUIRED must be rejected: "iat" is what bounds replay, and "jti" is what makes a
  * replay detectable at all */
 static void e2e_backchannel_logout_missing_claim(const char *jti, apr_byte_t with_iat) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -399,9 +370,6 @@ START_TEST(test_handle_logout_backchannel_missing_jti) {
 END_TEST
 
 START_TEST(test_handle_logout_backchannel_encrypted) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -426,9 +394,6 @@ START_TEST(test_handle_logout_backchannel_encrypted) {
 END_TEST
 
 START_TEST(test_handle_logout_backchannel_by_sub) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const char *iss = oidc_cfg_provider_issuer_get(provider);
 
 	const char *secret = "backchannel-logout-shared-secret-XYZ";
@@ -503,9 +468,6 @@ static int e2e_backchannel_logout(request_rec *r, oidc_cfg_t *c, const char *iss
  * because the id_token carried no sid
  */
 START_TEST(test_handle_logout_frontchannel_cannot_reach_sub_index) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const char *iss = oidc_cfg_provider_issuer_get(provider);
 
 	oidc_session_t *carol = e2e_login_session(r, c, provider, "carol@example.com", NULL);
@@ -533,9 +495,6 @@ END_TEST
 /* a sub-only back-channel logout token terminates a session whose id_token carried no sid, also
  * without back-channel logout being advertised */
 START_TEST(test_handle_logout_backchannel_by_sub_without_sid_claim) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const char *iss = oidc_cfg_provider_issuer_get(provider);
 	const char *secret = "backchannel-logout-shared-secret-XYZ";
 	oidc_cfg_provider_client_secret_set(r->pool, provider, secret);
@@ -556,9 +515,6 @@ END_TEST
 /* a session created by an earlier version has its sub index entry in the sid section; a sub-only
  * back-channel logout token must still find it */
 START_TEST(test_handle_logout_backchannel_by_sub_legacy_index) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const char *iss = oidc_cfg_provider_issuer_get(provider);
 	const char *secret = "backchannel-logout-shared-secret-XYZ";
 	oidc_cfg_provider_client_secret_set(r->pool, provider, secret);
@@ -592,9 +548,6 @@ END_TEST
  * from the browser, and clears its cookie)
  */
 START_TEST(test_handle_logout_by_sid_keeps_sub_index_of_newer_session) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const char *iss = oidc_cfg_provider_issuer_get(provider);
 	const char *secret = "backchannel-logout-shared-secret-XYZ";
 	oidc_cfg_provider_client_secret_set(r->pool, provider, secret);
@@ -642,9 +595,6 @@ static oidc_session_t *e2e_session_in_flight(request_rec *r, oidc_cfg_t *c, cons
  * revocation is not either
  */
 START_TEST(test_handle_logout_backchannel_not_undone_by_request_in_flight) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const char *iss = oidc_cfg_provider_issuer_get(provider);
 	const char *secret = "backchannel-logout-shared-secret-XYZ";
 	oidc_cfg_provider_client_secret_set(r->pool, provider, secret);
@@ -681,9 +631,6 @@ END_TEST
  * as any other, and the response, which goes to the provider, sets no cookie
  */
 START_TEST(test_handle_logout_backchannel_expired_session_sets_no_cookie) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const char *iss = oidc_cfg_provider_issuer_get(provider);
 	const char *secret = "backchannel-logout-shared-secret-XYZ";
 	oidc_cfg_provider_client_secret_set(r->pool, provider, secret);
@@ -722,9 +669,6 @@ END_TEST
  * request does not store it again
  */
 START_TEST(test_handle_logout_backchannel_of_evicted_session_not_undone) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const char *iss = oidc_cfg_provider_issuer_get(provider);
 	const char *secret = "backchannel-logout-shared-secret-XYZ";
 	oidc_cfg_provider_client_secret_set(r->pool, provider, secret);
@@ -748,9 +692,6 @@ START_TEST(test_handle_logout_backchannel_of_evicted_session_not_undone) {
 END_TEST
 
 START_TEST(test_handle_logout_backchannel_missing_events_claim) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -773,9 +714,6 @@ START_TEST(test_handle_logout_backchannel_missing_events_claim) {
 END_TEST
 
 START_TEST(test_handle_logout_backchannel_nonce_claim_rejected) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -798,8 +736,6 @@ START_TEST(test_handle_logout_backchannel_nonce_claim_rejected) {
 END_TEST
 
 START_TEST(test_handle_logout_backchannel_no_token) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -816,8 +752,6 @@ START_TEST(test_handle_logout_backchannel_no_token) {
 END_TEST
 
 START_TEST(test_handle_logout_backchannel_get_method_rejected) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -831,8 +765,6 @@ START_TEST(test_handle_logout_backchannel_get_method_rejected) {
 END_TEST
 
 START_TEST(test_handle_logout_backchannel_unsigned_rejected) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -852,9 +784,6 @@ START_TEST(test_handle_logout_backchannel_unsigned_rejected) {
 END_TEST
 
 START_TEST(test_handle_logout_backchannel_unknown_issuer) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -882,8 +811,6 @@ END_TEST
 /* a logout token without an "iss" claim, which anyone can send since the provider is looked up before the
  * signature is verified, is refused: with OIDCMetadataDir the lookup dereferenced the missing issuer */
 START_TEST(test_handle_logout_backchannel_no_issuer_metadata_dir) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -907,9 +834,6 @@ START_TEST(test_handle_logout_backchannel_no_issuer_metadata_dir) {
 END_TEST
 
 START_TEST(test_handle_logout_backchannel_alg_mismatch) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -933,9 +857,6 @@ START_TEST(test_handle_logout_backchannel_alg_mismatch) {
 END_TEST
 
 START_TEST(test_handle_logout_backchannel_bad_signature) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -958,9 +879,6 @@ START_TEST(test_handle_logout_backchannel_bad_signature) {
 END_TEST
 
 START_TEST(test_handle_logout_backchannel_no_sub_no_sid) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -983,8 +901,6 @@ START_TEST(test_handle_logout_backchannel_no_sub_no_sid) {
 END_TEST
 
 START_TEST(test_handle_logout_frontchannel_no_iss_static_provider) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -999,8 +915,6 @@ START_TEST(test_handle_logout_frontchannel_no_iss_static_provider) {
 END_TEST
 
 START_TEST(test_handle_logout_frontchannel_accept_png_pixel) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -1020,9 +934,6 @@ END_TEST
  * authenticated logout is the positive control for the mock server's single request.
  */
 START_TEST(test_handle_logout_frontchannel_by_sid_does_not_revoke) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	const char *iss = oidc_cfg_provider_issuer_get(provider);
 
 	oidc_test_http_response_t resp = {.status_code = 200, .content_type = "application/json", .body = "{}"};
@@ -1098,9 +1009,6 @@ static oidc_session_t *e2e_revocable_session(request_rec *r, const oidc_provider
 /* token revocation negative paths: no issuer in the session, disabled via env
  * var, a failing token endpoint auth setup and an unreachable endpoint */
 START_TEST(test_handle_logout_revoke_tokens_negatives) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 
 	/* 1: no issuer in the session so no provider can be resolved */
@@ -1138,8 +1046,6 @@ END_TEST
 
 /* an unparsable logout token is rejected outright */
 START_TEST(test_handle_logout_backchannel_garbage_token) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -1157,9 +1063,6 @@ END_TEST
 
 /* replaying the same jti is caught by the replay cache */
 START_TEST(test_handle_logout_backchannel_jti_replay) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 
 	const char *secret = "backchannel-logout-shared-secret-XYZ";
@@ -1188,9 +1091,6 @@ END_TEST
 
 /* a back-channel logout request that repeats the logout_token is rejected, not silently last-wins */
 START_TEST(test_handle_logout_backchannel_duplicate_logout_token) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -1235,9 +1135,6 @@ static oidc_cache_t e2e_jti_failure_cache = {"jti-section-failure", 1,	 NULL, NU
 
 /* JTI cache errors fail open without preventing back-channel logout from clearing the sid index. */
 START_TEST(test_handle_logout_backchannel_jti_cache_errors_fail_open) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_cache_t *old_impl = (oidc_cache_t *)c->cache.impl;
 	const char *secret = "backchannel-logout-shared-secret-XYZ";
 	oidc_cfg_provider_client_secret_set(r->pool, provider, secret);
@@ -1279,9 +1176,6 @@ END_TEST
 
 /* an events claim without the back-channel logout member object is rejected */
 START_TEST(test_handle_logout_backchannel_events_wrong_member) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -1327,9 +1221,6 @@ END_TEST
 
 /* refreshing the id_token_hint before logout fails soft when the token endpoint is unusable */
 START_TEST(test_handle_logout_op_request_refresh_hint_fails) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -1359,9 +1250,6 @@ END_TEST
  */
 
 START_TEST(test_handle_logout_revoke_tokens) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -1394,9 +1282,6 @@ START_TEST(test_handle_logout_revoke_tokens) {
 END_TEST
 
 START_TEST(test_handle_logout_revoke_tokens_no_endpoint) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 

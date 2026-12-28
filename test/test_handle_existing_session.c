@@ -31,8 +31,6 @@
 #include "test_handle.h"
 
 START_TEST(test_handle_mod_log_session_expires) {
-	request_rec *r = oidc_test_request_get();
-
 	/* exercises the rfc822-date + debug-log path; no observable side effect
 	 * other than not crashing on a far-future expiry */
 	oidc_session_log_expires(r, "test", apr_time_now() + apr_time_from_sec(900));
@@ -40,8 +38,6 @@ START_TEST(test_handle_mod_log_session_expires) {
 END_TEST
 
 START_TEST(test_handle_mod_check_cookie_domain_mismatch) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -64,8 +60,6 @@ START_TEST(test_handle_mod_check_cookie_domain_mismatch) {
 END_TEST
 
 START_TEST(test_handle_mod_check_cookie_domain_configured) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCCookieDomain);
 	ck_assert_ptr_null(oidc_cmd_cookie_domain_set(cmd, NULL, "example.com"));
 
@@ -79,8 +73,6 @@ START_TEST(test_handle_mod_check_cookie_domain_configured) {
 END_TEST
 
 START_TEST(test_handle_existing_session_cookie_domain_mismatch) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -100,8 +92,6 @@ END_TEST
  * environment variable names are case-insensitive, so an "iss" in the userinfo response, or a claim such as
  * "ISS" in either set, would otherwise replace it and name another provider as the source of the claims */
 START_TEST(test_handle_existing_session_issuer_claim_is_the_validated_one) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
 	oidc_session_t *session = NULL;
 	oidc_json_t *id_token_claims = NULL;
@@ -144,8 +134,6 @@ START_TEST(test_handle_existing_session_issuer_claim_is_the_validated_one) {
 END_TEST
 
 START_TEST(test_handle_existing_session_refresh_error_actions) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCRefreshAccessTokenBeforeExpiry);
 	oidc_session_t *session = NULL;
@@ -185,8 +173,6 @@ END_TEST
 
 /* the interval directive drives the same error actions from the existing-session path */
 START_TEST(test_handle_existing_session_refresh_interval_error_actions) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCRefreshAccessTokenInterval);
 	oidc_session_t *session = NULL;
@@ -214,9 +200,6 @@ START_TEST(test_handle_existing_session_refresh_interval_error_actions) {
 END_TEST
 
 START_TEST(test_handle_existing_session_userinfo_error_actions) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCUserInfoRefreshInterval);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);

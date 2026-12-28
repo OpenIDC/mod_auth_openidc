@@ -46,8 +46,6 @@
 #include "test_proto.h"
 
 START_TEST(test_proto_dpop_create_without_private_keys) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	char *dpop = NULL;
 
 	/* the test fixture configures an empty private_keys array, so DPoP proof creation must fail */
@@ -59,8 +57,6 @@ START_TEST(test_proto_dpop_create_without_private_keys) {
 END_TEST
 
 START_TEST(test_proto_dpop_create_embeds_public_key_only) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	char *dpop = NULL;
 
 	/* load test/private.pem so DPoP proof creation has an RSA key to sign with */
@@ -105,8 +101,6 @@ END_TEST
  * key, where it used to say ES256 for any curve, and the proof verifies with that key
  */
 START_TEST(test_proto_dpop_create_ec_key_alg) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_jose_error_t err;
 	char *dpop = NULL;
 
@@ -137,8 +131,6 @@ START_TEST(test_proto_dpop_create_ec_key_alg) {
 END_TEST
 
 START_TEST(test_proto_dpop_use_nonce_no_error_claim) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_json_t *result = json_pack("{s:s}", "active", "true");
 	char *dpop = NULL;
 	ck_assert_int_eq(oidc_proto_dpop_use_nonce(r, c, result, NULL, "https://idp.example.com/token", "POST",
@@ -150,8 +142,6 @@ START_TEST(test_proto_dpop_use_nonce_no_error_claim) {
 END_TEST
 
 START_TEST(test_proto_dpop_use_nonce_wrong_error_value) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_json_t *result = json_pack("{s:s}", "error", "invalid_request");
 	char *dpop = NULL;
 	ck_assert_int_eq(oidc_proto_dpop_use_nonce(r, c, result, NULL, "https://idp.example.com/token", "POST",
@@ -163,8 +153,6 @@ START_TEST(test_proto_dpop_use_nonce_wrong_error_value) {
 END_TEST
 
 START_TEST(test_proto_dpop_use_nonce_missing_header) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_json_t *result = json_pack("{s:s}", "error", "use_dpop_nonce");
 	apr_hash_t *hdrs = apr_hash_make(r->pool); /* no DPoP-Nonce entry */
 	char *dpop = NULL;
@@ -184,9 +172,6 @@ START_TEST(test_proto_dpop_use_nonce_missing_header) {
 END_TEST
 
 START_TEST(test_proto_dpop_create_with_rsa_private_key) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-
 	/* load test/private.pem so cfg->private_keys has an RSA signing key */
 	const char *dir = oidc_test_srcdir();
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCPrivateKeyFiles);
@@ -237,9 +222,6 @@ START_TEST(test_proto_dpop_create_with_rsa_private_key) {
 END_TEST
 
 START_TEST(test_proto_dpop_create_no_access_token_no_nonce) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-
 	const char *dir = oidc_test_srcdir();
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCPrivateKeyFiles);
 	ck_assert_ptr_null(oidc_cmd_private_keys_set(

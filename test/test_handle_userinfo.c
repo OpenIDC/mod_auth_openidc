@@ -36,9 +36,6 @@
  */
 
 START_TEST(test_handle_userinfo_retrieve_no_endpoint) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-
 	/* fresh provider with no userinfo_endpoint set */
 	oidc_provider_t *provider = oidc_cfg_provider_create(r->pool);
 
@@ -52,10 +49,6 @@ START_TEST(test_handle_userinfo_retrieve_no_endpoint) {
 END_TEST
 
 START_TEST(test_handle_userinfo_retrieve_no_access_token) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
-
 	oidc_cfg_provider_userinfo_endpoint_url_set(r->pool, provider, "https://idp.example.com/userinfo");
 
 	oidc_json_t *claims = NULL;
@@ -68,10 +61,6 @@ START_TEST(test_handle_userinfo_retrieve_no_access_token) {
 END_TEST
 
 START_TEST(test_handle_userinfo_retrieve_success_no_session) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
-
 	oidc_test_http_response_t resp = {.status_code = 200,
 					  .content_type = "application/json",
 					  .body = "{\"sub\":\"alice\",\"name\":\"Alice Example\"}"};
@@ -95,10 +84,6 @@ START_TEST(test_handle_userinfo_retrieve_success_no_session) {
 END_TEST
 
 START_TEST(test_handle_userinfo_retrieve_failure_no_session) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
-
 	oidc_test_http_response_t resp = {
 	    .status_code = 401, .content_type = "application/json", .body = "{\"error\":\"invalid_token\"}"};
 	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
@@ -119,9 +104,6 @@ START_TEST(test_handle_userinfo_retrieve_failure_no_session) {
 END_TEST
 
 START_TEST(test_handle_userinfo_retrieve_non_401_no_refresh) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 	oidc_session_set_refresh_token(r, session, "RT-NO-REFRESH");
@@ -159,9 +141,6 @@ END_TEST
 
 /* a connectivity error (no HTTP response at all) must not trigger a token refresh */
 START_TEST(test_handle_userinfo_retrieve_connectivity_error) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 	oidc_session_set_refresh_token(r, session, "RT-CONN-ERR");
@@ -189,9 +168,6 @@ END_TEST
 /* a 401 from the userinfo endpoint triggers a token refresh and a successful retry;
  * the id_token "sub" for the retry is taken from the session's id_token claims */
 START_TEST(test_handle_userinfo_retrieve_refresh_and_retry) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 	oidc_session_set_refresh_token(r, session, "RT-RETRY-OK");
@@ -243,9 +219,6 @@ END_TEST
 
 /* a 401 whose follow-up token refresh fails yields no claims */
 START_TEST(test_handle_userinfo_retrieve_refresh_fails) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 	oidc_session_set_refresh_token(r, session, "RT-REFRESH-FAILS");
@@ -276,9 +249,6 @@ END_TEST
 
 /* a 401 followed by a successful refresh but a still-failing retry yields no claims */
 START_TEST(test_handle_userinfo_retrieve_retry_fails) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 	oidc_session_set_refresh_token(r, session, "RT-RETRY-FAILS");
@@ -315,9 +285,6 @@ START_TEST(test_handle_userinfo_retrieve_retry_fails) {
 END_TEST
 
 START_TEST(test_handle_userinfo_store_and_clear_claims) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -340,8 +307,6 @@ START_TEST(test_handle_userinfo_store_and_clear_claims) {
 END_TEST
 
 START_TEST(test_handle_userinfo_refresh_no_interval) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -357,9 +322,6 @@ END_TEST
 /* refresh-claims short-circuits: no provider in the session, no userinfo endpoint,
  * and a last-refresh timestamp that is still fresh */
 START_TEST(test_handle_userinfo_refresh_claims_short_circuits) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	apr_byte_t needs_save = FALSE;
 
@@ -395,8 +357,6 @@ END_TEST
 /* the client-cookie session type refuses to pass the userinfo JWT, and a
  * server-cache session without a stored JWT is a silent no-op */
 START_TEST(test_handle_userinfo_pass_as_jwt_negatives) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -426,8 +386,6 @@ END_TEST
 
 /* "claims" is dispatched to oidc_pass_app_claims and lands as individual claim headers */
 START_TEST(test_handle_userinfo_pass_as_claims) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -451,8 +409,6 @@ END_TEST
 #ifdef USE_LIBJQ
 /* OIDCUserInfoClaimsExpr filters the userinfo claims through JQ before passing them */
 START_TEST(test_handle_userinfo_pass_as_jq_filter) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -476,8 +432,6 @@ END_TEST
 
 /* a JQ filter whose result is not a JSON object suppresses claim passing altogether */
 START_TEST(test_handle_userinfo_pass_as_jq_filter_invalid_result) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -501,8 +455,6 @@ END_TEST
 
 /* a positive OIDC_USERINFO_SIGNED_JWT_CACHE_TTL caches the signed JWT for that many seconds */
 START_TEST(test_handle_userinfo_pass_as_signed_jwt_fixed_ttl) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -533,8 +485,6 @@ END_TEST
 /* the userinfo passed on as a signed JWT gets a jti from random bytes: when there are none, nothing is passed on,
  * rather than a JWT without the claim */
 START_TEST(test_handle_fault_userinfo_signed_jwt) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -580,8 +530,6 @@ END_TEST
 #endif
 
 START_TEST(test_handle_userinfo_pass_as_no_claims) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -600,9 +548,6 @@ END_TEST
  */
 
 START_TEST(test_handle_userinfo_refresh_with_interval) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -636,8 +581,6 @@ START_TEST(test_handle_userinfo_refresh_with_interval) {
 END_TEST
 
 START_TEST(test_handle_userinfo_pass_as_jwt) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -662,8 +605,6 @@ START_TEST(test_handle_userinfo_pass_as_jwt) {
 END_TEST
 
 START_TEST(test_handle_userinfo_pass_as_signed_jwt_without_private_keys) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -687,8 +628,6 @@ START_TEST(test_handle_userinfo_pass_as_signed_jwt_without_private_keys) {
 END_TEST
 
 START_TEST(test_handle_userinfo_pass_as_signed_jwt_with_private_keys) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -740,8 +679,6 @@ START_TEST(test_handle_userinfo_pass_as_signed_jwt_with_private_keys) {
 END_TEST
 
 START_TEST(test_handle_userinfo_pass_as_signed_jwt_cached) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -781,8 +718,6 @@ START_TEST(test_handle_userinfo_pass_as_signed_jwt_cached) {
 END_TEST
 
 START_TEST(test_handle_userinfo_pass_as_json) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 

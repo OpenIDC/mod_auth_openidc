@@ -33,7 +33,6 @@
  * appending each kept cookie to the result so far took 3.5GB and 20 seconds for 40,000 cookies, i.e. for the
  * 120KB of Cookie header lines that an authenticated client can send */
 START_TEST(test_handle_mod_strip_cookies_many) {
-	request_rec *r = oidc_test_request_get();
 	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
 	const int n = 30000;
 
@@ -73,7 +72,6 @@ START_TEST(test_handle_mod_strip_cookies_many) {
 END_TEST
 
 START_TEST(test_handle_legacy_remote_user) {
-	request_rec *r = oidc_test_request_get();
 	char *remote_user = NULL;
 	oidc_json_t *json = NULL;
 
@@ -109,8 +107,6 @@ START_TEST(test_handle_legacy_remote_user) {
 END_TEST
 
 START_TEST(test_handle_mod_scrub_headers_default_prefix) {
-	request_rec *r = oidc_test_request_get();
-
 	/* default OIDCClaimPrefix is OIDC_, so the OIDC_-prefixed header set by
 	 * the fixture must be removed while other headers survive */
 	apr_table_set(r->headers_in, "OIDC_foo", "evil");
@@ -124,8 +120,6 @@ START_TEST(test_handle_mod_scrub_headers_default_prefix) {
 END_TEST
 
 START_TEST(test_handle_mod_scrub_headers_empty_prefix_with_whitelist) {
-	request_rec *r = oidc_test_request_get();
-
 	/* with an empty OIDCClaimPrefix the whitelist set is overlaid on top of
 	 * the default OIDC_-prefix scrub: this exercises the apr_hash_overlay
 	 * branch in oidc_pass_scrub_headers */
@@ -145,8 +139,6 @@ START_TEST(test_handle_mod_scrub_headers_empty_prefix_with_whitelist) {
 END_TEST
 
 START_TEST(test_handle_mod_scrub_headers_custom_prefix) {
-	request_rec *r = oidc_test_request_get();
-
 	/* a prefix that does not start with OIDC_ triggers the second scrub pass
 	 * that removes the custom-prefix headers on top of the OIDC_ ones */
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCClaimPrefix);
@@ -165,7 +157,6 @@ START_TEST(test_handle_mod_scrub_headers_custom_prefix) {
 END_TEST
 
 START_TEST(test_handle_mod_scrub_headers_name_variants) {
-	request_rec *r = oidc_test_request_get();
 	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
 
 	/* a configured header name must be scrubbed in every spelling the application may read it
@@ -197,8 +188,6 @@ END_TEST
 
 /* the value of a scrubbed header may be a claim or a token: the header is reported by its name only */
 START_TEST(test_handle_mod_scrub_headers_value_not_logged) {
-	request_rec *r = oidc_test_request_get();
-
 	apr_table_set(r->headers_in, "OIDC_CLAIM_email", "alice.private@example.org");
 	apr_table_set(r->headers_in, "OIDC_access_token", "opaque-access-token-value");
 
@@ -223,8 +212,6 @@ END_TEST
  * DirectoryIndex or ErrorDocument: they are scrubbed as always, but not reported as suspicious
  */
 START_TEST(test_handle_mod_scrub_headers_subrequest_not_suspicious) {
-	request_rec *r = oidc_test_request_get();
-
 	for (int i = 0; i < 2; i++) {
 		request_rec subr = *r;
 		subr.main = (i == 0) ? r : NULL;
@@ -253,7 +240,6 @@ START_TEST(test_handle_mod_scrub_headers_subrequest_not_suspicious) {
 END_TEST
 
 START_TEST(test_handle_mod_strip_cookies_configured) {
-	request_rec *r = oidc_test_request_get();
 	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
 
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCStripCookies);
@@ -277,8 +263,6 @@ START_TEST(test_handle_mod_strip_cookies_configured) {
 END_TEST
 
 START_TEST(test_handle_mod_set_app_claims_pass_none) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
 
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCPassClaimsAs);
@@ -293,9 +277,6 @@ START_TEST(test_handle_mod_set_app_claims_pass_none) {
 END_TEST
 
 START_TEST(test_handle_mod_set_app_claims_pass_both) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-
 	/* default OIDCPassClaimsAs is "both" => the claim ends up as an env var */
 	oidc_json_t *claims = json_pack("{s:s}", "sub", "alice");
 	ck_assert_int_eq(oidc_pass_app_claims(r, c, claims), TRUE);
@@ -305,7 +286,6 @@ START_TEST(test_handle_mod_set_app_claims_pass_both) {
 END_TEST
 
 START_TEST(test_handle_mod_get_remote_user_missing_claim) {
-	request_rec *r = oidc_test_request_get();
 	oidc_json_t *json = json_pack("{s:s}", "sub", "alice");
 	char *remote_user = NULL;
 
@@ -321,7 +301,6 @@ START_TEST(test_handle_mod_get_remote_user_missing_claim) {
 END_TEST
 
 START_TEST(test_handle_mod_get_remote_user_regexp) {
-	request_rec *r = oidc_test_request_get();
 	oidc_json_t *json = json_pack("{s:s}", "email", "Alice@Example.COM");
 	char *remote_user = NULL;
 
@@ -349,8 +328,6 @@ START_TEST(test_handle_mod_get_remote_user_regexp) {
 END_TEST
 
 START_TEST(test_handle_mod_session_pass_tokens_full) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -389,8 +366,6 @@ END_TEST
 
 /* an empty OIDCClaimPrefix without a claim whitelist is flagged as insecure */
 START_TEST(test_handle_mod_scrub_headers_insecure) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	c->claim_prefix = apr_pstrdup(r->pool, "");
 	apr_table_set(r->headers_in, "X-Innocent", "value");
 	oidc_pass_scrub_headers(r);

@@ -35,8 +35,6 @@
  */
 
 START_TEST(test_handle_info_unknown_format) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -49,8 +47,6 @@ START_TEST(test_handle_info_unknown_format) {
 END_TEST
 
 START_TEST(test_handle_info_no_remote_user) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -64,8 +60,6 @@ START_TEST(test_handle_info_no_remote_user) {
 END_TEST
 
 START_TEST(test_handle_info_no_hook_data_configured) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 	session->remote_user = apr_pstrdup(r->pool, "alice");
@@ -80,8 +74,6 @@ START_TEST(test_handle_info_no_hook_data_configured) {
 END_TEST
 
 START_TEST(test_handle_info_json_happy_path) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 	session->remote_user = apr_pstrdup(r->pool, "alice");
@@ -105,9 +97,6 @@ START_TEST(test_handle_info_json_happy_path) {
 END_TEST
 
 START_TEST(test_handle_info_refresh_access_token_and_full_output) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -170,8 +159,6 @@ START_TEST(test_handle_info_refresh_access_token_and_full_output) {
 END_TEST
 
 START_TEST(test_handle_info_refresh_failures_without_issuer) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
@@ -202,8 +189,6 @@ END_TEST
  */
 
 START_TEST(test_handle_info_json_full_hook_data) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 	session->remote_user = apr_pstrdup(r->pool, "alice");

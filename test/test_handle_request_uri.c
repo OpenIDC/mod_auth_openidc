@@ -36,9 +36,6 @@
  */
 
 START_TEST(test_handle_request_uri_missing_param) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-
 	/* call without a request_uri= parameter => BAD_REQUEST */
 	r->args = "";
 	int rc = oidc_request_uri(r, c);
@@ -47,9 +44,6 @@ START_TEST(test_handle_request_uri_missing_param) {
 END_TEST
 
 START_TEST(test_handle_request_uri_not_cached) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-
 	/* parameter present but the referenced ID is not in the request-uri cache => NOT_FOUND */
 	r->args = "request_uri=missing-ref";
 	int rc = oidc_request_uri(r, c);
@@ -58,9 +52,6 @@ START_TEST(test_handle_request_uri_not_cached) {
 END_TEST
 
 START_TEST(test_handle_request_uri_happy_path) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-
 	/* prime the request-uri cache with a JWT-shaped payload then serve it back */
 	const char *ref = "abc123";
 	const char *jwt = "eyJhbGciOiJub25lIn0.eyJpc3MiOiJjbGllbnQifQ.";

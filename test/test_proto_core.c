@@ -46,9 +46,6 @@
 #include "test_proto.h"
 
 START_TEST(test_logout_request) {
-	request_rec *r = oidc_test_request_get();
-
-	oidc_cfg_t *c = ap_get_module_config(r->server->module_config, &auth_openidc_module);
 	oidc_session_t *session = NULL;
 
 	oidc_session_load(r, &session);
@@ -71,7 +68,6 @@ START_TEST(test_logout_request) {
 END_TEST
 
 START_TEST(test_proto_nonce_and_jti) {
-	request_rec *r = oidc_test_request_get();
 	char *nonce = NULL;
 	ck_assert_int_eq(oidc_proto_nonce_gen(r, &nonce), TRUE);
 	ck_assert_ptr_nonnull(nonce);
@@ -97,7 +93,6 @@ START_TEST(test_proto_supported_flows_and_check) {
 END_TEST
 
 START_TEST(test_proto_nonce_uniqueness) {
-	request_rec *r = oidc_test_request_get();
 	char *n1 = NULL, *n2 = NULL;
 
 	ck_assert_int_eq(oidc_proto_nonce_gen(r, &n1), TRUE);
@@ -124,7 +119,6 @@ START_TEST(test_proto_flow_unsupported) {
 END_TEST
 
 START_TEST(test_proto_return_www_authenticate_header) {
-	request_rec *r = oidc_test_request_get();
 	/* no AuthName: no realm */
 	int rc = oidc_proto_return_www_authenticate(r, "invalid_token", "bad token");
 	ck_assert_int_eq(rc, HTTP_UNAUTHORIZED);
