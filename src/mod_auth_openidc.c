@@ -169,15 +169,16 @@ static void oidc_issuer_claim_pass(request_rec *r, const oidc_cfg_t *cfg, const 
 static void oidc_idtoken_pass_as(request_rec *r, const oidc_cfg_t *cfg, const oidc_session_t *session,
 				 oidc_appinfo_pass_in_t pass_in, oidc_appinfo_encoding_t encoding) {
 
-	if (oidc_cfg_dir_pass_idtoken_as_get(r) & OIDC_PASS_IDTOKEN_OFF)
+	oidc_pass_idtoken_as_t pass_as = oidc_cfg_dir_pass_idtoken_as_get(r);
+	if (pass_as & OIDC_PASS_IDTOKEN_OFF)
 		return;
 
-	if (oidc_cfg_dir_pass_idtoken_as_get(r) & OIDC_PASS_IDTOKEN_AS_CLAIMS) {
+	if (pass_as & OIDC_PASS_IDTOKEN_AS_CLAIMS) {
 		/* set the id_token in the app headers */
 		oidc_pass_app_claims(r, cfg, oidc_session_get_idtoken_claims(r, session));
 	}
 
-	if (oidc_cfg_dir_pass_idtoken_as_get(r) & OIDC_PASS_IDTOKEN_AS_PAYLOAD) {
+	if (pass_as & OIDC_PASS_IDTOKEN_AS_PAYLOAD) {
 		/* pass the id_token JSON object to the app in a header or environment variable */
 		oidc_util_appinfo_set(r, OIDC_APP_INFO_ID_TOKEN_PAYLOAD,
 				      oidc_json_encode(r->pool, oidc_session_get_idtoken_claims(r, session),
@@ -185,7 +186,7 @@ static void oidc_idtoken_pass_as(request_rec *r, const oidc_cfg_t *cfg, const oi
 				      OIDC_DEFAULT_HEADER_PREFIX, pass_in, encoding);
 	}
 
-	if (oidc_cfg_dir_pass_idtoken_as_get(r) & OIDC_PASS_IDTOKEN_AS_SERIALIZED) {
+	if (pass_as & OIDC_PASS_IDTOKEN_AS_SERIALIZED) {
 		/* pass the compact serialized JWT to the app in a header or environment variable */
 		oidc_util_appinfo_set(r, OIDC_APP_INFO_ID_TOKEN, oidc_session_get_idtoken(r, session),
 				      OIDC_DEFAULT_HEADER_PREFIX, pass_in, encoding);
@@ -257,21 +258,21 @@ static int oidc_handle_existing_session(request_rec *r, oidc_cfg_t *cfg, oidc_se
 							oidc_cfg_dir_refresh_access_token_before_expiry_get(r),
 							oidc_cfg_dir_refresh_access_token_interval_get(r), needs_save);
 		if (rv == FALSE) {
+			oidc_on_error_action_t action = oidc_cfg_dir_action_on_error_refresh_get(r);
 			*needs_save = FALSE;
-			oidc_debug(r, "dir_action_on_error_refresh: %d", oidc_cfg_dir_action_on_error_refresh_get(r));
+			oidc_debug(r, "dir_action_on_error_refresh: %d", action);
 			OIDC_METRICS_COUNTER_INC(r, cfg, OM_SESSION_ERROR_REFRESH_ACCESS_TOKEN);
-			return oidc_handle_session_refresh_error(r, cfg, session,
-								 oidc_cfg_dir_action_on_error_refresh_get(r));
+			return oidc_handle_session_refresh_error(r, cfg, session, action);
 		}
 
 		/* if needed, refresh claims from the user info endpoint */
 		rv = oidc_userinfo_refresh_claims(r, cfg, session, needs_save);
 		if (rv == FALSE) {
+			oidc_on_error_action_t action = oidc_cfg_action_on_userinfo_error_get(cfg);
 			*needs_save = FALSE;
-			oidc_debug(r, "action_on_userinfo_error: %d", oidc_cfg_action_on_userinfo_error_get(cfg));
+			oidc_debug(r, "action_on_userinfo_error: %d", action);
 			OIDC_METRICS_COUNTER_INC(r, cfg, OM_SESSION_ERROR_REFRESH_USERINFO);
-			return oidc_handle_session_refresh_error(r, cfg, session,
-								 oidc_cfg_action_on_userinfo_error_get(cfg));
+			return oidc_handle_session_refresh_error(r, cfg, session, action);
 		}
 	}
 
@@ -717,10 +718,12 @@ static void oidc_ssl_id_callback(CRYPTO_THREADID *id) {
  * mutex for refreshing tokens and the metrics
  */
 int oidc_server_post_config(apr_pool_t *pool, oidc_cfg_t *cfg, server_rec *s) {
-	if (oidc_cfg_cache_impl_get(cfg) == NULL)
-		oidc_cfg_cache_impl_set(cfg, &oidc_cache_shm);
-	if ((oidc_cfg_cache_impl_get(cfg)->post_config != NULL) &&
-	    (oidc_cfg_cache_impl_get(cfg)->post_config(pool, s) != OK))
+	oidc_cache_t *cache = oidc_cfg_cache_impl_get(cfg);
+	if (cache == NULL) {
+		cache = &oidc_cache_shm;
+		oidc_cfg_cache_impl_set(cfg, cache);
+	}
+	if ((cache->post_config != NULL) && (cache->post_config(pool, s) != OK))
 		return HTTP_INTERNAL_SERVER_ERROR;
 	if (oidc_refresh_mutex_post_config(s) != TRUE)
 		return HTTP_INTERNAL_SERVER_ERROR;
@@ -733,8 +736,8 @@ int oidc_server_post_config(apr_pool_t *pool, oidc_cfg_t *cfg, server_rec *s) {
  * initialize the same in a child process
  */
 void oidc_server_child_init(apr_pool_t *pool, const oidc_cfg_t *cfg, server_rec *s) {
-	if ((oidc_cfg_cache_impl_get(cfg)->child_init != NULL) &&
-	    (oidc_cfg_cache_impl_get(cfg)->child_init(pool, s) != APR_SUCCESS))
+	const oidc_cache_t *cache = oidc_cfg_cache_impl_get(cfg);
+	if ((cache->child_init != NULL) && (cache->child_init(pool, s) != APR_SUCCESS))
 		oidc_serror(s, "cfg->cache->child_init failed");
 	oidc_refresh_mutex_child_init(pool, s);
 	if ((oidc_cfg_metrics_hook_data_get(cfg) != NULL) && (oidc_metrics_child_init(pool, s) != APR_SUCCESS))

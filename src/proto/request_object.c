@@ -274,21 +274,21 @@ static oidc_jwk_t *oidc_proto_request_object_signing_jwk_get(request_rec *r, con
 
 	switch (kty) {
 	case OIDC_JOSE_JWK_KTY_RSA:
-	case OIDC_JOSE_JWK_KTY_EC:
-		if ((oidc_cfg_provider_client_keys_get(provider) == NULL) && (oidc_cfg_private_keys_get(cfg) == NULL)) {
+	case OIDC_JOSE_JWK_KTY_EC: {
+		const apr_array_header_t *client_keys = oidc_cfg_provider_client_keys_get(provider);
+		const apr_array_header_t *private_keys = oidc_cfg_private_keys_get(cfg);
+		if ((client_keys == NULL) && (private_keys == NULL)) {
 			oidc_error(r, "no global or per-provider private keys have been configured to use for "
 				      "request object signing");
 			return NULL;
 		}
-		sjwk = oidc_cfg_provider_client_keys_get(provider)
-			   ? oidc_util_key_list_first(oidc_cfg_provider_client_keys_get(provider), kty,
-						      OIDC_JOSE_JWK_SIG_STR)
-			   : oidc_util_key_list_first(oidc_cfg_private_keys_get(cfg), kty, OIDC_JOSE_JWK_SIG_STR);
+		sjwk = oidc_util_key_list_first(client_keys ? client_keys : private_keys, kty, OIDC_JOSE_JWK_SIG_STR);
 		if (sjwk && sjwk->kid)
 			request_object->header.kid = apr_pstrdup(r->pool, sjwk->kid);
 		else
 			oidc_error(r, "could not find a usable signing key");
 		return sjwk;
+	}
 	case OIDC_JOSE_JWK_KTY_OCT:
 		oidc_util_key_symmetric_create(r, oidc_cfg_provider_client_secret_get(provider), 0, NULL, FALSE, &sjwk);
 		*jwk_needs_destroy = 1;

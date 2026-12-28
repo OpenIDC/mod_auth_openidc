@@ -145,10 +145,11 @@ apr_byte_t oidc_response_post_preserve_javascript(request_rec *r, const char *lo
 	}
 	char *json = apr_psprintf(r->pool, "{ %s }", apr_array_pstrcat(r->pool, pairs, OIDC_CHAR_COMMA));
 
-	if ((oidc_cfg_post_preserve_template_get(cfg) != NULL) &&
-	    (oidc_util_html_send_in_template(
-		 r, oidc_cfg_post_preserve_template_get(cfg), &_oidc_response_post_preserve_template_contents, json,
-		 OIDC_POST_PRESERVE_ESCAPE_NONE, location, OIDC_POST_PRESERVE_ESCAPE_JAVASCRIPT) == OK))
+	const char *preserve_tmpl = oidc_cfg_post_preserve_template_get(cfg);
+	if ((preserve_tmpl != NULL) &&
+	    (oidc_util_html_send_in_template(r, preserve_tmpl, &_oidc_response_post_preserve_template_contents, json,
+					     OIDC_POST_PRESERVE_ESCAPE_NONE, location,
+					     OIDC_POST_PRESERVE_ESCAPE_JAVASCRIPT) == OK))
 		return TRUE;
 
 	const char *jmethod = "preserveOnLoad()";
@@ -461,17 +462,18 @@ static apr_byte_t oidc_response_set_request_user(request_rec *r, const oidc_cfg_
 	}
 
 	/* extract the username claim (default: "sub") from the id_token payload or user claims */
+	const oidc_remote_user_claim_t *remote_user_claim = oidc_cfg_remote_user_claim_get(c);
+	const char *remote_user_claim_name = oidc_cfg_remote_user_claim_name_get(c);
 	apr_byte_t rc = FALSE;
 	char *remote_user = NULL;
 	if (userinfo_claims == NULL) {
-		rc = oidc_pass_remote_user(r, claim_name, oidc_cfg_remote_user_claim_get(c)->reg_exp,
-					   oidc_cfg_remote_user_claim_get(c)->replace, jwt->payload.value.json,
-					   &remote_user);
+		rc = oidc_pass_remote_user(r, claim_name, remote_user_claim->reg_exp, remote_user_claim->replace,
+					   jwt->payload.value.json, &remote_user);
 	} else {
 		oidc_json_t *claims = oidc_json_copy(userinfo_claims);
 		oidc_json_merge(r, jwt->payload.value.json, claims);
-		rc = oidc_pass_remote_user(r, claim_name, oidc_cfg_remote_user_claim_get(c)->reg_exp,
-					   oidc_cfg_remote_user_claim_get(c)->replace, claims, &remote_user);
+		rc = oidc_pass_remote_user(r, claim_name, remote_user_claim->reg_exp, remote_user_claim->replace,
+					   claims, &remote_user);
 		oidc_json_decref(claims);
 	}
 
@@ -479,7 +481,7 @@ static apr_byte_t oidc_response_set_request_user(request_rec *r, const oidc_cfg_
 		oidc_error(r,
 			   "" OIDCRemoteUserClaim " is set to \"%s\", but could not set the remote user based on the "
 			   "requested claim \"%s\" and the available claims for the user",
-			   oidc_cfg_remote_user_claim_name_get(c), claim_name);
+			   remote_user_claim_name, claim_name);
 		return FALSE;
 	}
 
@@ -488,12 +490,11 @@ static apr_byte_t oidc_response_set_request_user(request_rec *r, const oidc_cfg_
 
 	r->user = apr_pstrdup(r->pool, remote_user);
 
-	oidc_debug(
-	    r, "set remote_user to \"%s\" based on claim: \"%s\"%s", r->user, oidc_cfg_remote_user_claim_name_get(c),
-	    oidc_cfg_remote_user_claim_get(c)->reg_exp
-		? apr_psprintf(r->pool, " and expression: \"%s\" and replace string: \"%s\"",
-			       oidc_cfg_remote_user_claim_get(c)->reg_exp, oidc_cfg_remote_user_claim_get(c)->replace)
-		: "");
+	oidc_debug(r, "set remote_user to \"%s\" based on claim: \"%s\"%s", r->user, remote_user_claim_name,
+		   remote_user_claim->reg_exp
+		       ? apr_psprintf(r->pool, " and expression: \"%s\" and replace string: \"%s\"",
+				      remote_user_claim->reg_exp, remote_user_claim->replace)
+		       : "");
 
 	return TRUE;
 }
@@ -504,11 +505,12 @@ static char *_oidc_response_post_restore_template_contents = NULL;
  * handle the case where the state parameter from the authorization response could not be matched
  */
 static int oidc_response_handle_state_mismatch(request_rec *r, const oidc_cfg_t *c) {
-	if (oidc_cfg_default_sso_url_get(c) != NULL) {
+	const char *default_sso_url = oidc_cfg_default_sso_url_get(c);
+	if (default_sso_url != NULL) {
 		oidc_warn(r,
 			  "invalid authorization response state; a default SSO URL is set, sending the user there: %s",
-			  oidc_cfg_default_sso_url_get(c));
-		oidc_http_hdr_out_location_set(r, oidc_util_url_abs(r, c, oidc_cfg_default_sso_url_get(c)));
+			  default_sso_url);
+		oidc_http_hdr_out_location_set(r, oidc_util_url_abs(r, c, default_sso_url));
 		OIDC_METRICS_COUNTER_INC(r, c, OM_AUTHN_RESPONSE_ERROR_STATE_MISMATCH);
 		return HTTP_MOVED_TEMPORARILY;
 	}
@@ -538,10 +540,11 @@ static int oidc_response_finish_success(request_rec *r, const oidc_cfg_t *c, con
 		   original_method);
 
 	if (_oidc_strcmp(original_method, OIDC_METHOD_FORM_POST) == 0) {
-		if (oidc_cfg_post_restore_template_get(c) != NULL)
+		const char *restore_tmpl = oidc_cfg_post_restore_template_get(c);
+		if (restore_tmpl != NULL)
 			return oidc_util_html_send_in_template(
-			    r, oidc_cfg_post_restore_template_get(c), &_oidc_response_post_restore_template_contents,
-			    original_url, OIDC_POST_PRESERVE_ESCAPE_JAVASCRIPT, NULL, OIDC_POST_PRESERVE_ESCAPE_NONE);
+			    r, restore_tmpl, &_oidc_response_post_restore_template_contents, original_url,
+			    OIDC_POST_PRESERVE_ESCAPE_JAVASCRIPT, NULL, OIDC_POST_PRESERVE_ESCAPE_NONE);
 		return oidc_response_post_preserved_restore(r, original_url);
 	}
 

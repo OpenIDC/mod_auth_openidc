@@ -178,24 +178,24 @@ int oidc_check_session_request(request_rec *r, oidc_cfg_t *c, oidc_session_t *se
 	    ((oidc_provider_static_config(r, c, &provider) == FALSE) || (provider == NULL)))
 		return HTTP_NOT_FOUND;
 
+	const char *iframe = oidc_cfg_provider_check_session_iframe_get(provider);
+
 	/* see if this is a request for the OP iframe */
 	if (_oidc_strcmp("iframe_op", cmd) == 0) {
-		if (oidc_cfg_provider_check_session_iframe_get(provider) != NULL) {
-			return oidc_check_session_iframe_op(r, oidc_cfg_provider_check_session_iframe_get(provider));
+		if (iframe != NULL) {
+			return oidc_check_session_iframe_op(r, iframe);
 		}
 		return HTTP_NOT_FOUND;
 	}
 
 	/* see if this is a request for the RP iframe */
 	if (_oidc_strcmp("iframe_rp", cmd) == 0) {
-		if ((oidc_cfg_provider_client_id_get(provider) != NULL) &&
-		    (oidc_cfg_provider_check_session_iframe_get(provider) != NULL)) {
-			return oidc_check_session_iframe_rp(r, c, session, oidc_cfg_provider_client_id_get(provider),
-							    oidc_cfg_provider_check_session_iframe_get(provider));
+		const char *client_id = oidc_cfg_provider_client_id_get(provider);
+		if ((client_id != NULL) && (iframe != NULL)) {
+			return oidc_check_session_iframe_rp(r, c, session, client_id, iframe);
 		}
 		oidc_debug(r, "iframe_rp command issued but no client (%s) and/or no check_session_iframe (%s) set",
-			   oidc_cfg_provider_client_id_get(provider),
-			   oidc_cfg_provider_check_session_iframe_get(provider));
+			   client_id, iframe);
 		return HTTP_NOT_FOUND;
 	}
 

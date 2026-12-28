@@ -89,26 +89,27 @@ static oidc_cfg_t *oidc_oauth_provider_config(request_rec *r, oidc_cfg_t *c) {
 	oidc_json_t *j_provider = NULL;
 	char *s_json = NULL;
 	oidc_cfg_t *rc = NULL;
+	const char *metadata_url = oidc_cfg_oauth_metadata_url_get(c);
 
 	/* see if we should configure a static provider based on external (cached) metadata */
-	if (oidc_cfg_oauth_metadata_url_get(c) == NULL)
+	if (metadata_url == NULL)
 		return c;
 
-	oidc_cache_get_oauth_provider(r, oidc_cfg_oauth_metadata_url_get(c), &s_json);
+	oidc_cache_get_oauth_provider(r, metadata_url, &s_json);
 
 	if (s_json == NULL) {
 
-		if (oidc_oauth_metadata_provider_retrieve(r, c, NULL, oidc_cfg_oauth_metadata_url_get(c), &j_provider,
-							  &s_json) == FALSE) {
-			oidc_error(r, "could not retrieve metadata from url: %s", oidc_cfg_oauth_metadata_url_get(c));
+		if (oidc_oauth_metadata_provider_retrieve(r, c, NULL, metadata_url, &j_provider, &s_json) == FALSE) {
+			oidc_error(r, "could not retrieve metadata from url: %s", metadata_url);
 			return c;
 		}
 
-		oidc_cache_set_oauth_provider(
-		    r, oidc_cfg_oauth_metadata_url_get(c), s_json,
-		    apr_time_now() + apr_time_from_sec(oidc_cfg_provider_metadata_refresh_interval_get(c) <= 0
-							   ? OIDC_CACHE_PROVIDER_METADATA_EXPIRY_DEFAULT
-							   : oidc_cfg_provider_metadata_refresh_interval_get(c)));
+		int refresh_interval = oidc_cfg_provider_metadata_refresh_interval_get(c);
+		oidc_cache_set_oauth_provider(r, metadata_url, s_json,
+					      apr_time_now() +
+						  apr_time_from_sec(refresh_interval <= 0
+									? OIDC_CACHE_PROVIDER_METADATA_EXPIRY_DEFAULT
+									: refresh_interval));
 
 	} else {
 
@@ -120,7 +121,7 @@ static oidc_cfg_t *oidc_oauth_provider_config(request_rec *r, oidc_cfg_t *c) {
 	/* parse into a private per-request view; on failure fall back to the (unmutated) shared config */
 	rc = oidc_cfg_request_view(r->pool, c);
 	if (oidc_metadata_oauth_provider_parse(r, rc, j_provider) == FALSE) {
-		oidc_error(r, "could not parse metadata from url: %s", oidc_cfg_oauth_metadata_url_get(c));
+		oidc_error(r, "could not parse metadata from url: %s", metadata_url);
 		rc = c;
 	}
 
@@ -149,11 +150,9 @@ static apr_byte_t oidc_oauth_validate_access_token(request_rec *r, oidc_cfg_t *c
 	/* add the access_token itself */
 	apr_table_addn(params, oidc_cfg_oauth_introspection_token_param_name_get(c), token);
 
+	const char *bearer_token_cfg = oidc_cfg_oauth_introspection_client_auth_bearer_token_get(c);
 	const char *bearer_access_token_auth =
-	    ((oidc_cfg_oauth_introspection_client_auth_bearer_token_get(c) != NULL) &&
-	     _oidc_strcmp(oidc_cfg_oauth_introspection_client_auth_bearer_token_get(c), "") == 0)
-		? token
-		: oidc_cfg_oauth_introspection_client_auth_bearer_token_get(c);
+	    ((bearer_token_cfg != NULL) && (_oidc_strcmp(bearer_token_cfg, "") == 0)) ? token : bearer_token_cfg;
 
 	/* a JWT client assertion is addressed to the configured issuer identifier of the AS (RFC 10070), or else
 	 * to the introspection endpoint URL as before */
@@ -592,14 +591,15 @@ static apr_byte_t oidc_oauth_introspection_validate_and_cache(request_rec *r, oi
 			return FALSE;
 		}
 	} else {
+		const char *expiry_claim_name = oidc_cfg_oauth_introspection_token_expiry_claim_name_get(c);
 		/* the "active" member is REQUIRED by RFC 7662; warn when it is absent since validity is then
 		 * derived solely from the (possibly optional) configured expiry claim */
 		oidc_warn(r,
 			  "introspection response did not contain the RFC 7662 \"%s\" member; token validity is "
 			  "determined solely from the \"%s\" expiry claim",
-			  OIDC_PROTO_ACTIVE, oidc_cfg_oauth_introspection_token_expiry_claim_name_get(c));
+			  OIDC_PROTO_ACTIVE, expiry_claim_name);
 		if (oidc_oauth_parse_and_cache_token_expiry(
-			r, c, result, oidc_cfg_oauth_introspection_token_expiry_claim_name_get(c),
+			r, c, result, expiry_claim_name,
 			oidc_cfg_oauth_introspection_token_expiry_claim_format_get(c) ==
 			    OIDC_TOKEN_EXPIRY_CLAIM_FORMAT_ABSOLUTE,
 			oidc_cfg_oauth_introspection_token_expiry_claim_required_get(c) ==
@@ -816,10 +816,10 @@ static apr_byte_t oidc_oauth_validate_jwt_access_token(request_rec *r, oidc_cfg_
 		return TRUE;
 	}
 
-	if (oidc_cfg_oauth_decrypt_shared_keys_get(c) != NULL) {
+	apr_hash_t *decrypt_shared_keys = oidc_cfg_oauth_decrypt_shared_keys_get(c);
+	if (decrypt_shared_keys != NULL) {
 		/* symmetric decryption keys configured with OIDCOAuthDecryptSharedKeys */
-		decrypt_keys = oidc_util_key_sets_merge(r->pool, oidc_cfg_oauth_decrypt_shared_keys_get(c),
-							oidc_cfg_private_keys_get(c));
+		decrypt_keys = oidc_util_key_sets_merge(r->pool, decrypt_shared_keys, oidc_cfg_private_keys_get(c));
 	} else {
 		/* fall back to a symmetric key derived from the client secret configured for the
 		 * OpenID Connect provider, alongside the OIDCPrivateKeyFiles key material */
@@ -850,20 +850,21 @@ static apr_byte_t oidc_oauth_validate_jwt_access_token(request_rec *r, oidc_cfg_
 		return FALSE;
 	}
 
+	const apr_array_header_t *verify_public_keys = oidc_cfg_oauth_verify_public_keys_get(c);
+	apr_hash_t *verify_shared_keys = oidc_cfg_oauth_verify_shared_keys_get(c);
+	const char *verify_jwks_uri = oidc_cfg_oauth_verify_jwks_uri_get(c);
+
 	oidc_debug(
 	    r, "verify JWT against %d statically configured public keys and %d shared keys, with JWKs URI set to %s",
-	    oidc_cfg_oauth_verify_public_keys_get(c) ? oidc_cfg_oauth_verify_public_keys_get(c)->nelts : 0,
-	    oidc_cfg_oauth_verify_shared_keys_get(c) ? apr_hash_count(oidc_cfg_oauth_verify_shared_keys_get(c)) : 0,
-	    oidc_cfg_oauth_verify_jwks_uri_get(c));
+	    verify_public_keys ? verify_public_keys->nelts : 0,
+	    verify_shared_keys ? apr_hash_count(verify_shared_keys) : 0, verify_jwks_uri);
 
 	/* the JWKs cache refresh interval is shared with the OIDC provider one (OIDCJWKSRefreshInterval),
 	 * as documented in auth_openidc.conf */
-	oidc_jwks_uri_t jwks_uri = {oidc_cfg_oauth_verify_jwks_uri_get(c),
-				    oidc_cfg_provider_jwks_uri_refresh_interval_get(oidc_cfg_provider_get(c)), NULL,
-				    NULL};
+	oidc_jwks_uri_t jwks_uri = {
+	    verify_jwks_uri, oidc_cfg_provider_jwks_uri_refresh_interval_get(oidc_cfg_provider_get(c)), NULL, NULL};
 	if (oidc_proto_jwt_verify(r, c, jwt, &jwks_uri, oidc_cfg_oauth_ssl_validate_server_get(c),
-				  oidc_util_key_sets_merge(r->pool, oidc_cfg_oauth_verify_shared_keys_get(c),
-							   oidc_cfg_oauth_verify_public_keys_get(c)),
+				  oidc_util_key_sets_merge(r->pool, verify_shared_keys, verify_public_keys),
 				  NULL) == FALSE) {
 		oidc_error(r, "JWT access token signature could not be validated, aborting");
 		OIDC_METRICS_ERROR_REASON(r, "signature");
@@ -899,28 +900,25 @@ static apr_byte_t oidc_oauth_validate_jwt_access_token(request_rec *r, oidc_cfg_
  * set the unique user identifier that will be propagated in the Apache r->user and REMOTE_USER variables
  */
 static apr_byte_t oidc_oauth_set_request_user(request_rec *r, const oidc_cfg_t *c, const oidc_json_t *token) {
+	const oidc_remote_user_claim_t *claim = oidc_cfg_oauth_remote_user_claim_get(c);
+	const char *claim_name = oidc_cfg_oauth_remote_user_claim_name_get(c);
 	char *remote_user = NULL;
 
-	if (oidc_pass_remote_user(r, oidc_cfg_oauth_remote_user_claim_name_get(c),
-				  oidc_cfg_oauth_remote_user_claim_get(c)->reg_exp,
-				  oidc_cfg_oauth_remote_user_claim_get(c)->replace, token, &remote_user) == FALSE) {
+	if (oidc_pass_remote_user(r, claim_name, claim->reg_exp, claim->replace, token, &remote_user) == FALSE) {
 		oidc_error(
 		    r,
 		    "" OIDCOAuthRemoteUserClaim
 		    " is set to \"%s\", but could not set the remote user based the available claims for the user",
-		    oidc_cfg_oauth_remote_user_claim_name_get(c));
+		    claim_name);
 		OIDC_METRICS_ERROR_REASON(r, "remote_user");
 		return FALSE;
 	}
 
 	r->user = apr_pstrdup(r->pool, remote_user);
-	oidc_debug(r, "set user to \"%s\" based on claim: \"%s\"%s", r->user,
-		   oidc_cfg_oauth_remote_user_claim_name_get(c),
-		   oidc_cfg_oauth_remote_user_claim_get(c)->reg_exp
-		       ? apr_psprintf(r->pool, " and expression: \"%s\" and replace string: \"%s\"",
-				      oidc_cfg_oauth_remote_user_claim_get(c)->reg_exp,
-				      oidc_cfg_oauth_remote_user_claim_get(c)->replace)
-		       : "");
+	oidc_debug(r, "set user to \"%s\" based on claim: \"%s\"%s", r->user, claim_name,
+		   claim->reg_exp ? apr_psprintf(r->pool, " and expression: \"%s\" and replace string: \"%s\"",
+						 claim->reg_exp, claim->replace)
+				  : "");
 	return TRUE;
 }
 

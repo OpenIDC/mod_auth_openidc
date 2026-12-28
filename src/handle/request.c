@@ -70,7 +70,8 @@ apr_byte_t oidc_request_check_cookie_domain(request_rec *r, const oidc_cfg_t *c,
 		return FALSE;
 	}
 
-	if (oidc_cfg_cookie_domain_get(c) == NULL) {
+	const char *cookie_domain = oidc_cfg_cookie_domain_get(c);
+	if (cookie_domain == NULL) {
 		if (oidc_util_hostname_endswith(o_uri.hostname, r_uri.hostname) == FALSE) {
 			oidc_error(r,
 				   "the URL hostname (%s) of the configured " OIDCRedirectURI
@@ -81,12 +82,12 @@ apr_byte_t oidc_request_check_cookie_domain(request_rec *r, const oidc_cfg_t *c,
 			return FALSE;
 		}
 	} else {
-		if (!oidc_util_cookie_domain_valid(o_uri.hostname, oidc_cfg_cookie_domain_get(c))) {
+		if (!oidc_util_cookie_domain_valid(o_uri.hostname, cookie_domain)) {
 			oidc_error(r,
 				   "the domain (%s) configured in " OIDCCookieDomain
 				   " does not match the URL hostname (%s) of the URL being accessed (%s): setting "
 				   "\"state\" and \"session\" cookies will not work!!",
-				   oidc_cfg_cookie_domain_get(c), o_uri.hostname, original_url);
+				   cookie_domain, o_uri.hostname, original_url);
 			OIDC_METRICS_COUNTER_INC(r, c, OM_AUTHN_REQUEST_ERROR_URL);
 			return FALSE;
 		}
@@ -359,8 +360,9 @@ int oidc_request_authenticate_user(request_rec *r, oidc_cfg_t *c, oidc_provider_
 	oidc_proto_state_set_response_type(proto_state, oidc_cfg_provider_response_type_get(provider));
 	oidc_proto_state_set_nonce(proto_state, nonce);
 	oidc_proto_state_set_timestamp_now(proto_state);
-	if (oidc_cfg_provider_response_mode_get(provider))
-		oidc_proto_state_set_response_mode(proto_state, oidc_cfg_provider_response_mode_get(provider));
+	const char *response_mode = oidc_cfg_provider_response_mode_get(provider);
+	if (response_mode)
+		oidc_proto_state_set_response_mode(proto_state, response_mode);
 	if (prompt)
 		oidc_proto_state_set_prompt(proto_state, prompt);
 	if (pkce_state)
@@ -460,16 +462,17 @@ const char *oidc_request_original_method(request_rec *r, oidc_cfg_t *cfg, apr_by
  */
 apr_byte_t oidc_request_is_auth_capable(const request_rec *r) {
 
-	if ((oidc_http_hdr_in_x_requested_with_get(r) != NULL) &&
-	    (_oidc_strnatcasecmp(oidc_http_hdr_in_x_requested_with_get(r), OIDC_HTTP_HDR_VAL_XML_HTTP_REQUEST) == 0))
+	const char *x_requested_with = oidc_http_hdr_in_x_requested_with_get(r);
+	if ((x_requested_with != NULL) &&
+	    (_oidc_strnatcasecmp(x_requested_with, OIDC_HTTP_HDR_VAL_XML_HTTP_REQUEST) == 0))
 		return FALSE;
 
-	if ((oidc_http_hdr_in_sec_fetch_mode_get(r) != NULL) &&
-	    (_oidc_strnatcasecmp(oidc_http_hdr_in_sec_fetch_mode_get(r), OIDC_HTTP_HDR_VAL_NAVIGATE) != 0))
+	const char *sec_fetch_mode = oidc_http_hdr_in_sec_fetch_mode_get(r);
+	if ((sec_fetch_mode != NULL) && (_oidc_strnatcasecmp(sec_fetch_mode, OIDC_HTTP_HDR_VAL_NAVIGATE) != 0))
 		return FALSE;
 
-	if ((oidc_http_hdr_in_sec_fetch_dest_get(r) != NULL) &&
-	    (_oidc_strnatcasecmp(oidc_http_hdr_in_sec_fetch_dest_get(r), OIDC_HTTP_HDR_VAL_DOCUMENT) != 0))
+	const char *sec_fetch_dest = oidc_http_hdr_in_sec_fetch_dest_get(r);
+	if ((sec_fetch_dest != NULL) && (_oidc_strnatcasecmp(sec_fetch_dest, OIDC_HTTP_HDR_VAL_DOCUMENT) != 0))
 		return FALSE;
 
 	if ((oidc_http_hdr_in_accept_contains(r, OIDC_HTTP_CONTENT_TYPE_TEXT_HTML) == FALSE) &&

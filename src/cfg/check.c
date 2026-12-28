@@ -89,8 +89,11 @@ static int oidc_check_config_error(server_rec *s, const char *config_str) {
  * validate the provider source configuration: OIDCMetadataDir vs OIDCProviderMetadataURL vs static provider settings
  */
 static int oidc_check_config_openid_openidc_provider(apr_pool_t *pool, server_rec *s, oidc_cfg_t *c) {
+	const oidc_provider_t *provider = oidc_cfg_provider_get(c);
+	const char *metadata_url = oidc_cfg_provider_metadata_url_get(provider);
+
 	if (oidc_cfg_metadata_dir_get(c) != NULL) {
-		if (oidc_cfg_provider_metadata_url_get(oidc_cfg_provider_get(c)) != NULL) {
+		if (metadata_url != NULL) {
 			oidc_check_serror(s, "only one of '" OIDCProviderMetadataURL "' or '" OIDCMetadataDir
 					     "' should be set");
 			return HTTP_INTERNAL_SERVER_ERROR;
@@ -98,14 +101,14 @@ static int oidc_check_config_openid_openidc_provider(apr_pool_t *pool, server_re
 		return OK;
 	}
 
-	if (oidc_cfg_provider_metadata_url_get(oidc_cfg_provider_get(c)) == NULL) {
-		if (oidc_cfg_provider_issuer_get(oidc_cfg_provider_get(c)) == NULL)
+	if (metadata_url == NULL) {
+		if (oidc_cfg_provider_issuer_get(provider) == NULL)
 			return oidc_check_config_error(s, OIDCProviderIssuer);
-		if (oidc_cfg_provider_authorization_endpoint_url_get(oidc_cfg_provider_get(c)) == NULL)
+		if (oidc_cfg_provider_authorization_endpoint_url_get(provider) == NULL)
 			return oidc_check_config_error(s, OIDCProviderAuthorizationEndpoint);
 	} else {
 		apr_uri_t r_uri;
-		apr_uri_parse(pool, oidc_cfg_provider_metadata_url_get(oidc_cfg_provider_get(c)), &r_uri);
+		apr_uri_parse(pool, metadata_url, &r_uri);
 		if ((r_uri.scheme == NULL) || (_oidc_strnatcasecmp(r_uri.scheme, "https") != 0)) {
 			oidc_check_swarn(s,
 					 "the URL scheme (%s) of the configured " OIDCProviderMetadataURL
@@ -114,7 +117,7 @@ static int oidc_check_config_openid_openidc_provider(apr_pool_t *pool, server_re
 		}
 	}
 
-	if (oidc_cfg_provider_client_id_get(oidc_cfg_provider_get(c)) == NULL)
+	if (oidc_cfg_provider_client_id_get(provider) == NULL)
 		return oidc_check_config_error(s, OIDCClientID);
 
 	return OK;
@@ -125,7 +128,8 @@ static int oidc_check_config_openid_openidc_provider(apr_pool_t *pool, server_re
  */
 static int oidc_check_config_openid_openidc_cookie_domain(server_rec *s, const oidc_cfg_t *c, const apr_uri_t *r_uri,
 							  apr_byte_t redirect_uri_is_relative) {
-	if (oidc_cfg_cookie_domain_get(c) == NULL)
+	const char *cookie_domain = oidc_cfg_cookie_domain_get(c);
+	if (cookie_domain == NULL)
 		return OK;
 
 	if (redirect_uri_is_relative) {
@@ -134,12 +138,12 @@ static int oidc_check_config_openid_openidc_cookie_domain(server_rec *s, const o
 		return OK;
 	}
 
-	if (!oidc_util_cookie_domain_valid(r_uri->hostname, oidc_cfg_cookie_domain_get(c))) {
+	if (!oidc_util_cookie_domain_valid(r_uri->hostname, cookie_domain)) {
 		oidc_check_serror(s,
 				  "the domain (%s) configured in " OIDCCookieDomain
 				  " does not match the URL hostname (%s) of the configured " OIDCRedirectURI
 				  " (%s): setting \"state\" and \"session\" cookies will not work!",
-				  oidc_cfg_cookie_domain_get(c), r_uri->hostname, oidc_cfg_redirect_uri_get(c));
+				  cookie_domain, r_uri->hostname, oidc_cfg_redirect_uri_get(c));
 		return HTTP_INTERNAL_SERVER_ERROR;
 	}
 
@@ -236,25 +240,26 @@ static int oidc_check_config_openid_openidc_endpoint_auth(apr_pool_t *pool, serv
  * check the config required for the OpenID Connect RP role
  */
 static int oidc_check_config_openid_openidc(apr_pool_t *pool, server_rec *s, oidc_cfg_t *c) {
+	const oidc_provider_t *provider = oidc_cfg_provider_get(c);
+	const char *redirect_uri = oidc_cfg_redirect_uri_get(c);
 
-	if ((oidc_cfg_metadata_dir_get(c) == NULL) &&
-	    (oidc_cfg_provider_issuer_get(oidc_cfg_provider_get(c)) == NULL) &&
-	    (oidc_cfg_provider_metadata_url_get(oidc_cfg_provider_get(c)) == NULL)) {
+	if ((oidc_cfg_metadata_dir_get(c) == NULL) && (oidc_cfg_provider_issuer_get(provider) == NULL) &&
+	    (oidc_cfg_provider_metadata_url_get(provider) == NULL)) {
 		oidc_check_serror(s, "one of '" OIDCProviderIssuer "', '" OIDCProviderMetadataURL
 				     "' or '" OIDCMetadataDir "' must be set");
 		return HTTP_INTERNAL_SERVER_ERROR;
 	}
 
-	if (oidc_cfg_redirect_uri_get(c) == NULL)
+	if (redirect_uri == NULL)
 		return oidc_check_config_error(s, OIDCRedirectURI);
 
 	int rc = oidc_check_config_openid_openidc_provider(pool, s, c);
 	if (rc != OK)
 		return rc;
 
-	apr_byte_t redirect_uri_is_relative = (oidc_cfg_redirect_uri_get(c)[0] == OIDC_CHAR_FORWARD_SLASH);
+	apr_byte_t redirect_uri_is_relative = (redirect_uri[0] == OIDC_CHAR_FORWARD_SLASH);
 	apr_uri_t r_uri;
-	apr_uri_parse(pool, oidc_cfg_redirect_uri_get(c), &r_uri);
+	apr_uri_parse(pool, redirect_uri, &r_uri);
 
 	if (!redirect_uri_is_relative && (_oidc_strnatcasecmp(r_uri.scheme, "https") != 0)) {
 		oidc_check_swarn(s,
@@ -272,7 +277,7 @@ static int oidc_check_config_openid_openidc(apr_pool_t *pool, server_rec *s, oid
 	if (rc != OK)
 		return rc;
 
-	if ((oidc_proto_profile_dpop_mode_get(oidc_cfg_provider_get(c)) != OIDC_DPOP_MODE_OFF) &&
+	if ((oidc_proto_profile_dpop_mode_get(provider) != OIDC_DPOP_MODE_OFF) &&
 	    (oidc_util_key_list_first(oidc_cfg_private_keys_get(c), -1, OIDC_JOSE_JWK_SIG_STR) == NULL)) {
 		oidc_check_serror(s, "'" OIDCDPoPMode "' is configured but the required signing keys have not been "
 				     "provided in '" OIDCPrivateKeyFiles "'/'" OIDCPublicKeyFiles "'");
@@ -290,13 +295,14 @@ static int oidc_check_config_openid_openidc(apr_pool_t *pool, server_rec *s, oid
 static int oidc_check_config_oauth(apr_pool_t *pool, server_rec *s, const oidc_cfg_t *c) {
 
 	apr_uri_t r_uri;
+	const char *metadata_url = oidc_cfg_oauth_metadata_url_get(c);
 
 	oidc_check_swarn(
 	    s, "The OAuth 2.0 Resource Server functionality is deprecated and superseded by a new module, see: "
 	       "https://github.com/OpenIDC/mod_oauth2!");
 
-	if (oidc_cfg_oauth_metadata_url_get(c) != NULL) {
-		apr_uri_parse(pool, oidc_cfg_oauth_metadata_url_get(c), &r_uri);
+	if (metadata_url != NULL) {
+		apr_uri_parse(pool, metadata_url, &r_uri);
 		if ((r_uri.scheme == NULL) || (_oidc_strnatcasecmp(r_uri.scheme, "https") != 0)) {
 			oidc_check_swarn(s,
 					 "the URL scheme (%s) of the configured " OIDCOAuthServerMetadataURL
@@ -598,11 +604,11 @@ static const char *oidc_check_redirect_url_allowed_loose(apr_pool_t *pool, const
  * warning, since refusing them would stop servers that run today
  */
 static void oidc_check_config_redirect_urls_allowed(apr_pool_t *pool, server_rec *s, const oidc_cfg_t *c) {
+	apr_hash_t *allowed = oidc_cfg_redirect_urls_allowed_get(c);
 	const char *regexp = NULL;
-	if (oidc_cfg_redirect_urls_allowed_get(c) == NULL)
+	if (allowed == NULL)
 		return;
-	for (apr_hash_index_t *hi = apr_hash_first(pool, oidc_cfg_redirect_urls_allowed_get(c)); hi;
-	     hi = apr_hash_next(hi)) {
+	for (apr_hash_index_t *hi = apr_hash_first(pool, allowed); hi; hi = apr_hash_next(hi)) {
 		apr_hash_this(hi, (const void **)&regexp, NULL, NULL);
 		const char *loose = oidc_check_redirect_url_allowed_loose(pool, regexp);
 		if (loose != NULL)
@@ -635,9 +641,10 @@ static int oidc_config_check_vhost_config(apr_pool_t *pool, server_rec *s, apr_h
 	if (oidc_config_ensure_crypto_passphrase(s, cfg, TRUE, kdf_cache) != OK)
 		return HTTP_INTERNAL_SERVER_ERROR;
 
+	const oidc_provider_t *provider = oidc_cfg_provider_get(cfg);
 	const int openidc_configured = (oidc_cfg_metadata_dir_get(cfg) != NULL) ||
-				       (oidc_cfg_provider_issuer_get(oidc_cfg_provider_get(cfg)) != NULL) ||
-				       (oidc_cfg_provider_metadata_url_get(oidc_cfg_provider_get(cfg)) != NULL);
+				       (oidc_cfg_provider_issuer_get(provider) != NULL) ||
+				       (oidc_cfg_provider_metadata_url_get(provider) != NULL);
 
 	const int oauth_configured =
 	    (oidc_cfg_oauth_metadata_url_get(cfg) != NULL) || (oidc_cfg_oauth_client_id_get(cfg) != NULL) ||

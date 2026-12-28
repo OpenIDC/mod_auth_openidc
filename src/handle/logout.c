@@ -102,13 +102,10 @@ static void oidc_logout_revoke_tokens(request_rec *r, oidc_cfg_t *c, const oidc_
 	if (apr_table_get(r->subprocess_env, OIDC_DONT_REVOKE_TOKENS_BEFORE_LOGOUT_ENVVAR) != NULL)
 		goto out;
 
-	oidc_debug(r, "revocation_endpoint=%s",
-		   oidc_cfg_provider_revocation_endpoint_url_get(provider)
-		       ? oidc_cfg_provider_revocation_endpoint_url_get(provider)
-		       : "(null)");
+	const char *revocation_url = oidc_cfg_provider_revocation_endpoint_url_get(provider);
+	oidc_debug(r, "revocation_endpoint=%s", revocation_url ? revocation_url : "(null)");
 
-	if ((oidc_cfg_provider_revocation_endpoint_url_get(provider) == NULL) ||
-	    (_oidc_strcmp(oidc_cfg_provider_revocation_endpoint_url_get(provider), "") == 0))
+	if ((revocation_url == NULL) || (_oidc_strcmp(revocation_url, "") == 0))
 		goto out;
 
 	params = apr_table_make(r->pool, 4);
