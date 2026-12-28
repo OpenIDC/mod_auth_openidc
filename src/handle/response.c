@@ -407,8 +407,7 @@ static apr_byte_t oidc_response_match_state(request_rec *r, oidc_cfg_t *cfg, con
 }
 
 typedef apr_byte_t (*oidc_response_flow_fn_t)(request_rec *r, const oidc_cfg_t *cfg,
-					      const oidc_proto_state_t *proto_state, const oidc_provider_t *provider,
-					      apr_table_t *params, const char *response_mode, oidc_jwt_t **jwt);
+					      const oidc_proto_response_t *response, oidc_jwt_t **jwt);
 
 /*
  * handle the different flows (hybrid, implicit, Authorization Code)
@@ -430,6 +429,8 @@ static apr_byte_t oidc_response_flows(request_rec *r, const oidc_cfg_t *cfg, con
 	    {.response_type = OIDC_PROTO_RESPONSE_TYPE_IDTOKEN, .handle = oidc_proto_response_idtoken},
 	};
 
+	const oidc_proto_response_t response = {
+	    .provider = provider, .proto_state = proto_state, .params = params, .response_mode = response_mode};
 	const char *requested_response_type = oidc_proto_state_get_response_type(proto_state);
 	apr_byte_t rc = FALSE;
 	apr_byte_t matched = FALSE;
@@ -438,7 +439,7 @@ static apr_byte_t oidc_response_flows(request_rec *r, const oidc_cfg_t *cfg, con
 		if (oidc_util_spaced_string_equals(r->pool, requested_response_type, flows[i].response_type) == FALSE)
 			continue;
 		matched = TRUE;
-		rc = flows[i].handle(r, cfg, proto_state, provider, params, response_mode, jwt);
+		rc = flows[i].handle(r, cfg, &response, jwt);
 		break;
 	}
 
@@ -620,7 +621,7 @@ static int oidc_response_process(request_rec *r, oidc_cfg_t *cfg, oidc_session_t
 	oidc_provider_t *provider = NULL;
 	oidc_proto_state_t *proto_state = NULL;
 	oidc_jwt_t *id_token = NULL;
-	oidc_json_t *userinfo_claims = NULL;
+	oidc_proto_userinfo_response_t userinfo = {0};
 
 	oidc_debug(r, "enter, response_mode=%s", response_mode);
 
@@ -669,11 +670,10 @@ static int oidc_response_process(request_rec *r, oidc_cfg_t *cfg, oidc_session_t
 	    .state = apr_table_get(params, OIDC_PROTO_STATE),
 	};
 
-	char *userinfo_jwt = NULL;
 	(void)oidc_userinfo_retrieve_claims(r, cfg, provider, response.access_token, response.access_token_type, NULL,
-					    id_token->payload.sub, &userinfo_claims, &userinfo_jwt);
-	response.userinfo_claims = userinfo_claims;
-	response.userinfo_jwt = userinfo_jwt;
+					    id_token->payload.sub, &userinfo);
+	response.userinfo_claims = userinfo.claims;
+	response.userinfo_jwt = userinfo.jwt;
 	rc = oidc_response_start_session(r, cfg, session, provider, proto_state, &response);
 
 end:
@@ -682,8 +682,8 @@ end:
 		oidc_proto_state_destroy(proto_state);
 	if (id_token)
 		oidc_jose_jwt_destroy(id_token);
-	if (userinfo_claims)
-		oidc_json_decref(userinfo_claims);
+	if (userinfo.claims)
+		oidc_json_decref(userinfo.claims);
 
 	return rc;
 }

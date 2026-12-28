@@ -78,18 +78,18 @@ void oidc_userinfo_store_claims(request_rec *r, const oidc_cfg_t *cfg, oidc_sess
 }
 
 /*
- * retrieve claims from the userinfo endpoint and return the stringified response
+ * retrieve the claims from the userinfo endpoint; for an existing session, with a refreshed access token when
+ * the OP refuses the one that it has
  */
-const char *oidc_userinfo_retrieve_claims(request_rec *r, const oidc_cfg_t *cfg, const oidc_provider_t *provider,
-					  const char *access_token, const char *access_token_type,
-					  oidc_session_t *session, char *id_token_sub, oidc_json_t **userinfo_claims,
-					  char **userinfo_jwt) {
+apr_byte_t oidc_userinfo_retrieve_claims(request_rec *r, const oidc_cfg_t *cfg, const oidc_provider_t *provider,
+					 const char *access_token, const char *access_token_type,
+					 oidc_session_t *session, char *id_token_sub,
+					 oidc_proto_userinfo_response_t *userinfo) {
 
-	char *result = NULL;
+	apr_byte_t rc = FALSE;
 	char *refreshed_access_token = NULL;
 	char *refreshed_access_token_type = NULL;
 	const oidc_json_t *id_token_claims = NULL;
-	long response_code = 0;
 
 	oidc_debug(r, "enter");
 
@@ -116,34 +116,33 @@ const char *oidc_userinfo_retrieve_claims(request_rec *r, const oidc_cfg_t *cfg,
 		}
 	}
 
-	if (oidc_proto_userinfo_request(r, cfg, provider, id_token_sub, access_token, access_token_type, &result,
-					userinfo_jwt, userinfo_claims, &response_code) == TRUE)
+	if (oidc_proto_userinfo_request(r, cfg, provider, id_token_sub, access_token, access_token_type, userinfo) ==
+	    TRUE) {
+		rc = TRUE;
 		goto end;
+	}
 
 	/* see if this is the initial call to the user info endpoint upon receiving the authorization response */
 	if (session == NULL) {
 		oidc_error(r, "resolving user info claims with the provided access token failed, nothing will be "
 			      "stored in the session");
-		result = NULL;
 		goto end;
 	}
 
 	// a connectivity error rather than a HTTP error: refreshing the access token won't help
-	if (response_code == 0) {
+	if (userinfo->response_code == 0) {
 		oidc_error(r, "resolving user info claims failed with a connectivity error, no attempt will be made to "
 			      "refresh the access token and try again");
-		result = NULL;
 		goto end;
 	}
 
 	/* only an "invalid_token" response (401) indicates the access token may have expired and is worth
 	 * refreshing; any other HTTP error (e.g. 403, 5xx) will not be resolved by presenting a fresh token */
-	if (response_code != HTTP_UNAUTHORIZED) {
+	if (userinfo->response_code != HTTP_UNAUTHORIZED) {
 		oidc_error(r,
 			   "resolving user info claims failed with HTTP status %ld; since this is not a 401 the access "
 			   "token will not be refreshed",
-			   response_code);
-		result = NULL;
+			   userinfo->response_code);
 		goto end;
 	}
 
@@ -153,26 +152,25 @@ const char *oidc_userinfo_retrieve_claims(request_rec *r, const oidc_cfg_t *cfg,
 				     NULL) == FALSE) {
 		oidc_error(r, "refreshing access token failed, claims will not be retrieved/refreshed from the "
 			      "userinfo endpoint");
-		result = NULL;
 		goto end;
 	}
 
 	/* try again with the new access token */
 	if (oidc_proto_userinfo_request(r, cfg, provider, id_token_sub, refreshed_access_token,
-					refreshed_access_token_type, &result, userinfo_jwt, userinfo_claims,
-					NULL) == FALSE) {
+					refreshed_access_token_type, userinfo) == FALSE) {
 
 		oidc_error(r, "resolving user info claims with the refreshed access token failed, nothing will be "
 			      "stored in the session");
-		result = NULL;
 		goto end;
 	}
 
+	rc = TRUE;
+
 end:
 
-	oidc_debug(r, "return (%d)", result != NULL);
+	oidc_debug(r, "return (%d)", rc);
 
-	return result;
+	return rc;
 }
 
 /*
@@ -183,9 +181,7 @@ apr_byte_t oidc_userinfo_refresh_claims(request_rec *r, oidc_cfg_t *cfg, oidc_se
 
 	apr_byte_t rc = TRUE;
 	oidc_provider_t *provider = NULL;
-	const char *claims = NULL;
-	char *userinfo_jwt = NULL;
-	oidc_json_t *userinfo_claims = NULL;
+	oidc_proto_userinfo_response_t userinfo = {0};
 	apr_time_t last_refresh = 0;
 
 	/* see if we can do anything here, i.e. a refresh interval is configured */
@@ -219,21 +215,16 @@ apr_byte_t oidc_userinfo_refresh_claims(request_rec *r, oidc_cfg_t *cfg, oidc_se
 		goto end;
 
 	/* retrieve the current claims using the current access token */
-	claims = oidc_userinfo_retrieve_claims(r, cfg, provider, oidc_session_get_access_token(r, session),
-					       oidc_session_get_access_token_type(r, session), session, NULL,
-					       &userinfo_claims, &userinfo_jwt);
+	rc = oidc_userinfo_retrieve_claims(r, cfg, provider, oidc_session_get_access_token(r, session),
+					   oidc_session_get_access_token_type(r, session), session, NULL, &userinfo);
 
-	oidc_userinfo_store_claims(r, cfg, session, provider, userinfo_claims, userinfo_jwt);
+	/* this clears the claims in the session when none were retrieved */
+	oidc_userinfo_store_claims(r, cfg, session, provider, userinfo.claims, userinfo.jwt);
 
-	oidc_json_decref(userinfo_claims);
+	oidc_json_decref(userinfo.claims);
 
-	if (claims == NULL) {
-		*needs_save = FALSE;
-		rc = FALSE;
-	} else {
-		/* indicated something changed */
-		*needs_save = TRUE;
-	}
+	/* indicate whether something changed */
+	*needs_save = rc;
 
 end:
 

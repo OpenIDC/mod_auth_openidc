@@ -225,24 +225,30 @@ int oidc_proto_request_auth_push(request_rec *r, const oidc_cfg_t *cfg, const st
 // response.c
 apr_byte_t oidc_proto_response_is_post(const request_rec *r);
 apr_byte_t oidc_proto_response_is_redirect(const request_rec *r);
+
+/*
+ * An authorization response and the request that it answers, as the handler of a response type gets them. The
+ * handler takes out of params what the response type does not allow in the front channel and adds what the token
+ * endpoint returns. The validated ID token is returned in jwt, to be released with oidc_jose_jwt_destroy.
+ */
+typedef struct oidc_proto_response_t {
+	const oidc_provider_t *provider;       /* the provider that the request went to */
+	const oidc_proto_state_t *proto_state; /* what was kept of that request */
+	apr_table_t *params;		       /* the parameters of the response */
+	const char *response_mode;	       /* how they arrived: query, fragment or form_post */
+} oidc_proto_response_t;
+
 apr_byte_t oidc_proto_response_code_idtoken_token(request_rec *r, const oidc_cfg_t *cfg,
-						  const oidc_proto_state_t *proto_state,
-						  const oidc_provider_t *provider, apr_table_t *params,
-						  const char *response_mode, oidc_jwt_t **jwt);
+						  const oidc_proto_response_t *response, oidc_jwt_t **jwt);
 apr_byte_t oidc_proto_response_code_idtoken(request_rec *r, const oidc_cfg_t *cfg,
-					    const oidc_proto_state_t *proto_state, const oidc_provider_t *provider,
-					    apr_table_t *params, const char *response_mode, oidc_jwt_t **jwt);
-apr_byte_t oidc_proto_response_code_token(request_rec *r, const oidc_cfg_t *cfg, const oidc_proto_state_t *proto_state,
-					  const oidc_provider_t *provider, apr_table_t *params,
-					  const char *response_mode, oidc_jwt_t **jwt);
-apr_byte_t oidc_proto_response_code(request_rec *r, const oidc_cfg_t *cfg, const oidc_proto_state_t *proto_state,
-				    const oidc_provider_t *provider, apr_table_t *params, const char *response_mode,
+					    const oidc_proto_response_t *response, oidc_jwt_t **jwt);
+apr_byte_t oidc_proto_response_code_token(request_rec *r, const oidc_cfg_t *cfg, const oidc_proto_response_t *response,
+					  oidc_jwt_t **jwt);
+apr_byte_t oidc_proto_response_code(request_rec *r, const oidc_cfg_t *cfg, const oidc_proto_response_t *response,
 				    oidc_jwt_t **jwt);
 apr_byte_t oidc_proto_response_idtoken_token(request_rec *r, const oidc_cfg_t *cfg,
-					     const oidc_proto_state_t *proto_state, const oidc_provider_t *provider,
-					     apr_table_t *params, const char *response_mode, oidc_jwt_t **jwt);
-apr_byte_t oidc_proto_response_idtoken(request_rec *r, const oidc_cfg_t *cfg, const oidc_proto_state_t *proto_state,
-				       const oidc_provider_t *provider, apr_table_t *params, const char *response_mode,
+					     const oidc_proto_response_t *response, oidc_jwt_t **jwt);
+apr_byte_t oidc_proto_response_idtoken(request_rec *r, const oidc_cfg_t *cfg, const oidc_proto_response_t *response,
 				       oidc_jwt_t **jwt);
 
 // state.c
@@ -297,9 +303,19 @@ apr_byte_t oidc_proto_token_refresh_request(request_rec *r, const oidc_cfg_t *cf
 					    const char *rtoken, oidc_proto_token_response_t *tokens);
 
 // userinfo.c
+/*
+ * What the userinfo endpoint returned. Start with an empty one. The strings belong to r->pool and the caller
+ * releases the claims with oidc_json_decref. After a request that failed only response_code says anything.
+ */
+typedef struct oidc_proto_userinfo_response_t {
+	oidc_json_t *claims; /* the claims */
+	char *s_claims;	     /* the JSON text that they were parsed from: the response, or the payload of the JWT */
+	char *jwt;	     /* the signed JWT when the response was one (decrypted first), NULL for plain JSON */
+	long response_code;  /* the HTTP status of the last answer, 0 when there was none */
+} oidc_proto_userinfo_response_t;
+
 apr_byte_t oidc_proto_userinfo_request(request_rec *r, const oidc_cfg_t *cfg, const oidc_provider_t *provider,
 				       const char *id_token_sub, const char *access_token,
-				       const char *access_token_type, char **s_userinfo, char **userinfo_jwt,
-				       oidc_json_t **userinfo_claims, long *response_code);
+				       const char *access_token_type, oidc_proto_userinfo_response_t *userinfo);
 
 #endif /* _MOD_AUTH_OPENIDC_PROTO_H_ */

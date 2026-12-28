@@ -57,22 +57,18 @@ START_TEST(test_proto_userinfo_request_composite_claims_passthrough) {
 	oidc_cfg_provider_userinfo_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 
-	char *s_userinfo = NULL, *userinfo_jwt = NULL;
-	oidc_json_t *userinfo_claims = NULL;
-	long response_code = 0;
-	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT", "Bearer", &s_userinfo,
-						     &userinfo_jwt, &userinfo_claims, &response_code),
-			 TRUE);
-	ck_assert_ptr_nonnull(userinfo_claims);
+	oidc_proto_userinfo_response_t userinfo = {0};
+	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT", "Bearer", &userinfo), TRUE);
+	ck_assert_ptr_nonnull(userinfo.claims);
 	/* nothing is resolved or stripped: no "address" claim, the bookkeeping members stay */
-	ck_assert_ptr_null(oidc_json_object_get(userinfo_claims, "address"));
-	ck_assert_ptr_nonnull(oidc_json_object_get(userinfo_claims, "_claim_names"));
-	ck_assert_ptr_nonnull(oidc_json_object_get(userinfo_claims, "_claim_sources"));
+	ck_assert_ptr_null(oidc_json_object_get(userinfo.claims, "address"));
+	ck_assert_ptr_nonnull(oidc_json_object_get(userinfo.claims, "_claim_names"));
+	ck_assert_ptr_nonnull(oidc_json_object_get(userinfo.claims, "_claim_sources"));
 	/* and the raw response is passed on unchanged */
-	ck_assert_ptr_nonnull(s_userinfo);
-	ck_assert_str_eq(s_userinfo, body);
+	ck_assert_ptr_nonnull(userinfo.s_claims);
+	ck_assert_str_eq(userinfo.s_claims, body);
 
-	oidc_json_decref(userinfo_claims);
+	oidc_json_decref(userinfo.claims);
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
 }
@@ -92,13 +88,9 @@ START_TEST(test_proto_userinfo_request_dpop) {
 	oidc_cfg_provider_userinfo_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 
-	char *s_userinfo = NULL, *userinfo_jwt = NULL;
-	oidc_json_t *userinfo_claims = NULL;
-	long response_code = 0;
-	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT-DPOP", "DPoP", &s_userinfo,
-						     &userinfo_jwt, &userinfo_claims, &response_code),
-			 TRUE);
-	ck_assert_ptr_nonnull(userinfo_claims);
+	oidc_proto_userinfo_response_t userinfo = {0};
+	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT-DPOP", "DPoP", &userinfo), TRUE);
+	ck_assert_ptr_nonnull(userinfo.claims);
 
 	/* the request must carry both the DPoP authorization scheme and a proof header */
 	const oidc_test_http_captured_t *cap = oidc_test_http_server_wait(srv);
@@ -117,24 +109,22 @@ START_TEST(test_proto_userinfo_request_dpop) {
 	oidc_json_decref(proof);
 
 	oidc_test_http_server_stop(srv);
-	oidc_json_decref(userinfo_claims);
+	oidc_json_decref(userinfo.claims);
 
 	/* the token in a POST body: the proof names that method */
 	oidc_cfg_provider_userinfo_token_method_int_set(provider, OIDC_USER_INFO_TOKEN_METHOD_POST);
 	srv = oidc_test_http_server_start(r->pool, &resp);
 	ck_assert_ptr_nonnull(srv);
 	oidc_cfg_provider_userinfo_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
-	userinfo_claims = NULL;
-	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT-DPOP", "DPoP", &s_userinfo,
-						     &userinfo_jwt, &userinfo_claims, &response_code),
-			 TRUE);
+	userinfo.claims = NULL;
+	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT-DPOP", "DPoP", &userinfo), TRUE);
 	cap = oidc_test_http_server_wait(srv);
 	ck_assert_str_eq(cap->method, "POST");
 	proof = _dpop_payload(r, apr_table_get(cap->headers, OIDC_HTTP_HDR_DPOP));
 	ck_assert_str_eq(oidc_json_string_value(oidc_json_object_get(proof, "htm")), "POST");
 	oidc_json_decref(proof);
 	oidc_test_http_server_stop(srv);
-	oidc_json_decref(userinfo_claims);
+	oidc_json_decref(userinfo.claims);
 }
 END_TEST
 
@@ -147,15 +137,11 @@ START_TEST(test_proto_userinfo_request_success) {
 	oidc_cfg_provider_userinfo_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 
-	char *s_userinfo = NULL, *userinfo_jwt = NULL;
-	oidc_json_t *userinfo_claims = NULL;
-	long response_code = 0;
-	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT", "Bearer", &s_userinfo,
-						     &userinfo_jwt, &userinfo_claims, &response_code),
-			 TRUE);
-	ck_assert_ptr_nonnull(userinfo_claims);
-	ck_assert_int_eq(response_code, 200);
-	const char *name = oidc_json_string_value(oidc_json_object_get(userinfo_claims, "name"));
+	oidc_proto_userinfo_response_t userinfo = {0};
+	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT", "Bearer", &userinfo), TRUE);
+	ck_assert_ptr_nonnull(userinfo.claims);
+	ck_assert_int_eq(userinfo.response_code, 200);
+	const char *name = oidc_json_string_value(oidc_json_object_get(userinfo.claims, "name"));
 	ck_assert_ptr_nonnull(name);
 	ck_assert_str_eq(name, "Alice Example");
 
@@ -165,7 +151,7 @@ START_TEST(test_proto_userinfo_request_success) {
 	ck_assert_ptr_nonnull(auth);
 	ck_assert_str_eq(auth, "Bearer AT");
 
-	oidc_json_decref(userinfo_claims);
+	oidc_json_decref(userinfo.claims);
 	oidc_test_http_server_stop(srv);
 }
 END_TEST
@@ -178,13 +164,14 @@ START_TEST(test_proto_userinfo_request_sub_mismatch) {
 	oidc_cfg_provider_userinfo_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 
-	char *s_userinfo = NULL, *userinfo_jwt = NULL;
-	oidc_json_t *userinfo_claims = NULL;
-	long response_code = 0;
+	oidc_proto_userinfo_response_t userinfo = {0};
 	/* id_token_sub is "alice" but userinfo returns "bob" — mismatch must fail */
-	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT", "Bearer", &s_userinfo,
-						     &userinfo_jwt, &userinfo_claims, &response_code),
-			 FALSE);
+	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT", "Bearer", &userinfo), FALSE);
+	/* and a request that failed leaves nothing of the answer but its status */
+	ck_assert_ptr_null(userinfo.claims);
+	ck_assert_ptr_null(userinfo.s_claims);
+	ck_assert_ptr_null(userinfo.jwt);
+	ck_assert_int_eq(userinfo.response_code, 200);
 
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
@@ -200,12 +187,8 @@ START_TEST(test_proto_userinfo_request_error) {
 	oidc_cfg_provider_userinfo_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 
-	char *s_userinfo = NULL, *userinfo_jwt = NULL;
-	oidc_json_t *userinfo_claims = NULL;
-	long response_code = 0;
-	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT", "Bearer", &s_userinfo,
-						     &userinfo_jwt, &userinfo_claims, &response_code),
-			 FALSE);
+	oidc_proto_userinfo_response_t userinfo = {0};
+	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT", "Bearer", &userinfo), FALSE);
 
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
@@ -223,13 +206,9 @@ START_TEST(test_proto_userinfo_request_post_method) {
 	/* switch token presentation to the POST body branch */
 	oidc_cfg_provider_userinfo_token_method_int_set(provider, OIDC_USER_INFO_TOKEN_METHOD_POST);
 
-	char *s_userinfo = NULL, *userinfo_jwt = NULL;
-	oidc_json_t *userinfo_claims = NULL;
-	long response_code = 0;
-	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT", "Bearer", &s_userinfo,
-						     &userinfo_jwt, &userinfo_claims, &response_code),
-			 TRUE);
-	ck_assert_int_eq(response_code, 200);
+	oidc_proto_userinfo_response_t userinfo = {0};
+	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT", "Bearer", &userinfo), TRUE);
+	ck_assert_int_eq(userinfo.response_code, 200);
 
 	const oidc_test_http_captured_t *cap = oidc_test_http_server_wait(srv);
 	ck_assert_str_eq(cap->method, "POST");
@@ -237,7 +216,7 @@ START_TEST(test_proto_userinfo_request_post_method) {
 	ck_assert_msg(_oidc_strstr(cap->body, OIDC_PROTO_ACCESS_TOKEN "=AT") != NULL,
 		      "POST body must carry access_token=AT");
 
-	oidc_json_decref(userinfo_claims);
+	oidc_json_decref(userinfo.claims);
 	oidc_test_http_server_stop(srv);
 }
 END_TEST
@@ -252,14 +231,10 @@ START_TEST(test_proto_userinfo_request_missing_sub_required) {
 	oidc_cfg_provider_userinfo_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 
-	char *s_userinfo = NULL, *userinfo_jwt = NULL;
-	oidc_json_t *userinfo_claims = NULL;
-	long response_code = 0;
-	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT", "Bearer", &s_userinfo,
-						     &userinfo_jwt, &userinfo_claims, &response_code),
-			 FALSE);
+	oidc_proto_userinfo_response_t userinfo = {0};
+	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT", "Bearer", &userinfo), FALSE);
 	/* claims are freed by the validator on failure */
-	ck_assert_ptr_null(userinfo_claims);
+	ck_assert_ptr_null(userinfo.claims);
 
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
@@ -277,15 +252,11 @@ START_TEST(test_proto_userinfo_request_missing_sub_skipped_via_env) {
 	 * check; pass NULL as id_token_sub so the equality branch is also skipped */
 	apr_table_set(r->subprocess_env, "OIDC_NO_USERINFO_SUB", "1");
 
-	char *s_userinfo = NULL, *userinfo_jwt = NULL;
-	oidc_json_t *userinfo_claims = NULL;
-	long response_code = 0;
-	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, NULL, "AT", "Bearer", &s_userinfo, &userinfo_jwt,
-						     &userinfo_claims, &response_code),
-			 TRUE);
-	ck_assert_ptr_nonnull(userinfo_claims);
+	oidc_proto_userinfo_response_t userinfo = {0};
+	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, NULL, "AT", "Bearer", &userinfo), TRUE);
+	ck_assert_ptr_nonnull(userinfo.claims);
 
-	oidc_json_decref(userinfo_claims);
+	oidc_json_decref(userinfo.claims);
 	apr_table_unset(r->subprocess_env, "OIDC_NO_USERINFO_SUB");
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
@@ -302,14 +273,10 @@ START_TEST(test_proto_userinfo_request_error_without_sub_check) {
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 	apr_table_set(r->subprocess_env, "OIDC_NO_USERINFO_SUB", "1");
 
-	char *s_userinfo = NULL, *userinfo_jwt = NULL;
-	oidc_json_t *userinfo_claims = NULL;
-	long response_code = 0;
-	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT", "Bearer", &s_userinfo,
-						     &userinfo_jwt, &userinfo_claims, &response_code),
-			 FALSE);
-	ck_assert_ptr_null(userinfo_claims);
-	ck_assert_int_eq(response_code, 401);
+	oidc_proto_userinfo_response_t userinfo = {0};
+	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT", "Bearer", &userinfo), FALSE);
+	ck_assert_ptr_null(userinfo.claims);
+	ck_assert_int_eq(userinfo.response_code, 401);
 
 	apr_table_unset(r->subprocess_env, "OIDC_NO_USERINFO_SUB");
 	ck_assert_int_eq(oidc_test_http_server_request_count(srv), 1);
@@ -342,12 +309,8 @@ START_TEST(test_proto_userinfo_response_garbage) {
 	oidc_cfg_provider_userinfo_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 
-	char *s_userinfo = NULL, *userinfo_jwt = NULL;
-	oidc_json_t *userinfo_claims = NULL;
-	long response_code = 0;
-	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT", "Bearer", &s_userinfo,
-						     &userinfo_jwt, &userinfo_claims, &response_code),
-			 FALSE);
+	oidc_proto_userinfo_response_t userinfo = {0};
+	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT", "Bearer", &userinfo), FALSE);
 
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
@@ -366,12 +329,8 @@ START_TEST(test_proto_userinfo_response_jwt_no_alg_configured) {
 	oidc_cfg_provider_userinfo_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 
-	char *s_userinfo = NULL, *userinfo_jwt = NULL;
-	oidc_json_t *userinfo_claims = NULL;
-	long response_code = 0;
-	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT", "Bearer", &s_userinfo,
-						     &userinfo_jwt, &userinfo_claims, &response_code),
-			 FALSE);
+	oidc_proto_userinfo_response_t userinfo = {0};
+	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT", "Bearer", &userinfo), FALSE);
 
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
@@ -391,17 +350,13 @@ START_TEST(test_proto_userinfo_response_signed_jwt) {
 	oidc_cfg_provider_userinfo_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 
-	char *s_userinfo = NULL, *userinfo_jwt = NULL;
-	oidc_json_t *userinfo_claims = NULL;
-	long response_code = 0;
-	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT", "Bearer", &s_userinfo,
-						     &userinfo_jwt, &userinfo_claims, &response_code),
-			 TRUE);
-	ck_assert_ptr_nonnull(userinfo_jwt);
-	ck_assert_ptr_nonnull(userinfo_claims);
-	ck_assert_str_eq(oidc_json_string_value(oidc_json_object_get(userinfo_claims, "sub")), "alice");
+	oidc_proto_userinfo_response_t userinfo = {0};
+	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT", "Bearer", &userinfo), TRUE);
+	ck_assert_ptr_nonnull(userinfo.jwt);
+	ck_assert_ptr_nonnull(userinfo.claims);
+	ck_assert_str_eq(oidc_json_string_value(oidc_json_object_get(userinfo.claims, "sub")), "alice");
 
-	oidc_json_decref(userinfo_claims);
+	oidc_json_decref(userinfo.claims);
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
 }
@@ -420,12 +375,8 @@ START_TEST(test_proto_userinfo_response_signed_jwt_bad_signature) {
 	oidc_cfg_provider_userinfo_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 
-	char *s_userinfo = NULL, *userinfo_jwt = NULL;
-	oidc_json_t *userinfo_claims = NULL;
-	long response_code = 0;
-	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT", "Bearer", &s_userinfo,
-						     &userinfo_jwt, &userinfo_claims, &response_code),
-			 FALSE);
+	oidc_proto_userinfo_response_t userinfo = {0};
+	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT", "Bearer", &userinfo), FALSE);
 
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
@@ -466,16 +417,13 @@ START_TEST(test_proto_userinfo_response_encrypted_jwt) {
 		oidc_cfg_provider_userinfo_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
 		oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 
-		char *s_userinfo = NULL, *userinfo_jwt = NULL;
-		oidc_json_t *userinfo_claims = NULL;
-		long response_code = 0;
-		ck_assert_msg(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT", "Bearer", &s_userinfo,
-							  &userinfo_jwt, &userinfo_claims, &response_code) == TRUE,
+		oidc_proto_userinfo_response_t userinfo = {0};
+		ck_assert_msg(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT", "Bearer", &userinfo) == TRUE,
 			      "%s", algs[i]);
-		ck_assert_ptr_nonnull(userinfo_claims);
-		ck_assert_str_eq(oidc_json_string_value(oidc_json_object_get(userinfo_claims, "sub")), "alice");
+		ck_assert_ptr_nonnull(userinfo.claims);
+		ck_assert_str_eq(oidc_json_string_value(oidc_json_object_get(userinfo.claims, "sub")), "alice");
 
-		oidc_json_decref(userinfo_claims);
+		oidc_json_decref(userinfo.claims);
 		(void)oidc_test_http_server_wait(srv);
 		oidc_test_http_server_stop(srv);
 	}
@@ -497,12 +445,8 @@ START_TEST(test_proto_userinfo_response_encrypted_jwt_decrypt_fails) {
 	oidc_cfg_provider_userinfo_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 
-	char *s_userinfo = NULL, *userinfo_jwt = NULL;
-	oidc_json_t *userinfo_claims = NULL;
-	long response_code = 0;
-	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT", "Bearer", &s_userinfo,
-						     &userinfo_jwt, &userinfo_claims, &response_code),
-			 FALSE);
+	oidc_proto_userinfo_response_t userinfo = {0};
+	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT", "Bearer", &userinfo), FALSE);
 
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
@@ -530,19 +474,15 @@ START_TEST(test_proto_userinfo_request_dpop_nonce_retry) {
 	oidc_cfg_provider_userinfo_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 
-	char *s_userinfo = NULL, *userinfo_jwt = NULL;
-	oidc_json_t *userinfo_claims = NULL;
-	long response_code = 0;
-	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT-DPOP", "DPoP", &s_userinfo,
-						     &userinfo_jwt, &userinfo_claims, &response_code),
-			 TRUE);
-	ck_assert_ptr_nonnull(userinfo_claims);
-	ck_assert_str_eq(oidc_json_string_value(oidc_json_object_get(userinfo_claims, "sub")), "alice");
+	oidc_proto_userinfo_response_t userinfo = {0};
+	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT-DPOP", "DPoP", &userinfo), TRUE);
+	ck_assert_ptr_nonnull(userinfo.claims);
+	ck_assert_str_eq(oidc_json_string_value(oidc_json_object_get(userinfo.claims, "sub")), "alice");
 
 	/* two requests were made */
 	ck_assert_int_eq(oidc_test_http_server_request_count(srv), 2);
 
-	oidc_json_decref(userinfo_claims);
+	oidc_json_decref(userinfo.claims);
 	oidc_test_http_server_stop(srv);
 }
 END_TEST
@@ -569,12 +509,8 @@ START_TEST(test_proto_userinfo_request_dpop_nonce_retry_still_error) {
 	/* a response without "sub" is allowed, so that only the error in it can refuse it */
 	apr_table_setn(r->subprocess_env, "OIDC_NO_USERINFO_SUB", "");
 
-	char *s_userinfo = NULL, *userinfo_jwt = NULL;
-	oidc_json_t *userinfo_claims = NULL;
-	long response_code = 0;
-	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT-DPOP", "DPoP", &s_userinfo,
-						     &userinfo_jwt, &userinfo_claims, &response_code),
-			 FALSE);
+	oidc_proto_userinfo_response_t userinfo = {0};
+	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT-DPOP", "DPoP", &userinfo), FALSE);
 	ck_assert_int_eq(oidc_test_http_server_request_count(srv), 2);
 
 	apr_table_unset(r->subprocess_env, "OIDC_NO_USERINFO_SUB");
@@ -594,12 +530,8 @@ START_TEST(test_proto_userinfo_response_jwt_body_unparsable) {
 	oidc_cfg_provider_userinfo_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 
-	char *s_userinfo = NULL, *userinfo_jwt = NULL;
-	oidc_json_t *userinfo_claims = NULL;
-	long response_code = 0;
-	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT", "Bearer", &s_userinfo,
-						     &userinfo_jwt, &userinfo_claims, &response_code),
-			 FALSE);
+	oidc_proto_userinfo_response_t userinfo = {0};
+	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT", "Bearer", &userinfo), FALSE);
 
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
@@ -618,12 +550,8 @@ START_TEST(test_proto_userinfo_response_jwt_no_client_secret) {
 	oidc_cfg_provider_userinfo_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 
-	char *s_userinfo = NULL, *userinfo_jwt = NULL;
-	oidc_json_t *userinfo_claims = NULL;
-	long response_code = 0;
-	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT", "Bearer", &s_userinfo,
-						     &userinfo_jwt, &userinfo_claims, &response_code),
-			 FALSE);
+	oidc_proto_userinfo_response_t userinfo = {0};
+	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT", "Bearer", &userinfo), FALSE);
 
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
@@ -638,19 +566,13 @@ START_TEST(test_proto_userinfo_endpoint_call_negatives) {
 						    apr_psprintf(r->pool, "http://127.0.0.1:%d/userinfo", free_port));
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 
-	char *s_userinfo = NULL, *userinfo_jwt = NULL;
-	oidc_json_t *userinfo_claims = NULL;
-	long response_code = 0;
+	oidc_proto_userinfo_response_t userinfo = {0};
 
 	oidc_cfg_provider_userinfo_token_method_int_set(provider, OIDC_USER_INFO_TOKEN_METHOD_POST);
-	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT", "Bearer", &s_userinfo,
-						     &userinfo_jwt, &userinfo_claims, &response_code),
-			 FALSE);
+	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT", "Bearer", &userinfo), FALSE);
 
 	oidc_cfg_provider_userinfo_token_method_int_set(provider, (oidc_userinfo_token_method_t)99);
-	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT", "Bearer", &s_userinfo,
-						     &userinfo_jwt, &userinfo_claims, &response_code),
-			 FALSE);
+	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT", "Bearer", &userinfo), FALSE);
 }
 END_TEST
 
@@ -667,12 +589,8 @@ START_TEST(test_proto_userinfo_request_dpop_plain_error) {
 	oidc_cfg_provider_userinfo_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 
-	char *s_userinfo = NULL, *userinfo_jwt = NULL;
-	oidc_json_t *userinfo_claims = NULL;
-	long response_code = 0;
-	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT-DPOP", "DPoP", &s_userinfo,
-						     &userinfo_jwt, &userinfo_claims, &response_code),
-			 FALSE);
+	oidc_proto_userinfo_response_t userinfo = {0};
+	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT-DPOP", "DPoP", &userinfo), FALSE);
 	ck_assert_int_eq(oidc_test_http_server_request_count(srv), 1);
 
 	oidc_test_http_server_stop(srv);
@@ -699,12 +617,8 @@ START_TEST(test_proto_userinfo_request_dpop_retry_garbage) {
 	oidc_cfg_provider_userinfo_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 
-	char *s_userinfo = NULL, *userinfo_jwt = NULL;
-	oidc_json_t *userinfo_claims = NULL;
-	long response_code = 0;
-	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT-DPOP", "DPoP", &s_userinfo,
-						     &userinfo_jwt, &userinfo_claims, &response_code),
-			 FALSE);
+	oidc_proto_userinfo_response_t userinfo = {0};
+	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT-DPOP", "DPoP", &userinfo), FALSE);
 	ck_assert_int_eq(oidc_test_http_server_request_count(srv), 2);
 
 	oidc_test_http_server_stop(srv);
@@ -743,23 +657,19 @@ START_TEST(test_proto_userinfo_request_signed_jwt_response) {
 	oidc_cfg_provider_userinfo_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 
-	char *s_userinfo = NULL, *userinfo_jwt = NULL;
-	oidc_json_t *userinfo_claims = NULL;
-	long response_code = 0;
+	oidc_proto_userinfo_response_t userinfo = {0};
 	/* the JWT-decoding path in oidc_proto_userinfo_response_jwt_parse must extract claims */
-	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT", "Bearer", &s_userinfo,
-						     &userinfo_jwt, &userinfo_claims, &response_code),
-			 TRUE);
-	ck_assert_ptr_nonnull(userinfo_claims);
-	ck_assert_ptr_nonnull(userinfo_jwt);
-	ck_assert_str_eq(userinfo_jwt, jwt_str);
-	const char *name = oidc_json_string_value(oidc_json_object_get(userinfo_claims, "name"));
+	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT", "Bearer", &userinfo), TRUE);
+	ck_assert_ptr_nonnull(userinfo.claims);
+	ck_assert_ptr_nonnull(userinfo.jwt);
+	ck_assert_str_eq(userinfo.jwt, jwt_str);
+	const char *name = oidc_json_string_value(oidc_json_object_get(userinfo.claims, "name"));
 	ck_assert_ptr_nonnull(name);
 	ck_assert_str_eq(name, "Alice JWT");
 
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
-	oidc_json_decref(userinfo_claims);
+	oidc_json_decref(userinfo.claims);
 }
 END_TEST
 

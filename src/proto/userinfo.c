@@ -52,15 +52,16 @@
  * if the response is an encrypted and/or signed JWT, decrypt/verify it before validating it
  */
 static apr_byte_t oidc_proto_userinfo_response_jwt_parse(request_rec *r, const oidc_cfg_t *cfg,
-							 const oidc_provider_t *provider, char **response,
-							 oidc_json_t **claims, char **userinfo_jwt) {
+							 const oidc_provider_t *provider,
+							 oidc_proto_userinfo_response_t *userinfo) {
 	apr_byte_t rv = FALSE;
 	oidc_jose_error_t err;
 	oidc_jwk_t *jwk = NULL;
 	oidc_jwt_t *jwt = NULL;
 	char *alg = NULL;
 	char *payload = NULL;
-	char *s_jwt_hdr = oidc_jose_jwt_header_peek(r, *response, &alg, NULL, NULL);
+	const char *response = userinfo->s_claims;
+	char *s_jwt_hdr = oidc_jose_jwt_header_peek(r, response, &alg, NULL, NULL);
 
 	if (s_jwt_hdr == NULL) {
 		oidc_error(r, "no JSON/JWT could be parsed from the userinfo endpoint response");
@@ -79,14 +80,14 @@ static apr_byte_t oidc_proto_userinfo_response_jwt_parse(request_rec *r, const o
 		goto end;
 
 	if (oidc_cfg_provider_userinfo_encrypted_response_alg_get(provider) != NULL) {
-		if (oidc_jose_jwe_decrypt(r->pool, *response,
+		if (oidc_jose_jwe_decrypt(r->pool, response,
 					  oidc_util_key_symmetric_merge(r->pool, oidc_cfg_private_keys_get(cfg), jwk),
 					  &payload, NULL, &err, TRUE) == FALSE) {
 			oidc_error(r, "oidc_jose_jwe_decrypt failed: %s", oidc_jose_e2s(r->pool, err));
 			goto end;
 		}
 		oidc_debug(r, "successfully decrypted JWE returned from userinfo endpoint: %s", payload);
-		*response = payload;
+		response = payload;
 	}
 
 	if (oidc_cfg_provider_userinfo_signed_response_alg_get(provider) == NULL) {
@@ -95,7 +96,7 @@ static apr_byte_t oidc_proto_userinfo_response_jwt_parse(request_rec *r, const o
 		goto end;
 	}
 
-	if (oidc_jose_jwt_parse(r->pool, *response, &jwt,
+	if (oidc_jose_jwt_parse(r->pool, response, &jwt,
 				oidc_util_key_symmetric_merge(r->pool, oidc_cfg_private_keys_get(cfg), jwk), FALSE,
 				&err) == FALSE) {
 		oidc_error(r, "oidc_jose_jwt_parse failed: %s", oidc_jose_e2s(r->pool, err));
@@ -122,9 +123,9 @@ static apr_byte_t oidc_proto_userinfo_response_jwt_parse(request_rec *r, const o
 	}
 	oidc_debug(r, "successfully verified signed JWT returned from userinfo endpoint: %s", jwt->payload.value.str);
 
-	*userinfo_jwt = apr_pstrdup(r->pool, *response);
-	*claims = oidc_json_copy(jwt->payload.value.json);
-	*response = apr_pstrdup(r->pool, jwt->payload.value.str);
+	userinfo->jwt = apr_pstrdup(r->pool, response);
+	userinfo->claims = oidc_json_copy(jwt->payload.value.json);
+	userinfo->s_claims = apr_pstrdup(r->pool, jwt->payload.value.str);
 
 	rv = TRUE;
 
@@ -153,31 +154,31 @@ static void oidc_proto_userinfo_composite_claims_warn(request_rec *r, const oidc
 }
 
 /*
- * send the request to the userinfo endpoint
+ * send the request to the userinfo endpoint: the answer is in userinfo->s_claims, its status in userinfo->response_code
  */
 static apr_byte_t oidc_proto_userinfo_endpoint_call(request_rec *r, const oidc_cfg_t *cfg,
 						    const oidc_provider_t *provider, const char *access_token,
-						    const char *dpop, char **response, long *response_code,
-						    apr_hash_t *response_hdrs) {
+						    const char *dpop, apr_hash_t *response_hdrs,
+						    oidc_proto_userinfo_response_t *userinfo) {
 
 	OIDC_METRICS_TIMING_START(r, cfg);
 
 	oidc_http_options_t opts = oidc_http_options_long(r, cfg, oidc_cfg_provider_ssl_validate_server_get(provider));
 	oidc_http_options_client_cert(&opts, provider);
 	opts.dpop = dpop;
-	opts.response_code = response_code;
+	opts.response_code = &userinfo->response_code;
 	opts.response_hdrs = response_hdrs;
 	const char *url = oidc_cfg_provider_userinfo_endpoint_url_get(provider);
 	apr_byte_t ok;
 	switch (oidc_cfg_provider_userinfo_token_method_get(provider)) {
 	case OIDC_USER_INFO_TOKEN_METHOD_HEADER:
 		opts.access_token = access_token;
-		ok = oidc_http_get(r, url, NULL, &opts, response);
+		ok = oidc_http_get(r, url, NULL, &opts, &userinfo->s_claims);
 		break;
 	case OIDC_USER_INFO_TOKEN_METHOD_POST: {
 		apr_table_t *params = apr_table_make(r->pool, 1);
 		apr_table_setn(params, OIDC_PROTO_ACCESS_TOKEN, access_token);
-		ok = oidc_http_post_form(r, url, params, &opts, response);
+		ok = oidc_http_post_form(r, url, params, &opts, &userinfo->s_claims);
 		break;
 	}
 	default:
@@ -216,18 +217,16 @@ static apr_byte_t oidc_proto_userinfo_request_dpop_init(request_rec *r, const oi
  */
 static apr_byte_t oidc_proto_userinfo_response_resolve(request_rec *r, const oidc_cfg_t *cfg,
 						       const oidc_provider_t *provider, const char *access_token,
-						       const char *dpop, apr_hash_t *response_hdrs, char **s_userinfo,
-						       long *response_code, oidc_json_t **userinfo_claims,
-						       char **userinfo_jwt) {
-	if (oidc_proto_userinfo_endpoint_call(r, cfg, provider, access_token, dpop, s_userinfo, response_code,
-					      response_hdrs) == FALSE)
+						       const char *dpop, apr_hash_t *response_hdrs,
+						       oidc_proto_userinfo_response_t *userinfo) {
+	if (oidc_proto_userinfo_endpoint_call(r, cfg, provider, access_token, dpop, response_hdrs, userinfo) == FALSE)
 		return FALSE;
 
-	if (oidc_json_decode_object_err(r, *s_userinfo, userinfo_claims, FALSE) == TRUE)
+	if (oidc_json_decode_object_err(r, userinfo->s_claims, &userinfo->claims, FALSE) == TRUE)
 		return TRUE;
 
 	// must be a JWT
-	return oidc_proto_userinfo_response_jwt_parse(r, cfg, provider, s_userinfo, userinfo_claims, userinfo_jwt);
+	return oidc_proto_userinfo_response_jwt_parse(r, cfg, provider, userinfo);
 }
 
 /*
@@ -264,8 +263,7 @@ static apr_byte_t oidc_proto_userinfo_request_validate_sub(request_rec *r, const
  */
 apr_byte_t oidc_proto_userinfo_request(request_rec *r, const oidc_cfg_t *cfg, const oidc_provider_t *provider,
 				       const char *id_token_sub, const char *access_token,
-				       const char *access_token_type, char **s_userinfo, char **userinfo_jwt,
-				       oidc_json_t **userinfo_claims, long *response_code) {
+				       const char *access_token_type, oidc_proto_userinfo_response_t *userinfo) {
 	apr_byte_t rv = FALSE;
 	char *dpop = NULL;
 	apr_hash_t *response_hdrs = NULL;
@@ -281,44 +279,47 @@ apr_byte_t oidc_proto_userinfo_request(request_rec *r, const oidc_cfg_t *cfg, co
 	     FALSE))
 		goto end;
 
-	if (oidc_proto_userinfo_response_resolve(r, cfg, provider, access_token, dpop, response_hdrs, s_userinfo,
-						 response_code, userinfo_claims, userinfo_jwt) == FALSE)
+	if (oidc_proto_userinfo_response_resolve(r, cfg, provider, access_token, dpop, response_hdrs, userinfo) ==
+	    FALSE)
 		goto end;
 
 	/* for plain JSON responses, check for an error and, with DPoP, possibly retry with a fresh nonce */
-	if ((*userinfo_jwt == NULL) && (oidc_json_check_error(r, *userinfo_claims) == TRUE)) {
+	if ((userinfo->jwt == NULL) && (oidc_json_check_error(r, userinfo->claims) == TRUE)) {
 
 		if ((response_hdrs == NULL) ||
-		    (oidc_proto_dpop_use_nonce(r, cfg, *userinfo_claims, response_hdrs,
+		    (oidc_proto_dpop_use_nonce(r, cfg, userinfo->claims, response_hdrs,
 					       oidc_cfg_provider_userinfo_endpoint_url_get(provider), method,
 					       access_token, &dpop) == FALSE))
 			// a regular error response
 			goto end;
 
-		oidc_json_decref(*userinfo_claims);
-		*userinfo_claims = NULL;
+		oidc_json_decref(userinfo->claims);
+		userinfo->claims = NULL;
 
 		if (oidc_proto_userinfo_response_resolve(r, cfg, provider, access_token, dpop, response_hdrs,
-							 s_userinfo, response_code, userinfo_claims,
-							 userinfo_jwt) == FALSE)
+							 userinfo) == FALSE)
 			goto end;
 
-		if (oidc_json_check_error(r, *userinfo_claims) == TRUE)
+		if (oidc_json_check_error(r, userinfo->claims) == TRUE)
 			goto end;
 	}
 
-	oidc_proto_userinfo_composite_claims_warn(r, *userinfo_claims);
+	oidc_proto_userinfo_composite_claims_warn(r, userinfo->claims);
 
-	if (oidc_proto_userinfo_request_validate_sub(r, id_token_sub, *userinfo_claims) == FALSE)
+	if (oidc_proto_userinfo_request_validate_sub(r, id_token_sub, userinfo->claims) == FALSE)
 		goto end;
 
 	rv = TRUE;
 
 end:
 
-	if ((rv == FALSE) && (*userinfo_claims != NULL)) {
-		oidc_json_decref(*userinfo_claims);
-		*userinfo_claims = NULL;
+	/* a request that failed leaves nothing but the status of the answer */
+	if (rv == FALSE) {
+		if (userinfo->claims != NULL)
+			oidc_json_decref(userinfo->claims);
+		userinfo->claims = NULL;
+		userinfo->s_claims = NULL;
+		userinfo->jwt = NULL;
 	}
 
 	return rv;

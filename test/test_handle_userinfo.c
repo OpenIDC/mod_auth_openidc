@@ -39,24 +39,22 @@ START_TEST(test_handle_userinfo_retrieve_no_endpoint) {
 	/* fresh provider with no userinfo_endpoint set */
 	oidc_provider_t *provider = oidc_cfg_provider_create(r->pool);
 
-	oidc_json_t *claims = NULL;
-	char *userinfo_jwt = NULL;
-	const char *result = oidc_userinfo_retrieve_claims(r, cfg, provider, "AT", "Bearer", NULL,
-							   apr_pstrdup(r->pool, "alice"), &claims, &userinfo_jwt);
-	ck_assert_ptr_null(result);
-	ck_assert_ptr_null(claims);
+	oidc_proto_userinfo_response_t userinfo = {0};
+	apr_byte_t result = oidc_userinfo_retrieve_claims(r, cfg, provider, "AT", "Bearer", NULL,
+							  apr_pstrdup(r->pool, "alice"), &userinfo);
+	ck_assert_int_eq(result, FALSE);
+	ck_assert_ptr_null(userinfo.claims);
 }
 END_TEST
 
 START_TEST(test_handle_userinfo_retrieve_no_access_token) {
 	oidc_cfg_provider_userinfo_endpoint_url_set(r->pool, provider, "https://idp.example.com/userinfo");
 
-	oidc_json_t *claims = NULL;
-	char *userinfo_jwt = NULL;
-	/* NULL access_token short-circuits to NULL */
-	const char *result = oidc_userinfo_retrieve_claims(r, cfg, provider, NULL, "Bearer", NULL,
-							   apr_pstrdup(r->pool, "alice"), &claims, &userinfo_jwt);
-	ck_assert_ptr_null(result);
+	oidc_proto_userinfo_response_t userinfo = {0};
+	/* without an access token there is nothing to ask */
+	apr_byte_t result = oidc_userinfo_retrieve_claims(r, cfg, provider, NULL, "Bearer", NULL,
+							  apr_pstrdup(r->pool, "alice"), &userinfo);
+	ck_assert_int_eq(result, FALSE);
 }
 END_TEST
 
@@ -69,17 +67,16 @@ START_TEST(test_handle_userinfo_retrieve_success_no_session) {
 	oidc_cfg_provider_userinfo_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 
-	oidc_json_t *claims = NULL;
-	char *userinfo_jwt = NULL;
-	const char *result = oidc_userinfo_retrieve_claims(r, cfg, provider, "AT", "Bearer", NULL,
-							   apr_pstrdup(r->pool, "alice"), &claims, &userinfo_jwt);
-	ck_assert_ptr_nonnull(result);
-	ck_assert_ptr_nonnull(claims);
-	ck_assert_str_eq(oidc_json_string_value(oidc_json_object_get(claims, "name")), "Alice Example");
+	oidc_proto_userinfo_response_t userinfo = {0};
+	apr_byte_t result = oidc_userinfo_retrieve_claims(r, cfg, provider, "AT", "Bearer", NULL,
+							  apr_pstrdup(r->pool, "alice"), &userinfo);
+	ck_assert_int_eq(result, TRUE);
+	ck_assert_ptr_nonnull(userinfo.claims);
+	ck_assert_str_eq(oidc_json_string_value(oidc_json_object_get(userinfo.claims, "name")), "Alice Example");
 
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
-	oidc_json_decref(claims);
+	oidc_json_decref(userinfo.claims);
 }
 END_TEST
 
@@ -91,12 +88,11 @@ START_TEST(test_handle_userinfo_retrieve_failure_no_session) {
 	oidc_cfg_provider_userinfo_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 
-	oidc_json_t *claims = NULL;
-	char *userinfo_jwt = NULL;
-	/* userinfo call fails and no session is provided => no refresh path => NULL */
-	const char *result = oidc_userinfo_retrieve_claims(r, cfg, provider, "AT", "Bearer", NULL,
-							   apr_pstrdup(r->pool, "alice"), &claims, &userinfo_jwt);
-	ck_assert_ptr_null(result);
+	oidc_proto_userinfo_response_t userinfo = {0};
+	/* userinfo call fails and no session is provided => no refresh path */
+	apr_byte_t result = oidc_userinfo_retrieve_claims(r, cfg, provider, "AT", "Bearer", NULL,
+							  apr_pstrdup(r->pool, "alice"), &userinfo);
+	ck_assert_int_eq(result, FALSE);
 
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
@@ -123,11 +119,9 @@ START_TEST(test_handle_userinfo_retrieve_non_401_no_refresh) {
 	oidc_cfg_provider_token_endpoint_url_set(r->pool, provider,
 						 apr_psprintf(r->pool, "http://127.0.0.1:%d/token", free_port));
 
-	oidc_json_t *claims = NULL;
-	char *userinfo_jwt = NULL;
-	const char *result =
-	    oidc_userinfo_retrieve_claims(r, cfg, provider, "AT", "Bearer", session, NULL, &claims, &userinfo_jwt);
-	ck_assert_ptr_null(result);
+	oidc_proto_userinfo_response_t userinfo = {0};
+	apr_byte_t result = oidc_userinfo_retrieve_claims(r, cfg, provider, "AT", "Bearer", session, NULL, &userinfo);
+	ck_assert_int_eq(result, FALSE);
 
 	char *cached = NULL;
 	oidc_cache_get_refresh_token(r, "RT-NO-REFRESH", &cached);
@@ -151,11 +145,9 @@ START_TEST(test_handle_userinfo_retrieve_connectivity_error) {
 						    apr_psprintf(r->pool, "http://127.0.0.1:%d/userinfo", free_port));
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 
-	oidc_json_t *claims = NULL;
-	char *userinfo_jwt = NULL;
-	const char *result =
-	    oidc_userinfo_retrieve_claims(r, cfg, provider, "AT", "Bearer", session, NULL, &claims, &userinfo_jwt);
-	ck_assert_ptr_null(result);
+	oidc_proto_userinfo_response_t userinfo = {0};
+	apr_byte_t result = oidc_userinfo_retrieve_claims(r, cfg, provider, "AT", "Bearer", session, NULL, &userinfo);
+	ck_assert_int_eq(result, FALSE);
 	/* the refresh grant was never entered */
 	char *cached = NULL;
 	oidc_cache_get_refresh_token(r, "RT-CONN-ERR", &cached);
@@ -194,13 +186,12 @@ START_TEST(test_handle_userinfo_retrieve_refresh_and_retry) {
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 	oidc_cfg_provider_scope_set(r->pool, provider, "openid");
 
-	oidc_json_t *claims = NULL;
-	char *userinfo_jwt = NULL;
-	const char *result = oidc_userinfo_retrieve_claims(r, cfg, provider, "AT-STALE", "Bearer", session, NULL,
-							   &claims, &userinfo_jwt);
-	ck_assert_ptr_nonnull(result);
-	ck_assert_ptr_nonnull(claims);
-	ck_assert_str_eq(oidc_json_string_value(oidc_json_object_get(claims, "tier")), "gold");
+	oidc_proto_userinfo_response_t userinfo = {0};
+	apr_byte_t result =
+	    oidc_userinfo_retrieve_claims(r, cfg, provider, "AT-STALE", "Bearer", session, NULL, &userinfo);
+	ck_assert_int_eq(result, TRUE);
+	ck_assert_ptr_nonnull(userinfo.claims);
+	ck_assert_str_eq(oidc_json_string_value(oidc_json_object_get(userinfo.claims, "tier")), "gold");
 	ck_assert_int_eq(oidc_test_http_server_request_count(ui_srv), 2);
 	/* the retry presented the refreshed access token */
 	const oidc_test_http_captured_t *cap = oidc_test_http_server_captured(ui_srv, 1);
@@ -212,7 +203,7 @@ START_TEST(test_handle_userinfo_retrieve_refresh_and_retry) {
 	oidc_test_http_server_stop(ui_srv);
 	oidc_test_http_server_stop(tok_srv);
 	oidc_json_decref(idt_claims);
-	oidc_json_decref(claims);
+	oidc_json_decref(userinfo.claims);
 	oidc_session_free(r, session);
 }
 END_TEST
@@ -235,11 +226,9 @@ START_TEST(test_handle_userinfo_retrieve_refresh_fails) {
 	oidc_cfg_provider_token_endpoint_url_set(r->pool, provider,
 						 apr_psprintf(r->pool, "http://127.0.0.1:%d/token", free_port));
 
-	oidc_json_t *claims = NULL;
-	char *userinfo_jwt = NULL;
-	const char *result =
-	    oidc_userinfo_retrieve_claims(r, cfg, provider, "AT", "Bearer", session, NULL, &claims, &userinfo_jwt);
-	ck_assert_ptr_null(result);
+	oidc_proto_userinfo_response_t userinfo = {0};
+	apr_byte_t result = oidc_userinfo_retrieve_claims(r, cfg, provider, "AT", "Bearer", session, NULL, &userinfo);
+	ck_assert_int_eq(result, FALSE);
 
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
@@ -271,11 +260,9 @@ START_TEST(test_handle_userinfo_retrieve_retry_fails) {
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 	oidc_cfg_provider_scope_set(r->pool, provider, "openid");
 
-	oidc_json_t *claims = NULL;
-	char *userinfo_jwt = NULL;
-	const char *result =
-	    oidc_userinfo_retrieve_claims(r, cfg, provider, "AT", "Bearer", session, NULL, &claims, &userinfo_jwt);
-	ck_assert_ptr_null(result);
+	oidc_proto_userinfo_response_t userinfo = {0};
+	apr_byte_t result = oidc_userinfo_retrieve_claims(r, cfg, provider, "AT", "Bearer", session, NULL, &userinfo);
+	ck_assert_int_eq(result, FALSE);
 	ck_assert_int_eq(oidc_test_http_server_request_count(ui_srv), 2);
 
 	oidc_test_http_server_stop(ui_srv);

@@ -196,10 +196,10 @@ int oidc_check_session_request(request_rec *r, oidc_cfg_t *cfg, oidc_session_t *
 void oidc_userinfo_store_claims(request_rec *r, const oidc_cfg_t *cfg, oidc_session_t *session,
 				const oidc_provider_t *provider, oidc_json_t *userinfo_claims,
 				const char *userinfo_jwt);
-const char *oidc_userinfo_retrieve_claims(request_rec *r, const oidc_cfg_t *cfg, const oidc_provider_t *provider,
-					  const char *access_token, const char *access_token_type,
-					  oidc_session_t *session, char *id_token_sub, oidc_json_t **userinfo_claims,
-					  char **userinfo_jwt);
+apr_byte_t oidc_userinfo_retrieve_claims(request_rec *r, const oidc_cfg_t *cfg, const oidc_provider_t *provider,
+					 const char *access_token, const char *access_token_type,
+					 oidc_session_t *session, char *id_token_sub,
+					 oidc_proto_userinfo_response_t *userinfo);
 apr_byte_t oidc_userinfo_refresh_claims(request_rec *r, oidc_cfg_t *cfg, oidc_session_t *session,
 					apr_byte_t *needs_save);
 void oidc_userinfo_pass_as(request_rec *r, oidc_cfg_t *cfg, const oidc_session_t *session,
