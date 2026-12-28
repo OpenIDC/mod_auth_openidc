@@ -1083,8 +1083,6 @@ START_TEST(test_metrics_timing_start_without_and_with_metrics) {
 }
 END_TEST
 
-/* the timing of a request over two of its hooks: a stop that no start went before adds nothing and says so, and
- * one after a start adds the time since as a sample; a timing of a class that is not collected is left out */
 /* a timer that was not started adds no sample */
 START_TEST(test_metrics_timing_stop_without_start) {
 	request_rec *r = oidc_test_request_get();
@@ -1106,6 +1104,8 @@ START_TEST(test_metrics_timing_stop_without_start) {
 }
 END_TEST
 
+/* the timing of a request over two of its hooks: a stop that no start went before adds nothing and says so, and
+ * one after a start adds the time since as a sample; a timing of a class that is not collected is left out */
 START_TEST(test_metrics_timing_request) {
 	request_rec *r = oidc_test_request_get();
 	const oidc_cfg_t *cfg = oidc_test_cfg_get();

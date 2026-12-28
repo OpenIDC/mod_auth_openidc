@@ -525,7 +525,6 @@ START_TEST(test_proto_userinfo_request_dpop_nonce_retry) {
 }
 END_TEST
 
-/* a DPoP retry that still yields an error response is a hard failure */
 /* the request that is repeated with a DPoP nonce gets no answer: the status of the challenge is not its status */
 START_TEST(test_proto_userinfo_request_dpop_nonce_retry_no_answer) {
 	const char *dir = oidc_test_srcdir();
@@ -556,6 +555,7 @@ START_TEST(test_proto_userinfo_request_dpop_nonce_retry_no_answer) {
 }
 END_TEST
 
+/* a DPoP retry that still yields an error response is a hard failure */
 START_TEST(test_proto_userinfo_request_dpop_nonce_retry_still_error) {
 	const char *dir = oidc_test_srcdir();
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCPrivateKeyFiles);
