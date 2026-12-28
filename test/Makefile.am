@@ -136,7 +136,6 @@ test_handle_SOURCES = \
 	test_handle_check_session.c \
 	test_handle_content.c \
 	test_handle_discovery.c \
-	test_handle_dispatch.c \
 	test_handle_dpop.c \
 	test_handle_existing_session.c \
 	test_handle_hooks.c \
@@ -145,6 +144,7 @@ test_handle_SOURCES = \
 	test_handle_logout.c \
 	test_handle_pass.c \
 	test_handle_provider.c \
+	test_handle_redirect_uri.c \
 	test_handle_redirect_url.c \
 	test_handle_refresh.c \
 	test_handle_request.c \

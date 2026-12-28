@@ -174,6 +174,8 @@ int oidc_request_authenticate_user(request_rec *r, oidc_cfg_t *cfg, const oidc_r
 apr_byte_t oidc_request_check_cookie_domain(request_rec *r, const oidc_cfg_t *cfg, const char *original_url);
 const char *oidc_request_original_method(request_rec *r, const oidc_cfg_t *cfg, apr_byte_t handle_discovery_response);
 apr_byte_t oidc_request_is_auth_capable(const request_rec *r);
+/* what OIDCUnAuthAction says to do with a request that has no authenticated user */
+int oidc_handle_unauthenticated_user(request_rec *r, oidc_cfg_t *cfg);
 
 // response.c
 apr_byte_t oidc_response_post_preserve_javascript(request_rec *r, const char *location, char **javascript,
@@ -221,5 +223,20 @@ apr_byte_t oidc_userinfo_refresh_claims(request_rec *r, oidc_cfg_t *cfg, oidc_se
 					apr_byte_t *needs_save);
 void oidc_userinfo_pass_as(request_rec *r, oidc_cfg_t *cfg, const oidc_session_t *session,
 			   oidc_appinfo_pass_in_t pass_in, oidc_appinfo_encoding_t encoding);
+
+// existing_session.c
+/* check a session that a request came with, refresh what is due and pass its information on to the application;
+ * needs_save says whether the session changed and has to be stored */
+int oidc_handle_existing_session(request_rec *r, oidc_cfg_t *cfg, oidc_session_t *session, apr_byte_t extend_session,
+				 apr_byte_t *needs_save);
+
+// redirect_uri.c
+int oidc_redirect_uri_request(request_rec *r, oidc_cfg_t *cfg, oidc_session_t *session);
+
+// filter.c
+#define OIDC_FILTER_IN_NAME "oidc_filter_in_filter"
+void oidc_filter_in_insert_filter(request_rec *r);
+apr_status_t oidc_filter_in_filter(ap_filter_t *f, apr_bucket_brigade *brigade, ap_input_mode_t mode,
+				   apr_read_type_e block, apr_off_t nbytes);
 
 #endif // _MOD_AUTH_OPENIDC_HANDLE_H_

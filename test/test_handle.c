@@ -174,7 +174,6 @@ int main(void) {
 	oidc_test_handle_check_session(s);
 	oidc_test_handle_content(s);
 	oidc_test_handle_discovery(s);
-	oidc_test_handle_dispatch(s);
 	oidc_test_handle_dpop(s);
 	oidc_test_handle_existing_session(s);
 	oidc_test_handle_hooks(s);
@@ -183,6 +182,7 @@ int main(void) {
 	oidc_test_handle_logout(s);
 	oidc_test_handle_pass(s);
 	oidc_test_handle_provider(s);
+	oidc_test_handle_redirect_uri(s);
 	oidc_test_handle_redirect_url(s);
 	oidc_test_handle_refresh(s);
 	oidc_test_handle_request(s);

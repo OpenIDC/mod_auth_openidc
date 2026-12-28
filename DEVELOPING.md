@@ -9,20 +9,22 @@ registers `oidc_check_user_id` as the Apache authentication hook. It selects
 handling, follow [handle/oauth.c](src/handle/oauth.c).
 
 For OpenID Connect, `oidc_check_userid_openidc` loads the session and checks
-these cases in order.
+these cases in order. Each is a file of [handle/](src/handle/).
 
-1. **Redirect URI.** `oidc_redirect_uri_request` uses the first match in
-   `_oidc_redirect_uri_dispatch`. Order matters because back-channel logout
-   also uses POST. For authorization responses, the query and POST handlers
-   converge in [`oidc_response_process`](src/handle/response.c). It matches
-   state and dispatches to the flow in [proto/response.c](src/proto/response.c).
+1. **Redirect URI.** [`oidc_redirect_uri_request`](src/handle/redirect_uri.c)
+   uses the first match in `_oidc_redirect_uri_dispatch`. Order matters
+   because back-channel logout also uses POST. For authorization responses,
+   the query and POST handlers converge in
+   [`oidc_response_process`](src/handle/response.c). It matches state and
+   dispatches to the flow in [proto/response.c](src/proto/response.c).
    `oidc_response_start_session` resolves the user and checks `prompt=none`
    against the previous user before resetting and saving the session.
-2. **Existing session.** `oidc_handle_existing_session` checks the session,
-   refreshes tokens as needed and passes information to the application.
-   The caller uses `needs_save` to decide whether to persist changes.
-3. **No authenticated user.** `oidc_handle_unauthenticated_user` applies the
-   configured action. For login, [`oidc_request_authenticate_user`](src/handle/request.c)
+2. **Existing session.** [`oidc_handle_existing_session`](src/handle/existing_session.c)
+   checks the session, refreshes tokens as needed and passes information to
+   the application. The caller uses `needs_save` to decide whether to persist
+   changes.
+3. **No authenticated user.** [`oidc_handle_unauthenticated_user`](src/handle/request.c)
+   applies the configured action. For login, `oidc_request_authenticate_user`
    can defer provider discovery to the content handler. With a provider selected,
    it prepares protocol state, sets the state cookie and calls `oidc_request_auth`.
 
@@ -60,7 +62,8 @@ line apart when the configuration is read, and `authz_match.c` matches one
 against the claims. `oauth.c` finds the access token of a request and sets
 the user that it stands for: `oauth_introspect.c` and `oauth_jwt.c` are the
 two ways to validate the token, and `oauth_cache.c` keeps the result of
-either.
+either. `filter.c` is the input filter that gives the application the POST
+parameters that were kept over an authentication.
 
 In [jose/](src/jose/), `jwk.c` parses, copies and serializes keys, and
 `jwk_pem.c` makes one from a key or certificate in PEM or from the `x5c` of

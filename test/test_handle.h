@@ -62,11 +62,6 @@
 #include "util/util.h"
 #include <jansson.h> /* this test builds JSON fixtures with the backend API directly (no longer pulled in via jose/jose.h) */
 
-/* the top-level dispatch entry for OIDCRedirectURI requests lives in
- * mod_auth_openidc.c and has no public header — declare it here so the
- * dispatch tests can exercise the routing decisions directly */
-extern int oidc_redirect_uri_request(request_rec *r, oidc_cfg_t *cfg, oidc_session_t *session);
-
 /* build an HS256-signed id_token signed with the symmetric key derived from the provider's
  * client_secret, with the standard claims that oidc_proto_validate_idtoken requires */
 char *e2e_sign_idtoken_hs256(request_rec *r, const char *issuer, const char *client_id, const char *sub,
@@ -106,7 +101,6 @@ void oidc_test_handle_authz(Suite *s);
 void oidc_test_handle_check_session(Suite *s);
 void oidc_test_handle_content(Suite *s);
 void oidc_test_handle_discovery(Suite *s);
-void oidc_test_handle_dispatch(Suite *s);
 void oidc_test_handle_dpop(Suite *s);
 void oidc_test_handle_existing_session(Suite *s);
 void oidc_test_handle_hooks(Suite *s);
@@ -115,6 +109,7 @@ void oidc_test_handle_jwks(Suite *s);
 void oidc_test_handle_logout(Suite *s);
 void oidc_test_handle_pass(Suite *s);
 void oidc_test_handle_provider(Suite *s);
+void oidc_test_handle_redirect_uri(Suite *s);
 void oidc_test_handle_redirect_url(Suite *s);
 void oidc_test_handle_refresh(Suite *s);
 void oidc_test_handle_request(Suite *s);

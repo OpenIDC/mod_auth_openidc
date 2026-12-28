@@ -482,3 +482,50 @@ apr_byte_t oidc_request_is_auth_capable(const request_rec *r) {
 
 	return TRUE;
 }
+
+/*
+ * find out which action we need to take when encountering an unauthenticated request
+ */
+int oidc_handle_unauthenticated_user(request_rec *r, oidc_cfg_t *cfg) {
+
+	/* see if we've configured OIDCUnAuthAction for this path */
+	switch (oidc_cfg_dir_unauth_action_get(r)) {
+	case OIDC_UNAUTH_RETURN410:
+		return HTTP_GONE;
+	case OIDC_UNAUTH_RETURN407:
+		return HTTP_PROXY_AUTHENTICATION_REQUIRED;
+	case OIDC_UNAUTH_RETURN401:
+		return HTTP_UNAUTHORIZED;
+	case OIDC_UNAUTH_PASS:
+		r->user = "";
+
+		/*
+		 * we're not going to pass information about an authenticated user to the application,
+		 * but we do need to scrub the headers that mod_auth_openidc would set for security reasons
+		 */
+		oidc_pass_scrub_headers(r);
+
+		return OK;
+
+	case OIDC_UNAUTH_AUTHENTICATE:
+
+		/*
+		 * exception handling: if this looks like a XMLHttpRequest call we
+		 * won't redirect the user and thus avoid creating a state cookie
+		 * for a non-browser (= Javascript) call that will never return from the OP
+		 */
+		if ((oidc_cfg_dir_unauth_expr_is_set(r) == FALSE) && (oidc_request_is_auth_capable(r) == FALSE))
+			return HTTP_UNAUTHORIZED;
+	}
+
+	/*
+	 * else: no session (regardless of whether it is main or sub-request),
+	 * and we need to authenticate the user
+	 */
+	const oidc_request_authn_t authn = {
+	    .original_url = oidc_util_url_cur(r, oidc_cfg_x_forwarded_headers_get(cfg)),
+	    .auth_request_params = oidc_cfg_dir_path_auth_request_params_get(r),
+	    .path_scope = oidc_cfg_dir_path_scope_get(r),
+	};
+	return oidc_request_authenticate_user(r, cfg, &authn);
+}

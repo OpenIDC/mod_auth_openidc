@@ -25,8 +25,8 @@
  *
  **************************************************************************/
 
-/* a request that comes with a session (mod_auth_openidc.c), and what the session itself says about its cookie domain
- * and expiry */
+/* handle/existing_session.c: a request that comes with a session, and what the session itself says about its cookie
+ * domain and expiry */
 
 #include "test_handle.h"
 

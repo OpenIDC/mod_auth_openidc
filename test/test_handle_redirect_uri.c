@@ -25,13 +25,13 @@
  *
  **************************************************************************/
 
-/* what a request to the redirect URI is for and the handler it goes to (mod_auth_openidc.c) */
+/* handle/redirect_uri.c: what a request to the redirect URI is for and the handler it goes to */
 
 #include "test_handle.h"
 
 /*
  * Tests for the oidc_redirect_uri_request dispatcher in
- * mod_auth_openidc.c — focus on the routing decisions (which branch is
+ * handle/redirect_uri.c — focus on the routing decisions (which branch is
  * selected for a given request shape) rather than re-testing the
  * sub-handlers, which the other files cover.
  */
@@ -368,8 +368,8 @@ START_TEST(test_handle_info_retained_session_is_released_with_the_request) {
 }
 END_TEST
 
-void oidc_test_handle_dispatch(Suite *s) {
-	TCase *tc = oidc_test_tcase(s, "dispatch", 0);
+void oidc_test_handle_redirect_uri(Suite *s) {
+	TCase *tc = oidc_test_tcase(s, "redirect_uri", 0);
 	tcase_add_test(tc, test_handle_dispatch_jwks);
 	tcase_add_test(tc, test_handle_dispatch_info_takes_precedence);
 	tcase_add_test(tc, test_handle_dispatch_dpop);
