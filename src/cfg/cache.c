@@ -66,22 +66,20 @@ const char *oidc_cmd_cache_type_set(cmd_parms *cmd, void *ptr, const char *arg) 
 		return cfg->cache.member;                                                                              \
 	}
 
-#define OIDC_CFG_MEMBER_FUNC_CACHE_SET(member, valid)                                                                  \
+#define OIDC_CFG_MEMBER_FUNC_CACHE_SET_STR(member)                                                                     \
 	const char *oidc_cmd_cache_##member##_set(cmd_parms *cmd, void *ptr, const char *arg) {                        \
 		oidc_cfg_t *cfg =                                                                                      \
 		    (oidc_cfg_t *)ap_get_module_config(cmd->server->module_config, &auth_openidc_module);              \
-		const char *rv = valid;                                                                                \
-		if (rv == NULL)                                                                                        \
-			cfg->cache.member = apr_pstrdup(cmd->pool, arg);                                               \
-		return OIDC_CONFIG_DIR_RV(cmd, rv);                                                                    \
+		cfg->cache.member = apr_pstrdup(cmd->pool, arg);                                                       \
+		return NULL;                                                                                           \
 	}
 
-#define OIDC_CFG_MEMBER_FUNCS_CACHE_PARSE(member, type, parse, def_val, unset_val)                                     \
+#define OIDC_CFG_MEMBER_FUNCS_CACHE_RANGE(member, type, fparse, min, max, def_val, unset_val)                          \
 	const char *oidc_cmd_cache_##member##_set(cmd_parms *cmd, void *ptr, const char *arg) {                        \
 		oidc_cfg_t *cfg =                                                                                      \
 		    (oidc_cfg_t *)ap_get_module_config(cmd->server->module_config, &auth_openidc_module);              \
 		type v = -1;                                                                                           \
-		const char *rv = parse;                                                                                \
+		const char *rv = fparse(cmd->pool, arg, &v, min, max);                                                 \
 		if (rv == NULL)                                                                                        \
 			cfg->cache.member = v;                                                                         \
 		return OIDC_CONFIG_DIR_RV(cmd, rv);                                                                    \
@@ -89,19 +87,26 @@ const char *oidc_cmd_cache_type_set(cmd_parms *cmd, void *ptr, const char *arg) 
                                                                                                                        \
 	OIDC_CFG_MEMBER_FUNC_CACHE_TYPE_GET(member, type, def_val, unset_val)
 
-#define OIDC_CFG_MEMBER_FUNCS_CACHE_INT_EXT(member, parse, def_val)                                                    \
-	OIDC_CFG_MEMBER_FUNCS_CACHE_PARSE(member, int, parse, def_val, OIDC_CONFIG_POS_INT_UNSET)
-
 #define OIDC_CFG_MEMBER_FUNCS_CACHE_INT(member, min, max, def_val)                                                     \
-	OIDC_CFG_MEMBER_FUNCS_CACHE_INT_EXT(member, oidc_cfg_parse_int_min_max(cmd->pool, arg, &v, min, max), def_val)
+	OIDC_CFG_MEMBER_FUNCS_CACHE_RANGE(member, int, oidc_cfg_parse_int_min_max, min, max, def_val,                  \
+					  OIDC_CONFIG_POS_INT_UNSET)
 
 #define OIDC_CFG_MEMBER_FUNCS_CACHE_TIMEOUT(member, min, max, def_val)                                                 \
-	OIDC_CFG_MEMBER_FUNCS_CACHE_PARSE(member, apr_interval_time_t,                                                 \
-					  oidc_cfg_parse_timeout_min_max(cmd->pool, arg, &v, min, max), def_val,       \
-					  OIDC_CONFIG_POS_TIMEOUT_UNSET)
+	OIDC_CFG_MEMBER_FUNCS_CACHE_RANGE(member, apr_interval_time_t, oidc_cfg_parse_timeout_min_max, min, max,       \
+					  def_val, OIDC_CONFIG_POS_TIMEOUT_UNSET)
 
 #define OIDC_CFG_MEMBER_FUNCS_CACHE_BOOL(member, def_val)                                                              \
-	OIDC_CFG_MEMBER_FUNCS_CACHE_INT_EXT(member, oidc_cfg_parse_boolean(cmd->pool, arg, &v), def_val)
+	const char *oidc_cmd_cache_##member##_set(cmd_parms *cmd, void *ptr, const char *arg) {                        \
+		oidc_cfg_t *cfg =                                                                                      \
+		    (oidc_cfg_t *)ap_get_module_config(cmd->server->module_config, &auth_openidc_module);              \
+		int v = -1;                                                                                            \
+		const char *rv = oidc_cfg_parse_boolean(cmd->pool, arg, &v);                                           \
+		if (rv == NULL)                                                                                        \
+			cfg->cache.member = v;                                                                         \
+		return OIDC_CONFIG_DIR_RV(cmd, rv);                                                                    \
+	}                                                                                                              \
+                                                                                                                       \
+	OIDC_CFG_MEMBER_FUNC_CACHE_TYPE_GET(member, int, def_val, OIDC_CONFIG_POS_INT_UNSET)
 
 OIDC_CFG_MEMBER_FUNCS_CACHE_BOOL(encrypt, cfg->cache.impl->encrypt_by_default)
 
@@ -114,8 +119,8 @@ void oidc_cfg_cache_impl_set(oidc_cfg_t *cfg, oidc_cache_t *impl) {
 	cfg->cache.impl = impl;
 }
 
-#define OIDC_CFG_MEMBER_FUNCS_CACHE_STR_DEF(member, valid, def_val)                                                    \
-	OIDC_CFG_MEMBER_FUNC_CACHE_SET(member, valid)                                                                  \
+#define OIDC_CFG_MEMBER_FUNCS_CACHE_STR_DEF(member, def_val)                                                           \
+	OIDC_CFG_MEMBER_FUNC_CACHE_SET_STR(member)                                                                     \
                                                                                                                        \
 	const char *oidc_cfg_cache_##member##_get(const oidc_cfg_t *cfg) {                                             \
 		return (cfg->cache.member != NULL) ? cfg->cache.member : def_val;                                      \
@@ -184,7 +189,7 @@ const char *oidc_cmd_cache_file_dir_set(cmd_parms *cmd, void *ptr, const char *a
 
 #ifdef USE_MEMCACHE
 
-OIDC_CFG_MEMBER_FUNCS_CACHE_STR_DEF(memcache_servers, NULL, NULL)
+OIDC_CFG_MEMBER_FUNCS_CACHE_STR_DEF(memcache_servers, NULL)
 
 #define OIDC_CACHE_MEMCACHE_CONNECTIONS_MIN_MIN 0
 #define OIDC_CACHE_MEMCACHE_CONNECTIONS_MIN_MAX 2048
@@ -224,9 +229,9 @@ OIDC_CFG_MEMBER_FUNCS_CACHE_TIMEOUT(memcache_ttl, OIDC_CACHE_MEMCACHE_CONNECTION
 
 #ifdef USE_LIBHIREDIS
 
-OIDC_CFG_MEMBER_FUNCS_CACHE_STR_DEF(redis_server, NULL, NULL)
-OIDC_CFG_MEMBER_FUNCS_CACHE_STR_DEF(redis_username, NULL, NULL)
-OIDC_CFG_MEMBER_FUNCS_CACHE_STR_DEF(redis_password, NULL, NULL)
+OIDC_CFG_MEMBER_FUNCS_CACHE_STR_DEF(redis_server, NULL)
+OIDC_CFG_MEMBER_FUNCS_CACHE_STR_DEF(redis_username, NULL)
+OIDC_CFG_MEMBER_FUNCS_CACHE_STR_DEF(redis_password, NULL)
 
 #define OIDC_CACHE_REDIS_DATABASE_MIN 0
 #define OIDC_CACHE_REDIS_DATABASE_MAX 1024

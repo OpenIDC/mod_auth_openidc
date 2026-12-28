@@ -62,23 +62,32 @@
 		return cfg->oauth->member;                                                                             \
 	}
 
-#define OIDC_OAUTH_MEMBER_FUNCS_TYPE(member, type, valid)                                                              \
+#define OIDC_OAUTH_MEMBER_FUNCS_STR(member)                                                                            \
 	const char *oidc_cmd_oauth_##member##_set(cmd_parms *cmd, void *ptr, const char *arg) {                        \
 		oidc_cfg_t *cfg =                                                                                      \
 		    (oidc_cfg_t *)ap_get_module_config(cmd->server->module_config, &auth_openidc_module);              \
-		const char *rv = valid;                                                                                \
+		cfg->oauth->member = apr_pstrdup(cmd->pool, arg);                                                      \
+		return NULL;                                                                                           \
+	}                                                                                                              \
+	OIDC_OAUTH_MEMBER_FUNC_GET(member, const char *)
+
+#define OIDC_OAUTH_MEMBER_FUNCS_VALID_STR(member, fvalid)                                                              \
+	const char *oidc_cmd_oauth_##member##_set(cmd_parms *cmd, void *ptr, const char *arg) {                        \
+		oidc_cfg_t *cfg =                                                                                      \
+		    (oidc_cfg_t *)ap_get_module_config(cmd->server->module_config, &auth_openidc_module);              \
+		const char *rv = fvalid(cmd->pool, arg);                                                               \
 		if (rv == NULL)                                                                                        \
 			cfg->oauth->member = apr_pstrdup(cmd->pool, arg);                                              \
 		return OIDC_CONFIG_DIR_RV(cmd, rv);                                                                    \
 	}                                                                                                              \
-	OIDC_OAUTH_MEMBER_FUNC_GET(member, type)
+	OIDC_OAUTH_MEMBER_FUNC_GET(member, const char *)
 
-#define OIDC_OAUTH_MEMBER_FUNCS_INT(member, parse, type, def_val)                                                      \
+#define OIDC_OAUTH_MEMBER_FUNCS_INT(member, fparse, type, def_val)                                                     \
 	const char *oidc_cmd_oauth_##member##_set(cmd_parms *cmd, void *ptr, const char *arg) {                        \
 		oidc_cfg_t *cfg =                                                                                      \
 		    (oidc_cfg_t *)ap_get_module_config(cmd->server->module_config, &auth_openidc_module);              \
 		int v = -1;                                                                                            \
-		const char *rv = parse;                                                                                \
+		const char *rv = fparse(cmd->pool, arg, &v);                                                           \
 		if (rv == NULL)                                                                                        \
 			cfg->oauth->member = v;                                                                        \
 		return OIDC_CONFIG_DIR_RV(cmd, rv);                                                                    \
@@ -91,7 +100,7 @@
 	}
 
 #define OIDC_OAUTH_MEMBER_FUNCS_BOOL(member, def_val)                                                                  \
-	OIDC_OAUTH_MEMBER_FUNCS_INT(member, oidc_cfg_parse_boolean(cmd->pool, arg, &v), int, def_val)
+	OIDC_OAUTH_MEMBER_FUNCS_INT(member, oidc_cfg_parse_boolean, int, def_val)
 
 #define OIDC_OAUTH_MEMBER_FUNCS_KEYS(member)                                                                           \
 	const char *oidc_cmd_oauth_##member##_set(cmd_parms *cmd, void *ptr, const char *arg) {                        \
@@ -110,9 +119,7 @@
 	}                                                                                                              \
 	OIDC_OAUTH_MEMBER_FUNC_GET(member, const apr_array_header_t *)
 
-#define OIDC_OAUTH_MEMBER_FUNCS_STR(member) OIDC_OAUTH_MEMBER_FUNCS_TYPE(member, const char *, NULL)
-#define OIDC_OAUTH_MEMBER_FUNCS_URL(member)                                                                            \
-	OIDC_OAUTH_MEMBER_FUNCS_TYPE(member, const char *, oidc_cfg_parse_is_valid_http_url(cmd->pool, arg))
+#define OIDC_OAUTH_MEMBER_FUNCS_URL(member) OIDC_OAUTH_MEMBER_FUNCS_VALID_STR(member, oidc_cfg_parse_is_valid_http_url)
 
 #define OIDC_OAUTH_MEMBER_FUNC_STR_GET_DEF(member, def_val)                                                            \
 	const char *oidc_cfg_oauth_##member##_get(const oidc_cfg_t *cfg) {                                             \
@@ -162,9 +169,9 @@ OIDC_OAUTH_MEMBER_FUNCS_BOOL(ssl_validate_server, OIDC_DEFAULT_OAUTH_SSL_VALIDAT
 #define OIDC_DEFAULT_OAUTH_EXPIRY_CLAIM_NAME OIDC_PROTO_EXPIRES_IN
 OIDC_OAUTH_MEMBER_FUNC_STR_GET_DEF(introspection_token_expiry_claim_name, OIDC_DEFAULT_OAUTH_EXPIRY_CLAIM_NAME)
 
-#define OIDC_OAUTH_MEMBER_FUNCS_STR_VALID(member, valid, def_val)                                                      \
+#define OIDC_OAUTH_MEMBER_FUNCS_STR_VALID(member, fvalid, def_val)                                                     \
 	const char *oidc_cfg_oauth_##member##_set(apr_pool_t *pool, oidc_cfg_t *cfg, const char *arg) {                \
-		const char *rv = valid;                                                                                \
+		const char *rv = fvalid(pool, arg);                                                                    \
 		if (rv == NULL)                                                                                        \
 			cfg->oauth->member = apr_pstrdup(pool, arg);                                                   \
 		return rv;                                                                                             \
@@ -177,11 +184,24 @@ OIDC_OAUTH_MEMBER_FUNC_STR_GET_DEF(introspection_token_expiry_claim_name, OIDC_D
 	}                                                                                                              \
 	OIDC_OAUTH_MEMBER_FUNC_STR_GET_DEF(member, def_val)
 
-OIDC_OAUTH_MEMBER_FUNCS_STR_VALID(introspection_endpoint_url, oidc_cfg_parse_is_valid_http_url(pool, arg), NULL)
-OIDC_OAUTH_MEMBER_FUNCS_STR_VALID(verify_jwks_uri, oidc_cfg_parse_is_valid_http_url(pool, arg), NULL)
+#define OIDC_OAUTH_MEMBER_FUNCS_STR_SET_DEF(member, def_val)                                                           \
+	const char *oidc_cfg_oauth_##member##_set(apr_pool_t *pool, oidc_cfg_t *cfg, const char *arg) {                \
+		cfg->oauth->member = apr_pstrdup(pool, arg);                                                           \
+		return NULL;                                                                                           \
+	}                                                                                                              \
+	const char *oidc_cmd_oauth_##member##_set(cmd_parms *cmd, void *ptr, const char *arg) {                        \
+		oidc_cfg_t *cfg =                                                                                      \
+		    (oidc_cfg_t *)ap_get_module_config(cmd->server->module_config, &auth_openidc_module);              \
+		const char *rv = oidc_cfg_oauth_##member##_set(cmd->pool, cfg, arg);                                   \
+		return OIDC_CONFIG_DIR_RV(cmd, rv);                                                                    \
+	}                                                                                                              \
+	OIDC_OAUTH_MEMBER_FUNC_STR_GET_DEF(member, def_val)
+
+OIDC_OAUTH_MEMBER_FUNCS_STR_VALID(introspection_endpoint_url, oidc_cfg_parse_is_valid_http_url, NULL)
+OIDC_OAUTH_MEMBER_FUNCS_STR_VALID(verify_jwks_uri, oidc_cfg_parse_is_valid_http_url, NULL)
 
 #define OIDC_DEFAULT_OAUTH_TOKEN_PARAM_NAME "token"
-OIDC_OAUTH_MEMBER_FUNCS_STR_VALID(introspection_token_param_name, NULL, OIDC_DEFAULT_OAUTH_TOKEN_PARAM_NAME)
+OIDC_OAUTH_MEMBER_FUNCS_STR_SET_DEF(introspection_token_param_name, OIDC_DEFAULT_OAUTH_TOKEN_PARAM_NAME)
 
 const char *oidc_cfg_oauth_introspection_endpoint_auth_set(apr_pool_t *pool, oidc_cfg_t *cfg, const char *arg) {
 	return oidc_cfg_endpoint_auth_set(pool, cfg, arg, &cfg->oauth->introspection_endpoint_auth,
@@ -233,7 +253,7 @@ static const char *oidc_parse_introspection_endpoint_method(apr_pool_t *pool, co
 
 #define OIDC_DEFAULT_OAUTH_ENDPOINT_METHOD OIDC_INTROSPECTION_METHOD_POST
 
-OIDC_OAUTH_MEMBER_FUNCS_INT(introspection_endpoint_method, oidc_parse_introspection_endpoint_method(cmd->pool, arg, &v),
+OIDC_OAUTH_MEMBER_FUNCS_INT(introspection_endpoint_method, oidc_parse_introspection_endpoint_method,
 			    oidc_oauth_introspection_endpoint_method_t, OIDC_DEFAULT_OAUTH_ENDPOINT_METHOD)
 
 /*

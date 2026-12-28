@@ -272,7 +272,7 @@ static const char *oidc_cfg_valid_cookie_domain(apr_pool_t *pool, const char *ar
 	return NULL;
 }
 
-OIDC_CFG_MEMBER_FUNCS_TYPE(cookie_domain, const char *, oidc_cfg_valid_cookie_domain(cmd->pool, arg))
+OIDC_CFG_MEMBER_FUNCS_VALID_STR(cookie_domain, oidc_cfg_valid_cookie_domain)
 
 #define OIDC_SESSION_TYPE_SERVER_CACHE_STR "server-cache"
 #define OIDC_SESSION_TYPE_CLIENT_COOKIE_STR "client-cookie"
@@ -729,9 +729,9 @@ OIDC_CFG_MEMBER_FUNCS_BOOL(session_cache_fallback_to_cookie, OIDC_DEFAULT_SESSIO
 OIDC_CFG_MEMBER_FUNCS_BOOL(debug_mask_secrets, OIDC_DEFAULT_DEBUG_MASK_SECRETS)
 
 #define OIDC_DEFAULT_CLAIM_DELIMITER ","
-OIDC_CFG_MEMBER_FUNCS_STR_DEF(claim_delimiter, NULL, OIDC_DEFAULT_CLAIM_DELIMITER)
+OIDC_CFG_MEMBER_FUNCS_STR_DEF(claim_delimiter, OIDC_DEFAULT_CLAIM_DELIMITER)
 
-OIDC_CFG_MEMBER_FUNCS_STR_DEF(metrics_path, NULL, NULL)
+OIDC_CFG_MEMBER_FUNCS_STR_DEF(metrics_path, NULL)
 
 /* metrics flush interval (ms) and shm JSON size (bytes): the getters return
  * OIDC_CONFIG_POS_INT_UNSET when the directive is absent so metrics/metrics.c can fall
@@ -747,7 +747,7 @@ OIDC_CFG_MEMBER_FUNCS_INT(metrics_cache_json_max, OIDC_METRICS_CACHE_JSON_MAX_DI
 			  OIDC_METRICS_CACHE_JSON_MAX_DIR_MAX, OIDC_CONFIG_POS_INT_UNSET)
 
 #define OIDC_DEFAULT_LOGOUT_X_FRAME_OPTIONS "DENY"
-OIDC_CFG_MEMBER_FUNCS_STR_DEF(logout_x_frame_options, NULL, OIDC_DEFAULT_LOGOUT_X_FRAME_OPTIONS)
+OIDC_CFG_MEMBER_FUNCS_STR_DEF(logout_x_frame_options, OIDC_DEFAULT_LOGOUT_X_FRAME_OPTIONS)
 
 #define OIDC_STATE_TIMEOUT_MIN 1
 #define OIDC_STATE_TIMEOUT_MAX (3600 * 24 * 30)
@@ -761,11 +761,9 @@ OIDC_CFG_MEMBER_FUNCS_INT(state_timeout, OIDC_STATE_TIMEOUT_MIN, OIDC_STATE_TIME
 
 /* NB: 0 is accepted on top of the range and means "never chunk", which is what the
  * runtime already implements in oidc_http_cookie_chunked_set() */
-OIDC_CFG_MEMBER_FUNCS_INT_EXT(session_cookie_chunk_size,
-			      oidc_cfg_parse_int_min_max_or_zero(cmd->pool, arg, &v,
-								 OIDC_SESSION_CLIENT_COOKIE_CHUNK_SIZE_MIN,
-								 OIDC_SESSION_CLIENT_COOKIE_CHUNK_SIZE_MAX),
-			      OIDC_DEFAULT_SESSION_CLIENT_COOKIE_CHUNK_SIZE)
+OIDC_CFG_MEMBER_FUNCS_INT_OR_ZERO(session_cookie_chunk_size, OIDC_SESSION_CLIENT_COOKIE_CHUNK_SIZE_MIN,
+				  OIDC_SESSION_CLIENT_COOKIE_CHUNK_SIZE_MAX,
+				  OIDC_DEFAULT_SESSION_CLIENT_COOKIE_CHUNK_SIZE)
 
 #define OIDC_CFG_MEMBER_FUNCS_HASHTABLE(member)                                                                        \
 	const char *oidc_cmd_##member##_set(cmd_parms *cmd, void *ptr, const char *arg) {                              \

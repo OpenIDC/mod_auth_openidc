@@ -407,20 +407,28 @@ struct oidc_dir_cfg_t {
 		return cfg->member;                                                                                    \
 	}
 
-#define OIDC_CFG_MEMBER_FUNC_SET(member, valid)                                                                        \
+#define OIDC_CFG_MEMBER_FUNC_SET_STR(member)                                                                           \
 	const char *oidc_cmd_##member##_set(cmd_parms *cmd, void *ptr, const char *arg) {                              \
 		oidc_cfg_t *cfg =                                                                                      \
 		    (oidc_cfg_t *)ap_get_module_config(cmd->server->module_config, &auth_openidc_module);              \
-		const char *rv = valid;                                                                                \
+		cfg->member = apr_pstrdup(cmd->pool, arg);                                                             \
+		return NULL;                                                                                           \
+	}
+
+#define OIDC_CFG_MEMBER_FUNC_SET_VALID(member, fvalid)                                                                 \
+	const char *oidc_cmd_##member##_set(cmd_parms *cmd, void *ptr, const char *arg) {                              \
+		oidc_cfg_t *cfg =                                                                                      \
+		    (oidc_cfg_t *)ap_get_module_config(cmd->server->module_config, &auth_openidc_module);              \
+		const char *rv = fvalid(cmd->pool, arg);                                                               \
 		if (rv == NULL)                                                                                        \
 			cfg->member = apr_pstrdup(cmd->pool, arg);                                                     \
 		return OIDC_CONFIG_DIR_RV(cmd, rv);                                                                    \
 	}
 
-#define OIDC_CFG_MEMBER_FUNCS_TYPE(member, type, valid)                                                                \
-	OIDC_CFG_MEMBER_FUNC_SET(member, valid)                                                                        \
+#define OIDC_CFG_MEMBER_FUNCS_VALID_STR(member, fvalid)                                                                \
+	OIDC_CFG_MEMBER_FUNC_SET_VALID(member, fvalid)                                                                 \
                                                                                                                        \
-	OIDC_CFG_MEMBER_FUNC_GET(member, type)
+	OIDC_CFG_MEMBER_FUNC_GET(member, const char *)
 
 #define OIDC_CFG_MEMBER_FUNC_TYPE_GET(member, type, def_val)                                                           \
 	type oidc_cfg_##member##_get(const oidc_cfg_t *cfg) {                                                          \
@@ -429,12 +437,12 @@ struct oidc_dir_cfg_t {
 		return cfg->member;                                                                                    \
 	}
 
-#define OIDC_CFG_MEMBER_FUNCS_INT_EXT(member, parse, def_val)                                                          \
+#define OIDC_CFG_MEMBER_FUNCS_INT_RANGE(member, fparse, min, max, def_val)                                             \
 	const char *oidc_cmd_##member##_set(cmd_parms *cmd, void *ptr, const char *arg) {                              \
 		oidc_cfg_t *cfg =                                                                                      \
 		    (oidc_cfg_t *)ap_get_module_config(cmd->server->module_config, &auth_openidc_module);              \
 		int v = -1;                                                                                            \
-		const char *rv = parse;                                                                                \
+		const char *rv = fparse(cmd->pool, arg, &v, min, max);                                                 \
 		if (rv == NULL)                                                                                        \
 			cfg->member = v;                                                                               \
 		return OIDC_CONFIG_DIR_RV(cmd, rv);                                                                    \
@@ -443,20 +451,30 @@ struct oidc_dir_cfg_t {
 	OIDC_CFG_MEMBER_FUNC_TYPE_GET(member, int, def_val)
 
 #define OIDC_CFG_MEMBER_FUNCS_INT(member, min, max, def_val)                                                           \
-	OIDC_CFG_MEMBER_FUNCS_INT_EXT(member, oidc_cfg_parse_int_min_max(cmd->pool, arg, &v, min, max), def_val)
+	OIDC_CFG_MEMBER_FUNCS_INT_RANGE(member, oidc_cfg_parse_int_min_max, min, max, def_val)
+
+#define OIDC_CFG_MEMBER_FUNCS_INT_OR_ZERO(member, min, max, def_val)                                                   \
+	OIDC_CFG_MEMBER_FUNCS_INT_RANGE(member, oidc_cfg_parse_int_min_max_or_zero, min, max, def_val)
 
 #define OIDC_CFG_MEMBER_FUNCS_BOOL(member, def_val)                                                                    \
-	OIDC_CFG_MEMBER_FUNCS_INT_EXT(member, oidc_cfg_parse_boolean(cmd->pool, arg, &v), def_val)
+	const char *oidc_cmd_##member##_set(cmd_parms *cmd, void *ptr, const char *arg) {                              \
+		oidc_cfg_t *cfg =                                                                                      \
+		    (oidc_cfg_t *)ap_get_module_config(cmd->server->module_config, &auth_openidc_module);              \
+		int v = -1;                                                                                            \
+		const char *rv = oidc_cfg_parse_boolean(cmd->pool, arg, &v);                                           \
+		if (rv == NULL)                                                                                        \
+			cfg->member = v;                                                                               \
+		return OIDC_CONFIG_DIR_RV(cmd, rv);                                                                    \
+	}                                                                                                              \
+                                                                                                                       \
+	OIDC_CFG_MEMBER_FUNC_TYPE_GET(member, int, def_val)
 
-#define OIDC_CFG_MEMBER_FUNCS_STR_DEF(member, valid, def_val)                                                          \
-	OIDC_CFG_MEMBER_FUNC_SET(member, valid)                                                                        \
+#define OIDC_CFG_MEMBER_FUNCS_STR_DEF(member, def_val)                                                                 \
+	OIDC_CFG_MEMBER_FUNC_SET_STR(member)                                                                           \
                                                                                                                        \
 	const char *oidc_cfg_##member##_get(const oidc_cfg_t *cfg) {                                                   \
 		return (cfg->member != NULL) ? cfg->member : def_val;                                                  \
 	}
-
-#define OIDC_CFG_MEMBER_FUNCS_URL(member)                                                                              \
-	OIDC_CFG_MEMBER_FUNCS_TYPE(member, const char *, oidc_valid_http_url(cmd->pool, arg))
 
 /* the vocabulary that the module registered, NULL before it did */
 const oidc_cfg_vocabulary_t *oidc_cfg_vocabulary_get(void);

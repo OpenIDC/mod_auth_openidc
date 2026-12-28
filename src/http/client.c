@@ -168,23 +168,24 @@ end:
 /*
  * call curl_easy_setopt with error checking and reporting
  */
-#define OIDC_HTTP_CURL_SETOPT_PARMS(r, curl, code, option, ...)                                                        \
-	code = curl_easy_setopt(curl, option, __VA_ARGS__);                                                            \
-	if (code != CURLE_OK)                                                                                          \
-	oidc_error(r, "curl_easy_setopt(%s) failed with: %s", #option, curl_easy_strerror(code))
+#define OIDC_HTTP_CURL_SETOPT(r, curl, option, ...)                                                                    \
+	do {                                                                                                           \
+		CURLcode _oidc_curl_rc = curl_easy_setopt((curl), (option), __VA_ARGS__);                              \
+		if (_oidc_curl_rc != CURLE_OK)                                                                         \
+			oidc_error((r), "curl_easy_setopt(%s) failed with: %s", #option,                               \
+				   curl_easy_strerror(_oidc_curl_rc));                                                 \
+	} while (0)
 
-#define OIDC_HTTP_CURL_SETOPT(...) OIDC_HTTP_CURL_SETOPT_PARMS(r, curl, code, __VA_ARGS__)
-
-#define OIDC_HTTP_CURL_SETOPT_SSL(option, value)                                                                       \
-	if (_oidc_strstr(env_var_value, #value) != NULL) {                                                             \
-		oidc_debug(r, "curl_easy_setopt(%s): %s (%ld)", #option, #value, (long)value);                         \
-		OIDC_HTTP_CURL_SETOPT(option, (long)value);                                                            \
-	}
+#define OIDC_HTTP_CURL_SETOPT_SSL(r, curl, env_var_value, option, value)                                               \
+	do {                                                                                                           \
+		if (_oidc_strstr((env_var_value), #value) != NULL) {                                                   \
+			oidc_debug((r), "curl_easy_setopt(%s): %s (%ld)", #option, #value, (long)(value));             \
+			OIDC_HTTP_CURL_SETOPT((r), (curl), (option), (long)(value));                                   \
+		}                                                                                                      \
+	} while (0)
 
 static void oidc_http_set_curl_ssl_options(request_rec *r, CURL *curl) {
-	// NB: the variable names r, curl, code and env_var_value are used in the OIDC_HTTP_CURL_SETOPT_SSL macro
 	const char *env_var_value = NULL;
-	CURLcode code = CURLE_OK;
 	if (r->subprocess_env != NULL)
 		env_var_value = apr_table_get(r->subprocess_env, OIDC_CURLOPT_SSL_OPTIONS_ENV_VAR_NAME);
 	if (env_var_value == NULL)
@@ -192,33 +193,33 @@ static void oidc_http_set_curl_ssl_options(request_rec *r, CURL *curl) {
 	oidc_debug(r, "SSL options environment variable %s=%s found", OIDC_CURLOPT_SSL_OPTIONS_ENV_VAR_NAME,
 		   env_var_value);
 #if LIBCURL_VERSION_NUM >= 0x071900
-	OIDC_HTTP_CURL_SETOPT_SSL(CURLOPT_SSL_OPTIONS, CURLSSLOPT_ALLOW_BEAST);
+	OIDC_HTTP_CURL_SETOPT_SSL(r, curl, env_var_value, CURLOPT_SSL_OPTIONS, CURLSSLOPT_ALLOW_BEAST);
 #endif
 #if LIBCURL_VERSION_NUM >= 0x072c00
-	OIDC_HTTP_CURL_SETOPT_SSL(CURLOPT_SSL_OPTIONS, CURLSSLOPT_NO_REVOKE)
+	OIDC_HTTP_CURL_SETOPT_SSL(r, curl, env_var_value, CURLOPT_SSL_OPTIONS, CURLSSLOPT_NO_REVOKE);
 #endif
 #if LIBCURL_VERSION_NUM >= 0x074400
-	OIDC_HTTP_CURL_SETOPT_SSL(CURLOPT_SSL_OPTIONS, CURLSSLOPT_NO_PARTIALCHAIN)
+	OIDC_HTTP_CURL_SETOPT_SSL(r, curl, env_var_value, CURLOPT_SSL_OPTIONS, CURLSSLOPT_NO_PARTIALCHAIN);
 #endif
 #if LIBCURL_VERSION_NUM >= 0x074600
-	OIDC_HTTP_CURL_SETOPT_SSL(CURLOPT_SSL_OPTIONS, CURLSSLOPT_REVOKE_BEST_EFFORT)
+	OIDC_HTTP_CURL_SETOPT_SSL(r, curl, env_var_value, CURLOPT_SSL_OPTIONS, CURLSSLOPT_REVOKE_BEST_EFFORT);
 #endif
 #if LIBCURL_VERSION_NUM >= 0x074700
-	OIDC_HTTP_CURL_SETOPT_SSL(CURLOPT_SSL_OPTIONS, CURLSSLOPT_NATIVE_CA)
+	OIDC_HTTP_CURL_SETOPT_SSL(r, curl, env_var_value, CURLOPT_SSL_OPTIONS, CURLSSLOPT_NATIVE_CA);
 #endif
 #if LIBCURL_VERSION_NUM >= 0x072200
-	OIDC_HTTP_CURL_SETOPT_SSL(CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_0)
-	OIDC_HTTP_CURL_SETOPT_SSL(CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_1)
-	OIDC_HTTP_CURL_SETOPT_SSL(CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_2)
+	OIDC_HTTP_CURL_SETOPT_SSL(r, curl, env_var_value, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_0);
+	OIDC_HTTP_CURL_SETOPT_SSL(r, curl, env_var_value, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_1);
+	OIDC_HTTP_CURL_SETOPT_SSL(r, curl, env_var_value, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_2);
 #endif
 #if LIBCURL_VERSION_NUM >= 0x073400
-	OIDC_HTTP_CURL_SETOPT_SSL(CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_3)
+	OIDC_HTTP_CURL_SETOPT_SSL(r, curl, env_var_value, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_3);
 #endif
 #if LIBCURL_VERSION_NUM >= 0x073600
-	OIDC_HTTP_CURL_SETOPT_SSL(CURLOPT_SSLVERSION, CURL_SSLVERSION_MAX_TLSv1_0)
-	OIDC_HTTP_CURL_SETOPT_SSL(CURLOPT_SSLVERSION, CURL_SSLVERSION_MAX_TLSv1_1)
-	OIDC_HTTP_CURL_SETOPT_SSL(CURLOPT_SSLVERSION, CURL_SSLVERSION_MAX_TLSv1_2)
-	OIDC_HTTP_CURL_SETOPT_SSL(CURLOPT_SSLVERSION, CURL_SSLVERSION_MAX_TLSv1_3)
+	OIDC_HTTP_CURL_SETOPT_SSL(r, curl, env_var_value, CURLOPT_SSLVERSION, CURL_SSLVERSION_MAX_TLSv1_0);
+	OIDC_HTTP_CURL_SETOPT_SSL(r, curl, env_var_value, CURLOPT_SSLVERSION, CURL_SSLVERSION_MAX_TLSv1_1);
+	OIDC_HTTP_CURL_SETOPT_SSL(r, curl, env_var_value, CURLOPT_SSLVERSION, CURL_SSLVERSION_MAX_TLSv1_2);
+	OIDC_HTTP_CURL_SETOPT_SSL(r, curl, env_var_value, CURLOPT_SSLVERSION, CURL_SSLVERSION_MAX_TLSv1_3);
 #endif
 }
 
@@ -249,11 +250,8 @@ const char *oidc_http_interface(const request_rec *r) {
  * was configured
  */
 static void oidc_http_request_setup_ca_bundle(request_rec *r, CURL *curl, const oidc_cfg_t *c) {
-	// NB: the variable names r, curl, and code are used in the OIDC_HTTP_CURL_SETOPT macro
-	CURLcode code = CURLE_OK;
-
 	if (oidc_cfg_ca_bundle_path_get(c) != NULL) {
-		OIDC_HTTP_CURL_SETOPT(CURLOPT_CAINFO, oidc_cfg_ca_bundle_path_get(c));
+		OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_CAINFO, oidc_cfg_ca_bundle_path_get(c));
 		return;
 	}
 
@@ -264,7 +262,7 @@ static void oidc_http_request_setup_ca_bundle(request_rec *r, CURL *curl, const 
 	retval[0] = '\0';
 	buflen = SearchPath(NULL, "curl-ca-bundle.crt", NULL, MAX_PATH + 1, retval, &ptr);
 	if (buflen > 0) {
-		OIDC_HTTP_CURL_SETOPT(CURLOPT_CAINFO, retval);
+		OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_CAINFO, retval);
 	} else {
 		oidc_warn(r, "no curl-ca-bundle.crt file found in path");
 	}
@@ -278,18 +276,15 @@ static void oidc_http_request_setup_ca_bundle(request_rec *r, CURL *curl, const 
  */
 static void oidc_http_request_setup_proxy(request_rec *r, CURL *curl,
 					  const oidc_http_outgoing_proxy_t *outgoing_proxy) {
-	// NB: the variable names r, curl, and code are used in the OIDC_HTTP_CURL_SETOPT macro
-	CURLcode code = CURLE_OK;
-
 	if (outgoing_proxy->host_port == NULL)
 		return;
 
-	OIDC_HTTP_CURL_SETOPT(CURLOPT_PROXY, outgoing_proxy->host_port);
+	OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_PROXY, outgoing_proxy->host_port);
 	if (outgoing_proxy->username_password) {
-		OIDC_HTTP_CURL_SETOPT(CURLOPT_PROXYUSERPWD, outgoing_proxy->username_password);
+		OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_PROXYUSERPWD, outgoing_proxy->username_password);
 	}
 	if (outgoing_proxy->auth_type != (unsigned long)OIDC_CONFIG_POS_INT_UNSET) {
-		OIDC_HTTP_CURL_SETOPT(CURLOPT_PROXYAUTH, outgoing_proxy->auth_type);
+		OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_PROXYAUTH, outgoing_proxy->auth_type);
 	}
 }
 
@@ -337,8 +332,6 @@ struct curl_slist *oidc_http_request_build_header_list(request_rec *r, const oid
  * concatenating the configured cookies into a single Cookie header value
  */
 static void oidc_http_request_pass_cookies(request_rec *r, CURL *curl, const apr_array_header_t *pass_cookies) {
-	// NB: the variable names r, curl, and code are used in the OIDC_HTTP_CURL_SETOPT macro
-	CURLcode code = CURLE_OK;
 	char *cookie_string = NULL;
 
 	if (pass_cookies == NULL)
@@ -358,7 +351,7 @@ static void oidc_http_request_pass_cookies(request_rec *r, CURL *curl, const apr
 		return;
 
 	oidc_debug(r, "passing browser cookies on backend call: %s", oidc_http_log_mask_value(r, cookie_string));
-	OIDC_HTTP_CURL_SETOPT(CURLOPT_COOKIE, cookie_string);
+	OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_COOKIE, cookie_string);
 }
 
 /*
@@ -442,30 +435,29 @@ static void oidc_http_request_log(request_rec *r, const char *url, const char *d
 
 static void oidc_http_request_setup_transport(request_rec *r, CURL *curl, const oidc_cfg_t *c,
 					      const oidc_http_options_t *opts) {
-	CURLcode code = CURLE_OK;
-	OIDC_HTTP_CURL_SETOPT(CURLOPT_HEADER, 0L);
-	OIDC_HTTP_CURL_SETOPT(CURLOPT_NOPROGRESS, 1L);
-	OIDC_HTTP_CURL_SETOPT(CURLOPT_NOSIGNAL, 1L);
+	OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_HEADER, 0L);
+	OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_NOPROGRESS, 1L);
+	OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_NOSIGNAL, 1L);
 	/* keep reused connections alive across the (potentially long) intervals between calls */
-	OIDC_HTTP_CURL_SETOPT(CURLOPT_TCP_KEEPALIVE, 1L);
-	OIDC_HTTP_CURL_SETOPT(CURLOPT_FOLLOWLOCATION, 1L);
-	OIDC_HTTP_CURL_SETOPT(CURLOPT_MAXREDIRS, 5L);
+	OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_TCP_KEEPALIVE, 1L);
+	OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_FOLLOWLOCATION, 1L);
+	OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_MAXREDIRS, 5L);
 
-	OIDC_HTTP_CURL_SETOPT(CURLOPT_TIMEOUT, (long)opts->timeout->request_timeout);
-	OIDC_HTTP_CURL_SETOPT(CURLOPT_CONNECTTIMEOUT, (long)opts->timeout->connect_timeout);
+	OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_TIMEOUT, (long)opts->timeout->request_timeout);
+	OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_CONNECTTIMEOUT, (long)opts->timeout->connect_timeout);
 
 #ifndef LIBCURL_NO_CURLPROTO
 #if LIBCURL_VERSION_NUM >= 0x075500
-	OIDC_HTTP_CURL_SETOPT(CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
-	OIDC_HTTP_CURL_SETOPT(CURLOPT_PROTOCOLS_STR, "http,https");
+	OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
+	OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_PROTOCOLS_STR, "http,https");
 #else
-	OIDC_HTTP_CURL_SETOPT(CURLOPT_REDIR_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
-	OIDC_HTTP_CURL_SETOPT(CURLOPT_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
+	OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_REDIR_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
+	OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
 #endif
 #endif
 
-	OIDC_HTTP_CURL_SETOPT(CURLOPT_SSL_VERIFYPEER, (opts->ssl_validate_server != FALSE ? 1L : 0L));
-	OIDC_HTTP_CURL_SETOPT(CURLOPT_SSL_VERIFYHOST, (opts->ssl_validate_server != FALSE ? 2L : 0L));
+	OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_SSL_VERIFYPEER, (opts->ssl_validate_server != FALSE ? 1L : 0L));
+	OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_SSL_VERIFYHOST, (opts->ssl_validate_server != FALSE ? 2L : 0L));
 
 	oidc_http_set_curl_ssl_options(r, curl);
 
@@ -475,14 +467,14 @@ static void oidc_http_request_setup_transport(request_rec *r, CURL *curl, const 
 	const char *s_useragent = oidc_http_user_agent(r);
 	if ((s_useragent != NULL) && (_oidc_strcmp(s_useragent, "") != 0)) {
 		oidc_debug(r, "set HTTP request header User-Agent to: %s", s_useragent);
-		OIDC_HTTP_CURL_SETOPT(CURLOPT_USERAGENT, s_useragent);
+		OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_USERAGENT, s_useragent);
 	}
 
 	const char *s_interface = oidc_http_interface(r);
 	if ((s_interface != NULL) && (_oidc_strcmp(s_interface, "") != 0)) {
 #if LIBCURL_VERSION_NUM >= 0x073000
 		oidc_debug(r, "set local interface to: %s", s_interface);
-		OIDC_HTTP_CURL_SETOPT(CURLOPT_INTERFACE, s_interface);
+		OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_INTERFACE, s_interface);
 #else
 		oidc_warn(
 		    r, "local interface is configured to %s, but the cURL version in use does not support setting this",
@@ -493,26 +485,24 @@ static void oidc_http_request_setup_transport(request_rec *r, CURL *curl, const 
 	oidc_http_request_setup_proxy(r, curl, opts->proxy);
 
 	if (opts->basic_auth != NULL) {
-		OIDC_HTTP_CURL_SETOPT(CURLOPT_HTTPAUTH, CURLAUTH_BASIC);
-		OIDC_HTTP_CURL_SETOPT(CURLOPT_USERPWD, opts->basic_auth);
+		OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_HTTPAUTH, CURLAUTH_BASIC);
+		OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_USERPWD, opts->basic_auth);
 	}
 
 	if (opts->ssl_cert != NULL) {
-		OIDC_HTTP_CURL_SETOPT(CURLOPT_SSLCERT, opts->ssl_cert);
+		OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_SSLCERT, opts->ssl_cert);
 	}
 	if (opts->ssl_key != NULL) {
-		OIDC_HTTP_CURL_SETOPT(CURLOPT_SSLKEY, opts->ssl_key);
+		OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_SSLKEY, opts->ssl_key);
 	}
 	if (opts->ssl_key_pwd != NULL) {
-		OIDC_HTTP_CURL_SETOPT(CURLOPT_KEYPASSWD, opts->ssl_key_pwd);
+		OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_KEYPASSWD, opts->ssl_key_pwd);
 	}
 }
 
 static apr_byte_t oidc_http_request(request_rec *r, const char *url, const char *data, const char *content_type,
 				    const oidc_http_options_t *opts, char **response) {
-	// NB: the variable names r, curl, and code are used in the OIDC_HTTP_CURL_SETOPT macro
 	CURL *curl = NULL;
-	CURLcode code = CURLE_OK;
 	char curl_err[CURL_ERROR_SIZE] = {0};
 	oidc_curl_resp_data_ctx_t d_buf = {r, NULL, 0, 0};
 	oidc_curl_resp_hdr_ctx_t h_buf = {r, opts->response_hdrs};
@@ -537,28 +527,28 @@ static apr_byte_t oidc_http_request(request_rec *r, const char *url, const char 
 	}
 
 	oidc_http_request_setup_transport(r, curl, c, opts);
-	OIDC_HTTP_CURL_SETOPT(CURLOPT_ERRORBUFFER, curl_err);
-	OIDC_HTTP_CURL_SETOPT(CURLOPT_WRITEFUNCTION, oidc_http_response_data);
+	OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_ERRORBUFFER, curl_err);
+	OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_WRITEFUNCTION, oidc_http_response_data);
 	/* coverity[bad_sizeof] */
-	OIDC_HTTP_CURL_SETOPT(CURLOPT_WRITEDATA, &d_buf);
+	OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_WRITEDATA, &d_buf);
 
-	OIDC_HTTP_CURL_SETOPT(CURLOPT_HEADERFUNCTION, oidc_http_response_header);
+	OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_HEADERFUNCTION, oidc_http_response_header);
 	/* coverity[bad_sizeof] */
-	OIDC_HTTP_CURL_SETOPT(CURLOPT_HEADERDATA, &h_buf);
+	OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_HEADERDATA, &h_buf);
 
 	if (data != NULL) {
-		OIDC_HTTP_CURL_SETOPT(CURLOPT_POSTFIELDS, data);
-		OIDC_HTTP_CURL_SETOPT(CURLOPT_POST, 1L);
+		OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_POSTFIELDS, data);
+		OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_POST, 1L);
 	}
 
 	h_list = oidc_http_request_build_header_list(r, c, content_type, opts->access_token, opts->dpop);
 	if (h_list != NULL) {
-		OIDC_HTTP_CURL_SETOPT(CURLOPT_HTTPHEADER, h_list);
+		OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_HTTPHEADER, h_list);
 	}
 
 	oidc_http_request_pass_cookies(r, curl, opts->pass_cookies);
 
-	OIDC_HTTP_CURL_SETOPT(CURLOPT_URL, url);
+	OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_URL, url);
 
 	rv = oidc_http_request_perform_with_retries(r, c, curl, url, curl_err, opts->timeout, &d_buf);
 	if (rv == FALSE)
