@@ -866,7 +866,7 @@ static int oidc_post_config(apr_pool_t *pool, apr_pool_t *p1, apr_pool_t *p2, se
 
 static const authz_provider oidc_authz_claim_provider = {
     &oidc_authz_24_checker_claim,
-    &oidc_authz_24_parse_config,
+    &oidc_authz_spec_parse_line,
 };
 #ifdef USE_LIBJQ
 static const authz_provider oidc_authz_claims_expr_provider = {

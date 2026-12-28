@@ -8,7 +8,7 @@
  *
  * Copyright (C) 2017-2026 ZmartZone Holding BV - hans.zandbelt@openidc.com
  *
- * Fuzz target for "Require claim" authorization (src/handle/authz.c):
+ * Fuzz target for "Require claim" authorization (src/handle/authz.c, authz_spec.c, authz_match.c):
  * oidc_authz_24_checker_claim, the authz provider Apache calls for every
  * request to a location that has one. It matches the claims the user was
  * authenticated with -- the userinfo claims, the id_token claims and the scope
@@ -209,7 +209,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
 	fuzz_authz_claims_set(&r, OIDC_REQUEST_STATE_KEY_CLAIMS, sections[3]);
 
 	const void *parsed = NULL;
-	if ((sel & 64) && (oidc_authz_24_parse_config(fuzz_cmd(pool, &r, "Require"), require_args, &parsed) != NULL))
+	if ((sel & 64) && (oidc_authz_spec_parse_line(fuzz_cmd(pool, &r, "Require"), require_args, &parsed) != NULL))
 		parsed = NULL;
 
 	oidc_authz_24_checker_claim(&r, require_args, parsed);

@@ -65,15 +65,32 @@
 #define OIDC_REQUIRE_CLAIMS_EXPR_NAME "claims_expr"
 #endif
 typedef apr_byte_t (*oidc_authz_match_claim_fn_type)(request_rec *, const char *const, oidc_json_t *);
-apr_byte_t oidc_authz_match_claim(request_rec *r, const char *const attr_spec, oidc_json_t *claims);
 #ifdef USE_LIBJQ
 authz_status oidc_authz_24_checker_claims_expr(request_rec *r, const char *require_args,
 					       const void *parsed_require_args);
 #endif
 authz_status oidc_authz_24_checker_claim(request_rec *r, const char *require_args, const void *parsed_require_args);
-const char *oidc_authz_24_parse_config(cmd_parms *cmd, const char *require_line, const void **parsed_require_line);
 authz_status oidc_authz_24_worker(request_rec *r, oidc_json_t *claims, const char *require_args,
 				  const void *parsed_require_args, oidc_authz_match_claim_fn_type match_claim_fn);
+
+// authz_match.c
+apr_byte_t oidc_authz_match_claim(request_rec *r, const char *const attr_spec, oidc_json_t *claims);
+#ifdef USE_LIBJQ
+apr_byte_t oidc_authz_match_claims_expr(request_rec *r, const char *const attr_spec, oidc_json_t *claims);
+#endif
+
+// authz_spec.c
+/* a specification in a "Require claim" line */
+typedef struct oidc_authz_spec_t {
+	/* the expression that yields it, NULL for one that is empty */
+	const ap_expr_info_t *expr;
+	/* the quote that it was written in, or 0 */
+	char quote;
+} oidc_authz_spec_t;
+/* the parse_require_line of the "Require claim" provider: yields an array of oidc_authz_spec_t in the pool of cmd */
+const char *oidc_authz_spec_parse_line(cmd_parms *cmd, const char *require_line, const void **parsed_require_line);
+/* the word that a specification stands for in this request, NULL when its expression cannot be evaluated */
+const char *oidc_authz_spec_evaluate(request_rec *r, const oidc_authz_spec_t *spec, const char *require_args);
 
 // content.c
 int oidc_content_handler(request_rec *r);

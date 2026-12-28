@@ -25,7 +25,8 @@
  *
  **************************************************************************/
 
-/* handle/authz.c: the Require directives, their arguments and the claims they are matched against */
+/* handle/authz.c, authz_spec.c and authz_match.c: the Require directives, their arguments and the claims they are
+ * matched against */
 
 #include "test_handle.h"
 
@@ -37,7 +38,7 @@
 /* helper that re-applies the same Require-claim pattern used throughout the legacy tests */
 static authz_status _legacy_authz(request_rec *r, oidc_json_t *json, const char *require_args) {
 	const void *parsed = NULL;
-	ck_assert_ptr_null(oidc_authz_24_parse_config(oidc_test_cmd_get("Require"), require_args, &parsed));
+	ck_assert_ptr_null(oidc_authz_spec_parse_line(oidc_test_cmd_get("Require"), require_args, &parsed));
 	ck_assert_ptr_nonnull(parsed);
 	return oidc_authz_24_worker(r, json, require_args, parsed, oidc_authz_match_claim);
 }
@@ -98,7 +99,7 @@ static void _authz_assert_recorded(const char *line, const apr_array_header_t *e
 /* assert that a line is accepted and evaluated to the expected specifications */
 static void _authz_assert_specs(request_rec *r, const char *line, const apr_array_header_t *expected) {
 	const void *parsed = NULL;
-	ck_assert_ptr_null(oidc_authz_24_parse_config(oidc_test_cmd_get("Require"), line, &parsed));
+	ck_assert_ptr_null(oidc_authz_spec_parse_line(oidc_test_cmd_get("Require"), line, &parsed));
 	ck_assert_ptr_nonnull(parsed);
 	_authz_evaluate(r, line, parsed);
 	_authz_assert_recorded(line, expected);
@@ -298,7 +299,7 @@ START_TEST(test_handle_authz_specs_random) {
 	 * escape sequence that the expression parser does not know, was refused before */
 	for (int i = 0; i < 4000; i++) {
 		const char *line = _authz_random_line(r, &seed, "\\\\\\\\\"\"''  \t$0179a:n.b", 24);
-		if (oidc_authz_24_parse_config(oidc_test_cmd_get("Require"), line, &parsed) == NULL) {
+		if (oidc_authz_spec_parse_line(oidc_test_cmd_get("Require"), line, &parsed) == NULL) {
 			_authz_evaluate(r, line, parsed);
 			_authz_assert_recorded(line, _authz_words(r, line));
 			compared++;
@@ -309,7 +310,7 @@ START_TEST(test_handle_authz_specs_random) {
 	/* with variables, closed or not: a line that is accepted is evaluated, whatever it holds */
 	for (int i = 0; i < 4000; i++) {
 		const char *line = _authz_random_line(r, &seed, "\\\\\"' $0%%{{}}a:HTTP", 24);
-		if (oidc_authz_24_parse_config(oidc_test_cmd_get("Require"), line, &parsed) == NULL)
+		if (oidc_authz_spec_parse_line(oidc_test_cmd_get("Require"), line, &parsed) == NULL)
 			_authz_evaluate(r, line, parsed);
 	}
 }
@@ -344,11 +345,11 @@ START_TEST(test_handle_authz_specs_match) {
 	/* an expression that cannot be parsed is a configuration error: the stubbed parser refuses "#" and an
 	 * escape sequence that httpd does not know */
 	cmd_parms *cmd = oidc_test_cmd_get("Require");
-	ck_assert_ptr_nonnull(oidc_authz_24_parse_config(cmd, "sub:mallory # sub:a", &parsed));
-	ck_assert_ptr_nonnull(oidc_authz_24_parse_config(cmd, "sub:mallory \"x:a\\8\"", &parsed));
+	ck_assert_ptr_nonnull(oidc_authz_spec_parse_line(cmd, "sub:mallory # sub:a", &parsed));
+	ck_assert_ptr_nonnull(oidc_authz_spec_parse_line(cmd, "sub:mallory \"x:a\\8\"", &parsed));
 	/* also in text that is in none of the specifications, because it comes after a NUL character */
-	ck_assert_ptr_nonnull(oidc_authz_24_parse_config(cmd, "sub:mallory \\0 \\8", &parsed));
-	ck_assert_ptr_nonnull(oidc_authz_24_parse_config(cmd, "\\0\\1234", &parsed));
+	ck_assert_ptr_nonnull(oidc_authz_spec_parse_line(cmd, "sub:mallory \\0 \\8", &parsed));
+	ck_assert_ptr_nonnull(oidc_authz_spec_parse_line(cmd, "\\0\\1234", &parsed));
 	ck_assert_ptr_null(parsed);
 
 	/* a line that was not parsed beforehand is split into words as it is */

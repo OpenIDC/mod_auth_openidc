@@ -47,6 +47,8 @@ libauth_openidc_la_SOURCES = \
 	cache/shm.c \
 	cache/cache.c \
 	handle/authz.c \
+	handle/authz_match.c \
+	handle/authz_spec.c \
 	handle/content.c \
 	handle/discovery.c \
 	handle/dpop.c \
