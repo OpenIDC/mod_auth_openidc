@@ -107,160 +107,332 @@ typedef enum {
 	OIDC_ENDPOINT_AUTH_AUD_ISSUER = 3,
 } oidc_endpoint_auth_aud_t;
 
-// NB: the OIDC* directive name strings live in cfg/directives.h; the custom
-//     set-routine declarations below are needed here because cfg/cmds.c
-//     references them when building the oidc_cfg_cmds[] command table
-
 /*
- * Generate directive-handler, setter, and getter declarations for provider members. Bodies are
- * generated in provider.c; token-pasted names require a preprocessing-aware index.
+ * The directives of the provider: for each the handler that cfg/cmds.c puts in the command table
+ * (oidc_cmd_provider_<member>_set), the setter that the handler and the provider and client
+ * metadata apply a value with (oidc_cfg_provider_<member>_set: NULL, or the reason that the value
+ * is refused) and the getter (oidc_cfg_provider_<member>_get). The bodies of most are generated in
+ * provider.c by a line that starts with OIDC_PROVIDER_ and names the member; where there is a
+ * default, it is the last argument of that line.
+ *
+ * A member without a directive is set from the metadata only. The handler that is generated for
+ * it all the same is in no command table.
  */
 
-/* the atoms: one prototype each */
+/* OIDCProviderMetadataURL */
+const char *oidc_cmd_provider_metadata_url_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_metadata_url_set(apr_pool_t *pool, oidc_provider_t *provider, const char *arg);
+const char *oidc_cfg_provider_metadata_url_get(const oidc_provider_t *provider);
 
-/* declares oidc_cmd_provider_<member>_set, the handler of the directive */
-#define OIDC_CMD_PROVIDER_MEMBER_FUNC_DECL(member, ...)                                                                \
-	const char *oidc_cmd_provider_##member##_set(cmd_parms *, void *, const char *, ##__VA_ARGS__);
+/* OIDCProviderIssuer */
+const char *oidc_cmd_provider_issuer_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_issuer_set(apr_pool_t *pool, oidc_provider_t *provider, const char *arg);
+const char *oidc_cfg_provider_issuer_get(const oidc_provider_t *provider);
 
-/* declares oidc_cfg_provider_<member>_set, the setter */
-#define OIDC_CFG_PROVIDER_MEMBER_FUNC_SET_DECL(member, itype, ...)                                                     \
-	const char *oidc_cfg_provider_##member##_set(apr_pool_t *, oidc_provider_t *, itype, ##__VA_ARGS__);
+/* OIDCProviderAuthorizationEndpoint */
+const char *oidc_cmd_provider_authorization_endpoint_url_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_authorization_endpoint_url_set(apr_pool_t *pool, oidc_provider_t *provider,
+							     const char *arg);
+const char *oidc_cfg_provider_authorization_endpoint_url_get(const oidc_provider_t *provider);
 
-/* declares oidc_cfg_provider_<member>_get, the getter */
-#define OIDC_CFG_PROVIDER_MEMBER_FUNC_GET_DECL(member, rtype)                                                          \
-	rtype oidc_cfg_provider_##member##_get(const oidc_provider_t *);
+/* OIDCProviderTokenEndpoint */
+const char *oidc_cmd_provider_token_endpoint_url_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_token_endpoint_url_set(apr_pool_t *pool, oidc_provider_t *provider, const char *arg);
+const char *oidc_cfg_provider_token_endpoint_url_get(const oidc_provider_t *provider);
 
-/* the aggregates: directive handler + setter + getter, plus optional helpers */
+/* OIDCProviderTokenEndpointParams */
+const char *oidc_cmd_provider_token_endpoint_params_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_token_endpoint_params_set(apr_pool_t *pool, oidc_provider_t *provider, const char *arg);
+const char *oidc_cfg_provider_token_endpoint_params_get(const oidc_provider_t *provider);
 
-/* string setter + string getter */
-#define OIDC_CFG_PROVIDER_MEMBER_FUNCS_STR_DECL(member, ...)                                                           \
-	OIDC_CMD_PROVIDER_MEMBER_FUNC_DECL(member, ##__VA_ARGS__)                                                      \
-	OIDC_CFG_PROVIDER_MEMBER_FUNC_SET_DECL(member, const char *)                                                   \
-	OIDC_CFG_PROVIDER_MEMBER_FUNC_GET_DECL(member, const char *)
+/* OIDCProviderUserInfoEndpoint */
+const char *oidc_cmd_provider_userinfo_endpoint_url_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_userinfo_endpoint_url_set(apr_pool_t *pool, oidc_provider_t *provider, const char *arg);
+const char *oidc_cfg_provider_userinfo_endpoint_url_get(const oidc_provider_t *provider);
 
-/* string setter + getter of arbitrary <rtype> */
-#define OIDC_CFG_PROVIDER_MEMBER_FUNCS_TYPE_DECL(member, rtype, ...)                                                   \
-	OIDC_CMD_PROVIDER_MEMBER_FUNC_DECL(member, ##__VA_ARGS__)                                                      \
-	OIDC_CFG_PROVIDER_MEMBER_FUNC_SET_DECL(member, const char *)                                                   \
-	OIDC_CFG_PROVIDER_MEMBER_FUNC_GET_DECL(member, rtype)
+/* OIDCProviderRevocationEndpoint */
+const char *oidc_cmd_provider_revocation_endpoint_url_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_revocation_endpoint_url_set(apr_pool_t *pool, oidc_provider_t *provider, const char *arg);
+const char *oidc_cfg_provider_revocation_endpoint_url_get(const oidc_provider_t *provider);
 
-/* int setter + int getter */
-#define OIDC_CFG_PROVIDER_MEMBER_FUNCS_INT_DECL(member, ...)                                                           \
-	OIDC_CMD_PROVIDER_MEMBER_FUNC_DECL(member, ##__VA_ARGS__)                                                      \
-	OIDC_CFG_PROVIDER_MEMBER_FUNC_SET_DECL(member, int)                                                            \
-	OIDC_CFG_PROVIDER_MEMBER_FUNC_GET_DECL(member, int)
+/* no directive: "registration_endpoint" in the provider metadata */
+const char *oidc_cmd_provider_registration_endpoint_url_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_registration_endpoint_url_set(apr_pool_t *pool, oidc_provider_t *provider,
+							    const char *arg);
+const char *oidc_cfg_provider_registration_endpoint_url_get(const oidc_provider_t *provider);
 
-/* string setter + JWK-array getter + a helper that sets already parsed keys (which cannot fail) */
-#define OIDC_CFG_PROVIDER_MEMBER_FUNCS_KEYS_DECL(member)                                                               \
-	OIDC_CMD_PROVIDER_MEMBER_FUNC_DECL(member)                                                                     \
-	OIDC_CFG_PROVIDER_MEMBER_FUNC_SET_DECL(member, const char *)                                                   \
-	OIDC_CFG_PROVIDER_MEMBER_FUNC_GET_DECL(member, const apr_array_header_t *)                                     \
-	void oidc_cfg_provider_##member##_set_keys(oidc_provider_t *provider, apr_array_header_t *arg);
+/* OIDCProviderPushedAuthorizationRequestEndpoint */
+const char *oidc_cmd_provider_pushed_authorization_request_endpoint_url_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_pushed_authorization_request_endpoint_url_set(apr_pool_t *pool, oidc_provider_t *provider,
+									    const char *arg);
+const char *oidc_cfg_provider_pushed_authorization_request_endpoint_url_get(const oidc_provider_t *provider);
 
-/* string setter + getter of <rtype> + an int_set helper that bypasses parsing */
-#define OIDC_CFG_PROVIDER_MEMBER_FUNCS_INT_INT_DECL(member, rtype)                                                     \
-	OIDC_CMD_PROVIDER_MEMBER_FUNC_DECL(member)                                                                     \
-	OIDC_CFG_PROVIDER_MEMBER_FUNC_SET_DECL(member, const char *)                                                   \
-	OIDC_CFG_PROVIDER_MEMBER_FUNC_GET_DECL(member, rtype)                                                          \
-	void oidc_cfg_provider_##member##_int_set(oidc_provider_t *provider, rtype arg);
+/* OIDCProviderCheckSessionIFrame */
+const char *oidc_cmd_provider_check_session_iframe_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_check_session_iframe_set(apr_pool_t *pool, oidc_provider_t *provider, const char *arg);
+const char *oidc_cfg_provider_check_session_iframe_get(const oidc_provider_t *provider);
 
-/* string setter + array getter + a helper that sets an already parsed string list (which cannot fail) */
-#define OIDC_CFG_PROVIDER_MEMBER_FUNCS_STR_LIST_DECL(member)                                                           \
-	OIDC_CMD_PROVIDER_MEMBER_FUNC_DECL(member)                                                                     \
-	OIDC_CFG_PROVIDER_MEMBER_FUNC_SET_DECL(member, const char *)                                                   \
-	OIDC_CFG_PROVIDER_MEMBER_FUNC_GET_DECL(member, const apr_array_header_t *)                                     \
-	void oidc_cfg_provider_##member##_set_str_list(oidc_provider_t *provider, apr_array_header_t *arg);
+/* OIDCProviderEndSessionEndpoint */
+const char *oidc_cmd_provider_end_session_endpoint_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_end_session_endpoint_set(apr_pool_t *pool, oidc_provider_t *provider, const char *arg);
+const char *oidc_cfg_provider_end_session_endpoint_get(const oidc_provider_t *provider);
 
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_STR_DECL(metadata_url)
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_STR_DECL(issuer)
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_STR_DECL(authorization_endpoint_url);
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_STR_DECL(token_endpoint_url)
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_STR_DECL(token_endpoint_params)
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_STR_DECL(userinfo_endpoint_url)
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_STR_DECL(revocation_endpoint_url)
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_STR_DECL(registration_endpoint_url)
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_STR_DECL(pushed_authorization_request_endpoint_url);
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_STR_DECL(check_session_iframe)
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_STR_DECL(end_session_endpoint)
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_STR_DECL(client_id)
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_STR_DECL(client_secret)
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_STR_DECL(token_endpoint_tls_client_key)
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_STR_DECL(token_endpoint_tls_client_key_pwd)
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_STR_DECL(token_endpoint_tls_client_cert)
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_STR_DECL(client_name)
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_STR_DECL(client_contact)
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_STR_DECL(registration_token)
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_STR_DECL(registration_endpoint_json)
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_STR_DECL(scope)
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_STR_DECL(response_type)
+/* OIDCClientID */
+const char *oidc_cmd_provider_client_id_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_client_id_set(apr_pool_t *pool, oidc_provider_t *provider, const char *arg);
+const char *oidc_cfg_provider_client_id_get(const oidc_provider_t *provider);
+
+/* OIDCClientSecret */
+const char *oidc_cmd_provider_client_secret_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_client_secret_set(apr_pool_t *pool, oidc_provider_t *provider, const char *arg);
+const char *oidc_cfg_provider_client_secret_get(const oidc_provider_t *provider);
+
+/* OIDCClientTokenEndpointKey */
+const char *oidc_cmd_provider_token_endpoint_tls_client_key_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_token_endpoint_tls_client_key_set(apr_pool_t *pool, oidc_provider_t *provider,
+								const char *arg);
+const char *oidc_cfg_provider_token_endpoint_tls_client_key_get(const oidc_provider_t *provider);
+
+/* OIDCClientTokenEndpointKeyPassword */
+const char *oidc_cmd_provider_token_endpoint_tls_client_key_pwd_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_token_endpoint_tls_client_key_pwd_set(apr_pool_t *pool, oidc_provider_t *provider,
+								    const char *arg);
+const char *oidc_cfg_provider_token_endpoint_tls_client_key_pwd_get(const oidc_provider_t *provider);
+
+/* OIDCClientTokenEndpointCert */
+const char *oidc_cmd_provider_token_endpoint_tls_client_cert_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_token_endpoint_tls_client_cert_set(apr_pool_t *pool, oidc_provider_t *provider,
+								 const char *arg);
+const char *oidc_cfg_provider_token_endpoint_tls_client_cert_get(const oidc_provider_t *provider);
+
+/* OIDCClientName */
+const char *oidc_cmd_provider_client_name_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_client_name_set(apr_pool_t *pool, oidc_provider_t *provider, const char *arg);
+const char *oidc_cfg_provider_client_name_get(const oidc_provider_t *provider);
+
+/* OIDCClientContact */
+const char *oidc_cmd_provider_client_contact_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_client_contact_set(apr_pool_t *pool, oidc_provider_t *provider, const char *arg);
+const char *oidc_cfg_provider_client_contact_get(const oidc_provider_t *provider);
+
+/* no directive: "registration_token" in the .conf file of the provider */
+const char *oidc_cmd_provider_registration_token_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_registration_token_set(apr_pool_t *pool, oidc_provider_t *provider, const char *arg);
+const char *oidc_cfg_provider_registration_token_get(const oidc_provider_t *provider);
+
+/* OIDCProviderRegistrationEndpointJson */
+const char *oidc_cmd_provider_registration_endpoint_json_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_registration_endpoint_json_set(apr_pool_t *pool, oidc_provider_t *provider,
+							     const char *arg);
+const char *oidc_cfg_provider_registration_endpoint_json_get(const oidc_provider_t *provider);
+
+/* OIDCScope */
+const char *oidc_cmd_provider_scope_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_scope_set(apr_pool_t *pool, oidc_provider_t *provider, const char *arg);
+const char *oidc_cfg_provider_scope_get(const oidc_provider_t *provider);
+
+/* OIDCResponseType */
+const char *oidc_cmd_provider_response_type_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_response_type_set(apr_pool_t *pool, oidc_provider_t *provider, const char *arg);
+const char *oidc_cfg_provider_response_type_get(const oidc_provider_t *provider);
+
 apr_byte_t oidc_cfg_provider_response_type_is_set(const oidc_provider_t *provider);
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_STR_DECL(response_mode)
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_STR_DECL(auth_request_params)
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_STR_DECL(logout_request_params)
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_STR_DECL(client_jwks_uri)
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_STR_DECL(id_token_signed_response_alg)
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_STR_DECL(id_token_encrypted_response_alg)
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_STR_DECL(id_token_encrypted_response_enc)
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_STR_DECL(userinfo_signed_response_alg)
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_STR_DECL(userinfo_encrypted_response_alg)
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_STR_DECL(userinfo_encrypted_response_enc)
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_STR_DECL(request_object)
 
-// string list
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_STR_LIST_DECL(id_token_aud_values)
+/* OIDCResponseMode */
+const char *oidc_cmd_provider_response_mode_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_response_mode_set(apr_pool_t *pool, oidc_provider_t *provider, const char *arg);
+const char *oidc_cfg_provider_response_mode_get(const oidc_provider_t *provider);
 
-// keys
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_KEYS_DECL(verify_public_keys)
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_KEYS_DECL(client_keys)
+/* OIDCAuthRequestParams */
+const char *oidc_cmd_provider_auth_request_params_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_auth_request_params_set(apr_pool_t *pool, oidc_provider_t *provider, const char *arg);
+const char *oidc_cfg_provider_auth_request_params_get(const oidc_provider_t *provider);
 
-// ints
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_INT_DECL(jwks_uri_refresh_interval)
+/* OIDCLogoutRequestParams */
+const char *oidc_cmd_provider_logout_request_params_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_logout_request_params_set(apr_pool_t *pool, oidc_provider_t *provider, const char *arg);
+const char *oidc_cfg_provider_logout_request_params_get(const oidc_provider_t *provider);
+
+/* OIDCClientJwksUri */
+const char *oidc_cmd_provider_client_jwks_uri_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_client_jwks_uri_set(apr_pool_t *pool, oidc_provider_t *provider, const char *arg);
+const char *oidc_cfg_provider_client_jwks_uri_get(const oidc_provider_t *provider);
+
+/* OIDCIDTokenSignedResponseAlg */
+const char *oidc_cmd_provider_id_token_signed_response_alg_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_id_token_signed_response_alg_set(apr_pool_t *pool, oidc_provider_t *provider,
+							       const char *arg);
+const char *oidc_cfg_provider_id_token_signed_response_alg_get(const oidc_provider_t *provider);
+
+/* OIDCIDTokenEncryptedResponseAlg */
+const char *oidc_cmd_provider_id_token_encrypted_response_alg_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_id_token_encrypted_response_alg_set(apr_pool_t *pool, oidc_provider_t *provider,
+								  const char *arg);
+const char *oidc_cfg_provider_id_token_encrypted_response_alg_get(const oidc_provider_t *provider);
+
+/* OIDCIDTokenEncryptedResponseEnc */
+const char *oidc_cmd_provider_id_token_encrypted_response_enc_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_id_token_encrypted_response_enc_set(apr_pool_t *pool, oidc_provider_t *provider,
+								  const char *arg);
+const char *oidc_cfg_provider_id_token_encrypted_response_enc_get(const oidc_provider_t *provider);
+
+/* OIDCUserInfoSignedResponseAlg */
+const char *oidc_cmd_provider_userinfo_signed_response_alg_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_userinfo_signed_response_alg_set(apr_pool_t *pool, oidc_provider_t *provider,
+							       const char *arg);
+const char *oidc_cfg_provider_userinfo_signed_response_alg_get(const oidc_provider_t *provider);
+
+/* OIDCUserInfoEncryptedResponseAlg */
+const char *oidc_cmd_provider_userinfo_encrypted_response_alg_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_userinfo_encrypted_response_alg_set(apr_pool_t *pool, oidc_provider_t *provider,
+								  const char *arg);
+const char *oidc_cfg_provider_userinfo_encrypted_response_alg_get(const oidc_provider_t *provider);
+
+/* OIDCUserInfoEncryptedResponseEnc */
+const char *oidc_cmd_provider_userinfo_encrypted_response_enc_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_userinfo_encrypted_response_enc_set(apr_pool_t *pool, oidc_provider_t *provider,
+								  const char *arg);
+const char *oidc_cfg_provider_userinfo_encrypted_response_enc_get(const oidc_provider_t *provider);
+
+/* OIDCRequestObject */
+const char *oidc_cmd_provider_request_object_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_request_object_set(apr_pool_t *pool, oidc_provider_t *provider, const char *arg);
+const char *oidc_cfg_provider_request_object_get(const oidc_provider_t *provider);
+
+/* OIDCIDTokenAudValues */
+const char *oidc_cmd_provider_id_token_aud_values_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_id_token_aud_values_set(apr_pool_t *pool, oidc_provider_t *provider, const char *arg);
+const apr_array_header_t *oidc_cfg_provider_id_token_aud_values_get(const oidc_provider_t *provider);
+void oidc_cfg_provider_id_token_aud_values_set_str_list(oidc_provider_t *provider, apr_array_header_t *arg);
+
+/* OIDCProviderVerifyCertFiles */
+const char *oidc_cmd_provider_verify_public_keys_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_verify_public_keys_set(apr_pool_t *pool, oidc_provider_t *provider, const char *arg);
+const apr_array_header_t *oidc_cfg_provider_verify_public_keys_get(const oidc_provider_t *provider);
+void oidc_cfg_provider_verify_public_keys_set_keys(oidc_provider_t *provider, apr_array_header_t *arg);
+
+/* no directive: "keys" in the .conf file of the provider */
+const char *oidc_cmd_provider_client_keys_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_client_keys_set(apr_pool_t *pool, oidc_provider_t *provider, const char *arg);
+const apr_array_header_t *oidc_cfg_provider_client_keys_get(const oidc_provider_t *provider);
+void oidc_cfg_provider_client_keys_set_keys(oidc_provider_t *provider, apr_array_header_t *arg);
+
+/* OIDCJWKSRefreshInterval */
+const char *oidc_cmd_provider_jwks_uri_refresh_interval_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_jwks_uri_refresh_interval_set(apr_pool_t *pool, oidc_provider_t *provider, int arg);
+int oidc_cfg_provider_jwks_uri_refresh_interval_get(const oidc_provider_t *provider);
+
 int oidc_cfg_jwks_uri_refresh_interval_get(const oidc_jwks_uri_t *jwks_uri);
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_INT_DECL(backchannel_logout_supported)
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_INT_DECL(ssl_validate_server)
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_INT_DECL(validate_issuer)
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_INT_DECL(idtoken_iat_slack)
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_INT_DECL(session_max_duration)
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_INT_DECL(response_require_iss)
-// ints with 2 args
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_INT_DECL(userinfo_refresh_interval, const char *)
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_TYPE_DECL(dpop_mode, oidc_dpop_mode_t, const char *)
-void oidc_cfg_provider_dpop_mode_int_set(oidc_provider_t *provider, oidc_dpop_mode_t arg);
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_INT_INT_DECL(cert_bound_tokens, oidc_cert_bound_tokens_t)
 
-// for metadata/metadata.c
-/* not configurable: set from "dpop_signing_alg_values_supported" in the provider metadata */
+/* OIDCProviderBackChannelLogoutSupported */
+const char *oidc_cmd_provider_backchannel_logout_supported_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_backchannel_logout_supported_set(apr_pool_t *pool, oidc_provider_t *provider, int arg);
+int oidc_cfg_provider_backchannel_logout_supported_get(const oidc_provider_t *provider);
+
+/* OIDCSSLValidateServer */
+const char *oidc_cmd_provider_ssl_validate_server_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_ssl_validate_server_set(apr_pool_t *pool, oidc_provider_t *provider, int arg);
+int oidc_cfg_provider_ssl_validate_server_get(const oidc_provider_t *provider);
+
+/* OIDCValidateIssuer */
+const char *oidc_cmd_provider_validate_issuer_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_validate_issuer_set(apr_pool_t *pool, oidc_provider_t *provider, int arg);
+int oidc_cfg_provider_validate_issuer_get(const oidc_provider_t *provider);
+
+/* OIDCIDTokenIatSlack */
+const char *oidc_cmd_provider_idtoken_iat_slack_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_idtoken_iat_slack_set(apr_pool_t *pool, oidc_provider_t *provider, int arg);
+int oidc_cfg_provider_idtoken_iat_slack_get(const oidc_provider_t *provider);
+
+/* OIDCSessionMaxDuration */
+const char *oidc_cmd_provider_session_max_duration_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_session_max_duration_set(apr_pool_t *pool, oidc_provider_t *provider, int arg);
+int oidc_cfg_provider_session_max_duration_get(const oidc_provider_t *provider);
+
+/* no directive: "response_require_iss" in the .conf file of the provider */
+const char *oidc_cmd_provider_response_require_iss_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_response_require_iss_set(apr_pool_t *pool, oidc_provider_t *provider, int arg);
+int oidc_cfg_provider_response_require_iss_get(const oidc_provider_t *provider);
+
+/* OIDCUserInfoRefreshInterval */
+const char *oidc_cmd_provider_userinfo_refresh_interval_set(cmd_parms *cmd, void *ptr, const char *arg1,
+							    const char *arg2);
+const char *oidc_cfg_provider_userinfo_refresh_interval_set(apr_pool_t *pool, oidc_provider_t *provider, int arg);
+int oidc_cfg_provider_userinfo_refresh_interval_get(const oidc_provider_t *provider);
+
+/* OIDCDPoPMode */
+const char *oidc_cmd_provider_dpop_mode_set(cmd_parms *cmd, void *ptr, const char *arg1, const char *arg2);
+const char *oidc_cfg_provider_dpop_mode_set(apr_pool_t *pool, oidc_provider_t *provider, const char *arg);
+oidc_dpop_mode_t oidc_cfg_provider_dpop_mode_get(const oidc_provider_t *provider);
+
+void oidc_cfg_provider_dpop_mode_int_set(oidc_provider_t *provider, oidc_dpop_mode_t arg);
+
+/* OIDCCertBoundAccessTokens */
+const char *oidc_cmd_provider_cert_bound_tokens_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_cert_bound_tokens_set(apr_pool_t *pool, oidc_provider_t *provider, const char *arg);
+oidc_cert_bound_tokens_t oidc_cfg_provider_cert_bound_tokens_get(const oidc_provider_t *provider);
+void oidc_cfg_provider_cert_bound_tokens_int_set(oidc_provider_t *provider, oidc_cert_bound_tokens_t arg);
+
+/* no directive: set from "dpop_signing_alg_values_supported" in the provider metadata */
 void oidc_cfg_provider_dpop_supported_int_set(oidc_provider_t *provider, int arg);
 int oidc_cfg_provider_dpop_supported_get(const oidc_provider_t *provider);
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_INT_INT_DECL(userinfo_token_method, oidc_userinfo_token_method_t)
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_INT_INT_DECL(auth_request_method, oidc_auth_request_method_t)
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_INT_INT_DECL(profile, oidc_profile_t)
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_INT_INT_DECL(token_endpoint_auth_aud, oidc_endpoint_auth_aud_t)
 
-// types
-/* the PKCE method name: one of the OIDC_PKCE_METHOD_* values */
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_TYPE_DECL(pkce, const char *)
-OIDC_CFG_PROVIDER_MEMBER_FUNCS_TYPE_DECL(jwks_uri, const oidc_jwks_uri_t *)
+/* OIDCUserInfoTokenMethod */
+const char *oidc_cmd_provider_userinfo_token_method_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_userinfo_token_method_set(apr_pool_t *pool, oidc_provider_t *provider, const char *arg);
+oidc_userinfo_token_method_t oidc_cfg_provider_userinfo_token_method_get(const oidc_provider_t *provider);
+void oidc_cfg_provider_userinfo_token_method_int_set(oidc_provider_t *provider, oidc_userinfo_token_method_t arg);
 
-// getters
-OIDC_CFG_PROVIDER_MEMBER_FUNC_GET_DECL(jwks_uri_uri, const char *)
+/* OIDCProviderAuthRequestMethod */
+const char *oidc_cmd_provider_auth_request_method_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_auth_request_method_set(apr_pool_t *pool, oidc_provider_t *provider, const char *arg);
+oidc_auth_request_method_t oidc_cfg_provider_auth_request_method_get(const oidc_provider_t *provider);
+void oidc_cfg_provider_auth_request_method_int_set(oidc_provider_t *provider, oidc_auth_request_method_t arg);
 
-// specials for signed_jwks_uri and signed_jwks_uri_keys
-OIDC_CMD_PROVIDER_MEMBER_FUNC_DECL(signed_jwks_uri, const char *)
-OIDC_CFG_PROVIDER_MEMBER_FUNC_SET_DECL(signed_jwks_uri, const char *, const char *)
-OIDC_CFG_PROVIDER_MEMBER_FUNC_GET_DECL(signed_jwks_uri, const char *)
-OIDC_CFG_PROVIDER_MEMBER_FUNC_SET_DECL(signed_jwks_uri_keys, const oidc_json_t *, apr_array_header_t *)
-OIDC_CFG_PROVIDER_MEMBER_FUNC_GET_DECL(signed_jwks_uri_keys, apr_array_header_t *)
+/* OIDCProfile */
+const char *oidc_cmd_provider_profile_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_profile_set(apr_pool_t *pool, oidc_provider_t *provider, const char *arg);
+oidc_profile_t oidc_cfg_provider_profile_get(const oidc_provider_t *provider);
+void oidc_cfg_provider_profile_int_set(oidc_provider_t *provider, oidc_profile_t arg);
 
-// specials for token_endpoint_auth
+/* OIDCProviderTokenEndpointAuthAud */
+const char *oidc_cmd_provider_token_endpoint_auth_aud_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_token_endpoint_auth_aud_set(apr_pool_t *pool, oidc_provider_t *provider, const char *arg);
+oidc_endpoint_auth_aud_t oidc_cfg_provider_token_endpoint_auth_aud_get(const oidc_provider_t *provider);
+void oidc_cfg_provider_token_endpoint_auth_aud_int_set(oidc_provider_t *provider, oidc_endpoint_auth_aud_t arg);
+
+/* OIDCPKCEMethod: the name of the method, one of the OIDC_PKCE_METHOD_* values */
+const char *oidc_cmd_provider_pkce_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_pkce_set(apr_pool_t *pool, oidc_provider_t *provider, const char *arg);
+const char *oidc_cfg_provider_pkce_get(const oidc_provider_t *provider);
+
+/* OIDCProviderJwksUri */
+const char *oidc_cmd_provider_jwks_uri_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_provider_jwks_uri_set(apr_pool_t *pool, oidc_provider_t *provider, const char *arg);
+const oidc_jwks_uri_t *oidc_cfg_provider_jwks_uri_get(const oidc_provider_t *provider);
+const char *oidc_cfg_provider_jwks_uri_uri_get(const oidc_provider_t *provider);
+
+/* OIDCProviderSignedJwksUri: the URI and the key or keys that verify what it returns */
+const char *oidc_cmd_provider_signed_jwks_uri_set(cmd_parms *cmd, void *ptr, const char *arg1, const char *arg2);
+const char *oidc_cfg_provider_signed_jwks_uri_set(apr_pool_t *pool, oidc_provider_t *provider, const char *arg1,
+						  const char *arg2);
+const char *oidc_cfg_provider_signed_jwks_uri_get(const oidc_provider_t *provider);
+const char *oidc_cfg_provider_signed_jwks_uri_keys_set(apr_pool_t *pool, oidc_provider_t *provider,
+						       const oidc_json_t *arg1, apr_array_header_t *arg2);
+apr_array_header_t *oidc_cfg_provider_signed_jwks_uri_keys_get(const oidc_provider_t *provider);
+
+/* OIDCProviderTokenEndpointAuth: the method and, after a colon, the algorithm of a signed assertion */
+const char *oidc_cmd_provider_token_endpoint_auth_set(cmd_parms *cmd, void *ptr, const char *arg);
 const char *oidc_cfg_provider_token_endpoint_auth_set(apr_pool_t *pool, const oidc_cfg_t *cfg,
 						      oidc_provider_t *provider, const char *arg);
-OIDC_CMD_PROVIDER_MEMBER_FUNC_DECL(token_endpoint_auth)
-OIDC_CFG_PROVIDER_MEMBER_FUNC_GET_DECL(token_endpoint_auth, const char *)
-OIDC_CFG_PROVIDER_MEMBER_FUNC_GET_DECL(token_endpoint_auth_alg, const char *)
+const char *oidc_cfg_provider_token_endpoint_auth_get(const oidc_provider_t *provider);
+const char *oidc_cfg_provider_token_endpoint_auth_alg_get(const oidc_provider_t *provider);
+
+/* OIDCProviderMetadataRefreshInterval: server-wide, not a member of the provider */
+const char *oidc_cmd_provider_metadata_refresh_interval_set(cmd_parms *cmd, void *ptr, const char *arg);
+int oidc_cfg_provider_metadata_refresh_interval_get(const oidc_cfg_t *cfg);
 
 oidc_provider_t *oidc_cfg_provider_get(oidc_cfg_t *);
-OIDC_CFG_MEMBER_FUNCS_DECL(provider_metadata_refresh_interval, int)
 oidc_provider_t *oidc_cfg_provider_create(apr_pool_t *pool);
 void oidc_cfg_provider_merge(apr_pool_t *pool, oidc_provider_t *dst, const oidc_provider_t *base,
 			     const oidc_provider_t *add);

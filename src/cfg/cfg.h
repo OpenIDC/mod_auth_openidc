@@ -218,83 +218,192 @@ apr_byte_t oidc_cfg_passphrase_derive_keys_cached(apr_pool_t *pool, apr_hash_t *
 apr_byte_t oidc_cfg_crypto_passphrase_derive_keys_cached(apr_pool_t *pool, apr_hash_t *kdf_cache, oidc_cfg_t *cfg);
 
 /*
- * Generate directive-handler and getter declarations from each oidc_cfg_t member. Bodies are
- * generated in cfg_int.h/cfg.c; token-pasted names require a preprocessing-aware index.
+ * The server-wide directives: for each the handler that cfg/cmds.c puts in the command table
+ * (oidc_cmd_<member>_set) and the getter of its value (oidc_cfg_<member>_get). The bodies of most
+ * are generated in cfg.c by a line that starts with OIDC_CFG_MEMBER_FUNC and names the member;
+ * where there is a default, it is the last argument of that line.
  */
 
-/* declares oidc_cmd_<member>_set, the handler of the directive */
-#define OIDC_CMD_MEMBER_FUNC_DECL(member, ...) const char *oidc_cmd_##member##_set(cmd_parms *, void *, ##__VA_ARGS__);
+/* OIDCPublicKeyFiles */
+const char *oidc_cmd_public_keys_set(cmd_parms *cmd, void *ptr, const char *arg);
+const apr_array_header_t *oidc_cfg_public_keys_get(const oidc_cfg_t *cfg);
 
-/* declares oidc_cfg_<member>_get, the getter */
-#define OIDC_CFG_MEMBER_FUNC_GET_DECL(member, type) type oidc_cfg_##member##_get(const oidc_cfg_t *cfg);
+/* OIDCPrivateKeyFiles */
+const char *oidc_cmd_private_keys_set(cmd_parms *cmd, void *ptr, const char *arg);
+const apr_array_header_t *oidc_cfg_private_keys_get(const oidc_cfg_t *cfg);
 
-#define OIDC_CFG_MEMBER_FUNCS_DECL(member, type, ...)                                                                  \
-	OIDC_CMD_MEMBER_FUNC_DECL(member, const char *, ##__VA_ARGS__);                                                \
-	OIDC_CFG_MEMBER_FUNC_GET_DECL(member, type)
+/* OIDCRedirectURI */
+const char *oidc_cmd_redirect_uri_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_redirect_uri_get(const oidc_cfg_t *cfg);
 
-OIDC_CFG_MEMBER_FUNCS_DECL(delete_oldest_state_cookies, int)
-OIDC_CFG_MEMBER_FUNCS_DECL(action_on_userinfo_error, oidc_on_error_action_t)
-OIDC_CFG_MEMBER_FUNCS_DECL(crypto_passphrase_secret1, const char *)
-OIDC_CFG_MEMBER_FUNCS_DECL(crypto_passphrase_secret2, const char *)
-OIDC_CFG_MEMBER_FUNCS_DECL(store_id_token, int)
-OIDC_CFG_MEMBER_FUNCS_DECL(post_preserve_template, const char *)
-OIDC_CFG_MEMBER_FUNCS_DECL(post_restore_template, const char *)
-OIDC_CFG_MEMBER_FUNCS_DECL(persistent_session_cookie, int)
-OIDC_CFG_MEMBER_FUNCS_DECL(public_keys, const apr_array_header_t *)
-OIDC_CFG_MEMBER_FUNCS_DECL(private_keys, const apr_array_header_t *)
-OIDC_CFG_MEMBER_FUNCS_DECL(redirect_uri, const char *)
-OIDC_CFG_MEMBER_FUNCS_DECL(default_sso_url, const char *)
-OIDC_CFG_MEMBER_FUNCS_DECL(default_slo_url, const char *)
-OIDC_CFG_MEMBER_FUNCS_DECL(cookie_domain, const char *)
-OIDC_CFG_MEMBER_FUNCS_DECL(cookie_http_only, int)
-OIDC_CFG_MEMBER_FUNCS_DECL(claim_delimiter, const char *)
-OIDC_CFG_MEMBER_FUNCS_DECL(claim_prefix, const char *)
-OIDC_CFG_MEMBER_FUNCS_DECL(state_timeout, int)
-OIDC_CFG_MEMBER_FUNCS_DECL(session_inactivity_timeout, int)
-OIDC_CFG_MEMBER_FUNCS_DECL(metadata_dir, const char *)
-OIDC_CFG_MEMBER_FUNCS_DECL(session_type, int)
-OIDC_CFG_MEMBER_FUNCS_DECL(session_cache_fallback_to_cookie, int)
-OIDC_CFG_MEMBER_FUNCS_DECL(debug_mask_secrets, int)
-OIDC_CFG_MEMBER_FUNCS_DECL(session_cookie_chunk_size, int)
-OIDC_CFG_MEMBER_FUNCS_DECL(html_error_template, const char *)
-OIDC_CFG_MEMBER_FUNCS_DECL(info_hook_data, apr_hash_t *)
-OIDC_CFG_MEMBER_FUNCS_DECL(metrics_hook_data, apr_hash_t *)
-void oidc_cfg_metrics_hook_data_clear(oidc_cfg_t *cfg);
-OIDC_CFG_MEMBER_FUNCS_DECL(metrics_path, const char *)
-OIDC_CFG_MEMBER_FUNCS_DECL(metrics_cache_storage_interval, int)
-OIDC_CFG_MEMBER_FUNCS_DECL(metrics_cache_json_max, int)
-OIDC_CFG_MEMBER_FUNCS_DECL(trace_parent, oidc_trace_parent_t)
-OIDC_CFG_MEMBER_FUNCS_DECL(black_listed_claims, apr_hash_t *)
-OIDC_CFG_MEMBER_FUNCS_DECL(white_listed_claims, apr_hash_t *)
-OIDC_CFG_MEMBER_FUNCS_DECL(state_input_headers, oidc_state_input_hdrs_t)
-OIDC_CFG_MEMBER_FUNCS_DECL(redirect_urls_allowed, apr_hash_t *)
-OIDC_CFG_MEMBER_FUNCS_DECL(discover_issuers_allowed, apr_hash_t *)
-OIDC_CFG_MEMBER_FUNCS_DECL(ca_bundle_path, const char *)
-OIDC_CFG_MEMBER_FUNCS_DECL(logout_x_frame_options, const char *)
-OIDC_CFG_MEMBER_FUNCS_DECL(x_forwarded_headers, oidc_hdr_x_forwarded_t)
-OIDC_CFG_MEMBER_FUNCS_DECL(dpop_api_enabled, int)
+/* OIDCDefaultURL */
+const char *oidc_cmd_default_sso_url_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_default_sso_url_get(const oidc_cfg_t *cfg);
 
-// 2 args
-OIDC_CFG_MEMBER_FUNCS_DECL(post_preserve_templates, const char *, const char *)
-OIDC_CFG_MEMBER_FUNCS_DECL(crypto_passphrase, const oidc_crypto_passphrase_t *, const char *)
-OIDC_CFG_MEMBER_FUNCS_DECL(max_number_of_state_cookies, int, const char *)
+/* OIDCDefaultLoggedOutURL */
+const char *oidc_cmd_default_slo_url_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_default_slo_url_get(const oidc_cfg_t *cfg);
 
-// 3 args
-OIDC_CFG_MEMBER_FUNCS_DECL(cookie_same_site_session, oidc_samesite_cookie_t, const char *, const char *)
-OIDC_CFG_MEMBER_FUNC_GET_DECL(cookie_same_site_state, oidc_samesite_cookie_t)
-OIDC_CFG_MEMBER_FUNC_GET_DECL(cookie_same_site_discovery_csrf, oidc_samesite_cookie_t)
-OIDC_CFG_MEMBER_FUNCS_DECL(remote_user_claim, const oidc_remote_user_claim_t *, const char *, const char *)
-OIDC_CFG_MEMBER_FUNCS_DECL(outgoing_proxy, const oidc_http_outgoing_proxy_t *, const char *, const char *)
-const char *oidc_cmd_http_timeout_short_set(cmd_parms *, void *, const char *, const char *, const char *);
-const oidc_http_timeout_t *oidc_cfg_http_timeout_short_get(const oidc_cfg_t *cfg);
-const char *oidc_cmd_http_timeout_long_set(cmd_parms *, void *, const char *, const char *, const char *);
+/* OIDCCookieDomain */
+const char *oidc_cmd_cookie_domain_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_cookie_domain_get(const oidc_cfg_t *cfg);
+
+/* OIDCCookieHTTPOnly */
+const char *oidc_cmd_cookie_http_only_set(cmd_parms *cmd, void *ptr, const char *arg);
+int oidc_cfg_cookie_http_only_get(const oidc_cfg_t *cfg);
+
+/* OIDCCookieSameSite: for the session cookie, the state cookie and the discovery CSRF cookie */
+const char *oidc_cmd_cookie_same_site_session_set(cmd_parms *cmd, void *ptr, const char *arg1, const char *arg2,
+						  const char *arg3);
+oidc_samesite_cookie_t oidc_cfg_cookie_same_site_session_get(const oidc_cfg_t *cfg);
+oidc_samesite_cookie_t oidc_cfg_cookie_same_site_state_get(const oidc_cfg_t *cfg);
+oidc_samesite_cookie_t oidc_cfg_cookie_same_site_discovery_csrf_get(const oidc_cfg_t *cfg);
+
+/* OIDCOutgoingProxy */
+const char *oidc_cmd_outgoing_proxy_set(cmd_parms *cmd, void *ptr, const char *arg1, const char *arg2,
+					const char *arg3);
+const oidc_http_outgoing_proxy_t *oidc_cfg_outgoing_proxy_get(const oidc_cfg_t *cfg);
+
+/* OIDCCryptoPassphrase: the passphrase and, optionally, the previous one */
+const char *oidc_cmd_crypto_passphrase_set(cmd_parms *cmd, void *ptr, const char *arg1, const char *arg2);
+const oidc_crypto_passphrase_t *oidc_cfg_crypto_passphrase_get(const oidc_cfg_t *cfg);
+const char *oidc_cfg_crypto_passphrase_secret1_get(const oidc_cfg_t *cfg);
+const char *oidc_cfg_crypto_passphrase_secret2_get(const oidc_cfg_t *cfg);
+
+/* OIDCClaimDelimiter */
+const char *oidc_cmd_claim_delimiter_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_claim_delimiter_get(const oidc_cfg_t *cfg);
+
+/* OIDCClaimPrefix */
+const char *oidc_cmd_claim_prefix_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_claim_prefix_get(const oidc_cfg_t *cfg);
+
+/* OIDCRemoteUserClaim */
+const char *oidc_cmd_remote_user_claim_set(cmd_parms *cmd, void *ptr, const char *arg1, const char *arg2,
+					   const char *arg3);
+const oidc_remote_user_claim_t *oidc_cfg_remote_user_claim_get(const oidc_cfg_t *cfg);
+
+/* OIDCHTTPTimeoutLong */
+const char *oidc_cmd_http_timeout_long_set(cmd_parms *cmd, void *ptr, const char *arg1, const char *arg2,
+					   const char *arg3);
 const oidc_http_timeout_t *oidc_cfg_http_timeout_long_get(const oidc_cfg_t *cfg);
 
-// ifdefs
+/* OIDCHTTPTimeoutShort */
+const char *oidc_cmd_http_timeout_short_set(cmd_parms *cmd, void *ptr, const char *arg1, const char *arg2,
+					    const char *arg3);
+const oidc_http_timeout_t *oidc_cfg_http_timeout_short_get(const oidc_cfg_t *cfg);
+
+/* OIDCStateTimeout */
+const char *oidc_cmd_state_timeout_set(cmd_parms *cmd, void *ptr, const char *arg);
+int oidc_cfg_state_timeout_get(const oidc_cfg_t *cfg);
+
+/* OIDCStateMaxNumberOfCookies: the maximum and whether the oldest are deleted when it is reached */
+const char *oidc_cmd_max_number_of_state_cookies_set(cmd_parms *cmd, void *ptr, const char *arg1, const char *arg2);
+int oidc_cfg_max_number_of_state_cookies_get(const oidc_cfg_t *cfg);
+int oidc_cfg_delete_oldest_state_cookies_get(const oidc_cfg_t *cfg);
+
+/* OIDCStateInputHeaders */
+const char *oidc_cmd_state_input_headers_set(cmd_parms *cmd, void *ptr, const char *arg);
+oidc_state_input_hdrs_t oidc_cfg_state_input_headers_get(const oidc_cfg_t *cfg);
+
+/* OIDCSessionInactivityTimeout */
+const char *oidc_cmd_session_inactivity_timeout_set(cmd_parms *cmd, void *ptr, const char *arg);
+int oidc_cfg_session_inactivity_timeout_get(const oidc_cfg_t *cfg);
+
+/* OIDCSessionType: the type, and whether the cookie is persistent and the id_token is stored */
+const char *oidc_cmd_session_type_set(cmd_parms *cmd, void *ptr, const char *arg);
+int oidc_cfg_session_type_get(const oidc_cfg_t *cfg);
+int oidc_cfg_persistent_session_cookie_get(const oidc_cfg_t *cfg);
+int oidc_cfg_store_id_token_get(const oidc_cfg_t *cfg);
+
+/* OIDCSessionCacheFallbackToCookie */
+const char *oidc_cmd_session_cache_fallback_to_cookie_set(cmd_parms *cmd, void *ptr, const char *arg);
+int oidc_cfg_session_cache_fallback_to_cookie_get(const oidc_cfg_t *cfg);
+
+/* OIDCSessionCookieChunkSize */
+const char *oidc_cmd_session_cookie_chunk_size_set(cmd_parms *cmd, void *ptr, const char *arg);
+int oidc_cfg_session_cookie_chunk_size_get(const oidc_cfg_t *cfg);
+
+/* OIDCMetadataDir */
+const char *oidc_cmd_metadata_dir_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_metadata_dir_get(const oidc_cfg_t *cfg);
+
+/* OIDCPreservePostTemplates: the template that preserves POST data and the one that restores it */
+const char *oidc_cmd_post_preserve_templates_set(cmd_parms *cmd, void *ptr, const char *arg1, const char *arg2);
+const char *oidc_cfg_post_preserve_template_get(const oidc_cfg_t *cfg);
+const char *oidc_cfg_post_restore_template_get(const oidc_cfg_t *cfg);
+
+/* OIDCDebugMaskSecrets */
+const char *oidc_cmd_debug_mask_secrets_set(cmd_parms *cmd, void *ptr, const char *arg);
+int oidc_cfg_debug_mask_secrets_get(const oidc_cfg_t *cfg);
+
+/* OIDCInfoHook */
+const char *oidc_cmd_info_hook_data_set(cmd_parms *cmd, void *ptr, const char *arg);
+apr_hash_t *oidc_cfg_info_hook_data_get(const oidc_cfg_t *cfg);
+
+/* OIDCMetricsData */
+const char *oidc_cmd_metrics_hook_data_set(cmd_parms *cmd, void *ptr, const char *arg);
+apr_hash_t *oidc_cfg_metrics_hook_data_get(const oidc_cfg_t *cfg);
+void oidc_cfg_metrics_hook_data_clear(oidc_cfg_t *cfg);
+
+/* OIDCMetricsPublish */
+const char *oidc_cmd_metrics_path_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_metrics_path_get(const oidc_cfg_t *cfg);
+
+/* OIDCMetricsCacheStorageInterval */
+const char *oidc_cmd_metrics_cache_storage_interval_set(cmd_parms *cmd, void *ptr, const char *arg);
+int oidc_cfg_metrics_cache_storage_interval_get(const oidc_cfg_t *cfg);
+
+/* OIDCMetricsCacheJsonMax */
+const char *oidc_cmd_metrics_cache_json_max_set(cmd_parms *cmd, void *ptr, const char *arg);
+int oidc_cfg_metrics_cache_json_max_get(const oidc_cfg_t *cfg);
+
+/* OIDCTraceParent */
+const char *oidc_cmd_trace_parent_set(cmd_parms *cmd, void *ptr, const char *arg);
+oidc_trace_parent_t oidc_cfg_trace_parent_get(const oidc_cfg_t *cfg);
+
+/* OIDCBlackListedClaims */
+const char *oidc_cmd_black_listed_claims_set(cmd_parms *cmd, void *ptr, const char *arg);
+apr_hash_t *oidc_cfg_black_listed_claims_get(const oidc_cfg_t *cfg);
+
+/* OIDCWhiteListedClaims */
+const char *oidc_cmd_white_listed_claims_set(cmd_parms *cmd, void *ptr, const char *arg);
+apr_hash_t *oidc_cfg_white_listed_claims_get(const oidc_cfg_t *cfg);
+
+/* OIDCFilterClaimsExpr: only in a build with jq */
 #ifdef USE_LIBJQ
-OIDC_CMD_MEMBER_FUNC_DECL(filter_claims_expr, const char *arg)
+const char *oidc_cmd_filter_claims_expr_set(cmd_parms *cmd, void *ptr, const char *arg);
 #endif
-OIDC_CFG_MEMBER_FUNC_GET_DECL(filter_claims_expr, oidc_apr_expr_t *)
+oidc_apr_expr_t *oidc_cfg_filter_claims_expr_get(const oidc_cfg_t *cfg);
+
+/* OIDCRedirectURLsAllowed */
+const char *oidc_cmd_redirect_urls_allowed_set(cmd_parms *cmd, void *ptr, const char *arg);
+apr_hash_t *oidc_cfg_redirect_urls_allowed_get(const oidc_cfg_t *cfg);
+
+/* OIDCDiscoverIssuersAllowed */
+const char *oidc_cmd_discover_issuers_allowed_set(cmd_parms *cmd, void *ptr, const char *arg);
+apr_hash_t *oidc_cfg_discover_issuers_allowed_get(const oidc_cfg_t *cfg);
+
+/* OIDCCABundlePath */
+const char *oidc_cmd_ca_bundle_path_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_ca_bundle_path_get(const oidc_cfg_t *cfg);
+
+/* OIDCLogoutXFrameOptions */
+const char *oidc_cmd_logout_x_frame_options_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_logout_x_frame_options_get(const oidc_cfg_t *cfg);
+
+/* OIDCXForwardedHeaders */
+const char *oidc_cmd_x_forwarded_headers_set(cmd_parms *cmd, void *ptr, const char *arg);
+oidc_hdr_x_forwarded_t oidc_cfg_x_forwarded_headers_get(const oidc_cfg_t *cfg);
+
+/*
+ * server-wide values that a directive of the provider sets with its second argument; the handlers
+ * are in cfg/provider.h
+ */
+/* OIDCUserInfoRefreshInterval: what to do when the refresh fails */
+oidc_on_error_action_t oidc_cfg_action_on_userinfo_error_get(const oidc_cfg_t *cfg);
+/* OIDCDPoPMode: whether the DPoP API is enabled */
+int oidc_cfg_dpop_api_enabled_get(const oidc_cfg_t *cfg);
 
 extern const command_rec oidc_cfg_cmds[];
 

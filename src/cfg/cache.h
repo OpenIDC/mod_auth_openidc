@@ -71,25 +71,43 @@ struct oidc_cache_t {
 	oidc_cache_destroy_function destroy;
 };
 
-// NB: the OIDC* directive name strings live in cfg/directives.h; the custom
-//     set-routine declarations are needed here because cfg/cmds.c references
-//     them when building the oidc_cfg_cmds[] command table
+/*
+ * The directives of the cache: for each the handler that cfg/cmds.c puts in the command table
+ * (oidc_cmd_cache_<member>_set) and the getter of its value (oidc_cfg_cache_<member>_get). The
+ * bodies of most are generated in cache.c by a line that starts with OIDC_CFG_MEMBER_FUNC and
+ * names the member without "cache_"; where there is a default, it is the last argument of that
+ * line.
+ */
 
-OIDC_CFG_MEMBER_FUNCS_DECL(cache_type, int)
-OIDC_CFG_MEMBER_FUNCS_DECL(cache_encrypt, int)
+/* OIDCCacheType: the backend, which oidc_cfg_cache_impl_get above returns */
+const char *oidc_cmd_cache_type_set(cmd_parms *cmd, void *ptr, const char *arg);
+
+/* OIDCCacheEncrypt */
+const char *oidc_cmd_cache_encrypt_set(cmd_parms *cmd, void *ptr, const char *arg);
+int oidc_cfg_cache_encrypt_get(const oidc_cfg_t *cfg);
 
 /*
  * shm
  */
-OIDC_CFG_MEMBER_FUNCS_DECL(cache_shm_size_max, int)
-OIDC_CFG_MEMBER_FUNCS_DECL(cache_shm_entry_size_max, int)
+
+/* OIDCCacheShmMax */
+const char *oidc_cmd_cache_shm_size_max_set(cmd_parms *cmd, void *ptr, const char *arg);
+int oidc_cfg_cache_shm_size_max_get(const oidc_cfg_t *cfg);
+
+/* OIDCCacheShmEntrySizeMax */
+const char *oidc_cmd_cache_shm_entry_size_max_set(cmd_parms *cmd, void *ptr, const char *arg);
+int oidc_cfg_cache_shm_entry_size_max_get(const oidc_cfg_t *cfg);
 
 /*
  * file
  */
 
-OIDC_CFG_MEMBER_FUNCS_DECL(cache_file_clean_interval, int)
-OIDC_CFG_MEMBER_FUNCS_DECL(cache_file_dir, const char *)
+/* OIDCCacheFileCleanInterval */
+const char *oidc_cmd_cache_file_clean_interval_set(cmd_parms *cmd, void *ptr, const char *arg);
+int oidc_cfg_cache_file_clean_interval_get(const oidc_cfg_t *cfg);
+
+/* OIDCCacheDir: no getter, the file backend reads the member itself */
+const char *oidc_cmd_cache_file_dir_set(cmd_parms *cmd, void *ptr, const char *arg);
 
 /*
  * memcache
@@ -97,11 +115,25 @@ OIDC_CFG_MEMBER_FUNCS_DECL(cache_file_dir, const char *)
 
 #ifdef USE_MEMCACHE
 
-OIDC_CFG_MEMBER_FUNCS_DECL(cache_memcache_servers, const char *)
-OIDC_CFG_MEMBER_FUNCS_DECL(cache_memcache_min, int)
-OIDC_CFG_MEMBER_FUNCS_DECL(cache_memcache_smax, int)
-OIDC_CFG_MEMBER_FUNCS_DECL(cache_memcache_hmax, int)
-OIDC_CFG_MEMBER_FUNCS_DECL(cache_memcache_ttl, apr_interval_time_t)
+/* OIDCMemCacheServers */
+const char *oidc_cmd_cache_memcache_servers_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_cache_memcache_servers_get(const oidc_cfg_t *cfg);
+
+/* OIDCMemCacheConnectionsMin */
+const char *oidc_cmd_cache_memcache_min_set(cmd_parms *cmd, void *ptr, const char *arg);
+int oidc_cfg_cache_memcache_min_get(const oidc_cfg_t *cfg);
+
+/* OIDCMemCacheConnectionsSMax */
+const char *oidc_cmd_cache_memcache_smax_set(cmd_parms *cmd, void *ptr, const char *arg);
+int oidc_cfg_cache_memcache_smax_get(const oidc_cfg_t *cfg);
+
+/* OIDCMemCacheConnectionsHMax */
+const char *oidc_cmd_cache_memcache_hmax_set(cmd_parms *cmd, void *ptr, const char *arg);
+int oidc_cfg_cache_memcache_hmax_get(const oidc_cfg_t *cfg);
+
+/* OIDCMemCacheConnectionsTTL */
+const char *oidc_cmd_cache_memcache_ttl_set(cmd_parms *cmd, void *ptr, const char *arg);
+apr_interval_time_t oidc_cfg_cache_memcache_ttl_get(const oidc_cfg_t *cfg);
 
 /*
  * the OIDCMemCache* directives, expanded into the module command table by cfg/cmds.c; the list
@@ -130,13 +162,30 @@ OIDC_CFG_MEMBER_FUNCS_DECL(cache_memcache_ttl, apr_interval_time_t)
 
 #ifdef USE_LIBHIREDIS
 
-OIDC_CFG_MEMBER_FUNCS_DECL(cache_redis_server, const char *)
-OIDC_CFG_MEMBER_FUNCS_DECL(cache_redis_username, const char *)
-OIDC_CFG_MEMBER_FUNCS_DECL(cache_redis_password, const char *)
-OIDC_CFG_MEMBER_FUNCS_DECL(cache_redis_database, int)
-OIDC_CFG_MEMBER_FUNCS_DECL(cache_redis_timeout, int)
-OIDC_CFG_MEMBER_FUNCS_DECL(cache_redis_connect_timeout, int, const char *)
-OIDC_CFG_MEMBER_FUNC_GET_DECL(cache_redis_keepalive, int)
+/* OIDCRedisCacheServer */
+const char *oidc_cmd_cache_redis_server_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_cache_redis_server_get(const oidc_cfg_t *cfg);
+
+/* OIDCRedisCacheUsername */
+const char *oidc_cmd_cache_redis_username_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_cache_redis_username_get(const oidc_cfg_t *cfg);
+
+/* OIDCRedisCachePassword */
+const char *oidc_cmd_cache_redis_password_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_cache_redis_password_get(const oidc_cfg_t *cfg);
+
+/* OIDCRedisCacheDatabase */
+const char *oidc_cmd_cache_redis_database_set(cmd_parms *cmd, void *ptr, const char *arg);
+int oidc_cfg_cache_redis_database_get(const oidc_cfg_t *cfg);
+
+/* OIDCRedisCacheTimeout */
+const char *oidc_cmd_cache_redis_timeout_set(cmd_parms *cmd, void *ptr, const char *arg);
+int oidc_cfg_cache_redis_timeout_get(const oidc_cfg_t *cfg);
+
+/* OIDCRedisCacheConnectTimeout: the timeout and, optionally, the TCP keepalive interval */
+const char *oidc_cmd_cache_redis_connect_timeout_set(cmd_parms *cmd, void *ptr, const char *arg1, const char *arg2);
+int oidc_cfg_cache_redis_connect_timeout_get(const oidc_cfg_t *cfg);
+int oidc_cfg_cache_redis_keepalive_get(const oidc_cfg_t *cfg);
 
 /* the OIDCRedisCache* directives; see the memcache list above */
 // clang-format off

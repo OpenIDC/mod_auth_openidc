@@ -120,7 +120,7 @@
 
 // string with validation routine (for metadata)
 #define OIDC_PROVIDER_MEMBER_FUNCS_PARSE_STR(member, fvalid, def_val)                                                  \
-	const char *oidc_cfg_provider_##member##_valid(apr_pool_t *pool, const char *arg) {                            \
+	static const char *oidc_cfg_provider_##member##_valid(apr_pool_t *pool, const char *arg) {                     \
 		return fvalid(pool, arg);                                                                              \
 	}                                                                                                              \
                                                                                                                        \
@@ -135,7 +135,7 @@
 
 #define OIDC_PROVIDER_MEMBER_FUNCS_INT(member, fparse, min_val, max_val, def_val)                                      \
                                                                                                                        \
-	const char *oidc_cfg_provider_##member##_valid(apr_pool_t *pool, int arg) {                                    \
+	static const char *oidc_cfg_provider_##member##_valid(apr_pool_t *pool, int arg) {                             \
 		return oidc_cfg_parse_is_valid_int(pool, arg, min_val, max_val);                                       \
 	}                                                                                                              \
                                                                                                                        \

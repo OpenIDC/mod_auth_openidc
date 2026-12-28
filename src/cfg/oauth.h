@@ -60,63 +60,113 @@ typedef enum {
 	OIDC_INTROSPECTION_METHOD_POST = 2
 } oidc_oauth_introspection_endpoint_method_t;
 
-/* Generate OAuth directive-handler, setter, and getter declarations; bodies live in oauth.c. */
+/*
+ * The directives of the OAuth 2.0 resource server: for each the handler that cfg/cmds.c puts in
+ * the command table (oidc_cmd_oauth_<member>_set) and the getter of its value
+ * (oidc_cfg_oauth_<member>_get). The three that the authorization server metadata can set as well
+ * have a setter (oidc_cfg_oauth_<member>_set: NULL, or the reason that the value is refused). The
+ * bodies of most are generated in oauth.c by a line that starts with OIDC_OAUTH_MEMBER_FUNC and
+ * names the member; where there is a default, it is the last argument of that line.
+ */
 
-/* declares oidc_cfg_oauth_<member>_get, the getter */
-#define OIDC_CFG_OAUTH_MEMBER_FUNC_GET_DECL(member, type) type oidc_cfg_oauth_##member##_get(const oidc_cfg_t *cfg);
+/* OIDCOAuthSSLValidateServer */
+const char *oidc_cmd_oauth_ssl_validate_server_set(cmd_parms *cmd, void *ptr, const char *arg);
+int oidc_cfg_oauth_ssl_validate_server_get(const oidc_cfg_t *cfg);
 
-/* declares oidc_cmd_oauth_<member>_set, the handler of the directive */
-#define OIDC_CMD_OAUTH_MEMBER_FUNC_DECL(member, ...)                                                                   \
-	const char *oidc_cmd_oauth_##member##_set(cmd_parms *, void *, ##__VA_ARGS__);
+/* OIDCOAuthServerMetadataURL */
+const char *oidc_cmd_oauth_metadata_url_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_oauth_metadata_url_get(const oidc_cfg_t *cfg);
 
-/* directive handler + typed getter */
-#define OIDC_CFG_OAUTH_MEMBER_FUNCS_DECL(member, type, ...)                                                            \
-	OIDC_CMD_OAUTH_MEMBER_FUNC_DECL(member, const char *, ##__VA_ARGS__);                                          \
-	OIDC_CFG_OAUTH_MEMBER_FUNC_GET_DECL(member, type)
+/* OIDCOAuthIntrospectionEndpoint */
+const char *oidc_cmd_oauth_introspection_endpoint_url_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_oauth_introspection_endpoint_url_set(apr_pool_t *pool, oidc_cfg_t *cfg, const char *arg);
+const char *oidc_cfg_oauth_introspection_endpoint_url_get(const oidc_cfg_t *cfg);
 
-/* declares oidc_cfg_oauth_<member>_set, the setter */
-#define OIDC_CFG_OAUTH_MEMBER_FUNC_SET_DECL(member)                                                                    \
-	const char *oidc_cfg_oauth_##member##_set(apr_pool_t *, oidc_cfg_t *, const char *);
+/* OIDCOAuthIntrospectionEndpointParams */
+const char *oidc_cmd_oauth_introspection_endpoint_params_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_oauth_introspection_endpoint_params_get(const oidc_cfg_t *cfg);
 
-OIDC_CFG_OAUTH_MEMBER_FUNCS_DECL(ssl_validate_server, int)
-OIDC_CFG_OAUTH_MEMBER_FUNCS_DECL(metadata_url, const char *)
-OIDC_CFG_OAUTH_MEMBER_FUNCS_DECL(introspection_endpoint_url, const char *)
-OIDC_CFG_OAUTH_MEMBER_FUNCS_DECL(introspection_endpoint_params, const char *)
-OIDC_CFG_OAUTH_MEMBER_FUNCS_DECL(introspection_endpoint_auth, const char *)
-OIDC_CFG_OAUTH_MEMBER_FUNCS_DECL(introspection_endpoint_auth_alg, const char *)
-OIDC_CFG_OAUTH_MEMBER_FUNCS_DECL(introspection_endpoint_auth_aud, const char *)
-OIDC_CFG_OAUTH_MEMBER_FUNCS_DECL(introspection_endpoint_method, oidc_oauth_introspection_endpoint_method_t)
-OIDC_CFG_OAUTH_MEMBER_FUNCS_DECL(introspection_token_param_name, const char *)
-OIDC_CFG_OAUTH_MEMBER_FUNCS_DECL(introspection_endpoint_tls_client_cert, const char *)
-OIDC_CFG_OAUTH_MEMBER_FUNCS_DECL(introspection_endpoint_tls_client_key, const char *)
-OIDC_CFG_OAUTH_MEMBER_FUNCS_DECL(introspection_endpoint_tls_client_key_pwd, const char *)
-OIDC_CFG_OAUTH_MEMBER_FUNCS_DECL(client_id, const char *)
-OIDC_CFG_OAUTH_MEMBER_FUNCS_DECL(client_secret, const char *)
-OIDC_CFG_OAUTH_MEMBER_FUNCS_DECL(verify_jwks_uri, const char *)
-OIDC_CFG_OAUTH_MEMBER_FUNCS_DECL(verify_shared_keys, apr_hash_t *)
-OIDC_CFG_OAUTH_MEMBER_FUNCS_DECL(decrypt_shared_keys, apr_hash_t *)
-OIDC_CFG_OAUTH_MEMBER_FUNCS_DECL(verify_public_keys, const apr_array_header_t *)
-OIDC_CFG_OAUTH_MEMBER_FUNCS_DECL(verify_aud_values, const apr_array_header_t *)
-OIDC_CFG_OAUTH_MEMBER_FUNCS_DECL(verify_issuer, const char *)
-OIDC_CFG_OAUTH_MEMBER_FUNCS_DECL(introspection_client_auth_bearer_token, const char *)
+/* OIDCOAuthIntrospectionEndpointAuth: the method and, after a colon, the algorithm of a signed assertion */
+const char *oidc_cmd_oauth_introspection_endpoint_auth_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_oauth_introspection_endpoint_auth_set(apr_pool_t *pool, oidc_cfg_t *cfg, const char *arg);
+const char *oidc_cfg_oauth_introspection_endpoint_auth_get(const oidc_cfg_t *cfg);
+const char *oidc_cfg_oauth_introspection_endpoint_auth_alg_get(const oidc_cfg_t *cfg);
 
-// remote user claim, 3 args, 1 getter
-OIDC_CFG_OAUTH_MEMBER_FUNCS_DECL(remote_user_claim, oidc_remote_user_claim_t *, const char *, const char *)
-OIDC_CFG_OAUTH_MEMBER_FUNC_GET_DECL(remote_user_claim_name, const char *)
+/* OIDCOAuthIntrospectionEndpointAuthAud */
+const char *oidc_cmd_oauth_introspection_endpoint_auth_aud_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_oauth_introspection_endpoint_auth_aud_get(const oidc_cfg_t *cfg);
 
-// token expiry claim, 3 args, 3 getters
-OIDC_CMD_OAUTH_MEMBER_FUNC_DECL(token_expiry_claim, const char *, const char *, const char *)
-OIDC_CFG_OAUTH_MEMBER_FUNC_GET_DECL(introspection_token_expiry_claim_name, const char *)
-OIDC_CFG_OAUTH_MEMBER_FUNC_GET_DECL(introspection_token_expiry_claim_format,
-				    oidc_oauth_introspection_token_expiry_claim_format_t)
-OIDC_CFG_OAUTH_MEMBER_FUNC_GET_DECL(introspection_token_expiry_claim_required,
-				    oidc_oauth_introspection_token_expiry_claim_required_t)
+/* OIDCOAuthIntrospectionEndpointMethod */
+const char *oidc_cmd_oauth_introspection_endpoint_method_set(cmd_parms *cmd, void *ptr, const char *arg);
+oidc_oauth_introspection_endpoint_method_t oidc_cfg_oauth_introspection_endpoint_method_get(const oidc_cfg_t *cfg);
 
-// needed in metadata/metadata.c
-OIDC_CFG_OAUTH_MEMBER_FUNC_SET_DECL(introspection_endpoint_url)
-OIDC_CFG_OAUTH_MEMBER_FUNC_SET_DECL(verify_jwks_uri)
-OIDC_CFG_OAUTH_MEMBER_FUNC_SET_DECL(introspection_endpoint_auth)
-OIDC_CFG_OAUTH_MEMBER_FUNC_GET_DECL(introspection_endpoint_auth_alg, const char *)
+/* OIDCOAuthIntrospectionTokenParamName */
+const char *oidc_cmd_oauth_introspection_token_param_name_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_oauth_introspection_token_param_name_get(const oidc_cfg_t *cfg);
+
+/* OIDCOAuthIntrospectionEndpointCert */
+const char *oidc_cmd_oauth_introspection_endpoint_tls_client_cert_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_oauth_introspection_endpoint_tls_client_cert_get(const oidc_cfg_t *cfg);
+
+/* OIDCOAuthIntrospectionEndpointKey */
+const char *oidc_cmd_oauth_introspection_endpoint_tls_client_key_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_oauth_introspection_endpoint_tls_client_key_get(const oidc_cfg_t *cfg);
+
+/* OIDCOAuthIntrospectionEndpointKeyPassword */
+const char *oidc_cmd_oauth_introspection_endpoint_tls_client_key_pwd_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_oauth_introspection_endpoint_tls_client_key_pwd_get(const oidc_cfg_t *cfg);
+
+/* OIDCOAuthClientID */
+const char *oidc_cmd_oauth_client_id_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_oauth_client_id_get(const oidc_cfg_t *cfg);
+
+/* OIDCOAuthClientSecret */
+const char *oidc_cmd_oauth_client_secret_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_oauth_client_secret_get(const oidc_cfg_t *cfg);
+
+/* OIDCOAuthVerifyJwksUri */
+const char *oidc_cmd_oauth_verify_jwks_uri_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_oauth_verify_jwks_uri_set(apr_pool_t *pool, oidc_cfg_t *cfg, const char *arg);
+const char *oidc_cfg_oauth_verify_jwks_uri_get(const oidc_cfg_t *cfg);
+
+/* OIDCOAuthVerifySharedKeys */
+const char *oidc_cmd_oauth_verify_shared_keys_set(cmd_parms *cmd, void *ptr, const char *arg);
+apr_hash_t *oidc_cfg_oauth_verify_shared_keys_get(const oidc_cfg_t *cfg);
+
+/* OIDCOAuthDecryptSharedKeys */
+const char *oidc_cmd_oauth_decrypt_shared_keys_set(cmd_parms *cmd, void *ptr, const char *arg);
+apr_hash_t *oidc_cfg_oauth_decrypt_shared_keys_get(const oidc_cfg_t *cfg);
+
+/* OIDCOAuthVerifyCertFiles */
+const char *oidc_cmd_oauth_verify_public_keys_set(cmd_parms *cmd, void *ptr, const char *arg);
+const apr_array_header_t *oidc_cfg_oauth_verify_public_keys_get(const oidc_cfg_t *cfg);
+
+/* OIDCOAuthVerifyAudience */
+const char *oidc_cmd_oauth_verify_aud_values_set(cmd_parms *cmd, void *ptr, const char *arg);
+const apr_array_header_t *oidc_cfg_oauth_verify_aud_values_get(const oidc_cfg_t *cfg);
+
+/* OIDCOAuthVerifyIssuer */
+const char *oidc_cmd_oauth_verify_issuer_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_oauth_verify_issuer_get(const oidc_cfg_t *cfg);
+
+/* OIDCOAuthIntrospectionClientAuthBearerToken */
+const char *oidc_cmd_oauth_introspection_client_auth_bearer_token_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_oauth_introspection_client_auth_bearer_token_get(const oidc_cfg_t *cfg);
+
+/* OIDCOAuthRemoteUserClaim */
+const char *oidc_cmd_oauth_remote_user_claim_set(cmd_parms *cmd, void *ptr, const char *arg1, const char *arg2,
+						 const char *arg3);
+oidc_remote_user_claim_t *oidc_cfg_oauth_remote_user_claim_get(const oidc_cfg_t *cfg);
+const char *oidc_cfg_oauth_remote_user_claim_name_get(const oidc_cfg_t *cfg);
+
+/* OIDCOAuthTokenExpiryClaim: the name of the claim, its format and whether it is required */
+const char *oidc_cmd_oauth_token_expiry_claim_set(cmd_parms *cmd, void *ptr, const char *arg1, const char *arg2,
+						  const char *arg3);
+const char *oidc_cfg_oauth_introspection_token_expiry_claim_name_get(const oidc_cfg_t *cfg);
+oidc_oauth_introspection_token_expiry_claim_format_t
+oidc_cfg_oauth_introspection_token_expiry_claim_format_get(const oidc_cfg_t *cfg);
+oidc_oauth_introspection_token_expiry_claim_required_t
+oidc_cfg_oauth_introspection_token_expiry_claim_required_get(const oidc_cfg_t *cfg);
 
 typedef struct oidc_oauth_t oidc_oauth_t;
 

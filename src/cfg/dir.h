@@ -99,59 +99,111 @@ typedef enum {
 	OIDC_UNAUTZ_RETURN302 = 4
 } oidc_unautz_action_t;
 
-/* Generate per-directory directive-handler and request-aware getter declarations. */
+/*
+ * The directives that can be set for a directory or location: for each the handler that
+ * cfg/cmds.c puts in the command table (oidc_cmd_dir_<member>_set) and the getter of its value
+ * for the directory of a request (oidc_cfg_dir_<member>_get). The bodies of most getters are
+ * generated in dir.c by a line that starts with OIDC_CFG_DIR_MEMBER_FUNC and names the member;
+ * where there is a default, it is the last argument of that line.
+ */
 
-/* declares oidc_cmd_dir_<member>_set, the handler of the directive */
-#define OIDC_CMD_DIR_MEMBER_FUNC_DECL(member, ...)                                                                     \
-	const char *oidc_cmd_dir_##member##_set(cmd_parms *, void *, const char *, ##__VA_ARGS__);
+/* OIDCPassUserInfoAs */
+const char *oidc_cmd_dir_pass_userinfo_as_set(cmd_parms *cmd, void *ptr, const char *arg);
+const apr_array_header_t *oidc_cfg_dir_pass_userinfo_as_get(request_rec *r);
 
-/* declares oidc_cfg_dir_<member>_get, the getter */
-#define OIDC_CFG_DIR_MEMBER_FUNC_GET_DECL(member, type) type oidc_cfg_dir_##member##_get(request_rec *r);
+/* OIDCPassIDTokenAs */
+const char *oidc_cmd_dir_pass_idtoken_as_set(cmd_parms *cmd, void *ptr, const char *arg);
+oidc_pass_idtoken_as_t oidc_cfg_dir_pass_idtoken_as_get(request_rec *r);
 
-#define OIDC_CFG_DIR_MEMBER_FUNCS(member, type, ...)                                                                   \
-	OIDC_CMD_DIR_MEMBER_FUNC_DECL(member, ##__VA_ARGS__)                                                           \
-	OIDC_CFG_DIR_MEMBER_FUNC_GET_DECL(member, type)
+/* OIDCPassClaimsAs: where the claims are passed in, and how their values are encoded */
+const char *oidc_cmd_dir_pass_claims_as_set(cmd_parms *cmd, void *ptr, const char *arg1, const char *arg2);
+oidc_appinfo_pass_in_t oidc_cfg_dir_pass_info_in_get(request_rec *r);
+oidc_appinfo_encoding_t oidc_cfg_dir_pass_info_encoding_get(request_rec *r);
 
-OIDC_CFG_DIR_MEMBER_FUNCS(pass_userinfo_as, const apr_array_header_t *)
-OIDC_CFG_DIR_MEMBER_FUNCS(accept_oauth_token_in, int)
-OIDC_CFG_DIR_MEMBER_FUNCS(preserve_post, int)
-OIDC_CFG_DIR_MEMBER_FUNCS(pass_claims_as, int, const char *)
-OIDC_CFG_DIR_MEMBER_FUNCS(unauth_action, oidc_unauth_action_t, const char *)
-OIDC_CFG_DIR_MEMBER_FUNCS(path_scope, const char *)
-OIDC_CFG_DIR_MEMBER_FUNCS(path_auth_request_params, const char *)
-OIDC_CFG_DIR_MEMBER_FUNCS(authn_header, const char *)
-OIDC_CFG_DIR_MEMBER_FUNCS(cookie_path, const char *)
-OIDC_CFG_DIR_MEMBER_FUNCS(cookie, const char *)
-OIDC_CFG_DIR_MEMBER_FUNCS(pass_cookies, const apr_array_header_t *)
-OIDC_CFG_DIR_MEMBER_FUNCS(strip_cookies, const apr_array_header_t *)
-OIDC_CFG_DIR_MEMBER_FUNCS(token_introspection_interval, int)
-OIDC_CFG_DIR_MEMBER_FUNCS(pass_access_token, apr_byte_t)
-OIDC_CFG_DIR_MEMBER_FUNCS(pass_refresh_token, apr_byte_t)
-OIDC_CFG_DIR_MEMBER_FUNCS(discover_url, const char *)
-OIDC_CFG_DIR_MEMBER_FUNCS(state_cookie_prefix, const char *)
-OIDC_CFG_DIR_MEMBER_FUNCS(pass_idtoken_as, oidc_pass_idtoken_as_t)
+/* OIDCPassAccessToken */
+const char *oidc_cmd_dir_pass_access_token_set(cmd_parms *cmd, void *ptr, const char *arg);
+apr_byte_t oidc_cfg_dir_pass_access_token_get(request_rec *r);
 
-// 2 args
-OIDC_CFG_DIR_MEMBER_FUNCS(unautz_action, oidc_unautz_action_t, const char *)
-OIDC_CFG_DIR_MEMBER_FUNCS(refresh_access_token_before_expiry, int, const char *)
-OIDC_CFG_DIR_MEMBER_FUNCS(refresh_access_token_interval, int, const char *)
+/* OIDCPassRefreshToken */
+const char *oidc_cmd_dir_pass_refresh_token_set(cmd_parms *cmd, void *ptr, const char *arg);
+apr_byte_t oidc_cfg_dir_pass_refresh_token_get(request_rec *r);
 
-// ifdefs
-#ifdef USE_LIBJQ
-OIDC_CFG_DIR_MEMBER_FUNCS(userinfo_claims_expr, const char *)
-#endif
-
-// getters only
-OIDC_CFG_DIR_MEMBER_FUNC_GET_DECL(action_on_error_refresh, oidc_on_error_action_t)
-OIDC_CFG_DIR_MEMBER_FUNC_GET_DECL(pass_info_in, oidc_appinfo_pass_in_t)
-OIDC_CFG_DIR_MEMBER_FUNC_GET_DECL(pass_info_encoding, oidc_appinfo_encoding_t)
-OIDC_CFG_DIR_MEMBER_FUNC_GET_DECL(oauth_accept_token_in, oidc_oauth_accept_token_in_t)
-OIDC_CFG_DIR_MEMBER_FUNC_GET_DECL(unauthz_arg, const char *)
-
-// specials (names written out in full)
+/* OIDCOAuthAcceptTokenAs: the places a token is accepted in, a bitmask, and the options of a place */
+const char *oidc_cmd_dir_accept_oauth_token_in_set(cmd_parms *cmd, void *ptr, const char *arg);
+oidc_oauth_accept_token_in_t oidc_cfg_dir_oauth_accept_token_in_get(request_rec *r);
 const char *oidc_cfg_dir_accept_token_in_option_get(request_rec *r, const char *key);
-apr_byte_t oidc_cfg_dir_unauth_expr_is_set(request_rec *r);
 const char *oidc_cfg_dir_accept_oauth_token_in2str(apr_pool_t *pool, oidc_oauth_accept_token_in_t v);
+
+/* OIDCOAuthTokenIntrospectionInterval */
+const char *oidc_cmd_dir_token_introspection_interval_set(cmd_parms *cmd, void *ptr, const char *arg);
+int oidc_cfg_dir_token_introspection_interval_get(request_rec *r);
+
+/* OIDCPreservePost */
+const char *oidc_cmd_dir_preserve_post_set(cmd_parms *cmd, void *ptr, const char *arg);
+int oidc_cfg_dir_preserve_post_get(request_rec *r);
+
+/* OIDCUnAuthAction: the action and, optionally, the expression that says when it applies */
+const char *oidc_cmd_dir_unauth_action_set(cmd_parms *cmd, void *ptr, const char *arg1, const char *arg2);
+oidc_unauth_action_t oidc_cfg_dir_unauth_action_get(request_rec *r);
+apr_byte_t oidc_cfg_dir_unauth_expr_is_set(request_rec *r);
+
+/* OIDCUnAutzAction: the action and, optionally, its argument */
+const char *oidc_cmd_dir_unautz_action_set(cmd_parms *cmd, void *ptr, const char *arg1, const char *arg2);
+oidc_unautz_action_t oidc_cfg_dir_unautz_action_get(request_rec *r);
+const char *oidc_cfg_dir_unauthz_arg_get(request_rec *r);
+
+/* OIDCPathScope */
+const char *oidc_cmd_dir_path_scope_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_dir_path_scope_get(request_rec *r);
+
+/* OIDCPathAuthRequestParams */
+const char *oidc_cmd_dir_path_auth_request_params_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_dir_path_auth_request_params_get(request_rec *r);
+
+/* OIDCAuthNHeader */
+const char *oidc_cmd_dir_authn_header_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_dir_authn_header_get(request_rec *r);
+
+/* OIDCCookiePath */
+const char *oidc_cmd_dir_cookie_path_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_dir_cookie_path_get(request_rec *r);
+
+/* OIDCCookie */
+const char *oidc_cmd_dir_cookie_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_dir_cookie_get(request_rec *r);
+
+/* OIDCPassCookies */
+const char *oidc_cmd_dir_pass_cookies_set(cmd_parms *cmd, void *ptr, const char *arg);
+const apr_array_header_t *oidc_cfg_dir_pass_cookies_get(request_rec *r);
+
+/* OIDCStripCookies */
+const char *oidc_cmd_dir_strip_cookies_set(cmd_parms *cmd, void *ptr, const char *arg);
+const apr_array_header_t *oidc_cfg_dir_strip_cookies_get(request_rec *r);
+
+/* OIDCStateCookiePrefix */
+const char *oidc_cmd_dir_state_cookie_prefix_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_dir_state_cookie_prefix_get(request_rec *r);
+
+/* OIDCDiscoverURL */
+const char *oidc_cmd_dir_discover_url_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_dir_discover_url_get(request_rec *r);
+
+/* OIDCRefreshAccessTokenBeforeExpiry: the interval and, optionally, what to do when the refresh fails */
+const char *oidc_cmd_dir_refresh_access_token_before_expiry_set(cmd_parms *cmd, void *ptr, const char *arg1,
+								const char *arg2);
+int oidc_cfg_dir_refresh_access_token_before_expiry_get(request_rec *r);
+oidc_on_error_action_t oidc_cfg_dir_action_on_error_refresh_get(request_rec *r);
+
+/* OIDCRefreshAccessTokenInterval: the interval and, optionally, what to do when the refresh fails */
+const char *oidc_cmd_dir_refresh_access_token_interval_set(cmd_parms *cmd, void *ptr, const char *arg1,
+							   const char *arg2);
+int oidc_cfg_dir_refresh_access_token_interval_get(request_rec *r);
+
+/* OIDCUserInfoClaimsExpr: only in a build with jq */
+#ifdef USE_LIBJQ
+const char *oidc_cmd_dir_userinfo_claims_expr_set(cmd_parms *cmd, void *ptr, const char *arg);
+const char *oidc_cfg_dir_userinfo_claims_expr_get(request_rec *r);
+#endif
 
 typedef struct oidc_dir_cfg_t oidc_dir_cfg_t;
 
