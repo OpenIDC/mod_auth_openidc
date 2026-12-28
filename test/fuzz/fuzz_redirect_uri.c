@@ -41,7 +41,7 @@
 #include "util.h"             /* test fixture */
 #include "cfg/cfg_int.h"      /* oidc_cfg_t members, for the HTTP retry counts */
 #include "cfg/provider.h"     /* oidc_cfg_provider_client_secret_set */
-#include "handle/handle.h"    /* oidc_content_handler */
+#include "handle/handle.h"    /* oidc_redirect_uri_request, oidc_content_handler */
 #include "util/url.h"        /* oidc_util_url_cur_host */
 /* clang-format on */
 
@@ -50,9 +50,6 @@
 #include <apr_tables.h>
 #include <apr_time.h>
 #include <string.h>
-
-/* the top-level dispatch entry lives in mod_auth_openidc.c and has no public header */
-extern int oidc_redirect_uri_request(request_rec *r, oidc_cfg_t *cfg, oidc_session_t *session);
 
 /* a host that the fixture does not serve */
 #define FUZZ_OTHER_HOST "other.example.com"
