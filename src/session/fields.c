@@ -88,230 +88,231 @@
 /*
  * retrieve an integer from the session state
  */
-static inline int oidc_session_get_int(request_rec *r, const oidc_session_t *z, const char *key, int def_val) {
+static inline int oidc_session_get_int(request_rec *r, const oidc_session_t *session, const char *key, int def_val) {
 	int v;
-	oidc_json_object_get_int(z->state, key, &v, def_val);
+	oidc_json_object_get_int(session->state, key, &v, def_val);
 	return v;
 }
 
 /*
  * helper functions
  */
-static const char *oidc_session_get_key2string(request_rec *r, const oidc_session_t *z, const char *key) {
+static const char *oidc_session_get_key2string(request_rec *r, const oidc_session_t *session, const char *key) {
 	char *s_value = NULL;
-	oidc_session_get(r, z, key, &s_value);
+	oidc_session_get(r, session, key, &s_value);
 	return s_value;
 }
 
-void oidc_session_set_userinfo_jwt(request_rec *r, oidc_session_t *z, const char *s_userinfo_jwt) {
-	oidc_session_set(r, z, OIDC_SESSION_KEY_USERINFO_JWT, s_userinfo_jwt);
+void oidc_session_set_userinfo_jwt(request_rec *r, oidc_session_t *session, const char *s_userinfo_jwt) {
+	oidc_session_set(r, session, OIDC_SESSION_KEY_USERINFO_JWT, s_userinfo_jwt);
 }
 
-const char *oidc_session_get_userinfo_jwt(request_rec *r, const oidc_session_t *z) {
-	return oidc_session_get_key2string(r, z, OIDC_SESSION_KEY_USERINFO_JWT);
+const char *oidc_session_get_userinfo_jwt(request_rec *r, const oidc_session_t *session) {
+	return oidc_session_get_key2string(r, session, OIDC_SESSION_KEY_USERINFO_JWT);
 }
 
 /*
  * compact serialized id_token
  */
-void oidc_session_set_idtoken(request_rec *r, oidc_session_t *z, const char *s_id_token) {
+void oidc_session_set_idtoken(request_rec *r, oidc_session_t *session, const char *s_id_token) {
 	oidc_debug(r, "storing id_token in the session");
-	oidc_session_set(r, z, OIDC_SESSION_KEY_IDTOKEN, s_id_token);
+	oidc_session_set(r, session, OIDC_SESSION_KEY_IDTOKEN, s_id_token);
 }
 
-const char *oidc_session_get_idtoken(request_rec *r, const oidc_session_t *z) {
-	return oidc_session_get_key2string(r, z, OIDC_SESSION_KEY_IDTOKEN);
+const char *oidc_session_get_idtoken(request_rec *r, const oidc_session_t *session) {
+	return oidc_session_get_key2string(r, session, OIDC_SESSION_KEY_IDTOKEN);
 }
 
 /*
  * access token
  */
-void oidc_session_set_access_token(request_rec *r, oidc_session_t *z, const char *access_token) {
-	oidc_session_set(r, z, OIDC_SESSION_KEY_ACCESSTOKEN, access_token);
+void oidc_session_set_access_token(request_rec *r, oidc_session_t *session, const char *access_token) {
+	oidc_session_set(r, session, OIDC_SESSION_KEY_ACCESSTOKEN, access_token);
 }
 
-const char *oidc_session_get_access_token(request_rec *r, const oidc_session_t *z) {
-	return oidc_session_get_key2string(r, z, OIDC_SESSION_KEY_ACCESSTOKEN);
+const char *oidc_session_get_access_token(request_rec *r, const oidc_session_t *session) {
+	return oidc_session_get_key2string(r, session, OIDC_SESSION_KEY_ACCESSTOKEN);
 }
 
 /*
  * access token type
  */
-void oidc_session_set_access_token_type(request_rec *r, oidc_session_t *z, const char *token_type) {
-	oidc_session_set(r, z, OIDC_SESSION_KEY_ACCESSTOKEN_TYPE, token_type);
+void oidc_session_set_access_token_type(request_rec *r, oidc_session_t *session, const char *token_type) {
+	oidc_session_set(r, session, OIDC_SESSION_KEY_ACCESSTOKEN_TYPE, token_type);
 }
 
-const char *oidc_session_get_access_token_type(request_rec *r, const oidc_session_t *z) {
-	return oidc_session_get_key2string(r, z, OIDC_SESSION_KEY_ACCESSTOKEN_TYPE);
+const char *oidc_session_get_access_token_type(request_rec *r, const oidc_session_t *session) {
+	return oidc_session_get_key2string(r, session, OIDC_SESSION_KEY_ACCESSTOKEN_TYPE);
 }
 
 /*
  * access token expires
  */
-void oidc_session_set_access_token_expires(request_rec *r, oidc_session_t *z, const int expires_in) {
+void oidc_session_set_access_token_expires(request_rec *r, oidc_session_t *session, const int expires_in) {
 	if (expires_in > -1) {
 		oidc_debug(r, "storing access token expires_in in the session: %d", expires_in);
-		oidc_session_set_timestamp(r, z, OIDC_SESSION_KEY_ACCESSTOKEN_EXPIRES,
+		oidc_session_set_timestamp(r, session, OIDC_SESSION_KEY_ACCESSTOKEN_EXPIRES,
 					   apr_time_now() + apr_time_from_sec(expires_in));
 	}
 }
 
-apr_time_t oidc_session_get_access_token_expires(request_rec *r, const oidc_session_t *z) {
-	return oidc_session_get_key2timestamp(r, z, OIDC_SESSION_KEY_ACCESSTOKEN_EXPIRES);
+apr_time_t oidc_session_get_access_token_expires(request_rec *r, const oidc_session_t *session) {
+	return oidc_session_get_key2timestamp(r, session, OIDC_SESSION_KEY_ACCESSTOKEN_EXPIRES);
 }
 
-const char *oidc_session_get_access_token_expires2str(request_rec *r, const oidc_session_t *z) {
-	apr_time_t expires = oidc_session_get_access_token_expires(r, z);
+const char *oidc_session_get_access_token_expires2str(request_rec *r, const oidc_session_t *session) {
+	apr_time_t expires = oidc_session_get_access_token_expires(r, session);
 	return (expires > -1) ? apr_psprintf(r->pool, "%" APR_TIME_T_FMT, apr_time_sec(expires)) : NULL;
 }
 
 /*
  * refresh token
  */
-void oidc_session_set_refresh_token(request_rec *r, oidc_session_t *z, const char *refresh_token) {
-	oidc_session_set(r, z, OIDC_SESSION_KEY_REFRESH_TOKEN, refresh_token);
+void oidc_session_set_refresh_token(request_rec *r, oidc_session_t *session, const char *refresh_token) {
+	oidc_session_set(r, session, OIDC_SESSION_KEY_REFRESH_TOKEN, refresh_token);
 }
 
-const char *oidc_session_get_refresh_token(request_rec *r, const oidc_session_t *z) {
-	return oidc_session_get_key2string(r, z, OIDC_SESSION_KEY_REFRESH_TOKEN);
+const char *oidc_session_get_refresh_token(request_rec *r, const oidc_session_t *session) {
+	return oidc_session_get_key2string(r, session, OIDC_SESSION_KEY_REFRESH_TOKEN);
 }
 
 /*
  * session expires
  */
-void oidc_session_set_session_expires(request_rec *r, oidc_session_t *z, const apr_time_t expires) {
-	oidc_session_set_timestamp(r, z, OIDC_SESSION_KEY_SESSION_EXPIRES, expires);
+void oidc_session_set_session_expires(request_rec *r, oidc_session_t *session, const apr_time_t expires) {
+	oidc_session_set_timestamp(r, session, OIDC_SESSION_KEY_SESSION_EXPIRES, expires);
 }
 
-apr_time_t oidc_session_get_session_expires(request_rec *r, const oidc_session_t *z) {
-	return oidc_session_get_key2timestamp(r, z, OIDC_SESSION_KEY_SESSION_EXPIRES);
+apr_time_t oidc_session_get_session_expires(request_rec *r, const oidc_session_t *session) {
+	return oidc_session_get_key2timestamp(r, session, OIDC_SESSION_KEY_SESSION_EXPIRES);
 }
 
 /*
  * cookie domain
  */
-void oidc_session_set_cookie_domain(request_rec *r, oidc_session_t *z, const char *cookie_domain) {
-	oidc_session_set(r, z, OIDC_SESSION_KEY_COOKIE_DOMAIN, cookie_domain);
+void oidc_session_set_cookie_domain(request_rec *r, oidc_session_t *session, const char *cookie_domain) {
+	oidc_session_set(r, session, OIDC_SESSION_KEY_COOKIE_DOMAIN, cookie_domain);
 }
 
-const char *oidc_session_get_cookie_domain(request_rec *r, const oidc_session_t *z) {
-	return oidc_session_get_key2string(r, z, OIDC_SESSION_KEY_COOKIE_DOMAIN);
+const char *oidc_session_get_cookie_domain(request_rec *r, const oidc_session_t *session) {
+	return oidc_session_get_key2string(r, session, OIDC_SESSION_KEY_COOKIE_DOMAIN);
 }
 
 /*
  * userinfo last refresh
  */
 
-void oidc_session_set_userinfo_refresh_interval(request_rec *r, oidc_session_t *z, const int interval) {
-	oidc_session_set_int(r, z, OIDC_SESSION_KEY_USERINFO_REFRESH_INTERVAL, interval);
+void oidc_session_set_userinfo_refresh_interval(request_rec *r, oidc_session_t *session, const int interval) {
+	oidc_session_set_int(r, session, OIDC_SESSION_KEY_USERINFO_REFRESH_INTERVAL, interval);
 }
 
-int oidc_session_get_userinfo_refresh_interval(request_rec *r, const oidc_session_t *z) {
-	return oidc_session_get_int(r, z, OIDC_SESSION_KEY_USERINFO_REFRESH_INTERVAL, -1);
+int oidc_session_get_userinfo_refresh_interval(request_rec *r, const oidc_session_t *session) {
+	return oidc_session_get_int(r, session, OIDC_SESSION_KEY_USERINFO_REFRESH_INTERVAL, -1);
 }
 
-void oidc_session_reset_userinfo_last_refresh(request_rec *r, oidc_session_t *z) {
-	oidc_session_set_timestamp(r, z, OIDC_SESSION_KEY_USERINFO_LAST_REFRESH, apr_time_now());
+void oidc_session_reset_userinfo_last_refresh(request_rec *r, oidc_session_t *session) {
+	oidc_session_set_timestamp(r, session, OIDC_SESSION_KEY_USERINFO_LAST_REFRESH, apr_time_now());
 }
 
-apr_time_t oidc_session_get_userinfo_last_refresh(request_rec *r, const oidc_session_t *z) {
-	return oidc_session_get_key2timestamp(r, z, OIDC_SESSION_KEY_USERINFO_LAST_REFRESH);
+apr_time_t oidc_session_get_userinfo_last_refresh(request_rec *r, const oidc_session_t *session) {
+	return oidc_session_get_key2timestamp(r, session, OIDC_SESSION_KEY_USERINFO_LAST_REFRESH);
 }
 
 /*
  * access_token last refresh
  */
-void oidc_session_set_access_token_last_refresh(request_rec *r, oidc_session_t *z, apr_time_t ts) {
-	oidc_session_set_timestamp(r, z, OIDC_SESSION_KEY_ACCESS_TOKEN_LAST_REFRESH, ts);
+void oidc_session_set_access_token_last_refresh(request_rec *r, oidc_session_t *session, apr_time_t ts) {
+	oidc_session_set_timestamp(r, session, OIDC_SESSION_KEY_ACCESS_TOKEN_LAST_REFRESH, ts);
 }
 
-apr_time_t oidc_session_get_access_token_last_refresh(request_rec *r, const oidc_session_t *z) {
-	return oidc_session_get_key2timestamp(r, z, OIDC_SESSION_KEY_ACCESS_TOKEN_LAST_REFRESH);
+apr_time_t oidc_session_get_access_token_last_refresh(request_rec *r, const oidc_session_t *session) {
+	return oidc_session_get_key2timestamp(r, session, OIDC_SESSION_KEY_ACCESS_TOKEN_LAST_REFRESH);
 }
 
 /*
  * request state
  */
-void oidc_session_set_request_state(request_rec *r, oidc_session_t *z, const char *request_state) {
-	oidc_session_set(r, z, OIDC_SESSION_KEY_REQUEST_STATE, request_state);
+void oidc_session_set_request_state(request_rec *r, oidc_session_t *session, const char *request_state) {
+	oidc_session_set(r, session, OIDC_SESSION_KEY_REQUEST_STATE, request_state);
 }
 
-const char *oidc_session_get_request_state(request_rec *r, const oidc_session_t *z) {
-	return oidc_session_get_key2string(r, z, OIDC_SESSION_KEY_REQUEST_STATE);
+const char *oidc_session_get_request_state(request_rec *r, const oidc_session_t *session) {
+	return oidc_session_get_key2string(r, session, OIDC_SESSION_KEY_REQUEST_STATE);
 }
 
 /*
  * original url
  */
-void oidc_session_set_original_url(request_rec *r, oidc_session_t *z, const char *original_url) {
-	oidc_session_set(r, z, OIDC_SESSION_KEY_ORIGINAL_URL, original_url);
+void oidc_session_set_original_url(request_rec *r, oidc_session_t *session, const char *original_url) {
+	oidc_session_set(r, session, OIDC_SESSION_KEY_ORIGINAL_URL, original_url);
 }
 
-const char *oidc_session_get_original_url(request_rec *r, const oidc_session_t *z) {
-	return oidc_session_get_key2string(r, z, OIDC_SESSION_KEY_ORIGINAL_URL);
+const char *oidc_session_get_original_url(request_rec *r, const oidc_session_t *session) {
+	return oidc_session_get_key2string(r, session, OIDC_SESSION_KEY_ORIGINAL_URL);
 }
 
 /*
  * session state
  */
-void oidc_session_set_session_state(request_rec *r, oidc_session_t *z, const char *session_state) {
-	oidc_session_set(r, z, OIDC_SESSION_KEY_SESSION_STATE, session_state);
+void oidc_session_set_session_state(request_rec *r, oidc_session_t *session, const char *session_state) {
+	oidc_session_set(r, session, OIDC_SESSION_KEY_SESSION_STATE, session_state);
 }
 
-const char *oidc_session_get_session_state(request_rec *r, const oidc_session_t *z) {
-	return oidc_session_get_key2string(r, z, OIDC_SESSION_KEY_SESSION_STATE);
+const char *oidc_session_get_session_state(request_rec *r, const oidc_session_t *session) {
+	return oidc_session_get_key2string(r, session, OIDC_SESSION_KEY_SESSION_STATE);
 }
 
 /*
  * issuer
  */
-void oidc_session_set_issuer(request_rec *r, oidc_session_t *z, const char *issuer) {
-	oidc_session_set(r, z, OIDC_SESSION_KEY_ISSUER, issuer);
+void oidc_session_set_issuer(request_rec *r, oidc_session_t *session, const char *issuer) {
+	oidc_session_set(r, session, OIDC_SESSION_KEY_ISSUER, issuer);
 }
 
-const char *oidc_session_get_issuer(request_rec *r, const oidc_session_t *z) {
-	return oidc_session_get_key2string(r, z, OIDC_SESSION_KEY_ISSUER);
+const char *oidc_session_get_issuer(request_rec *r, const oidc_session_t *session) {
+	return oidc_session_get_key2string(r, session, OIDC_SESSION_KEY_ISSUER);
 }
 
 /*
  * new session
  */
-void oidc_session_set_session_new(request_rec *r, oidc_session_t *z, const int is_new) {
-	if (z->state == NULL)
-		z->state = oidc_json_object();
+void oidc_session_set_session_new(request_rec *r, oidc_session_t *session, const int is_new) {
+	if (session->state == NULL)
+		session->state = oidc_json_object();
 	if (is_new)
-		oidc_json_object_set_new(z->state, OIDC_SESSION_KEY_SESSION_IS_NEW, oidc_json_integer(1));
+		oidc_json_object_set_new(session->state, OIDC_SESSION_KEY_SESSION_IS_NEW, oidc_json_integer(1));
 	else
-		oidc_json_object_del(z->state, OIDC_SESSION_KEY_SESSION_IS_NEW);
+		oidc_json_object_del(session->state, OIDC_SESSION_KEY_SESSION_IS_NEW);
 }
 
-int oidc_session_get_session_new(request_rec *r, const oidc_session_t *z) {
-	return oidc_session_get_int(r, z, OIDC_SESSION_KEY_SESSION_IS_NEW, 0);
+int oidc_session_get_session_new(request_rec *r, const oidc_session_t *session) {
+	return oidc_session_get_int(r, session, OIDC_SESSION_KEY_SESSION_IS_NEW, 0);
 }
 
 /*
  * scope
  */
-void oidc_session_set_scope(request_rec *r, oidc_session_t *z, const char *scope) {
-	oidc_session_set(r, z, OIDC_SESSION_KEY_SCOPE, scope);
+void oidc_session_set_scope(request_rec *r, oidc_session_t *session, const char *scope) {
+	oidc_session_set(r, session, OIDC_SESSION_KEY_SCOPE, scope);
 }
 
-const char *oidc_session_get_scope(request_rec *r, const oidc_session_t *z) {
-	return oidc_session_get_key2string(r, z, OIDC_SESSION_KEY_SCOPE);
+const char *oidc_session_get_scope(request_rec *r, const oidc_session_t *session) {
+	return oidc_session_get_key2string(r, session, OIDC_SESSION_KEY_SCOPE);
 }
 
-void oidc_session_set_path_auth_request_params(request_rec *r, oidc_session_t *z, const char *auth_request_params) {
-	oidc_session_set(r, z, OIDC_SESSION_KEY_PATH_AUTH_REQUEST_PARAMS, auth_request_params);
+void oidc_session_set_path_auth_request_params(request_rec *r, oidc_session_t *session,
+					       const char *auth_request_params) {
+	oidc_session_set(r, session, OIDC_SESSION_KEY_PATH_AUTH_REQUEST_PARAMS, auth_request_params);
 }
 
-const char *oidc_session_get_path_auth_request_params(request_rec *r, const oidc_session_t *z) {
-	return oidc_session_get_key2string(r, z, OIDC_SESSION_KEY_PATH_AUTH_REQUEST_PARAMS);
+const char *oidc_session_get_path_auth_request_params(request_rec *r, const oidc_session_t *session) {
+	return oidc_session_get_key2string(r, session, OIDC_SESSION_KEY_PATH_AUTH_REQUEST_PARAMS);
 }
 
-void oidc_session_set_path_scope(request_rec *r, oidc_session_t *z, const char *path_scope) {
-	oidc_session_set(r, z, OIDC_SESSION_KEY_PATH_SCOPE, path_scope);
+void oidc_session_set_path_scope(request_rec *r, oidc_session_t *session, const char *path_scope) {
+	oidc_session_set(r, session, OIDC_SESSION_KEY_PATH_SCOPE, path_scope);
 }
 
-const char *oidc_session_get_path_scope(request_rec *r, const oidc_session_t *z) {
-	return oidc_session_get_key2string(r, z, OIDC_SESSION_KEY_PATH_SCOPE);
+const char *oidc_session_get_path_scope(request_rec *r, const oidc_session_t *session) {
+	return oidc_session_get_key2string(r, session, OIDC_SESSION_KEY_PATH_SCOPE);
 }

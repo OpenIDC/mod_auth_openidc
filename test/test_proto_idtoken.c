@@ -140,8 +140,8 @@ START_TEST(test_proto_validate_nonce) {
 	 * validation below is the replay */
 	oidc_cache_set_nonce(r, nonce, NULL, 0);
 
-	ck_assert_int_eq(oidc_proto_idtoken_validate_nonce(r, oidc_cfg_provider_get(c), nonce, jwt), TRUE);
-	ck_assert_int_eq(oidc_proto_idtoken_validate_nonce(r, oidc_cfg_provider_get(c), nonce, jwt), FALSE);
+	ck_assert_int_eq(oidc_proto_idtoken_validate_nonce(r, oidc_cfg_provider_get(cfg), nonce, jwt), TRUE);
+	ck_assert_int_eq(oidc_proto_idtoken_validate_nonce(r, oidc_cfg_provider_get(cfg), nonce, jwt), FALSE);
 	oidc_jose_jwt_destroy(jwt);
 }
 END_TEST
@@ -164,21 +164,21 @@ static oidc_cache_t e2e_replay_cache = {"replay-failure",     1,   NULL, NULL, e
 /* nonce replay detection fails OPEN: a cache read or write error is logged but must not break a
  * login whose nonce is otherwise valid (the deliberate availability-over-strictness choice) */
 START_TEST(test_proto_validate_nonce_cache_errors_fail_open) {
-	oidc_cache_t *old_impl = (oidc_cache_t *)c->cache.impl;
+	oidc_cache_t *old_impl = (oidc_cache_t *)cfg->cache.impl;
 	oidc_jwt_t *jwt = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
 
 	oidc_json_object_set_new(jwt->payload.value.json, OIDC_CLAIM_NONCE, oidc_json_string("cache-error-nonce"));
-	c->cache.impl = &e2e_replay_cache;
+	cfg->cache.impl = &e2e_replay_cache;
 
 	e2e_replay_cache_failure_mode = 1;
-	ck_assert_int_eq(oidc_proto_idtoken_validate_nonce(r, oidc_cfg_provider_get(c), "cache-error-nonce", jwt),
+	ck_assert_int_eq(oidc_proto_idtoken_validate_nonce(r, oidc_cfg_provider_get(cfg), "cache-error-nonce", jwt),
 			 TRUE);
 
 	e2e_replay_cache_failure_mode = 2;
-	ck_assert_int_eq(oidc_proto_idtoken_validate_nonce(r, oidc_cfg_provider_get(c), "cache-error-nonce", jwt),
+	ck_assert_int_eq(oidc_proto_idtoken_validate_nonce(r, oidc_cfg_provider_get(cfg), "cache-error-nonce", jwt),
 			 TRUE);
 
-	c->cache.impl = old_impl;
+	cfg->cache.impl = old_impl;
 	e2e_replay_cache_failure_mode = 0;
 	oidc_jose_jwt_destroy(jwt);
 }
@@ -261,7 +261,7 @@ START_TEST(test_proto_idtoken_parse_symmetric_encryption_without_debug_logging) 
 		oidc_jose_jwt_destroy(jwe);
 
 		r->server->log.level = APLOG_INFO;
-		apr_byte_t rc = oidc_proto_idtoken_parse(r, c, provider, cser, NULL, &jwt, TRUE);
+		apr_byte_t rc = oidc_proto_idtoken_parse(r, cfg, provider, cser, NULL, &jwt, TRUE);
 		r->server->log.level = level;
 
 		ck_assert_msg(rc == TRUE, "%s encrypted id_token was not accepted without debug logging", algs[i]);
@@ -281,7 +281,7 @@ START_TEST(test_proto_idtoken_parse_alg_none) {
 	 * algorithm has been pinned: OpenID Connect Core 1.0 section 3.1.3.7 item 6 lets the TLS server
 	 * validation stand in for the signature check */
 	s = proto_unsigned_idtoken(r, "alice", NULL);
-	ck_assert_int_eq(oidc_proto_idtoken_parse(r, c, provider, s, NULL, &jwt, TRUE), TRUE);
+	ck_assert_int_eq(oidc_proto_idtoken_parse(r, cfg, provider, s, NULL, &jwt, TRUE), TRUE);
 	ck_assert_ptr_nonnull(jwt);
 	ck_assert_str_eq(jwt->payload.sub, "alice");
 	oidc_jose_jwt_destroy(jwt);
@@ -291,7 +291,7 @@ START_TEST(test_proto_idtoken_parse_alg_none) {
 	 * states that this OP issues unsigned id_tokens rather than demanding a signature */
 	ck_assert_ptr_null(oidc_cfg_provider_id_token_signed_response_alg_set(r->pool, provider, "none"));
 	s = proto_unsigned_idtoken(r, "alice", NULL);
-	ck_assert_int_eq(oidc_proto_idtoken_parse(r, c, provider, s, NULL, &jwt, TRUE), TRUE);
+	ck_assert_int_eq(oidc_proto_idtoken_parse(r, cfg, provider, s, NULL, &jwt, TRUE), TRUE);
 	ck_assert_ptr_nonnull(jwt);
 	ck_assert_str_eq(jwt->payload.sub, "alice");
 	oidc_jose_jwt_destroy(jwt);
@@ -300,14 +300,14 @@ START_TEST(test_proto_idtoken_parse_alg_none) {
 	/* a pinned algorithm other than "none" overrides the exception: the unsigned token is rejected */
 	ck_assert_ptr_null(oidc_cfg_provider_id_token_signed_response_alg_set(r->pool, provider, "RS256"));
 	s = proto_unsigned_idtoken(r, "alice", NULL);
-	ck_assert_int_eq(oidc_proto_idtoken_parse(r, c, provider, s, NULL, &jwt, TRUE), FALSE);
+	ck_assert_int_eq(oidc_proto_idtoken_parse(r, cfg, provider, s, NULL, &jwt, TRUE), FALSE);
 	ck_assert_ptr_null(jwt);
 
 	/* the exception is back-channel only: an unsigned id_token delivered through the front channel
 	 * (implicit/hybrid) is rejected even with "none" pinned */
 	ck_assert_ptr_null(oidc_cfg_provider_id_token_signed_response_alg_set(r->pool, provider, "none"));
 	s = proto_unsigned_idtoken(r, "alice", NULL);
-	ck_assert_int_eq(oidc_proto_idtoken_parse(r, c, provider, s, NULL, &jwt, FALSE), FALSE);
+	ck_assert_int_eq(oidc_proto_idtoken_parse(r, cfg, provider, s, NULL, &jwt, FALSE), FALSE);
 	ck_assert_ptr_null(jwt);
 }
 END_TEST
@@ -319,32 +319,32 @@ START_TEST(test_proto_idtoken_parse_error_paths) {
 	oidc_cfg_provider_client_secret_set(r->pool, provider, secret);
 
 	/* garbage compact serialization fails the JWT parse */
-	ck_assert_int_eq(oidc_proto_idtoken_parse(r, c, provider, "aaa.bbb.ccc", NULL, &jwt, TRUE), FALSE);
+	ck_assert_int_eq(oidc_proto_idtoken_parse(r, cfg, provider, "aaa.bbb.ccc", NULL, &jwt, TRUE), FALSE);
 	ck_assert_ptr_null(jwt);
 
 	/* a token signed with a different secret fails signature validation */
 	char *s = proto_sign_idtoken_hs256(r, "alice", NULL, "not-the-configured-secret-xxxxxx");
-	ck_assert_int_eq(oidc_proto_idtoken_parse(r, c, provider, s, NULL, &jwt, TRUE), FALSE);
+	ck_assert_int_eq(oidc_proto_idtoken_parse(r, cfg, provider, s, NULL, &jwt, TRUE), FALSE);
 	ck_assert_ptr_null(jwt);
 
 	/* correctly signed but missing the required-by-spec "sub" claim */
 	s = proto_sign_idtoken_hs256(r, NULL, NULL, secret);
-	ck_assert_int_eq(oidc_proto_idtoken_parse(r, c, provider, s, NULL, &jwt, TRUE), FALSE);
+	ck_assert_int_eq(oidc_proto_idtoken_parse(r, cfg, provider, s, NULL, &jwt, TRUE), FALSE);
 	ck_assert_ptr_null(jwt);
 
 	/* the nonce in the token does not match the one from the browser state */
 	s = proto_sign_idtoken_hs256(r, "alice", "other-nonce", secret);
-	ck_assert_int_eq(oidc_proto_idtoken_parse(r, c, provider, s, "expected-nonce", &jwt, TRUE), FALSE);
+	ck_assert_int_eq(oidc_proto_idtoken_parse(r, cfg, provider, s, "expected-nonce", &jwt, TRUE), FALSE);
 	ck_assert_ptr_null(jwt);
 
 	/* no nonce claim at all while one is expected */
 	s = proto_sign_idtoken_hs256(r, "alice", NULL, secret);
-	ck_assert_int_eq(oidc_proto_idtoken_parse(r, c, provider, s, "expected-nonce-2", &jwt, TRUE), FALSE);
+	ck_assert_int_eq(oidc_proto_idtoken_parse(r, cfg, provider, s, "expected-nonce-2", &jwt, TRUE), FALSE);
 	ck_assert_ptr_null(jwt);
 
 	/* a fully valid token parses and validates */
 	s = proto_sign_idtoken_hs256(r, "alice", "good-nonce", secret);
-	ck_assert_int_eq(oidc_proto_idtoken_parse(r, c, provider, s, "good-nonce", &jwt, TRUE), TRUE);
+	ck_assert_int_eq(oidc_proto_idtoken_parse(r, cfg, provider, s, "good-nonce", &jwt, TRUE), TRUE);
 	ck_assert_ptr_nonnull(jwt);
 	ck_assert_str_eq(jwt->payload.sub, "alice");
 	oidc_jose_jwt_destroy(jwt);
@@ -378,7 +378,7 @@ START_TEST(test_proto_idtoken_parse_claims) {
 	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
 		const char *s = proto_sign_idtoken_claims_hs256(r, secret, cases[i].iss ? cases[i].iss : iss,
 								cases[i].aud, cases[i].iat, cases[i].exp);
-		ck_assert_msg(oidc_proto_idtoken_parse(r, c, provider, s, NULL, &jwt, TRUE) == cases[i].valid,
+		ck_assert_msg(oidc_proto_idtoken_parse(r, cfg, provider, s, NULL, &jwt, TRUE) == cases[i].valid,
 			      "an id_token %s", cases[i].what);
 		oidc_jose_jwt_destroy(jwt);
 		jwt = NULL;
@@ -387,7 +387,7 @@ START_TEST(test_proto_idtoken_parse_claims) {
 	/* the issuer is not checked with OIDCValidateIssuer Off */
 	ck_assert_ptr_null(oidc_cfg_provider_validate_issuer_set(r->pool, provider, 0));
 	const char *s = proto_sign_idtoken_claims_hs256(r, secret, "https://other.example.com", "client_id", 0, 600);
-	ck_assert_int_eq(oidc_proto_idtoken_parse(r, c, provider, s, NULL, &jwt, TRUE), TRUE);
+	ck_assert_int_eq(oidc_proto_idtoken_parse(r, cfg, provider, s, NULL, &jwt, TRUE), TRUE);
 	oidc_jose_jwt_destroy(jwt);
 }
 END_TEST
@@ -462,7 +462,7 @@ static oidc_jwt_payload_t make_payload(oidc_json_t *claims) {
 START_TEST(test_proto_idtoken_validate_aud_string_match) {
 	oidc_json_t *claims = json_pack("{s:s}", "aud", "client_id");
 	oidc_jwt_payload_t p = make_payload(claims);
-	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, oidc_cfg_provider_get(c), &p), TRUE);
+	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, oidc_cfg_provider_get(cfg), &p), TRUE);
 	oidc_json_decref(claims);
 }
 END_TEST
@@ -470,7 +470,7 @@ END_TEST
 START_TEST(test_proto_idtoken_validate_aud_string_mismatch) {
 	oidc_json_t *claims = json_pack("{s:s}", "aud", "different_client");
 	oidc_jwt_payload_t p = make_payload(claims);
-	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, oidc_cfg_provider_get(c), &p), FALSE);
+	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, oidc_cfg_provider_get(cfg), &p), FALSE);
 	oidc_json_decref(claims);
 }
 END_TEST
@@ -479,7 +479,7 @@ START_TEST(test_proto_idtoken_validate_aud_array_with_client_id) {
 	/* azp is present here so the multi-aud SHOULD warning doesn't fire as a hard error */
 	oidc_json_t *claims = json_pack("{s:[s,s],s:s}", "aud", "other-rp", "client_id", "azp", "client_id");
 	oidc_jwt_payload_t p = make_payload(claims);
-	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, oidc_cfg_provider_get(c), &p), TRUE);
+	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, oidc_cfg_provider_get(cfg), &p), TRUE);
 	oidc_json_decref(claims);
 }
 END_TEST
@@ -487,7 +487,7 @@ END_TEST
 START_TEST(test_proto_idtoken_validate_aud_array_without_client_id) {
 	oidc_json_t *claims = json_pack("{s:[s,s]}", "aud", "other-rp", "yet-another");
 	oidc_jwt_payload_t p = make_payload(claims);
-	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, oidc_cfg_provider_get(c), &p), FALSE);
+	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, oidc_cfg_provider_get(cfg), &p), FALSE);
 	oidc_json_decref(claims);
 }
 END_TEST
@@ -495,7 +495,7 @@ END_TEST
 START_TEST(test_proto_idtoken_validate_aud_missing) {
 	oidc_json_t *claims = json_pack("{s:s}", "sub", "alice");
 	oidc_jwt_payload_t p = make_payload(claims);
-	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, oidc_cfg_provider_get(c), &p), FALSE);
+	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, oidc_cfg_provider_get(cfg), &p), FALSE);
 	oidc_json_decref(claims);
 }
 END_TEST
@@ -503,7 +503,7 @@ END_TEST
 START_TEST(test_proto_idtoken_validate_aud_wrong_type) {
 	oidc_json_t *claims = json_pack("{s:i}", "aud", 42);
 	oidc_jwt_payload_t p = make_payload(claims);
-	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, oidc_cfg_provider_get(c), &p), FALSE);
+	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, oidc_cfg_provider_get(cfg), &p), FALSE);
 	oidc_json_decref(claims);
 }
 END_TEST
@@ -519,52 +519,52 @@ static void set_provider_aud_values(request_rec *r, oidc_provider_t *provider, c
 }
 
 START_TEST(test_proto_idtoken_validate_aud_values_string_special_at) {
-	set_provider_aud_values(r, oidc_cfg_provider_get(c), "@", "https://api.example.com");
+	set_provider_aud_values(r, oidc_cfg_provider_get(cfg), "@", "https://api.example.com");
 	/* a single-valued aud matching the client_id via the "@" special value */
 	oidc_json_t *claims = json_pack("{s:s}", "aud", "client_id");
 	oidc_jwt_payload_t p = make_payload(claims);
-	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, oidc_cfg_provider_get(c), &p), TRUE);
+	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, oidc_cfg_provider_get(cfg), &p), TRUE);
 	oidc_json_decref(claims);
 }
 END_TEST
 
 START_TEST(test_proto_idtoken_validate_aud_values_string_no_match) {
-	set_provider_aud_values(r, oidc_cfg_provider_get(c), "@", "https://api.example.com");
+	set_provider_aud_values(r, oidc_cfg_provider_get(cfg), "@", "https://api.example.com");
 	oidc_json_t *claims = json_pack("{s:s}", "aud", "https://untrusted.example.com");
 	oidc_jwt_payload_t p = make_payload(claims);
-	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, oidc_cfg_provider_get(c), &p), FALSE);
+	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, oidc_cfg_provider_get(cfg), &p), FALSE);
 	oidc_json_decref(claims);
 }
 END_TEST
 
 START_TEST(test_proto_idtoken_validate_aud_values_array_exhaustive_match) {
-	set_provider_aud_values(r, oidc_cfg_provider_get(c), "@", "https://api.example.com");
+	set_provider_aud_values(r, oidc_cfg_provider_get(cfg), "@", "https://api.example.com");
 	/* every configured value present in the aud array and no extra values */
 	oidc_json_t *claims =
 	    json_pack("{s:[s,s],s:s}", "aud", "client_id", "https://api.example.com", "azp", "client_id");
 	oidc_jwt_payload_t p = make_payload(claims);
-	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, oidc_cfg_provider_get(c), &p), TRUE);
+	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, oidc_cfg_provider_get(cfg), &p), TRUE);
 	oidc_json_decref(claims);
 }
 END_TEST
 
 START_TEST(test_proto_idtoken_validate_aud_values_array_missing_configured) {
-	set_provider_aud_values(r, oidc_cfg_provider_get(c), "@", "https://api.example.com");
+	set_provider_aud_values(r, oidc_cfg_provider_get(cfg), "@", "https://api.example.com");
 	/* the configured https://api.example.com value is not present in the aud array */
 	oidc_json_t *claims = json_pack("{s:[s],s:s}", "aud", "client_id", "azp", "client_id");
 	oidc_jwt_payload_t p = make_payload(claims);
-	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, oidc_cfg_provider_get(c), &p), FALSE);
+	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, oidc_cfg_provider_get(cfg), &p), FALSE);
 	oidc_json_decref(claims);
 }
 END_TEST
 
 START_TEST(test_proto_idtoken_validate_aud_values_array_untrusted_extra) {
-	set_provider_aud_values(r, oidc_cfg_provider_get(c), "@", NULL);
+	set_provider_aud_values(r, oidc_cfg_provider_get(cfg), "@", NULL);
 	/* all configured values are present but the aud array carries an unknown extra value */
 	oidc_json_t *claims =
 	    json_pack("{s:[s,s],s:s}", "aud", "client_id", "https://evil.example.com", "azp", "client_id");
 	oidc_jwt_payload_t p = make_payload(claims);
-	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, oidc_cfg_provider_get(c), &p), FALSE);
+	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, oidc_cfg_provider_get(cfg), &p), FALSE);
 	oidc_json_decref(claims);
 }
 END_TEST
@@ -573,7 +573,7 @@ START_TEST(test_proto_idtoken_validate_azp_mismatch) {
 	/* aud is valid (matches client_id), but azp claims a different party */
 	oidc_json_t *claims = json_pack("{s:s,s:s}", "aud", "client_id", "azp", "evil-rp");
 	oidc_jwt_payload_t p = make_payload(claims);
-	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, oidc_cfg_provider_get(c), &p), FALSE);
+	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, oidc_cfg_provider_get(cfg), &p), FALSE);
 	oidc_json_decref(claims);
 }
 END_TEST

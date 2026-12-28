@@ -46,9 +46,9 @@
 #include "session/internal.h"
 #include "util/url.h"
 
-const char *oidc_session_cookie_samesite(const request_rec *r, const oidc_cfg_t *c, oidc_session_save_t first_time) {
+const char *oidc_session_cookie_samesite(const request_rec *r, const oidc_cfg_t *cfg, oidc_session_save_t first_time) {
 	const char *rv = NULL;
-	switch (oidc_cfg_cookie_same_site_session_get(c)) {
+	switch (oidc_cfg_cookie_same_site_session_get(cfg)) {
 	case OIDC_SAMESITE_COOKIE_STRICT:
 		rv = first_time ? OIDC_HTTP_COOKIE_SAMESITE_LAX : OIDC_HTTP_COOKIE_SAMESITE_STRICT;
 		break;
@@ -56,7 +56,7 @@ const char *oidc_session_cookie_samesite(const request_rec *r, const oidc_cfg_t 
 		rv = OIDC_HTTP_COOKIE_SAMESITE_LAX;
 		break;
 	case OIDC_SAMESITE_COOKIE_NONE:
-		rv = OIDC_HTTP_COOKIE_SAMESITE_NONE(c, r);
+		rv = OIDC_HTTP_COOKIE_SAMESITE_NONE(cfg, r);
 		break;
 	case OIDC_SAMESITE_COOKIE_DISABLED:
 		break;
@@ -69,14 +69,14 @@ const char *oidc_session_cookie_samesite(const request_rec *r, const oidc_cfg_t 
 /*
  * load the session from a self-contained client-side cookie
  */
-apr_byte_t oidc_session_cookie_load(request_rec *r, const oidc_cfg_t *c, oidc_session_t *z) {
+apr_byte_t oidc_session_cookie_load(request_rec *r, const oidc_cfg_t *cfg, oidc_session_t *session) {
 	const char *cookieValue =
-	    oidc_http_cookie_chunked_get(r, oidc_cfg_dir_cookie_get(r), oidc_cfg_session_cookie_chunk_size_get(c));
+	    oidc_http_cookie_chunked_get(r, oidc_cfg_dir_cookie_get(r), oidc_cfg_session_cookie_chunk_size_get(cfg));
 
 	if (cookieValue == NULL)
 		return TRUE;
 
-	if (oidc_session_payload_decode(r, c, z, cookieValue, TRUE) == FALSE)
+	if (oidc_session_payload_decode(r, cfg, session, cookieValue, TRUE) == FALSE)
 		return FALSE;
 
 	return TRUE;
@@ -85,17 +85,19 @@ apr_byte_t oidc_session_cookie_load(request_rec *r, const oidc_cfg_t *c, oidc_se
 /*
  * store the session in a self-contained client-side-only cookie storage
  */
-apr_byte_t oidc_session_cookie_save(request_rec *r, const oidc_session_t *z, oidc_session_save_t first_time) {
-	const oidc_cfg_t *c = ap_get_module_config(r->server->module_config, &auth_openidc_module);
+apr_byte_t oidc_session_cookie_save(request_rec *r, const oidc_session_t *session, oidc_session_save_t first_time) {
+	const oidc_cfg_t *cfg = ap_get_module_config(r->server->module_config, &auth_openidc_module);
 	char *cookieValue = "";
-	if ((z->state != NULL) && (oidc_session_payload_encode(r, c, z, &cookieValue, TRUE) == FALSE))
+	if ((session->state != NULL) && (oidc_session_payload_encode(r, cfg, session, &cookieValue, TRUE) == FALSE))
 		return FALSE;
 
 	/* Reject sessions that exceed the cookie-chunk limit to avoid an authentication loop. */
-	return oidc_http_cookie_chunked_set(
-	    r, oidc_cfg_dir_cookie_get(r), cookieValue, oidc_cfg_persistent_session_cookie_get(c) ? z->expiry : -1,
-	    oidc_cfg_session_cookie_chunk_size_get(c),
-	    (z->state == NULL) ? OIDC_HTTP_COOKIE_SAMESITE_NONE(c, r) : oidc_session_cookie_samesite(r, c, first_time));
+	return oidc_http_cookie_chunked_set(r, oidc_cfg_dir_cookie_get(r), cookieValue,
+					    oidc_cfg_persistent_session_cookie_get(cfg) ? session->expiry : -1,
+					    oidc_cfg_session_cookie_chunk_size_get(cfg),
+					    (session->state == NULL)
+						? OIDC_HTTP_COOKIE_SAMESITE_NONE(cfg, r)
+						: oidc_session_cookie_samesite(r, cfg, first_time));
 }
 
 /* Reject session cookies issued for another host sharing the cache or encryption key. */

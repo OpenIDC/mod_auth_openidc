@@ -88,9 +88,9 @@ typedef enum {
 #define OIDC_ERROR_DESC_ENVVAR "OIDC_ERROR_DESC"
 
 #define OIDC_HOOK_INFO_TIMESTAMP "iat"
-#define OIDC_HOOK_INFO_ACCES_TOKEN "access_token"
-#define OIDC_HOOK_INFO_ACCES_TOKEN_TYPE "access_token_type"
-#define OIDC_HOOK_INFO_ACCES_TOKEN_EXP "access_token_expires"
+#define OIDC_HOOK_INFO_ACCESS_TOKEN "access_token"
+#define OIDC_HOOK_INFO_ACCESS_TOKEN_TYPE "access_token_type"
+#define OIDC_HOOK_INFO_ACCESS_TOKEN_EXP "access_token_expires"
 #define OIDC_HOOK_INFO_ID_TOKEN_HINT "id_token_hint"
 #define OIDC_HOOK_INFO_ID_TOKEN "id_token"
 #define OIDC_HOOK_INFO_USER_INFO "userinfo"
@@ -205,7 +205,7 @@ void oidc_cfg_pre_config_cleanup(void);
 
 void *oidc_cfg_server_create(apr_pool_t *pool, server_rec *s);
 void *oidc_cfg_server_merge(apr_pool_t *pool, void *BASE, void *ADD);
-oidc_cfg_t *oidc_cfg_request_view(apr_pool_t *pool, const oidc_cfg_t *c);
+oidc_cfg_t *oidc_cfg_request_view(apr_pool_t *pool, const oidc_cfg_t *cfg);
 apr_byte_t oidc_cfg_server_destroy(apr_pool_t *pool, server_rec *s, oidc_cfg_t *cfg);
 const char *oidc_cfg_string_list_add(apr_pool_t *pool, apr_array_header_t **list, const char *arg);
 const char *oidc_cfg_endpoint_auth_set(apr_pool_t *pool, const oidc_cfg_t *cfg, const char *arg, char **auth,

@@ -58,7 +58,7 @@
  * revoke a single token of the indicated type at the RFC 7009 revocation endpoint,
  * doing nothing when the session does not hold such a token
  */
-static void oidc_logout_revoke_one_token(request_rec *r, const oidc_cfg_t *c, const oidc_provider_t *provider,
+static void oidc_logout_revoke_one_token(request_rec *r, const oidc_cfg_t *cfg, const oidc_provider_t *provider,
 					 apr_table_t *params, const char *basic_auth, const char *bearer_auth,
 					 const char *token_type_hint, const char *token) {
 	char *response = NULL;
@@ -69,13 +69,13 @@ static void oidc_logout_revoke_one_token(request_rec *r, const oidc_cfg_t *c, co
 	apr_table_setn(params, OIDC_PROTO_TOKEN_TYPE_HINT, token_type_hint);
 	apr_table_setn(params, OIDC_PROTO_TOKEN, token);
 
-	oidc_http_options_t opts = oidc_http_options_long(r, c, oidc_cfg_provider_ssl_validate_server_get(provider));
+	oidc_http_options_t opts = oidc_http_options_long(r, cfg, oidc_cfg_provider_ssl_validate_server_get(provider));
 	oidc_http_options_client_cert(&opts, provider);
 	opts.basic_auth = basic_auth;
 	opts.access_token = bearer_auth;
 	if (oidc_http_post_form(r, oidc_cfg_provider_revocation_endpoint_url_get(provider), params, &opts, &response) ==
 	    FALSE) {
-		OIDC_METRICS_COUNTER_INC(r, c, OM_PROVIDER_REVOCATION_ERROR);
+		OIDC_METRICS_COUNTER_INC(r, cfg, OM_PROVIDER_REVOCATION_ERROR);
 		oidc_warn(r, "revoking %s failed", token_type_hint);
 	}
 
@@ -87,7 +87,7 @@ static void oidc_logout_revoke_one_token(request_rec *r, const oidc_cfg_t *c, co
  * revoke refresh token and access token stored in the session if the
  * OP has an RFC 7009 compliant token revocation endpoint
  */
-static void oidc_logout_revoke_tokens(request_rec *r, oidc_cfg_t *c, const oidc_session_t *session) {
+static void oidc_logout_revoke_tokens(request_rec *r, oidc_cfg_t *cfg, const oidc_session_t *session) {
 
 	char *basic_auth = NULL;
 	char *bearer_auth = NULL;
@@ -96,7 +96,7 @@ static void oidc_logout_revoke_tokens(request_rec *r, oidc_cfg_t *c, const oidc_
 
 	oidc_debug(r, "enter");
 
-	if (oidc_provider_from_session(r, c, session, &provider) == FALSE)
+	if (oidc_provider_from_session(r, cfg, session, &provider) == FALSE)
 		return;
 
 	if (apr_table_get(r->subprocess_env, OIDC_DONT_REVOKE_TOKENS_BEFORE_LOGOUT_ENVVAR) != NULL)
@@ -112,15 +112,15 @@ static void oidc_logout_revoke_tokens(request_rec *r, oidc_cfg_t *c, const oidc_
 
 	// add the token endpoint authentication credentials to the revocation endpoint call...
 	oidc_proto_endpoint_auth_t auth = oidc_proto_endpoint_auth_provider(
-	    c, provider,
+	    cfg, provider,
 	    oidc_proto_profile_revocation_endpoint_auth_aud(
 		provider, apr_table_get(r->subprocess_env, OIDC_TOKEN_REVOCATION_AUD_ENV_VAR)));
-	if (oidc_proto_endpoint_auth(r, c, &auth, params, &basic_auth, &bearer_auth) == FALSE)
+	if (oidc_proto_endpoint_auth(r, cfg, &auth, params, &basic_auth, &bearer_auth) == FALSE)
 		return;
 
-	oidc_logout_revoke_one_token(r, c, provider, params, basic_auth, bearer_auth, OIDC_PROTO_REFRESH_TOKEN,
+	oidc_logout_revoke_one_token(r, cfg, provider, params, basic_auth, bearer_auth, OIDC_PROTO_REFRESH_TOKEN,
 				     oidc_session_get_refresh_token(r, session));
-	oidc_logout_revoke_one_token(r, c, provider, params, basic_auth, bearer_auth, OIDC_PROTO_ACCESS_TOKEN,
+	oidc_logout_revoke_one_token(r, cfg, provider, params, basic_auth, bearer_auth, OIDC_PROTO_ACCESS_TOKEN,
 				     oidc_session_get_access_token(r, session));
 
 	oidc_debug(r, "leave");
@@ -213,7 +213,7 @@ static apr_byte_t oidc_logout_is_back_channel(const char *logout_param_value) {
 }
 
 /* Resolve the front-channel provider from sid/iss; preserve sid even when resolution fails. */
-static oidc_provider_t *oidc_logout_request_front_channel_provider(request_rec *r, oidc_cfg_t *c, char **sid) {
+static oidc_provider_t *oidc_logout_request_front_channel_provider(request_rec *r, oidc_cfg_t *cfg, char **sid) {
 
 	char *iss = NULL;
 	oidc_provider_t *provider = NULL;
@@ -222,14 +222,14 @@ static oidc_provider_t *oidc_logout_request_front_channel_provider(request_rec *
 		return NULL;
 
 	if (oidc_util_url_parameter_get(r, OIDC_REDIRECT_URI_REQUEST_ISS, &iss) == TRUE)
-		return oidc_provider_for_issuer(r, c, iss, FALSE);
+		return oidc_provider_for_issuer(r, cfg, iss, FALSE);
 
 	/*
 	 * Microsoft Entra ID / Azure AD seems to be such a non spec compliant provider.
 	 * In this case try our luck with the static config if possible.
 	 */
 	oidc_debug(r, "OP did not provide an iss as parameter");
-	if (oidc_provider_static_config(r, c, &provider) == FALSE)
+	if (oidc_provider_static_config(r, cfg, &provider) == FALSE)
 		return NULL;
 	return provider;
 }
@@ -238,14 +238,14 @@ static oidc_provider_t *oidc_logout_request_front_channel_provider(request_rec *
  * Clear local state for front-channel logout, but never revoke tokens: the unsigned request and
  * third-party iframe provide no proof that the caller owns the named session.
  */
-static int oidc_logout_request_front_channel(request_rec *r, oidc_cfg_t *c, const char *url,
+static int oidc_logout_request_front_channel(request_rec *r, oidc_cfg_t *cfg, const char *url,
 					     apr_byte_t no_session_provided) {
 
 	if (no_session_provided) {
 		char *sid = NULL;
-		const oidc_provider_t *provider = oidc_logout_request_front_channel_provider(r, c, &sid);
+		const oidc_provider_t *provider = oidc_logout_request_front_channel_provider(r, cfg, &sid);
 		if (provider != NULL)
-			oidc_logout_cleanup_by_sid(r, sid, NULL, c, provider, FALSE);
+			oidc_logout_cleanup_by_sid(r, sid, NULL, cfg, provider, FALSE);
 		else if (sid != NULL)
 			oidc_info(r, "No provider for front channel logout found");
 	}
@@ -254,7 +254,7 @@ static int oidc_logout_request_front_channel(request_rec *r, oidc_cfg_t *c, cons
 	oidc_http_hdr_no_cache_set(r);
 	oidc_http_hdr_err_out_add(r, OIDC_HTTP_HDR_P3P, "CAO PSA OUR");
 	oidc_http_hdr_err_out_add(r, OIDC_HTTP_HDR_EXPIRES, "0");
-	oidc_http_hdr_err_out_add(r, OIDC_HTTP_HDR_X_FRAME_OPTIONS, oidc_cfg_logout_x_frame_options_get(c));
+	oidc_http_hdr_err_out_add(r, OIDC_HTTP_HDR_X_FRAME_OPTIONS, oidc_cfg_logout_x_frame_options_get(cfg));
 
 	/* see if this is PF-PA style logout in which case we return a transparent pixel */
 	const char *accept = oidc_http_hdr_in_accept_get(r);
@@ -272,7 +272,7 @@ static int oidc_logout_request_front_channel(request_rec *r, oidc_cfg_t *c, cons
 /*
  * handle a local logout
  */
-int oidc_logout_request(request_rec *r, oidc_cfg_t *c, oidc_session_t *session, const char *url,
+int oidc_logout_request(request_rec *r, oidc_cfg_t *cfg, oidc_session_t *session, const char *url,
 			apr_byte_t revoke_tokens) {
 
 	apr_byte_t no_session_provided = TRUE;
@@ -286,7 +286,7 @@ int oidc_logout_request(request_rec *r, oidc_cfg_t *c, oidc_session_t *session, 
 	if (session->remote_user != NULL) {
 		no_session_provided = FALSE;
 		if (revoke_tokens)
-			oidc_logout_revoke_tokens(r, c, session);
+			oidc_logout_revoke_tokens(r, cfg, session);
 	}
 
 	/*
@@ -298,7 +298,7 @@ int oidc_logout_request(request_rec *r, oidc_cfg_t *c, oidc_session_t *session, 
 
 	/* see if this is the OP calling us */
 	if (oidc_logout_is_front_channel(url))
-		return oidc_logout_request_front_channel(r, c, url, no_session_provided);
+		return oidc_logout_request_front_channel(r, cfg, url, no_session_provided);
 
 	oidc_http_hdr_no_cache_set(r);
 
@@ -563,18 +563,18 @@ static char *oidc_logout_url_append(request_rec *r, const char *url, const char 
  * apply the default and validate the post-logout redirect URL; on failure
  * sets *rv to the HTTP status the caller should return
  */
-static apr_byte_t oidc_logout_validate_url(request_rec *r, const oidc_cfg_t *c, char **url, int *rv) {
+static apr_byte_t oidc_logout_validate_url(request_rec *r, const oidc_cfg_t *cfg, char **url, int *rv) {
 
 	char *error_str = NULL;
 	char *error_description = NULL;
 
 	if ((*url == NULL) || (_oidc_strcmp(*url, "") == 0)) {
-		*url = apr_pstrdup(r->pool, oidc_util_url_abs(r, c, oidc_cfg_default_slo_url_get(c)));
+		*url = apr_pstrdup(r->pool, oidc_util_url_abs(r, cfg, oidc_cfg_default_slo_url_get(cfg)));
 		return TRUE;
 	}
 
 	/* do input validation on the logout parameter value */
-	if (oidc_redirect_url_validate(r, c, *url, OIDC_REDIRECT_URL_SAME_HOST, &error_str, &error_description) ==
+	if (oidc_redirect_url_validate(r, cfg, *url, OIDC_REDIRECT_URL_SAME_HOST, &error_str, &error_description) ==
 	    FALSE) {
 		*rv = oidc_util_html_send_error(r, error_str, error_description, HTTP_BAD_REQUEST);
 		return FALSE;
@@ -587,14 +587,14 @@ static apr_byte_t oidc_logout_validate_url(request_rec *r, const oidc_cfg_t *c, 
  * (optionally refreshed), post_logout_redirect_uri and any configured
  * extra logout request parameters
  */
-static char *oidc_logout_build_op_request(request_rec *r, const oidc_cfg_t *c, oidc_session_t *session,
+static char *oidc_logout_build_op_request(request_rec *r, const oidc_cfg_t *cfg, oidc_session_t *session,
 					  const oidc_provider_t *provider, const char *post_logout_url) {
 
 	char *id_token_hint = NULL;
 	char *s_logout_request = NULL;
 
 	if (apr_table_get(r->subprocess_env, OIDC_REFRESH_TOKENS_BEFORE_LOGOUT_ENVVAR) != NULL) {
-		if (oidc_refresh_token_grant(r, c, session, provider, NULL, NULL, &id_token_hint) == FALSE)
+		if (oidc_refresh_token_grant(r, cfg, session, provider, NULL, NULL, &id_token_hint) == FALSE)
 			oidc_warn(r, "id_token_hint could not be refreshed before logout");
 	} else {
 		id_token_hint = apr_pstrdup(r->pool, oidc_session_get_idtoken(r, session));
@@ -621,7 +621,7 @@ static char *oidc_logout_build_op_request(request_rec *r, const oidc_cfg_t *c, o
 /*
  * perform (single) logout
  */
-int oidc_logout(request_rec *r, oidc_cfg_t *c, oidc_session_t *session) {
+int oidc_logout(request_rec *r, oidc_cfg_t *cfg, oidc_session_t *session) {
 
 	/* pickup the command or URL where the user wants to go after logout */
 	char *url = NULL;
@@ -633,18 +633,18 @@ int oidc_logout(request_rec *r, oidc_cfg_t *c, oidc_session_t *session) {
 	oidc_debug(r, "enter (url=%s)", url);
 
 	if (oidc_logout_is_front_channel(url))
-		return oidc_logout_request(r, c, session, url, TRUE);
+		return oidc_logout_request(r, cfg, session, url, TRUE);
 	if (oidc_logout_is_back_channel(url))
-		return oidc_logout_backchannel(r, c);
+		return oidc_logout_backchannel(r, cfg);
 
-	if (oidc_logout_validate_url(r, c, &url, &rv) == FALSE)
+	if (oidc_logout_validate_url(r, cfg, &url, &rv) == FALSE)
 		return rv;
 
-	if (oidc_provider_from_session(r, c, session, &provider) == FALSE)
+	if (oidc_provider_from_session(r, cfg, session, &provider) == FALSE)
 		oidc_warn(r, "oidc_provider_from_session failed");
 
 	if ((provider != NULL) && (oidc_cfg_provider_end_session_endpoint_get(provider) != NULL))
-		url = oidc_logout_build_op_request(r, c, session, provider, url);
+		url = oidc_logout_build_op_request(r, cfg, session, provider, url);
 
-	return oidc_logout_request(r, c, session, url, TRUE);
+	return oidc_logout_request(r, cfg, session, url, TRUE);
 }

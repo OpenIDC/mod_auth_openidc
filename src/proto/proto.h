@@ -225,23 +225,23 @@ int oidc_proto_request_auth_push(request_rec *r, const oidc_cfg_t *cfg, const st
 // response.c
 apr_byte_t oidc_proto_response_is_post(const request_rec *r);
 apr_byte_t oidc_proto_response_is_redirect(const request_rec *r);
-apr_byte_t oidc_proto_response_code_idtoken_token(request_rec *r, const oidc_cfg_t *c,
+apr_byte_t oidc_proto_response_code_idtoken_token(request_rec *r, const oidc_cfg_t *cfg,
 						  const oidc_proto_state_t *proto_state,
 						  const oidc_provider_t *provider, apr_table_t *params,
 						  const char *response_mode, oidc_jwt_t **jwt);
-apr_byte_t oidc_proto_response_code_idtoken(request_rec *r, const oidc_cfg_t *c, const oidc_proto_state_t *proto_state,
-					    const oidc_provider_t *provider, apr_table_t *params,
-					    const char *response_mode, oidc_jwt_t **jwt);
-apr_byte_t oidc_proto_response_code_token(request_rec *r, const oidc_cfg_t *c, const oidc_proto_state_t *proto_state,
+apr_byte_t oidc_proto_response_code_idtoken(request_rec *r, const oidc_cfg_t *cfg,
+					    const oidc_proto_state_t *proto_state, const oidc_provider_t *provider,
+					    apr_table_t *params, const char *response_mode, oidc_jwt_t **jwt);
+apr_byte_t oidc_proto_response_code_token(request_rec *r, const oidc_cfg_t *cfg, const oidc_proto_state_t *proto_state,
 					  const oidc_provider_t *provider, apr_table_t *params,
 					  const char *response_mode, oidc_jwt_t **jwt);
-apr_byte_t oidc_proto_response_code(request_rec *r, const oidc_cfg_t *c, const oidc_proto_state_t *proto_state,
+apr_byte_t oidc_proto_response_code(request_rec *r, const oidc_cfg_t *cfg, const oidc_proto_state_t *proto_state,
 				    const oidc_provider_t *provider, apr_table_t *params, const char *response_mode,
 				    oidc_jwt_t **jwt);
-apr_byte_t oidc_proto_response_idtoken_token(request_rec *r, const oidc_cfg_t *c, const oidc_proto_state_t *proto_state,
-					     const oidc_provider_t *provider, apr_table_t *params,
-					     const char *response_mode, oidc_jwt_t **jwt);
-apr_byte_t oidc_proto_response_idtoken(request_rec *r, const oidc_cfg_t *c, const oidc_proto_state_t *proto_state,
+apr_byte_t oidc_proto_response_idtoken_token(request_rec *r, const oidc_cfg_t *cfg,
+					     const oidc_proto_state_t *proto_state, const oidc_provider_t *provider,
+					     apr_table_t *params, const char *response_mode, oidc_jwt_t **jwt);
+apr_byte_t oidc_proto_response_idtoken(request_rec *r, const oidc_cfg_t *cfg, const oidc_proto_state_t *proto_state,
 				       const oidc_provider_t *provider, apr_table_t *params, const char *response_mode,
 				       oidc_jwt_t **jwt);
 
@@ -249,9 +249,9 @@ apr_byte_t oidc_proto_response_idtoken(request_rec *r, const oidc_cfg_t *c, cons
 /* new and from_cookie return owned state. Release it with oidc_proto_state_destroy. */
 oidc_proto_state_t *oidc_proto_state_new(void);
 void oidc_proto_state_destroy(oidc_proto_state_t *proto_state);
-oidc_proto_state_t *oidc_proto_state_from_cookie(request_rec *r, const oidc_cfg_t *c, const char *cookieValue);
+oidc_proto_state_t *oidc_proto_state_from_cookie(request_rec *r, const oidc_cfg_t *cfg, const char *cookieValue);
 /* Serialized strings belong to r->pool. */
-char *oidc_proto_state_to_cookie(request_rec *r, const oidc_cfg_t *c, const oidc_proto_state_t *proto_state);
+char *oidc_proto_state_to_cookie(request_rec *r, const oidc_cfg_t *cfg, const oidc_proto_state_t *proto_state);
 char *oidc_proto_state_to_string(request_rec *r, const oidc_proto_state_t *proto_state);
 /* String getters borrow from the state until the field is replaced or the state is destroyed. */
 const char *oidc_proto_state_get_issuer(const oidc_proto_state_t *proto_state);

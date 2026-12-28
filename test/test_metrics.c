@@ -201,7 +201,7 @@ END_TEST
 #ifndef _WIN32
 START_TEST(test_metrics_child_pool_cleanup_stops_and_flushes) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	apr_pool_t *pchild = NULL;
 
 	/* an interval long enough that no periodic flush can land within the test */
@@ -212,7 +212,7 @@ START_TEST(test_metrics_child_pool_cleanup_stops_and_flushes) {
 	ck_assert_int_eq(oidc_metrics_child_init(pchild, r->server), APR_SUCCESS);
 
 	/* NB: a class that enable_metrics_hook_data enabled, or nothing is recorded and there is nothing to flush */
-	OIDC_METRICS_COUNTER_INC_VALUE(r, c, OM_PROVIDER_HTTP_RESPONSE_CODE, "200");
+	OIDC_METRICS_COUNTER_INC_VALUE(r, cfg, OM_PROVIDER_HTTP_RESPONSE_CODE, "200");
 	r->args = "format=internal&reset=false";
 	ck_assert_int_eq(oidc_metrics_handle_request(r), HTTP_NOT_FOUND);
 
@@ -354,18 +354,18 @@ END_TEST
 
 START_TEST(test_metrics_handle_request_with_samples) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	metrics_subsystem_setup(r);
 
 	/* push one counter sample for each AUTHN_REQUEST counter class via the macro
 	 * and one timing sample for the PROVIDER_TOKEN class — these exercise the
 	 * counter_inc / timing_add storage paths that handle_request later reads */
-	OIDC_METRICS_COUNTER_INC(r, c, OM_AUTHN_REQUEST_ERROR_URL);
-	OIDC_METRICS_COUNTER_INC_VALUE(r, c, OM_PROVIDER_HTTP_RESPONSE_CODE, "200");
+	OIDC_METRICS_COUNTER_INC(r, cfg, OM_AUTHN_REQUEST_ERROR_URL);
+	OIDC_METRICS_COUNTER_INC_VALUE(r, cfg, OM_PROVIDER_HTTP_RESPONSE_CODE, "200");
 
-	OIDC_METRICS_TIMING_START(r, c);
+	OIDC_METRICS_TIMING_START(r, cfg);
 	apr_sleep(apr_time_from_msec(1));
-	OIDC_METRICS_TIMING_ADD(r, c, OM_PROVIDER_TOKEN);
+	OIDC_METRICS_TIMING_ADD(r, cfg, OM_PROVIDER_TOKEN);
 
 	r->args = "format=json&reset=true";
 	int rc = oidc_metrics_handle_request(r);
@@ -377,11 +377,11 @@ END_TEST
 
 /* Force a background flush so formatter tests exercise populated shared-memory data. */
 
-static void e2e_force_metrics_flush(request_rec *r, oidc_cfg_t *c) {
-	OIDC_METRICS_COUNTER_INC(r, c, OM_AUTHN_REQUEST_ERROR_URL);
-	OIDC_METRICS_TIMING_START(r, c);
+static void e2e_force_metrics_flush(request_rec *r, oidc_cfg_t *cfg) {
+	OIDC_METRICS_COUNTER_INC(r, cfg, OM_AUTHN_REQUEST_ERROR_URL);
+	OIDC_METRICS_TIMING_START(r, cfg);
 	apr_sleep(apr_time_from_msec(1));
-	OIDC_METRICS_TIMING_ADD(r, c, OM_PROVIDER_TOKEN);
+	OIDC_METRICS_TIMING_ADD(r, cfg, OM_PROVIDER_TOKEN);
 	/* the thread first sleeps up to 100ms of randomized jitter, then one flush tick of
 	 * OIDC_METRICS_CACHE_STORAGE_INTERVAL (=100ms here); a fixed sleep races that on a
 	 * loaded builder, so poll the "internal" handler, which returns NOT_FOUND until the
@@ -411,9 +411,9 @@ static const char *metrics_json_wait_for(request_rec *r, const char *needle, int
 
 START_TEST(test_metrics_handle_request_flushed_prometheus) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	e2e_metrics_setup_flushed(r);
-	e2e_force_metrics_flush(r, c);
+	e2e_force_metrics_flush(r, cfg);
 
 	r->args = "format=prometheus";
 	int rc = oidc_metrics_handle_request(r);
@@ -425,9 +425,9 @@ END_TEST
 
 START_TEST(test_metrics_handle_request_flushed_json) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	e2e_metrics_setup_flushed(r);
-	e2e_force_metrics_flush(r, c);
+	e2e_force_metrics_flush(r, cfg);
 
 	r->args = "format=json";
 	int rc = oidc_metrics_handle_request(r);
@@ -439,9 +439,9 @@ END_TEST
 
 START_TEST(test_metrics_handle_request_flushed_internal) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	e2e_metrics_setup_flushed(r);
-	e2e_force_metrics_flush(r, c);
+	e2e_force_metrics_flush(r, cfg);
 
 	/* now that the shm has real JSON, the "internal" handler returns it as-is */
 	r->args = "format=internal";
@@ -454,9 +454,9 @@ END_TEST
 
 START_TEST(test_metrics_handle_request_flushed_status) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	e2e_metrics_setup_flushed(r);
-	e2e_force_metrics_flush(r, c);
+	e2e_force_metrics_flush(r, cfg);
 
 	r->args = "format=status";
 	int rc = oidc_metrics_handle_request(r);
@@ -468,9 +468,9 @@ END_TEST
 
 START_TEST(test_metrics_handle_request_flushed_status_counter_selector) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	e2e_metrics_setup_flushed(r);
-	e2e_force_metrics_flush(r, c);
+	e2e_force_metrics_flush(r, cfg);
 
 	/* select the AUTHN_REQUEST_ERROR_URL counter we incremented in the flush helper:
 	 * format=status&server_name=<host>&counter=authn.request.error.url => "OK: 1\n"
@@ -485,10 +485,10 @@ END_TEST
 
 START_TEST(test_metrics_handle_request_flushed_status_counter_with_value) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	e2e_metrics_setup_flushed(r);
 	/* push a value-indexed counter (provider.http.response.code) with value "200" then flush */
-	OIDC_METRICS_COUNTER_INC_VALUE(r, c, OM_PROVIDER_HTTP_RESPONSE_CODE, "200");
+	OIDC_METRICS_COUNTER_INC_VALUE(r, cfg, OM_PROVIDER_HTTP_RESPONSE_CODE, "200");
 	apr_sleep(apr_time_from_msec(300));
 
 	/* counter=provider.http.response.code&value=200 selects the per-value sub-counter
@@ -505,9 +505,9 @@ END_TEST
  * an explicit reset=true is required */
 START_TEST(test_metrics_handle_request_flushed_json_default_no_reset) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	e2e_metrics_setup_flushed(r);
-	OIDC_METRICS_COUNTER_INC_VALUE(r, c, OM_PROVIDER_HTTP_RESPONSE_CODE, "200");
+	OIDC_METRICS_COUNTER_INC_VALUE(r, cfg, OM_PROVIDER_HTTP_RESPONSE_CODE, "200");
 	ck_assert_ptr_nonnull(_oidc_strstr(metrics_json_wait_for(r, "\"200\"", 5000), "\"200\""));
 
 	/* serve the json format without a reset parameter */
@@ -529,9 +529,9 @@ END_TEST
 /* Reset a flushed value-indexed counter to exercise recursive cleanup of nested metric objects. */
 START_TEST(test_metrics_handle_request_flushed_reset_nested_counter) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	e2e_metrics_setup_flushed(r);
-	OIDC_METRICS_COUNTER_INC_VALUE(r, c, OM_PROVIDER_HTTP_RESPONSE_CODE, "200");
+	OIDC_METRICS_COUNTER_INC_VALUE(r, cfg, OM_PROVIDER_HTTP_RESPONSE_CODE, "200");
 	/* wait for the async flush to land the counter in shared memory instead of a fixed sleep a
 	 * loaded builder can outrun; only then can the reset below zero an actually-present counter */
 	ck_assert_ptr_nonnull(_oidc_strstr(metrics_json_wait_for(r, "\"200\"", 5000), "\"200\""));
@@ -569,13 +569,13 @@ static oidc_json_t *e2e_metrics_json_provider_token(request_rec *r, const char *
 /* reset=true zeroes the count, the sum and every bucket of a flushed timing, and keeps the entry itself */
 START_TEST(test_metrics_handle_request_flushed_reset_timing) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	oidc_json_t *json = NULL;
 	e2e_metrics_setup_flushed(r);
 
-	OIDC_METRICS_TIMING_START(r, c);
+	OIDC_METRICS_TIMING_START(r, cfg);
 	apr_sleep(apr_time_from_msec(2));
-	OIDC_METRICS_TIMING_ADD(r, c, OM_PROVIDER_TOKEN);
+	OIDC_METRICS_TIMING_ADD(r, cfg, OM_PROVIDER_TOKEN);
 	oidc_json_t *timing =
 	    e2e_metrics_json_provider_token(r, metrics_json_wait_for(r, "\"provider.token\"", 5000), &json);
 	ck_assert_int_eq(oidc_json_integer_value(oidc_json_object_get(timing, "count")), 1);
@@ -608,10 +608,10 @@ END_TEST
 /* Increment twice before flushing to exercise the existing-counter branch. */
 START_TEST(test_metrics_handle_request_flushed_counter_inc_twice_before_flush) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	e2e_metrics_setup_flushed(r);
-	OIDC_METRICS_COUNTER_INC_VALUE(r, c, OM_PROVIDER_HTTP_RESPONSE_CODE, "200");
-	OIDC_METRICS_COUNTER_INC_VALUE(r, c, OM_PROVIDER_HTTP_RESPONSE_CODE, "200");
+	OIDC_METRICS_COUNTER_INC_VALUE(r, cfg, OM_PROVIDER_HTTP_RESPONSE_CODE, "200");
+	OIDC_METRICS_COUNTER_INC_VALUE(r, cfg, OM_PROVIDER_HTTP_RESPONSE_CODE, "200");
 	/* wait for both increments to be flushed (they merge into one shm entry in a single store)
 	 * rather than racing a fixed sleep on a loaded builder */
 	ck_assert_ptr_nonnull(_oidc_strstr(metrics_json_wait_for(r, "\"200\"", 5000), "\"200\""));
@@ -664,25 +664,25 @@ static oidc_cache_t e2e_refusing_cache = {"refusing", 1, NULL, NULL, e2e_refusin
  * not the ones that the cache could not remove: for those the fallback only clears the cookie */
 START_TEST(test_metrics_session_fallback_cookie_counts_saves_only) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_cache_t *impl = c->cache.impl;
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	oidc_cache_t *impl = cfg->cache.impl;
 	oidc_json_t *json = NULL;
-	oidc_session_t *z = NULL;
+	oidc_session_t *session = NULL;
 	e2e_metrics_setup_flushed(r);
-	c->session_cache_fallback_to_cookie = 1;
-	c->cache.impl = &e2e_refusing_cache;
+	cfg->session_cache_fallback_to_cookie = 1;
+	cfg->cache.impl = &e2e_refusing_cache;
 
 	/* a session without a state is one that is being removed */
-	oidc_session_load(r, &z);
-	ck_assert_ptr_null(z->state);
-	oidc_session_save(r, z, OIDC_SESSION_SAVE_UPDATE);
+	oidc_session_load(r, &session);
+	ck_assert_ptr_null(session->state);
+	oidc_session_save(r, session, OIDC_SESSION_SAVE_UPDATE);
 
 	/* and one with a state is saved: in a cookie, since the cache refuses it */
-	z->remote_user = "dave";
-	z->expiry = apr_time_now() + apr_time_from_sec(60);
-	oidc_session_set_issuer(r, z, "https://idp.example.com");
-	ck_assert_int_eq(oidc_session_save(r, z, OIDC_SESSION_SAVE_NEW), TRUE);
-	c->cache.impl = impl;
+	session->remote_user = "dave";
+	session->expiry = apr_time_now() + apr_time_from_sec(60);
+	oidc_session_set_issuer(r, session, "https://idp.example.com");
+	ck_assert_int_eq(oidc_session_save(r, session, OIDC_SESSION_SAVE_NEW), TRUE);
+	cfg->cache.impl = impl;
 
 	const char *body = metrics_json_wait_for(r, "\"session.fallback-cookie\"", 5000);
 	ck_assert_ptr_nonnull(body);
@@ -695,7 +695,7 @@ START_TEST(test_metrics_session_fallback_cookie_counts_saves_only) {
 	ck_assert_int_eq(oidc_json_integer_value(oidc_json_object_get(counter, "count")), 1);
 	oidc_json_decref(json);
 
-	oidc_session_free(r, z);
+	oidc_session_free(r, session);
 	e2e_metrics_teardown_flushed(r);
 }
 END_TEST
@@ -706,7 +706,7 @@ END_TEST
  * counter shapes */
 START_TEST(test_metrics_flushed_twice_updates_entries) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	e2e_metrics_setup_flushed(r);
 
 	/* the fixture only enables the session+provider classes; the plain
@@ -719,12 +719,12 @@ START_TEST(test_metrics_flushed_twice_updates_entries) {
 
 	/* round 1: create the global entries */
 	{
-		OIDC_METRICS_COUNTER_INC(r, c, OM_AUTHN_REQUEST_ERROR_URL);
-		OIDC_METRICS_COUNTER_INC_VALUE(r, c, OM_PROVIDER_HTTP_RESPONSE_CODE, "200");
-		OIDC_METRICS_COUNTER_INC_NAME_VALUE(r, c, OM_CLAIM_ID_TOKEN, "email", "alice@example.com");
-		OIDC_METRICS_TIMING_START(r, c);
+		OIDC_METRICS_COUNTER_INC(r, cfg, OM_AUTHN_REQUEST_ERROR_URL);
+		OIDC_METRICS_COUNTER_INC_VALUE(r, cfg, OM_PROVIDER_HTTP_RESPONSE_CODE, "200");
+		OIDC_METRICS_COUNTER_INC_NAME_VALUE(r, cfg, OM_CLAIM_ID_TOKEN, "email", "alice@example.com");
+		OIDC_METRICS_TIMING_START(r, cfg);
 		apr_sleep(apr_time_from_msec(1));
-		OIDC_METRICS_TIMING_ADD(r, c, OM_PROVIDER_TOKEN);
+		OIDC_METRICS_TIMING_ADD(r, cfg, OM_PROVIDER_TOKEN);
 	}
 	ck_assert_ptr_nonnull(_oidc_strstr(metrics_json_wait_for(r, "\"200\"", 5000), "\"200\""));
 
@@ -732,13 +732,13 @@ START_TEST(test_metrics_flushed_twice_updates_entries) {
 	 * into the existing entries (oidc_metrics_timings_update and
 	 * oidc_metrics_counter_update incl. its new-key branch) */
 	{
-		OIDC_METRICS_COUNTER_INC(r, c, OM_AUTHN_REQUEST_ERROR_URL);
-		OIDC_METRICS_COUNTER_INC_VALUE(r, c, OM_PROVIDER_HTTP_RESPONSE_CODE, "200");
-		OIDC_METRICS_COUNTER_INC_VALUE(r, c, OM_PROVIDER_HTTP_RESPONSE_CODE, "404");
-		OIDC_METRICS_COUNTER_INC_NAME_VALUE(r, c, OM_CLAIM_ID_TOKEN, "email", "alice@example.com");
-		OIDC_METRICS_TIMING_START(r, c);
+		OIDC_METRICS_COUNTER_INC(r, cfg, OM_AUTHN_REQUEST_ERROR_URL);
+		OIDC_METRICS_COUNTER_INC_VALUE(r, cfg, OM_PROVIDER_HTTP_RESPONSE_CODE, "200");
+		OIDC_METRICS_COUNTER_INC_VALUE(r, cfg, OM_PROVIDER_HTTP_RESPONSE_CODE, "404");
+		OIDC_METRICS_COUNTER_INC_NAME_VALUE(r, cfg, OM_CLAIM_ID_TOKEN, "email", "alice@example.com");
+		OIDC_METRICS_TIMING_START(r, cfg);
 		apr_sleep(apr_time_from_msec(1));
-		OIDC_METRICS_TIMING_ADD(r, c, OM_PROVIDER_TOKEN);
+		OIDC_METRICS_TIMING_ADD(r, cfg, OM_PROVIDER_TOKEN);
 	}
 	const char *body = metrics_json_wait_for(r, "\"404\"", 5000);
 	ck_assert_ptr_nonnull(body);
@@ -778,7 +778,7 @@ END_TEST
  * claim cannot terminate a label or inject another exposition line. */
 START_TEST(test_metrics_prometheus_escapes_claim_labels) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	const char *claim_name = "display\"\\\nname";
 	const char *claim_value = "quote\"slash\\line\nnext";
 	cmd_parms *cmd = oidc_test_cmd_get("OIDCMetricsData");
@@ -786,7 +786,7 @@ START_TEST(test_metrics_prometheus_escapes_claim_labels) {
 	    oidc_cmd_metrics_hook_data_set(cmd, NULL, apr_psprintf(r->pool, "claim.id_token.%s", claim_name)));
 	e2e_metrics_setup_flushed(r);
 
-	OIDC_METRICS_COUNTER_INC_NAME_VALUE(r, c, OM_CLAIM_ID_TOKEN, claim_name, claim_value);
+	OIDC_METRICS_COUNTER_INC_NAME_VALUE(r, cfg, OM_CLAIM_ID_TOKEN, claim_name, claim_value);
 	ck_assert_ptr_nonnull(metrics_json_wait_for(r, "display", 5000));
 
 	r->args = "format=prometheus&reset=false";
@@ -885,7 +885,7 @@ END_TEST
 /* the counters and timers added for the instrumentation gaps flush and render */
 START_TEST(test_metrics_flushed_gap_counters) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	e2e_metrics_setup_flushed(r);
 
 	cmd_parms *cmd = oidc_test_cmd_get("OIDCMetricsData");
@@ -893,19 +893,19 @@ START_TEST(test_metrics_flushed_gap_counters) {
 	cmd = oidc_test_cmd_get("OIDCMetricsData");
 	ck_assert_ptr_null(oidc_cmd_metrics_hook_data_set(cmd, NULL, "cache"));
 
-	OIDC_METRICS_COUNTER_INC(r, c, OM_PROVIDER_JWKS_ERROR);
-	OIDC_METRICS_COUNTER_INC(r, c, OM_PROVIDER_PAR_ERROR);
-	OIDC_METRICS_COUNTER_INC(r, c, OM_PROVIDER_REGISTRATION_ERROR);
-	OIDC_METRICS_COUNTER_INC(r, c, OM_PROVIDER_REVOCATION_ERROR);
-	OIDC_METRICS_COUNTER_INC(r, c, OM_PROVIDER_DPOP_RETRY);
-	OIDC_METRICS_COUNTER_INC(r, c, OM_SESSION_FALLBACK_COOKIE);
-	OIDC_METRICS_COUNTER_INC(r, c, OM_CACHE_RETRY);
-	OIDC_METRICS_COUNTER_INC(r, c, OM_CACHE_HIT);
-	OIDC_METRICS_COUNTER_INC(r, c, OM_CACHE_MISS);
-	OIDC_METRICS_COUNTER_INC(r, c, OM_CACHE_EVICTION);
-	OIDC_METRICS_COUNTER_INC_VALUE(r, c, OM_CACHE_ERROR, "shm");
-	OIDC_METRICS_COUNTER_INC(r, c, OM_LOGOUT_BACKCHANNEL);
-	OIDC_METRICS_COUNTER_INC(r, c, OM_LOGOUT_BACKCHANNEL_ERROR);
+	OIDC_METRICS_COUNTER_INC(r, cfg, OM_PROVIDER_JWKS_ERROR);
+	OIDC_METRICS_COUNTER_INC(r, cfg, OM_PROVIDER_PAR_ERROR);
+	OIDC_METRICS_COUNTER_INC(r, cfg, OM_PROVIDER_REGISTRATION_ERROR);
+	OIDC_METRICS_COUNTER_INC(r, cfg, OM_PROVIDER_REVOCATION_ERROR);
+	OIDC_METRICS_COUNTER_INC(r, cfg, OM_PROVIDER_DPOP_RETRY);
+	OIDC_METRICS_COUNTER_INC(r, cfg, OM_SESSION_FALLBACK_COOKIE);
+	OIDC_METRICS_COUNTER_INC(r, cfg, OM_CACHE_RETRY);
+	OIDC_METRICS_COUNTER_INC(r, cfg, OM_CACHE_HIT);
+	OIDC_METRICS_COUNTER_INC(r, cfg, OM_CACHE_MISS);
+	OIDC_METRICS_COUNTER_INC(r, cfg, OM_CACHE_EVICTION);
+	OIDC_METRICS_COUNTER_INC_VALUE(r, cfg, OM_CACHE_ERROR, "shm");
+	OIDC_METRICS_COUNTER_INC(r, cfg, OM_LOGOUT_BACKCHANNEL);
+	OIDC_METRICS_COUNTER_INC(r, cfg, OM_LOGOUT_BACKCHANNEL_ERROR);
 	oidc_metrics_timing_add(r, OM_PROVIDER_JWKS, apr_time_from_msec(2));
 	oidc_metrics_timing_add(r, OM_PROVIDER_PAR, apr_time_from_msec(2));
 
@@ -957,30 +957,30 @@ END_TEST
 
 /* the two metrics cache directives are bounds-checked and readable through their getters */
 START_TEST(test_metrics_cache_directive_bounds) {
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	ck_assert_int_eq(oidc_cfg_metrics_cache_storage_interval_get(c), OIDC_CONFIG_POS_INT_UNSET);
-	ck_assert_int_eq(oidc_cfg_metrics_cache_json_max_get(c), OIDC_CONFIG_POS_INT_UNSET);
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	ck_assert_int_eq(oidc_cfg_metrics_cache_storage_interval_get(cfg), OIDC_CONFIG_POS_INT_UNSET);
+	ck_assert_int_eq(oidc_cfg_metrics_cache_json_max_get(cfg), OIDC_CONFIG_POS_INT_UNSET);
 	ck_assert_ptr_nonnull(oidc_cmd_metrics_cache_storage_interval_set(
 	    oidc_test_cmd_get(OIDCMetricsCacheStorageInterval), NULL, "50"));
 	ck_assert_ptr_nonnull(
 	    oidc_cmd_metrics_cache_json_max_set(oidc_test_cmd_get(OIDCMetricsCacheJsonMax), NULL, "10"));
 	ck_assert_ptr_null(oidc_cmd_metrics_cache_storage_interval_set(
 	    oidc_test_cmd_get(OIDCMetricsCacheStorageInterval), NULL, "250"));
-	ck_assert_int_eq(oidc_cfg_metrics_cache_storage_interval_get(c), 250);
+	ck_assert_int_eq(oidc_cfg_metrics_cache_storage_interval_get(cfg), 250);
 	ck_assert_ptr_null(
 	    oidc_cmd_metrics_cache_json_max_set(oidc_test_cmd_get(OIDCMetricsCacheJsonMax), NULL, "2048"));
-	ck_assert_int_eq(oidc_cfg_metrics_cache_json_max_get(c), 2048);
+	ck_assert_int_eq(oidc_cfg_metrics_cache_json_max_get(cfg), 2048);
 }
 END_TEST
 
 /* the OIDCMetricsCacheStorageInterval directive drives the flush thread (no env var set) */
 START_TEST(test_metrics_flush_interval_directive) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	ck_assert_ptr_null(oidc_cmd_metrics_cache_storage_interval_set(
 	    oidc_test_cmd_get(OIDCMetricsCacheStorageInterval), NULL, "100"));
 	metrics_subsystem_setup(r);
-	OIDC_METRICS_COUNTER_INC(r, c, OM_PROVIDER_CONNECT_ERROR);
+	OIDC_METRICS_COUNTER_INC(r, cfg, OM_PROVIDER_CONNECT_ERROR);
 	/* well within the poll budget only because the directive shrank the 5s default interval */
 	ck_assert_ptr_nonnull(metrics_json_wait_for(r, "connect", 3000));
 	metrics_subsystem_teardown(r);
@@ -990,7 +990,7 @@ END_TEST
 /* a flush that outgrows the shm JSON segment is dropped and counted in the self-health output */
 START_TEST(test_metrics_flush_errors_reported) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	int i = 0;
 	int waited = 0;
 	const char *body = NULL;
@@ -1007,7 +1007,7 @@ START_TEST(test_metrics_flush_errors_reported) {
 
 	for (i = 0; i < 40; i++)
 		OIDC_METRICS_COUNTER_INC_VALUE(
-		    r, c, OM_PROVIDER_HTTP_RESPONSE_CODE,
+		    r, cfg, OM_PROVIDER_HTTP_RESPONSE_CODE,
 		    apr_psprintf(r->pool, "code-%02d-%s", i, "0123456789012345678901234567890123456789"));
 
 	/* poll the prometheus output until the dropped flush shows up */
@@ -1083,17 +1083,17 @@ END_TEST
  * against the timings-only server section reports the bare OK */
 START_TEST(test_metrics_flushed_staggered_families) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	e2e_metrics_setup_flushed(r);
 
 	/* round 1: counters only */
-	OIDC_METRICS_COUNTER_INC(r, c, OM_PROVIDER_CONNECT_ERROR);
+	OIDC_METRICS_COUNTER_INC(r, cfg, OM_PROVIDER_CONNECT_ERROR);
 	ck_assert_ptr_nonnull(metrics_json_wait_for(r, "connect", 5000));
 
 	/* round 2: timings only */
-	OIDC_METRICS_TIMING_START(r, c);
+	OIDC_METRICS_TIMING_START(r, cfg);
 	apr_sleep(apr_time_from_msec(1));
-	OIDC_METRICS_TIMING_ADD(r, c, OM_PROVIDER_TOKEN);
+	OIDC_METRICS_TIMING_ADD(r, cfg, OM_PROVIDER_TOKEN);
 	ck_assert_ptr_nonnull(metrics_json_wait_for(r, "token", 5000));
 
 	e2e_metrics_teardown_flushed(r);
@@ -1102,9 +1102,9 @@ END_TEST
 
 START_TEST(test_metrics_handle_request_flushed_status_unknown_counter) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	e2e_metrics_setup_flushed(r);
-	e2e_force_metrics_flush(r, c);
+	e2e_force_metrics_flush(r, cfg);
 
 	/* a counter name that does not exist in the shm JSON: the find returns NULL,
 	 * the handler returns the bare "OK\n" message (still rc=OK) */
@@ -1118,9 +1118,9 @@ END_TEST
 
 START_TEST(test_metrics_handle_request_flushed_status_unknown_server) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	e2e_metrics_setup_flushed(r);
-	e2e_force_metrics_flush(r, c);
+	e2e_force_metrics_flush(r, cfg);
 
 	/* server_name not present in the JSON: short-circuits via j_server==NULL */
 	r->args = "format=status&server_name=other.host.example&counter=authn.request.error.url";

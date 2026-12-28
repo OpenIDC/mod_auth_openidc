@@ -56,7 +56,7 @@ START_TEST(test_proto_endpoint_auth_no_client_id) {
 	    .client_secret = "secret",
 	    .audience = test_aud_none,
 	};
-	ck_assert_int_eq(oidc_proto_endpoint_auth(r, c, &auth, params, &basic, &bearer), TRUE);
+	ck_assert_int_eq(oidc_proto_endpoint_auth(r, cfg, &auth, params, &basic, &bearer), TRUE);
 	ck_assert_ptr_null(basic);
 	ck_assert_ptr_null(bearer);
 	ck_assert_int_eq(apr_table_elts(params)->nelts, 0);
@@ -76,7 +76,7 @@ START_TEST(test_proto_endpoint_auth_basic_and_post) {
 	    .client_secret = "mysecret",
 	    .audience = test_aud_none,
 	};
-	ck_assert_int_eq(oidc_proto_endpoint_auth(r, c, &auth, params, &basic, &bearer), TRUE);
+	ck_assert_int_eq(oidc_proto_endpoint_auth(r, cfg, &auth, params, &basic, &bearer), TRUE);
 	ck_assert_ptr_nonnull(basic);
 	ck_assert_str_eq(basic, "myclient:mysecret");
 	ck_assert_ptr_null(bearer);
@@ -84,7 +84,7 @@ START_TEST(test_proto_endpoint_auth_basic_and_post) {
 	/* Without a secret the client is treated as public. */
 	basic = NULL;
 	auth.client_secret = NULL;
-	ck_assert_int_eq(oidc_proto_endpoint_auth(r, c, &auth, params, &basic, &bearer),
+	ck_assert_int_eq(oidc_proto_endpoint_auth(r, cfg, &auth, params, &basic, &bearer),
 			 TRUE); /* falls through to "public client" path: no secret + not private_key_jwt */
 	ck_assert_ptr_null(basic);
 	/* the "public client" path sets client_id on the params */
@@ -95,13 +95,13 @@ START_TEST(test_proto_endpoint_auth_basic_and_post) {
 	params = apr_table_make(r->pool, 1);
 	auth.method = NULL;
 	auth.client_secret = "mysecret";
-	ck_assert_int_eq(oidc_proto_endpoint_auth(r, c, &auth, params, &basic, &bearer), TRUE);
+	ck_assert_int_eq(oidc_proto_endpoint_auth(r, cfg, &auth, params, &basic, &bearer), TRUE);
 	ck_assert_ptr_nonnull(basic);
 	ck_assert_str_eq(basic, "myclient:mysecret");
 	ck_assert_table_unset(params, OIDC_PROTO_CLIENT_SECRET);
 	basic = NULL;
 	auth.client_secret = NULL;
-	ck_assert_int_eq(oidc_proto_endpoint_auth(r, c, &auth, params, &basic, &bearer), TRUE);
+	ck_assert_int_eq(oidc_proto_endpoint_auth(r, cfg, &auth, params, &basic, &bearer), TRUE);
 	ck_assert_ptr_null(basic);
 	ck_assert_table_str(params, OIDC_PROTO_CLIENT_ID, "myclient");
 
@@ -109,7 +109,7 @@ START_TEST(test_proto_endpoint_auth_basic_and_post) {
 	params = apr_table_make(r->pool, 2);
 	auth.method = OIDC_PROTO_CLIENT_SECRET_POST;
 	auth.client_secret = "mysecret";
-	ck_assert_int_eq(oidc_proto_endpoint_auth(r, c, &auth, params, &basic, &bearer), TRUE);
+	ck_assert_int_eq(oidc_proto_endpoint_auth(r, cfg, &auth, params, &basic, &bearer), TRUE);
 	ck_assert_table_str(params, OIDC_PROTO_CLIENT_ID, "myclient");
 	ck_assert_table_str(params, OIDC_PROTO_CLIENT_SECRET, "mysecret");
 
@@ -117,7 +117,7 @@ START_TEST(test_proto_endpoint_auth_basic_and_post) {
 	params = apr_table_make(r->pool, 1);
 	auth.method = OIDC_PROTO_ENDPOINT_AUTH_NONE;
 	auth.client_secret = "ignored";
-	ck_assert_int_eq(oidc_proto_endpoint_auth(r, c, &auth, params, &basic, &bearer), TRUE);
+	ck_assert_int_eq(oidc_proto_endpoint_auth(r, cfg, &auth, params, &basic, &bearer), TRUE);
 	ck_assert_table_str(params, OIDC_PROTO_CLIENT_ID, "myclient");
 	ck_assert_table_unset(params, OIDC_PROTO_CLIENT_SECRET);
 }
@@ -135,12 +135,12 @@ START_TEST(test_proto_endpoint_auth_bearer) {
 	    .client_secret = "secret",
 	    .audience = test_aud_none,
 	};
-	ck_assert_int_eq(oidc_proto_endpoint_auth(r, c, &auth, params, &basic, &bearer), FALSE);
+	ck_assert_int_eq(oidc_proto_endpoint_auth(r, cfg, &auth, params, &basic, &bearer), FALSE);
 	ck_assert_ptr_null(bearer);
 
 	/* bearer_access_token with a token: must succeed */
 	auth.bearer_access_token = "the-token";
-	ck_assert_int_eq(oidc_proto_endpoint_auth(r, c, &auth, params, &basic, &bearer), TRUE);
+	ck_assert_int_eq(oidc_proto_endpoint_auth(r, cfg, &auth, params, &basic, &bearer), TRUE);
 	ck_assert_ptr_nonnull(bearer);
 	ck_assert_str_eq(bearer, "the-token");
 }
@@ -158,7 +158,7 @@ START_TEST(test_proto_endpoint_auth_mtls) {
 	    .client_id = "myclient",
 	    .audience = test_aud_none,
 	};
-	ck_assert_int_eq(oidc_proto_endpoint_auth(r, c, &auth, params, &basic, &bearer), TRUE);
+	ck_assert_int_eq(oidc_proto_endpoint_auth(r, cfg, &auth, params, &basic, &bearer), TRUE);
 	ck_assert_table_str(params, OIDC_PROTO_CLIENT_ID, "myclient");
 	ck_assert_table_unset(params, OIDC_PROTO_CLIENT_SECRET);
 	ck_assert_ptr_null(basic);
@@ -168,7 +168,7 @@ START_TEST(test_proto_endpoint_auth_mtls) {
 	params = apr_table_make(r->pool, 1);
 	auth.method = "self_signed_tls_client_auth";
 	auth.client_secret = "mysecret";
-	ck_assert_int_eq(oidc_proto_endpoint_auth(r, c, &auth, params, &basic, &bearer), TRUE);
+	ck_assert_int_eq(oidc_proto_endpoint_auth(r, cfg, &auth, params, &basic, &bearer), TRUE);
 	ck_assert_table_str(params, OIDC_PROTO_CLIENT_ID, "myclient");
 	ck_assert_table_unset(params, OIDC_PROTO_CLIENT_SECRET);
 	ck_assert_ptr_null(basic);
@@ -187,10 +187,10 @@ START_TEST(test_proto_endpoint_auth_unknown_method) {
 	    .client_secret = "secret",
 	    .audience = test_aud_none,
 	};
-	ck_assert_int_eq(oidc_proto_endpoint_auth(r, c, &auth, params, &basic, &bearer), FALSE);
+	ck_assert_int_eq(oidc_proto_endpoint_auth(r, cfg, &auth, params, &basic, &bearer), FALSE);
 	/* also with an access token at hand: it is not sent as a bearer credential instead */
 	auth.bearer_access_token = "an-access-token";
-	ck_assert_int_eq(oidc_proto_endpoint_auth(r, c, &auth, params, &basic, &bearer), FALSE);
+	ck_assert_int_eq(oidc_proto_endpoint_auth(r, cfg, &auth, params, &basic, &bearer), FALSE);
 	ck_assert_ptr_null(bearer);
 }
 END_TEST
@@ -208,7 +208,7 @@ START_TEST(test_proto_endpoint_auth_client_secret_jwt) {
 	    .client_secret = "mysecretmysecretmysecretmysecret",
 	    .audience = test_aud_token,
 	};
-	ck_assert_int_eq(oidc_proto_endpoint_auth(r, c, &auth, params, &basic, &bearer), TRUE);
+	ck_assert_int_eq(oidc_proto_endpoint_auth(r, cfg, &auth, params, &basic, &bearer), TRUE);
 	const char *assertion_type = apr_table_get(params, OIDC_PROTO_CLIENT_ASSERTION_TYPE);
 	ck_assert_ptr_nonnull(assertion_type);
 	ck_assert_str_eq(assertion_type, OIDC_PROTO_CLIENT_ASSERTION_TYPE_JWT_BEARER);
@@ -312,7 +312,7 @@ START_TEST(test_proto_endpoint_auth_private_key_jwt_no_keys) {
 	    .client_id = "myclient",
 	    .audience = test_aud_token,
 	};
-	ck_assert_int_eq(oidc_proto_endpoint_auth(r, c, &auth, params, &basic, &bearer), FALSE);
+	ck_assert_int_eq(oidc_proto_endpoint_auth(r, cfg, &auth, params, &basic, &bearer), FALSE);
 	ck_assert_table_unset(params, OIDC_PROTO_CLIENT_ASSERTION);
 }
 END_TEST
@@ -463,7 +463,7 @@ START_TEST(test_proto_endpoint_auth_client_secret_jwt_empty_secret) {
 	    .client_secret = "",
 	    .audience = test_aud_token,
 	};
-	ck_assert_int_eq(oidc_proto_endpoint_auth(r, c, &auth, params, &basic, &bearer), FALSE);
+	ck_assert_int_eq(oidc_proto_endpoint_auth(r, cfg, &auth, params, &basic, &bearer), FALSE);
 	ck_assert_table_unset(params, OIDC_PROTO_CLIENT_ASSERTION);
 }
 END_TEST
@@ -579,36 +579,36 @@ START_TEST(test_proto_fault_jwt_without_jti) {
 	    .client_secret = "mysecretmysecretmysecretmysecret",
 	    .audience = test_aud_token,
 	};
-	ck_assert_int_eq(oidc_proto_endpoint_auth(r, c, &auth, params, &basic, &bearer), FALSE);
+	ck_assert_int_eq(oidc_proto_endpoint_auth(r, cfg, &auth, params, &basic, &bearer), FALSE);
 	ck_assert_uint_eq(oidc_test_fault_fired("RAND_bytes"), 1);
 	auth.method = OIDC_PROTO_PRIVATE_KEY_JWT;
 	auth.client_secret = NULL;
-	ck_assert_int_eq(oidc_proto_endpoint_auth(r, c, &auth, params, &basic, &bearer), FALSE);
+	ck_assert_int_eq(oidc_proto_endpoint_auth(r, cfg, &auth, params, &basic, &bearer), FALSE);
 	ck_assert_uint_eq(oidc_test_fault_fired("RAND_bytes"), 2);
 	ck_assert_ptr_null(apr_table_get(params, OIDC_PROTO_CLIENT_ASSERTION));
-	ck_assert_int_eq(oidc_proto_dpop_create(r, c, "https://idp.example.com/token", "POST", NULL, NULL, &dpop),
+	ck_assert_int_eq(oidc_proto_dpop_create(r, cfg, "https://idp.example.com/token", "POST", NULL, NULL, &dpop),
 			 FALSE);
 	ck_assert_uint_eq(oidc_test_fault_fired("RAND_bytes"), 3);
 	ck_assert_ptr_null(dpop);
 	oidc_test_fault_clear();
 
 	/* with randomness all three are made */
-	ck_assert_int_eq(oidc_proto_endpoint_auth(r, c, &auth, params, &basic, &bearer), TRUE);
+	ck_assert_int_eq(oidc_proto_endpoint_auth(r, cfg, &auth, params, &basic, &bearer), TRUE);
 	ck_assert_ptr_nonnull(
 	    oidc_test_jwt_part_str_get(r->pool, apr_table_get(params, OIDC_PROTO_CLIENT_ASSERTION), 1, OIDC_CLAIM_JTI));
-	ck_assert_int_eq(oidc_proto_dpop_create(r, c, "https://idp.example.com/token", "POST", NULL, NULL, &dpop),
+	ck_assert_int_eq(oidc_proto_dpop_create(r, cfg, "https://idp.example.com/token", "POST", NULL, NULL, &dpop),
 			 TRUE);
 	ck_assert_ptr_nonnull(oidc_test_jwt_part_str_get(r->pool, dpop, 1, OIDC_CLAIM_JTI));
 }
 END_TEST
 
 /* each call of "name" that a DPoP proof makes fails in turn: no proof is made, until none is left to fail */
-static void test_proto_fault_dpop_sweep(request_rec *r, oidc_cfg_t *c, const char *name, const char *access_token) {
+static void test_proto_fault_dpop_sweep(request_rec *r, oidc_cfg_t *cfg, const char *name, const char *access_token) {
 	unsigned int skip = 0;
 	for (;; skip++) {
 		char *dpop = NULL;
 		oidc_test_fault_arm(name, skip, 1);
-		apr_byte_t rc = oidc_proto_dpop_create(r, c, "https://idp.example.com/token", "POST", access_token,
+		apr_byte_t rc = oidc_proto_dpop_create(r, cfg, "https://idp.example.com/token", "POST", access_token,
 						       "a-nonce", &dpop);
 		unsigned int fired = oidc_test_fault_fired(name);
 		oidc_test_fault_clear();
@@ -643,7 +643,7 @@ START_TEST(test_proto_fault_jose) {
 		    .client_secret = "mysecretmysecretmysecretmysecret",
 		    .audience = test_aud_token,
 		};
-		ck_assert_int_eq(oidc_proto_endpoint_auth(r, c, &auth, params, &basic, &bearer), FALSE);
+		ck_assert_int_eq(oidc_proto_endpoint_auth(r, cfg, &auth, params, &basic, &bearer), FALSE);
 		ck_assert_uint_eq(oidc_test_fault_fired(names[i]), 1);
 		oidc_test_fault_clear();
 		ck_assert_ptr_null(apr_table_get(params, OIDC_PROTO_CLIENT_ASSERTION));
@@ -654,20 +654,20 @@ START_TEST(test_proto_fault_jose) {
 	    .client_id = "myclient",
 	    .audience = test_aud_token,
 	};
-	ck_assert_int_eq(oidc_proto_endpoint_auth(r, c, &auth, params, &basic, &bearer), FALSE);
+	ck_assert_int_eq(oidc_proto_endpoint_auth(r, cfg, &auth, params, &basic, &bearer), FALSE);
 	ck_assert_uint_eq(oidc_test_fault_fired("cjose_jws_export"), 1);
 	oidc_test_fault_clear();
 	ck_assert_ptr_null(apr_table_get(params, OIDC_PROTO_CLIENT_ASSERTION));
 	auth.method = OIDC_PROTO_CLIENT_SECRET_JWT;
 	auth.client_secret = "mysecretmysecretmysecretmysecret";
-	ck_assert_int_eq(oidc_proto_endpoint_auth(r, c, &auth, params, &basic, &bearer), TRUE);
+	ck_assert_int_eq(oidc_proto_endpoint_auth(r, cfg, &auth, params, &basic, &bearer), TRUE);
 	ck_assert_ptr_nonnull(apr_table_get(params, OIDC_PROTO_CLIENT_ASSERTION));
 
 	/* the public key in the header of a proof, its signature, and the hash of the access token it is for */
-	test_proto_fault_dpop_sweep(r, c, "json_loads", NULL);
-	test_proto_fault_dpop_sweep(r, c, "cjose_jws_export", NULL);
+	test_proto_fault_dpop_sweep(r, cfg, "json_loads", NULL);
+	test_proto_fault_dpop_sweep(r, cfg, "cjose_jws_export", NULL);
 #if OPENSSL_VERSION_NUMBER >= 0x30000000L
-	test_proto_fault_dpop_sweep(r, c, "EVP_DigestInit_ex", "an-access-token");
+	test_proto_fault_dpop_sweep(r, cfg, "EVP_DigestInit_ex", "an-access-token");
 
 	/* the S256 challenge of PKCE */
 	char *state = NULL;

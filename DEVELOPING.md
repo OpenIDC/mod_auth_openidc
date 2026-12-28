@@ -48,6 +48,11 @@ Handlers omit `handle`, so look for `oidc_logout_request` in
 [handle/logout.c](src/handle/logout.c). See [the naming check](test/check_naming.sh)
 for exceptions. Register new files in [src/Makefile.am](src/Makefile.am).
 
+What nearly every function has in hand is named the same everywhere: the
+request is `r`, the server configuration (`oidc_cfg_t`) is `cfg`, a session
+is `session` and a provider is `provider`. The naming check refuses a
+configuration named `c` and a session named `z`.
+
 In [metrics/](src/metrics/), `metrics.c` collects process-local samples.
 `thread.c` schedules a flush, which takes the process mutex before
 `storage.c` takes the global mutex to merge samples into shared memory.
@@ -94,7 +99,7 @@ There is one test program for each directory of `src/`. The two largest are
 more than one file: `test_handle` and `test_proto` have a file for each
 source file that they cover, `test/test_handle_logout.c` for
 `src/handle/logout.c`, whose tests are one test case of the suite. A test
-in them does not fetch what it starts from: `r`, `c` and `provider` are the
+in them does not fetch what it starts from: `r`, `cfg` and `provider` are the
 request, the configuration of its server and the provider of that
 configuration, made anew before each test (`test/util.h`). To run one test
 case only:

@@ -70,18 +70,19 @@ START_TEST(test_handle_legacy_check_cookie_domain) {
 	oidc_session_set_cookie_domain(r, session, "ab001sb161djbn.xyz.com");
 	apr_table_set(r->headers_in, "Host", "ab001SB161djbn.xyz.com");
 
-	ck_assert_int_eq(oidc_session_check_cookie_domain(r, c, session), TRUE);
-	ck_assert_int_eq(oidc_request_check_cookie_domain(r, c, "https://WWW.example.com/protected/index.html"), TRUE);
-
-	c->cookie_domain = ".XYZ.com";
-	ck_assert_int_eq(oidc_request_check_cookie_domain(r, c, "https://ab001sb161djbn.xyz.com/protected/index.html"),
+	ck_assert_int_eq(oidc_session_check_cookie_domain(r, cfg, session), TRUE);
+	ck_assert_int_eq(oidc_request_check_cookie_domain(r, cfg, "https://WWW.example.com/protected/index.html"),
 			 TRUE);
 
-	c->cookie_domain = "ab001SB161djbn.xyz.com";
-	ck_assert_int_eq(oidc_request_check_cookie_domain(r, c, "https://ab001sb161djbn.xyz.com/protected/index.html"),
-			 TRUE);
+	cfg->cookie_domain = ".XYZ.com";
+	ck_assert_int_eq(
+	    oidc_request_check_cookie_domain(r, cfg, "https://ab001sb161djbn.xyz.com/protected/index.html"), TRUE);
 
-	c->cookie_domain = NULL;
+	cfg->cookie_domain = "ab001SB161djbn.xyz.com";
+	ck_assert_int_eq(
+	    oidc_request_check_cookie_domain(r, cfg, "https://ab001sb161djbn.xyz.com/protected/index.html"), TRUE);
+
+	cfg->cookie_domain = NULL;
 	oidc_session_free(r, session);
 }
 END_TEST
@@ -93,41 +94,41 @@ START_TEST(test_handle_mod_original_request_method_post_form) {
 	 * the request's actual method */
 	r->method_number = M_POST;
 	apr_table_set(r->headers_in, "Content-Type", "application/x-www-form-urlencoded");
-	ck_assert_str_eq(oidc_request_original_method(r, c, FALSE), OIDC_METHOD_GET);
+	ck_assert_str_eq(oidc_request_original_method(r, cfg, FALSE), OIDC_METHOD_GET);
 
 	/* with OIDCPreservePost on, POST+form-encoded => FORM_POST */
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCPreservePost);
 	ck_assert_ptr_null(oidc_cmd_dir_preserve_post_set(cmd, dir_cfg, "On"));
-	ck_assert_str_eq(oidc_request_original_method(r, c, FALSE), OIDC_METHOD_FORM_POST);
+	ck_assert_str_eq(oidc_request_original_method(r, cfg, FALSE), OIDC_METHOD_FORM_POST);
 
 	/* same setting but the request is a GET => still GET */
 	r->method_number = M_GET;
-	ck_assert_str_eq(oidc_request_original_method(r, c, FALSE), OIDC_METHOD_GET);
+	ck_assert_str_eq(oidc_request_original_method(r, cfg, FALSE), OIDC_METHOD_GET);
 }
 END_TEST
 
 /* the original request method is restored from the discovery response parameter */
 START_TEST(test_handle_mod_original_request_method_discovery_response) {
 	/* make the current request hit the redirect URI and carry discovery-response params */
-	apr_uri_parse(r->pool, oidc_util_url_redirect_uri(r, c), &r->parsed_uri);
+	apr_uri_parse(r->pool, oidc_util_url_redirect_uri(r, cfg), &r->parsed_uri);
 	r->args = "iss=https%3A%2F%2Fidp.example.com&method=form_post";
 
 	/* 3rd-party initiated SSO, i.e. no valid CSRF cookie/parameter pair: "form_post" is ignored */
-	ck_assert_str_eq(oidc_request_original_method(r, c, TRUE), OIDC_METHOD_GET);
+	ck_assert_str_eq(oidc_request_original_method(r, cfg, TRUE), OIDC_METHOD_GET);
 
 	/* a Discovery response that passed its CSRF check may restore the preserved POST */
 	oidc_util_request_state_set(r, OIDC_REQUEST_STATE_KEY_DISCOVERY_CSRF, "");
-	ck_assert_str_eq(oidc_request_original_method(r, c, TRUE), OIDC_METHOD_FORM_POST);
+	ck_assert_str_eq(oidc_request_original_method(r, cfg, TRUE), OIDC_METHOD_FORM_POST);
 
 	/* an unknown or absent value is not stored as-is but falls back to GET */
 	r->args = "iss=https%3A%2F%2Fidp.example.com&method=FORM_POST";
-	ck_assert_str_eq(oidc_request_original_method(r, c, TRUE), OIDC_METHOD_GET);
+	ck_assert_str_eq(oidc_request_original_method(r, cfg, TRUE), OIDC_METHOD_GET);
 	r->args = "iss=https%3A%2F%2Fidp.example.com&method=%3Cscript%3E";
-	ck_assert_str_eq(oidc_request_original_method(r, c, TRUE), OIDC_METHOD_GET);
+	ck_assert_str_eq(oidc_request_original_method(r, cfg, TRUE), OIDC_METHOD_GET);
 	r->args = "iss=https%3A%2F%2Fidp.example.com&method=get";
-	ck_assert_str_eq(oidc_request_original_method(r, c, TRUE), OIDC_METHOD_GET);
+	ck_assert_str_eq(oidc_request_original_method(r, cfg, TRUE), OIDC_METHOD_GET);
 	r->args = "iss=https%3A%2F%2Fidp.example.com";
-	ck_assert_str_eq(oidc_request_original_method(r, c, TRUE), OIDC_METHOD_GET);
+	ck_assert_str_eq(oidc_request_original_method(r, cfg, TRUE), OIDC_METHOD_GET);
 }
 END_TEST
 
@@ -138,40 +139,40 @@ END_TEST
 
 START_TEST(test_handle_request_check_cookie_domain) {
 	/* a same-host original URL shares cookies with the redirect URI */
-	ck_assert_int_eq(oidc_request_check_cookie_domain(r, c, "https://www.example.com/protected/x"), TRUE);
+	ck_assert_int_eq(oidc_request_check_cookie_domain(r, cfg, "https://www.example.com/protected/x"), TRUE);
 
 	/* an http:// original URL cannot share cookies with an https:// redirect URI */
-	ck_assert_int_eq(oidc_request_check_cookie_domain(r, c, "http://www.example.com/protected/x"), FALSE);
+	ck_assert_int_eq(oidc_request_check_cookie_domain(r, cfg, "http://www.example.com/protected/x"), FALSE);
 
 	/* a different hostname (no OIDCCookieDomain configured) cannot share cookies */
-	ck_assert_int_eq(oidc_request_check_cookie_domain(r, c, "https://other.example.org/protected/x"), FALSE);
+	ck_assert_int_eq(oidc_request_check_cookie_domain(r, cfg, "https://other.example.org/protected/x"), FALSE);
 
 	/* with OIDCCookieDomain configured, a host outside that domain cannot share cookies */
 	ck_assert_ptr_null(oidc_cmd_cookie_domain_set(oidc_test_cmd_get(OIDCCookieDomain), NULL, "www.example.com"));
-	ck_assert_int_eq(oidc_request_check_cookie_domain(r, c, "https://elsewhere.example.org/x"), FALSE);
-	ck_assert_int_eq(oidc_request_check_cookie_domain(r, c, "https://www.example.com/protected/x"), TRUE);
+	ck_assert_int_eq(oidc_request_check_cookie_domain(r, cfg, "https://elsewhere.example.org/x"), FALSE);
+	ck_assert_int_eq(oidc_request_check_cookie_domain(r, cfg, "https://www.example.com/protected/x"), TRUE);
 }
 END_TEST
 
 START_TEST(test_handle_request_authenticate_user_branches) {
 	/* a NULL original URL cannot be stored in the state */
-	ck_assert_int_eq(oidc_request_authenticate_user(r, c, &(oidc_request_authn_t){.provider = provider}),
+	ck_assert_int_eq(oidc_request_authenticate_user(r, cfg, &(oidc_request_authn_t){.provider = provider}),
 			 HTTP_INTERNAL_SERVER_ERROR);
 
 	/* an original URL on a different host fails the cookie-domain sanity check */
 	ck_assert_int_eq(
 	    oidc_request_authenticate_user(
-		r, c, &(oidc_request_authn_t){.provider = provider, .original_url = "https://other.example.org/x"}),
+		r, cfg, &(oidc_request_authn_t){.provider = provider, .original_url = "https://other.example.org/x"}),
 	    HTTP_INTERNAL_SERVER_ERROR);
 
 	/* happy path with a configured response_mode, a check_session_iframe (so the per-path
 	 * params/scope are persisted in the state) and SameSite=None state cookies */
-	c->cookie_same_site_state = OIDC_SAMESITE_COOKIE_NONE;
+	cfg->cookie_same_site_state = OIDC_SAMESITE_COOKIE_NONE;
 	ck_assert_ptr_null(oidc_cfg_provider_response_mode_set(r->pool, provider, "query"));
 	ck_assert_ptr_null(
 	    oidc_cfg_provider_check_session_iframe_set(r->pool, provider, "https://idp.example.com/check"));
 	ck_assert_int_eq(oidc_request_authenticate_user(
-			     r, c,
+			     r, cfg,
 			     &(oidc_request_authn_t){.provider = provider,
 						     .original_url = "https://www.example.com/protected/x",
 						     .auth_request_params = "acr_values=urn:level:1",
@@ -195,7 +196,7 @@ START_TEST(test_handle_request_authenticate_user_too_many_state_cookies) {
 	oidc_proto_state_set_original_method(ps, OIDC_METHOD_GET);
 	oidc_proto_state_set_response_type(ps, OIDC_PROTO_RESPONSE_TYPE_CODE);
 	oidc_proto_state_set_timestamp_now(ps);
-	char *cv = oidc_proto_state_to_cookie(r, c, ps);
+	char *cv = oidc_proto_state_to_cookie(r, cfg, ps);
 	oidc_proto_state_destroy(ps);
 	ck_assert_ptr_nonnull(cv);
 	apr_table_set(r->headers_in, "Cookie", apr_psprintf(r->pool, "mod_auth_openidc_state_existing=%s", cv));
@@ -205,7 +206,7 @@ START_TEST(test_handle_request_authenticate_user_too_many_state_cookies) {
 
 	ck_assert_int_eq(
 	    oidc_request_authenticate_user(
-		r, c,
+		r, cfg,
 		&(oidc_request_authn_t){.provider = provider, .original_url = "https://www.example.com/protected/x"}),
 	    HTTP_SERVICE_UNAVAILABLE);
 }
@@ -218,7 +219,7 @@ START_TEST(test_handle_request_authenticate_user_discovery_and_static_metadata) 
 	ck_assert_msg(tmpl != NULL, "could not create a temp dir for mod_auth_openidc_test");
 	ck_assert_ptr_null(oidc_cmd_metadata_dir_set(oidc_test_cmd_get(OIDCMetadataDir), NULL, tmpl));
 	ck_assert_int_eq(oidc_request_authenticate_user(
-			     r, c, &(oidc_request_authn_t){.original_url = "https://www.example.com/protected/x"}),
+			     r, cfg, &(oidc_request_authn_t){.original_url = "https://www.example.com/protected/x"}),
 			 OK);
 	ck_assert_ptr_nonnull(r->user);
 	ck_assert_str_eq(r->user, "");
@@ -232,7 +233,7 @@ START_TEST(test_handle_request_authenticate_user_static_config_fails) {
 	 * retrieved: oidc_provider_static_config fails and the request errors out */
 	ck_assert_ptr_null(oidc_cfg_provider_metadata_url_set(r->pool, provider, "http://127.0.0.1:1/metadata"));
 	ck_assert_int_eq(oidc_request_authenticate_user(
-			     r, c, &(oidc_request_authn_t){.original_url = "https://www.example.com/protected/x"}),
+			     r, cfg, &(oidc_request_authn_t){.original_url = "https://www.example.com/protected/x"}),
 			 HTTP_INTERNAL_SERVER_ERROR);
 }
 END_TEST
@@ -251,7 +252,7 @@ START_TEST(test_handle_fault_authenticate_without_randomness) {
 		apr_table_clear(r->err_headers_out);
 		oidc_test_fault_arm("RAND_bytes", skip, 1);
 		int rc = oidc_request_authenticate_user(
-		    r, c,
+		    r, cfg,
 		    &(oidc_request_authn_t){.provider = provider,
 					    .original_url = "https://www.example.com/protected/x"});
 		if (oidc_test_fault_fired("RAND_bytes") == 0) {

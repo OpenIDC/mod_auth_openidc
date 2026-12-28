@@ -374,7 +374,7 @@ struct oidc_oauth_t {
 	PTR(char *, state_cookie_prefix)                                                                               \
 	PTR(apr_array_header_t *, pass_userinfo_as)                                                                    \
 	INT(unauth_action)                                                                                             \
-	INT(unautz_action)                                                                                             \
+	INT(unauthz_action)                                                                                            \
 	INT(pass_info_in)                                                                                              \
 	INT(pass_info_encoding)                                                                                        \
 	INT(oauth_accept_token_in)                                                                                     \

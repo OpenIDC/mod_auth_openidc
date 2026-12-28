@@ -54,8 +54,8 @@
 /*
  * get a json object from the session based on the name from a name/value pair
  */
-static oidc_json_t *oidc_session_json_get(request_rec *r, const oidc_session_t *z, const char *key) {
-	return oidc_json_object_get(z->state, key);
+static oidc_json_t *oidc_session_json_get(request_rec *r, const oidc_session_t *session, const char *key) {
+	return oidc_json_object_get(session->state, key);
 }
 
 #define OIDC_SESSION_WARN_CLAIM_SIZE (1024 * 8)
@@ -83,16 +83,16 @@ static int oidc_session_warn_claim_size_get(request_rec *r) {
 /*
  * check whether a single claim passes the configured black/white list filters
  */
-static apr_byte_t oidc_session_claim_is_allowed(request_rec *r, const oidc_cfg_t *c, const char *session_key,
+static apr_byte_t oidc_session_claim_is_allowed(request_rec *r, const oidc_cfg_t *cfg, const char *session_key,
 						const char *name) {
-	if ((oidc_cfg_black_listed_claims_get(c) != NULL) &&
-	    (apr_hash_get(oidc_cfg_black_listed_claims_get(c), name, APR_HASH_KEY_STRING) != NULL)) {
+	if ((oidc_cfg_black_listed_claims_get(cfg) != NULL) &&
+	    (apr_hash_get(oidc_cfg_black_listed_claims_get(cfg), name, APR_HASH_KEY_STRING) != NULL)) {
 		oidc_debug(r, "removing blacklisted claim [%s]: '%s'", session_key, name);
 		return FALSE;
 	}
 
-	if ((oidc_cfg_white_listed_claims_get(c) != NULL) &&
-	    (apr_hash_get(oidc_cfg_white_listed_claims_get(c), name, APR_HASH_KEY_STRING) == NULL)) {
+	if ((oidc_cfg_white_listed_claims_get(cfg) != NULL) &&
+	    (apr_hash_get(oidc_cfg_white_listed_claims_get(cfg), name, APR_HASH_KEY_STRING) == NULL)) {
 		oidc_debug(r, "removing non-whitelisted claim [%s]: '%s'", session_key, name);
 		return FALSE;
 	}
@@ -103,7 +103,7 @@ static apr_byte_t oidc_session_claim_is_allowed(request_rec *r, const oidc_cfg_t
 /*
  * record a single allowed claim into the destination object, increment metrics and warn on oversized values
  */
-static void oidc_session_filtered_claim_record(request_rec *r, const oidc_cfg_t *c, const char *session_key,
+static void oidc_session_filtered_claim_record(request_rec *r, const oidc_cfg_t *cfg, const char *session_key,
 					       const char *name, oidc_json_t *value, oidc_json_t *dst,
 					       int warn_claim_size) {
 	const char *str = value ? oidc_json_encode(r->pool, value,
@@ -121,9 +121,9 @@ static void oidc_session_filtered_claim_record(request_rec *r, const oidc_cfg_t 
 
 	const char *metric_value = oidc_json_is_string(value) ? oidc_json_string_value(value) : str;
 	if (_oidc_strcmp(session_key, OIDC_SESSION_KEY_USERINFO_CLAIMS) == 0) {
-		OIDC_METRICS_COUNTER_INC_NAME_VALUE(r, c, OM_CLAIM_USER_INFO, name, metric_value);
+		OIDC_METRICS_COUNTER_INC_NAME_VALUE(r, cfg, OM_CLAIM_USER_INFO, name, metric_value);
 	} else {
-		OIDC_METRICS_COUNTER_INC_NAME_VALUE(r, c, OM_CLAIM_ID_TOKEN, name, metric_value);
+		OIDC_METRICS_COUNTER_INC_NAME_VALUE(r, cfg, OM_CLAIM_ID_TOKEN, name, metric_value);
 	}
 }
 
@@ -131,9 +131,9 @@ static void oidc_session_filtered_claim_record(request_rec *r, const oidc_cfg_t 
 /*
  * apply the configured JQ filter to the collected claims; replaces *dst with the filtered object on success
  */
-static void oidc_session_jq_filter_apply(request_rec *r, const oidc_cfg_t *c, const char *session_key,
+static void oidc_session_jq_filter_apply(request_rec *r, const oidc_cfg_t *cfg, const char *session_key,
 					 oidc_json_t **dst) {
-	const oidc_apr_expr_t *filter = oidc_cfg_filter_claims_expr_get(c);
+	const oidc_apr_expr_t *filter = oidc_cfg_filter_claims_expr_get(cfg);
 	const char *s_filter = oidc_util_expr_exec(r, filter, OIDC_APR_EXPR_RESULT_STRING);
 
 	if (filter == NULL)
@@ -151,9 +151,9 @@ static void oidc_session_jq_filter_apply(request_rec *r, const oidc_cfg_t *c, co
 /*
  * Filter ID token or UserInfo claims into a new JSON object so the original claims remain available to the caller.
  */
-static void oidc_session_set_filtered_claims(request_rec *r, oidc_session_t *z, const char *session_key,
+static void oidc_session_set_filtered_claims(request_rec *r, oidc_session_t *session, const char *session_key,
 					     oidc_json_t *claims) {
-	const oidc_cfg_t *c = ap_get_module_config(r->server->module_config, &auth_openidc_module);
+	const oidc_cfg_t *cfg = ap_get_module_config(r->server->module_config, &auth_openidc_module);
 	oidc_json_t *dst = NULL;
 	void *iter = NULL;
 	int warn_claim_size = oidc_session_warn_claim_size_get(r);
@@ -172,38 +172,38 @@ static void oidc_session_set_filtered_claims(request_rec *r, oidc_session_t *z, 
 		const char *name = oidc_json_object_iter_key(iter);
 		oidc_json_t *value = oidc_json_object_iter_value(iter);
 
-		if (oidc_session_claim_is_allowed(r, c, session_key, name) == TRUE)
-			oidc_session_filtered_claim_record(r, c, session_key, name, value, dst, warn_claim_size);
+		if (oidc_session_claim_is_allowed(r, cfg, session_key, name) == TRUE)
+			oidc_session_filtered_claim_record(r, cfg, session_key, name, value, dst, warn_claim_size);
 
 		iter = oidc_json_object_iter_next(claims, iter);
 	}
 
 #ifdef USE_LIBJQ
-	oidc_session_jq_filter_apply(r, c, session_key, &dst);
+	oidc_session_jq_filter_apply(r, cfg, session_key, &dst);
 #endif
 
-	oidc_session_json_set(r, z, session_key, dst);
+	oidc_session_json_set(r, session, session_key, dst);
 }
 
 /*
  * userinfo claims
  */
-void oidc_session_set_userinfo_claims(request_rec *r, oidc_session_t *z, oidc_json_t *claims_json) {
-	oidc_session_set_filtered_claims(r, z, OIDC_SESSION_KEY_USERINFO_CLAIMS, claims_json);
+void oidc_session_set_userinfo_claims(request_rec *r, oidc_session_t *session, oidc_json_t *claims_json) {
+	oidc_session_set_filtered_claims(r, session, OIDC_SESSION_KEY_USERINFO_CLAIMS, claims_json);
 }
 
-oidc_json_t *oidc_session_get_userinfo_claims(request_rec *r, const oidc_session_t *z) {
-	return oidc_session_json_get(r, z, OIDC_SESSION_KEY_USERINFO_CLAIMS);
+oidc_json_t *oidc_session_get_userinfo_claims(request_rec *r, const oidc_session_t *session) {
+	return oidc_session_json_get(r, session, OIDC_SESSION_KEY_USERINFO_CLAIMS);
 }
 
 /*
  * id_token claims
  */
-void oidc_session_set_idtoken_claims(request_rec *r, oidc_session_t *z, oidc_json_t *idtoken_claims) {
+void oidc_session_set_idtoken_claims(request_rec *r, oidc_session_t *session, oidc_json_t *idtoken_claims) {
 	if (apr_table_get(r->subprocess_env, "OIDC_DONT_STORE_ID_TOKEN_CLAIMS_IN_SESSION") == NULL)
-		oidc_session_set_filtered_claims(r, z, OIDC_SESSION_KEY_IDTOKEN_CLAIMS, idtoken_claims);
+		oidc_session_set_filtered_claims(r, session, OIDC_SESSION_KEY_IDTOKEN_CLAIMS, idtoken_claims);
 }
 
-oidc_json_t *oidc_session_get_idtoken_claims(request_rec *r, const oidc_session_t *z) {
-	return oidc_session_json_get(r, z, OIDC_SESSION_KEY_IDTOKEN_CLAIMS);
+oidc_json_t *oidc_session_get_idtoken_claims(request_rec *r, const oidc_session_t *session) {
+	return oidc_session_json_get(r, session, OIDC_SESSION_KEY_IDTOKEN_CLAIMS);
 }

@@ -75,8 +75,8 @@ static apr_byte_t oidc_http_hdr_name_in(const char *name, const char *const *nam
  * for a redirect; any other value is masked.
  */
 const char *oidc_http_hdr_value_for_log(const request_rec *r, const char *name, const char *value) {
-	const oidc_cfg_t *c = ap_get_module_config(r->server->module_config, &auth_openidc_module);
-	const char *claim_prefix = oidc_cfg_claim_prefix_get(c);
+	const oidc_cfg_t *cfg = ap_get_module_config(r->server->module_config, &auth_openidc_module);
+	const char *claim_prefix = oidc_cfg_claim_prefix_get(cfg);
 	const size_t prefix_len = _oidc_strlen(OIDC_DEFAULT_HEADER_PREFIX);
 
 	if ((name == NULL) || (value == NULL) || (oidc_http_log_mask_secrets(r) == FALSE))
@@ -449,7 +449,7 @@ trace-id         = 32HEXDIGLC  ; 16 bytes array identifier. All zeroes forbidden
 parent-id        = 16HEXDIGLC  ; 8 bytes array identifier. All zeroes forbidden
 trace-flags      = 2HEXDIGLC   ; 8 bit flags. Currently, only one bit is used.
  */
-void oidc_http_hdr_set_trace_parent(request_rec *r, const oidc_cfg_t *c, const char *span) {
+void oidc_http_hdr_set_trace_parent(request_rec *r, const oidc_cfg_t *cfg, const char *span) {
 	unsigned char trace_id[OIDC_TP_TRACE_ID_LEN];
 	unsigned char parent_id[OIDC_TP_PARENT_ID_LEN];
 	unsigned char trace_flags = 0;
@@ -462,7 +462,7 @@ void oidc_http_hdr_set_trace_parent(request_rec *r, const oidc_cfg_t *c, const c
 	const uint64_t P2 = 31;
 	uint64_t hash = P1;
 
-	if (oidc_cfg_trace_parent_get(c) != OIDC_TRACE_PARENT_GENERATE)
+	if (oidc_cfg_trace_parent_get(cfg) != OIDC_TRACE_PARENT_GENERATE)
 		return;
 
 	if (r->server->server_hostname)

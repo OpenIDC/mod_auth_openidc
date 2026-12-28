@@ -98,7 +98,7 @@ static oidc_session_t *oidc_content_info_session_get(request_rec *r) {
 /*
  * handle a request for session info on the redirect URI
  */
-static int oidc_content_handle_info_request(request_rec *r, oidc_cfg_t *c) {
+static int oidc_content_handle_info_request(request_rec *r, oidc_cfg_t *cfg) {
 	int rc = OK;
 	/* track if the session needs to be updated/saved into the cache */
 	apr_byte_t needs_save = FALSE;
@@ -114,7 +114,7 @@ static int oidc_content_handle_info_request(request_rec *r, oidc_cfg_t *c) {
 	needs_save = (oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_SAVE) != NULL);
 
 	/* handle request for session info */
-	rc = oidc_info_request(r, c, session, needs_save);
+	rc = oidc_info_request(r, cfg, session, needs_save);
 
 	/* free resources allocated for the session */
 	oidc_session_free(r, session);
@@ -125,7 +125,7 @@ static int oidc_content_handle_info_request(request_rec *r, oidc_cfg_t *c) {
 /*
  * handle content generating requests to the redirect URI
  */
-static int oidc_content_handle_redirect_uri_request(request_rec *r, oidc_cfg_t *c) {
+static int oidc_content_handle_redirect_uri_request(request_rec *r, oidc_cfg_t *cfg) {
 	/* requests to the redirect URI are handled and finished here */
 	int rc = OK;
 
@@ -143,28 +143,28 @@ static int oidc_content_handle_redirect_uri_request(request_rec *r, oidc_cfg_t *
 
 	} else if (oidc_util_url_has_parameter(r, OIDC_REDIRECT_URI_REQUEST_INFO)) {
 
-		OIDC_METRICS_COUNTER_INC(r, c, OM_CONTENT_REQUEST_INFO);
+		OIDC_METRICS_COUNTER_INC(r, cfg, OM_CONTENT_REQUEST_INFO);
 
 		/* handle request for session info */
-		rc = oidc_content_handle_info_request(r, c);
+		rc = oidc_content_handle_info_request(r, cfg);
 
 	} else if (oidc_util_url_has_parameter(r, OIDC_REDIRECT_URI_REQUEST_DPOP)) {
 
-		OIDC_METRICS_COUNTER_INC(r, c, OM_CONTENT_REQUEST_DPOP);
+		OIDC_METRICS_COUNTER_INC(r, cfg, OM_CONTENT_REQUEST_DPOP);
 
 		/* handle request to create a DPoP proof */
-		rc = oidc_dpop_request(r, c);
+		rc = oidc_dpop_request(r, cfg);
 
 	} else if (oidc_util_url_has_parameter(r, OIDC_REDIRECT_URI_REQUEST_JWKS)) {
 
-		OIDC_METRICS_COUNTER_INC(r, c, OM_CONTENT_REQUEST_JWKS);
+		OIDC_METRICS_COUNTER_INC(r, cfg, OM_CONTENT_REQUEST_JWKS);
 
 		/* handle JWKs request */
-		rc = oidc_jwks_request(r, c);
+		rc = oidc_jwks_request(r, cfg);
 
 	} else {
 
-		OIDC_METRICS_COUNTER_INC(r, c, OM_CONTENT_REQUEST_UNKNOWN);
+		OIDC_METRICS_COUNTER_INC(r, cfg, OM_CONTENT_REQUEST_UNKNOWN);
 	}
 
 	return rc;
@@ -219,11 +219,11 @@ static apr_byte_t oidc_content_is_readiness_request(request_rec *r) {
  * handle content generating requests
  */
 int oidc_content_handler(request_rec *r) {
-	oidc_cfg_t *c = ap_get_module_config(r->server->module_config, &auth_openidc_module);
+	oidc_cfg_t *cfg = ap_get_module_config(r->server->module_config, &auth_openidc_module);
 	int rc = DECLINED;
 
-	if ((r->parsed_uri.path != NULL) && (oidc_cfg_metrics_path_get(c) != NULL) &&
-	    (_oidc_strcmp(r->parsed_uri.path, oidc_cfg_metrics_path_get(c)) == 0)) {
+	if ((r->parsed_uri.path != NULL) && (oidc_cfg_metrics_path_get(cfg) != NULL) &&
+	    (_oidc_strcmp(r->parsed_uri.path, oidc_cfg_metrics_path_get(cfg)) == 0)) {
 		/* the readiness probe works without OIDCMetricsData: it uses no metrics */
 		if (oidc_content_is_readiness_request(r) == TRUE)
 			return oidc_content_readiness(r);
@@ -231,25 +231,25 @@ int oidc_content_handler(request_rec *r) {
 	}
 
 	if (oidc_content_enabled(r) == FALSE) {
-		OIDC_METRICS_COUNTER_INC(r, c, OM_CONTENT_REQUEST_DECLINED);
+		OIDC_METRICS_COUNTER_INC(r, cfg, OM_CONTENT_REQUEST_DECLINED);
 		return DECLINED;
 	}
 
-	if (oidc_util_url_matches_redirect_uri(r, c) == TRUE) {
+	if (oidc_util_url_matches_redirect_uri(r, cfg) == TRUE) {
 
-		rc = oidc_content_handle_redirect_uri_request(r, c);
+		rc = oidc_content_handle_redirect_uri_request(r, cfg);
 
 	} else if (oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_DISCOVERY) != NULL) {
 
-		OIDC_METRICS_COUNTER_INC(r, c, OM_CONTENT_REQUEST_DISCOVERY);
+		OIDC_METRICS_COUNTER_INC(r, cfg, OM_CONTENT_REQUEST_DISCOVERY);
 
 		/* discovery may result in a 200 HTML page or a redirect to an external URL */
-		rc = oidc_discovery_request(r, c);
+		rc = oidc_discovery_request(r, cfg);
 
 	} else if (oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_AUTHN_POST) != NULL) {
 
 		/* sending POST authentication request */
-		OIDC_METRICS_COUNTER_INC(r, c, OM_CONTENT_REQUEST_AUTHN_POST);
+		OIDC_METRICS_COUNTER_INC(r, cfg, OM_CONTENT_REQUEST_AUTHN_POST);
 
 		/* HTML body has been generated and stored in the request state */
 		rc = oidc_util_html_content_send(r);
@@ -257,7 +257,7 @@ int oidc_content_handler(request_rec *r) {
 	} else if (oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_AUTHN_PRESERVE) != NULL) {
 
 		/* sending POST preserve request */
-		OIDC_METRICS_COUNTER_INC(r, c, OM_CONTENT_REQUEST_POST_PRESERVE);
+		OIDC_METRICS_COUNTER_INC(r, cfg, OM_CONTENT_REQUEST_POST_PRESERVE);
 
 		/* Javascript for HTML head has been generated and stored in the request state */
 		rc = oidc_util_html_content_send(r);

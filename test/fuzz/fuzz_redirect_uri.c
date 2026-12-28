@@ -52,7 +52,7 @@
 #include <string.h>
 
 /* the top-level dispatch entry lives in mod_auth_openidc.c and has no public header */
-extern int oidc_redirect_uri_request(request_rec *r, oidc_cfg_t *c, oidc_session_t *session);
+extern int oidc_redirect_uri_request(request_rec *r, oidc_cfg_t *cfg, oidc_session_t *session);
 
 /* a host that the fixture does not serve */
 #define FUZZ_OTHER_HOST "other.example.com"
@@ -82,9 +82,9 @@ int LLVMFuzzerInitialize(int *argc, char ***argv) {
 		/* OIDCInfoHook with every data element: with none configured the info hook has nothing
 		 * to return and says so, before it reads its parameters or builds a response */
 		static const char *const info_hook_data[] = {
-		    OIDC_HOOK_INFO_TIMESTAMP,		OIDC_HOOK_INFO_ACCES_TOKEN, OIDC_HOOK_INFO_ACCES_TOKEN_EXP,
-		    OIDC_HOOK_INFO_ID_TOKEN_HINT,	OIDC_HOOK_INFO_ID_TOKEN,    OIDC_HOOK_INFO_USER_INFO,
-		    OIDC_HOOK_INFO_REFRESH_TOKEN,	OIDC_HOOK_INFO_SESSION_EXP, OIDC_HOOK_INFO_SESSION_TIMEOUT,
+		    OIDC_HOOK_INFO_TIMESTAMP,		OIDC_HOOK_INFO_ACCESS_TOKEN, OIDC_HOOK_INFO_ACCESS_TOKEN_EXP,
+		    OIDC_HOOK_INFO_ID_TOKEN_HINT,	OIDC_HOOK_INFO_ID_TOKEN,     OIDC_HOOK_INFO_USER_INFO,
+		    OIDC_HOOK_INFO_REFRESH_TOKEN,	OIDC_HOOK_INFO_SESSION_EXP,  OIDC_HOOK_INFO_SESSION_TIMEOUT,
 		    OIDC_HOOK_INFO_SESSION_REMOTE_USER, OIDC_HOOK_INFO_SESSION};
 		for (size_t i = 0; i < sizeof(info_hook_data) / sizeof(info_hook_data[0]); i++)
 			oidc_cmd_info_hook_data_set(oidc_test_cmd_get(OIDCInfoHook), NULL, info_hook_data[i]);

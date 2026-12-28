@@ -38,7 +38,7 @@
 START_TEST(test_handle_request_uri_missing_param) {
 	/* call without a request_uri= parameter => BAD_REQUEST */
 	r->args = "";
-	int rc = oidc_request_uri(r, c);
+	int rc = oidc_request_uri(r, cfg);
 	ck_assert_int_eq(rc, HTTP_BAD_REQUEST);
 }
 END_TEST
@@ -46,7 +46,7 @@ END_TEST
 START_TEST(test_handle_request_uri_not_cached) {
 	/* parameter present but the referenced ID is not in the request-uri cache => NOT_FOUND */
 	r->args = "request_uri=missing-ref";
-	int rc = oidc_request_uri(r, c);
+	int rc = oidc_request_uri(r, cfg);
 	ck_assert_int_eq(rc, HTTP_NOT_FOUND);
 }
 END_TEST
@@ -58,7 +58,7 @@ START_TEST(test_handle_request_uri_happy_path) {
 	oidc_cache_set_request_uri(r, ref, jwt, apr_time_now() + apr_time_from_sec(60));
 
 	r->args = apr_psprintf(r->pool, "request_uri=%s", ref);
-	int rc = oidc_request_uri(r, c);
+	int rc = oidc_request_uri(r, cfg);
 	ck_assert_int_eq(rc, OK);
 	/* oidc_http_content_prep stamps r->user="" and stores the body + content-type
 	 * in the request state for the content handler to flush */

@@ -43,17 +43,17 @@ START_TEST(test_handle_mod_check_cookie_domain_mismatch) {
 
 	/* session cookie issued for another host must be rejected */
 	oidc_session_set_cookie_domain(r, session, "other-host.example.com");
-	ck_assert_int_eq(oidc_session_check_cookie_domain(r, c, session), FALSE);
+	ck_assert_int_eq(oidc_session_check_cookie_domain(r, cfg, session), FALSE);
 
 	/* as must one issued for a host that differs from the current one only by whitespace */
 	oidc_session_set_cookie_domain(r, session, "www.exam ple.com");
-	ck_assert_int_eq(oidc_session_check_cookie_domain(r, c, session), FALSE);
+	ck_assert_int_eq(oidc_session_check_cookie_domain(r, cfg, session), FALSE);
 	oidc_session_set_cookie_domain(r, session, "WWW.Example.COM");
-	ck_assert_int_eq(oidc_session_check_cookie_domain(r, c, session), TRUE);
+	ck_assert_int_eq(oidc_session_check_cookie_domain(r, cfg, session), TRUE);
 
 	/* and a NULL session cookie domain must also fail (the OR-clause guard) */
 	oidc_session_set_cookie_domain(r, session, NULL);
-	ck_assert_int_eq(oidc_session_check_cookie_domain(r, c, session), FALSE);
+	ck_assert_int_eq(oidc_session_check_cookie_domain(r, cfg, session), FALSE);
 
 	oidc_session_free(r, session);
 }
@@ -67,7 +67,7 @@ START_TEST(test_handle_mod_check_cookie_domain_configured) {
 	oidc_session_load(r, &session);
 	/* a session cookie issued for the explicitly configured domain is accepted */
 	oidc_session_set_cookie_domain(r, session, "example.com");
-	ck_assert_int_eq(oidc_session_check_cookie_domain(r, c, session), TRUE);
+	ck_assert_int_eq(oidc_session_check_cookie_domain(r, cfg, session), TRUE);
 	oidc_session_free(r, session);
 }
 END_TEST
@@ -82,7 +82,7 @@ START_TEST(test_handle_existing_session_cookie_domain_mismatch) {
 	oidc_session_set_cookie_domain(r, session, "other.example.com");
 	r->args = "info=json";
 	r->method_number = M_GET;
-	ck_assert_int_eq(oidc_redirect_uri_request(r, c, session), HTTP_UNAUTHORIZED);
+	ck_assert_int_eq(oidc_redirect_uri_request(r, cfg, session), HTTP_UNAUTHORIZED);
 
 	oidc_session_free(r, session);
 }
@@ -119,7 +119,7 @@ START_TEST(test_handle_existing_session_issuer_claim_is_the_validated_one) {
 			 TRUE);
 	oidc_session_set_userinfo_claims(r, session, userinfo_claims);
 
-	ck_assert_int_eq(oidc_redirect_uri_request(r, c, session), OK);
+	ck_assert_int_eq(oidc_redirect_uri_request(r, cfg, session), OK);
 
 	ck_assert_str_eq(apr_table_get(r->headers_in, "OIDC_CLAIM_iss"), "https://idp.example.com");
 	ck_assert_str_eq(apr_table_get(r->subprocess_env, "OIDC_CLAIM_iss"), "https://idp.example.com");
@@ -151,13 +151,13 @@ START_TEST(test_handle_existing_session_refresh_error_actions) {
 	/* default action: 502 */
 	existing_session_seed(r, session, TRUE);
 	oidc_session_set_access_token_expires(r, session, 30);
-	ck_assert_int_eq(oidc_redirect_uri_request(r, c, session), HTTP_BAD_GATEWAY);
+	ck_assert_int_eq(oidc_redirect_uri_request(r, cfg, session), HTTP_BAD_GATEWAY);
 
 	/* logout action: the session is killed and the logged-out page is prepped */
 	ck_assert_ptr_null(oidc_cmd_dir_refresh_access_token_before_expiry_set(cmd, dir_cfg, "60", "logout_on_error"));
 	existing_session_seed(r, session, TRUE);
 	oidc_session_set_access_token_expires(r, session, 30);
-	ck_assert_int_eq(oidc_redirect_uri_request(r, c, session), OK);
+	ck_assert_int_eq(oidc_redirect_uri_request(r, cfg, session), OK);
 
 	/* authenticate action: the session is killed and re-authentication starts; the fixture
 	 * request is not auth-capable (no HTML-accepting user agent) so this lands on a 401 */
@@ -165,7 +165,7 @@ START_TEST(test_handle_existing_session_refresh_error_actions) {
 	    oidc_cmd_dir_refresh_access_token_before_expiry_set(cmd, dir_cfg, "60", "authenticate_on_error"));
 	existing_session_seed(r, session, TRUE);
 	oidc_session_set_access_token_expires(r, session, 30);
-	ck_assert_int_eq(oidc_redirect_uri_request(r, c, session), HTTP_UNAUTHORIZED);
+	ck_assert_int_eq(oidc_redirect_uri_request(r, cfg, session), HTTP_UNAUTHORIZED);
 
 	oidc_session_free(r, session);
 }
@@ -188,12 +188,12 @@ START_TEST(test_handle_existing_session_refresh_interval_error_actions) {
 
 	/* default action: 502 */
 	existing_session_seed(r, session, TRUE);
-	ck_assert_int_eq(oidc_redirect_uri_request(r, c, session), HTTP_BAD_GATEWAY);
+	ck_assert_int_eq(oidc_redirect_uri_request(r, cfg, session), HTTP_BAD_GATEWAY);
 
 	/* logout action: the session is killed and the logged-out page is prepped */
 	ck_assert_ptr_null(oidc_cmd_dir_refresh_access_token_interval_set(cmd, dir_cfg, "300", "logout_on_error"));
 	existing_session_seed(r, session, TRUE);
-	ck_assert_int_eq(oidc_redirect_uri_request(r, c, session), OK);
+	ck_assert_int_eq(oidc_redirect_uri_request(r, cfg, session), OK);
 
 	oidc_session_free(r, session);
 }
@@ -213,21 +213,21 @@ START_TEST(test_handle_existing_session_userinfo_error_actions) {
 	 * userinfo refresh interval that is due but no issuer to resolve a provider with */
 	existing_session_seed(r, session, FALSE);
 	oidc_session_set_userinfo_refresh_interval(r, session, 1);
-	ck_assert_int_eq(oidc_redirect_uri_request(r, c, session), HTTP_BAD_GATEWAY);
+	ck_assert_int_eq(oidc_redirect_uri_request(r, cfg, session), HTTP_BAD_GATEWAY);
 
 	/* logout action, via an unreachable userinfo endpoint */
 	oidc_cfg_provider_userinfo_endpoint_url_set(r->pool, provider, "http://127.0.0.1:1/userinfo");
 	ck_assert_ptr_null(oidc_cmd_provider_userinfo_refresh_interval_set(cmd, NULL, "1", "logout_on_error"));
 	existing_session_seed(r, session, TRUE);
 	oidc_session_set_userinfo_refresh_interval(r, session, 1);
-	ck_assert_int_eq(oidc_redirect_uri_request(r, c, session), OK);
+	ck_assert_int_eq(oidc_redirect_uri_request(r, cfg, session), OK);
 
 	/* authenticate action: kills the session and starts re-authentication; the fixture
 	 * request is not auth-capable (no HTML-accepting user agent) so this lands on a 401 */
 	ck_assert_ptr_null(oidc_cmd_provider_userinfo_refresh_interval_set(cmd, NULL, "1", "authenticate_on_error"));
 	existing_session_seed(r, session, TRUE);
 	oidc_session_set_userinfo_refresh_interval(r, session, 1);
-	ck_assert_int_eq(oidc_redirect_uri_request(r, c, session), HTTP_UNAUTHORIZED);
+	ck_assert_int_eq(oidc_redirect_uri_request(r, cfg, session), HTTP_UNAUTHORIZED);
 
 	oidc_session_free(r, session);
 }

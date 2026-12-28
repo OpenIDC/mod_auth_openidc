@@ -270,7 +270,7 @@ START_TEST(test_handle_mod_set_app_claims_pass_none) {
 
 	/* PASS_NONE short-circuits => returns TRUE without populating env vars */
 	oidc_json_t *claims = json_pack("{s:s}", "sub", "alice");
-	ck_assert_int_eq(oidc_pass_app_claims(r, c, claims), TRUE);
+	ck_assert_int_eq(oidc_pass_app_claims(r, cfg, claims), TRUE);
 	ck_assert_table_unset(r->subprocess_env, "OIDC_CLAIM_sub");
 	oidc_json_decref(claims);
 }
@@ -279,7 +279,7 @@ END_TEST
 START_TEST(test_handle_mod_set_app_claims_pass_both) {
 	/* default OIDCPassClaimsAs is "both" => the claim ends up as an env var */
 	oidc_json_t *claims = json_pack("{s:s}", "sub", "alice");
-	ck_assert_int_eq(oidc_pass_app_claims(r, c, claims), TRUE);
+	ck_assert_int_eq(oidc_pass_app_claims(r, cfg, claims), TRUE);
 	ck_assert_table_str(r->subprocess_env, "OIDC_CLAIM_sub", "alice");
 	oidc_json_decref(claims);
 }
@@ -348,7 +348,7 @@ START_TEST(test_handle_mod_session_pass_tokens_full) {
 	session->expiry = apr_time_now() + apr_time_from_sec(3600 * 24);
 
 	apr_byte_t needs_save = FALSE;
-	oidc_pass_session_tokens(r, c, session, TRUE, &needs_save);
+	oidc_pass_session_tokens(r, cfg, session, TRUE, &needs_save);
 	ck_assert_int_eq(needs_save, TRUE);
 
 	/* the new-session bit must have been cleared as a side effect */
@@ -366,7 +366,7 @@ END_TEST
 
 /* an empty OIDCClaimPrefix without a claim whitelist is flagged as insecure */
 START_TEST(test_handle_mod_scrub_headers_insecure) {
-	c->claim_prefix = apr_pstrdup(r->pool, "");
+	cfg->claim_prefix = apr_pstrdup(r->pool, "");
 	apr_table_set(r->headers_in, "X-Innocent", "value");
 	oidc_pass_scrub_headers(r);
 	ck_assert_ptr_nonnull(apr_table_get(r->headers_in, "X-Innocent"));

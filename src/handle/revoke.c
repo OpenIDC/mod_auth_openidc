@@ -47,7 +47,7 @@
 #include "names.h"
 #include "util/url.h"
 
-int oidc_revoke_session(request_rec *r, const oidc_cfg_t *c) {
+int oidc_revoke_session(request_rec *r, const oidc_cfg_t *cfg) {
 	apr_byte_t rc = FALSE;
 	char *session_id = NULL;
 
@@ -55,7 +55,7 @@ int oidc_revoke_session(request_rec *r, const oidc_cfg_t *c) {
 	if (session_id == NULL)
 		return HTTP_BAD_REQUEST;
 
-	if (oidc_cfg_session_type_get(c) == OIDC_SESSION_TYPE_SERVER_CACHE) {
+	if (oidc_cfg_session_type_get(cfg) == OIDC_SESSION_TYPE_SERVER_CACHE) {
 		/*
 		 * loaded for its sid/sub index entries, which go with it as in a logout; one that cannot be loaded is
 		 * removed all the same. The id is the caller's, and the endpoint is not authenticated: only a session
@@ -63,7 +63,7 @@ int oidc_revoke_session(request_rec *r, const oidc_cfg_t *c) {
 		 */
 		oidc_session_t session;
 		_oidc_memset(&session, 0, sizeof(oidc_session_t));
-		const apr_byte_t unreadable = (oidc_session_load_cache_by_uuid(r, c, session_id, &session) == FALSE);
+		const apr_byte_t unreadable = (oidc_session_load_cache_by_uuid(r, cfg, session_id, &session) == FALSE);
 		session.uuid = session_id;
 		rc = oidc_session_kill_cached(r, &session, unreadable);
 	} else
@@ -77,14 +77,14 @@ int oidc_revoke_session(request_rec *r, const oidc_cfg_t *c) {
 /*
  * handle a request to invalidate a cached access token introspection result
  */
-int oidc_revoke_at_cache_remove(request_rec *r, oidc_cfg_t *c) {
+int oidc_revoke_at_cache_remove(request_rec *r, oidc_cfg_t *cfg) {
 	char *access_token = NULL;
 	oidc_util_url_parameter_get(r, OIDC_REDIRECT_URI_REQUEST_REMOVE_AT_CACHE, &access_token);
 	if (access_token == NULL)
 		return HTTP_BAD_REQUEST;
 
 	/* the key the validation result was cached under, which binds the endpoints from the metadata URL too */
-	const char *key = oidc_oauth_cache_key_resolved(r, c, access_token);
+	const char *key = oidc_oauth_cache_key_resolved(r, cfg, access_token);
 	if (key == NULL)
 		return HTTP_INTERNAL_SERVER_ERROR;
 

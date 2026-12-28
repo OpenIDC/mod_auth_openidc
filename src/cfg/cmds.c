@@ -745,7 +745,7 @@ const command_rec oidc_cfg_cmds[] = {
 	OIDC_CFG_CMD_DIR(
 		AP_INIT_TAKE12,
 		OIDCUnAutzAction,
-		unautz_action,
+		unauthz_action,
 		"Set the action taken when an unauthorized request occurs."),
 	OIDC_CFG_CMD_DIR(
 		AP_INIT_TAKE12,

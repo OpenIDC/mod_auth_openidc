@@ -52,7 +52,7 @@
 /*
  * store claims resolved from the userinfo endpoint in the session
  */
-void oidc_userinfo_store_claims(request_rec *r, const oidc_cfg_t *c, oidc_session_t *session,
+void oidc_userinfo_store_claims(request_rec *r, const oidc_cfg_t *cfg, oidc_session_t *session,
 				const oidc_provider_t *provider, oidc_json_t *userinfo_claims,
 				const char *userinfo_jwt) {
 
@@ -61,7 +61,7 @@ void oidc_userinfo_store_claims(request_rec *r, const oidc_cfg_t *c, oidc_sessio
 	if (userinfo_claims != NULL) {
 		oidc_session_set_userinfo_claims(r, session, userinfo_claims);
 
-		if (oidc_cfg_session_type_get(c) != OIDC_SESSION_TYPE_CLIENT_COOKIE) {
+		if (oidc_cfg_session_type_get(cfg) != OIDC_SESSION_TYPE_CLIENT_COOKIE) {
 			/* this will also clear the entry if a JWT was not returned at this point */
 			oidc_session_set_userinfo_jwt(r, session, userinfo_jwt);
 		}
@@ -80,7 +80,7 @@ void oidc_userinfo_store_claims(request_rec *r, const oidc_cfg_t *c, oidc_sessio
 /*
  * retrieve claims from the userinfo endpoint and return the stringified response
  */
-const char *oidc_userinfo_retrieve_claims(request_rec *r, const oidc_cfg_t *c, const oidc_provider_t *provider,
+const char *oidc_userinfo_retrieve_claims(request_rec *r, const oidc_cfg_t *cfg, const oidc_provider_t *provider,
 					  const char *access_token, const char *access_token_type,
 					  oidc_session_t *session, char *id_token_sub, oidc_json_t **userinfo_claims,
 					  char **userinfo_jwt) {
@@ -116,7 +116,7 @@ const char *oidc_userinfo_retrieve_claims(request_rec *r, const oidc_cfg_t *c, c
 		}
 	}
 
-	if (oidc_proto_userinfo_request(r, c, provider, id_token_sub, access_token, access_token_type, &result,
+	if (oidc_proto_userinfo_request(r, cfg, provider, id_token_sub, access_token, access_token_type, &result,
 					userinfo_jwt, userinfo_claims, &response_code) == TRUE)
 		goto end;
 
@@ -149,7 +149,7 @@ const char *oidc_userinfo_retrieve_claims(request_rec *r, const oidc_cfg_t *c, c
 
 	/* first call to user info endpoint failed, but this is for an existing session and the access token may have
 	 * just expired, so refresh it */
-	if (oidc_refresh_token_grant(r, c, session, provider, &refreshed_access_token, &refreshed_access_token_type,
+	if (oidc_refresh_token_grant(r, cfg, session, provider, &refreshed_access_token, &refreshed_access_token_type,
 				     NULL) == FALSE) {
 		oidc_error(r, "refreshing access token failed, claims will not be retrieved/refreshed from the "
 			      "userinfo endpoint");
@@ -158,7 +158,7 @@ const char *oidc_userinfo_retrieve_claims(request_rec *r, const oidc_cfg_t *c, c
 	}
 
 	/* try again with the new access token */
-	if (oidc_proto_userinfo_request(r, c, provider, id_token_sub, refreshed_access_token,
+	if (oidc_proto_userinfo_request(r, cfg, provider, id_token_sub, refreshed_access_token,
 					refreshed_access_token_type, &result, userinfo_jwt, userinfo_claims,
 					NULL) == FALSE) {
 

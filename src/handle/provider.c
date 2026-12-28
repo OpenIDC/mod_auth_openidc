@@ -29,7 +29,7 @@
 /*
  * check if s_json is valid provider metadata
  */
-static apr_byte_t oidc_provider_validate_metadata_str(request_rec *r, oidc_cfg_t *c, const char *s_json,
+static apr_byte_t oidc_provider_validate_metadata_str(request_rec *r, oidc_cfg_t *cfg, const char *s_json,
 						      oidc_json_t **j_provider, apr_byte_t decode_only) {
 
 	if (oidc_json_decode_object(r, s_json, j_provider) == FALSE)
@@ -39,9 +39,9 @@ static apr_byte_t oidc_provider_validate_metadata_str(request_rec *r, oidc_cfg_t
 		return TRUE;
 
 	/* check to see if it is valid metadata */
-	if (oidc_metadata_provider_is_valid(r, c, *j_provider, NULL) == FALSE) {
+	if (oidc_metadata_provider_is_valid(r, cfg, *j_provider, NULL) == FALSE) {
 		oidc_warn(r, "cache corruption detected: invalid metadata from url: %s",
-			  oidc_cfg_provider_metadata_url_get(oidc_cfg_provider_get(c)));
+			  oidc_cfg_provider_metadata_url_get(oidc_cfg_provider_get(cfg)));
 		oidc_json_decref(*j_provider);
 		*j_provider = NULL;
 		return FALSE;
@@ -53,49 +53,49 @@ static apr_byte_t oidc_provider_validate_metadata_str(request_rec *r, oidc_cfg_t
 /*
  * return the static provider configuration, i.e. from a metadata URL or configuration primitives
  */
-apr_byte_t oidc_provider_static_config(request_rec *r, oidc_cfg_t *c, oidc_provider_t **provider) {
+apr_byte_t oidc_provider_static_config(request_rec *r, oidc_cfg_t *cfg, oidc_provider_t **provider) {
 
 	oidc_json_t *j_provider = NULL;
 	char *s_json = NULL;
 
 	/* see if we should configure a static provider based on external (cached) metadata */
-	if ((oidc_cfg_metadata_dir_get(c) != NULL) ||
-	    (oidc_cfg_provider_metadata_url_get(oidc_cfg_provider_get(c)) == NULL)) {
-		*provider = oidc_cfg_provider_get(c);
+	if ((oidc_cfg_metadata_dir_get(cfg) != NULL) ||
+	    (oidc_cfg_provider_metadata_url_get(oidc_cfg_provider_get(cfg)) == NULL)) {
+		*provider = oidc_cfg_provider_get(cfg);
 		return TRUE;
 	}
 
-	oidc_cache_get_provider(r, oidc_cfg_provider_metadata_url_get(oidc_cfg_provider_get(c)), &s_json);
+	oidc_cache_get_provider(r, oidc_cfg_provider_metadata_url_get(oidc_cfg_provider_get(cfg)), &s_json);
 
 	if (s_json != NULL)
-		oidc_provider_validate_metadata_str(r, c, s_json, &j_provider, TRUE);
+		oidc_provider_validate_metadata_str(r, cfg, s_json, &j_provider, TRUE);
 
 	if (j_provider == NULL) {
 
-		if (oidc_metadata_provider_retrieve(r, c, NULL,
-						    oidc_cfg_provider_metadata_url_get(oidc_cfg_provider_get(c)),
+		if (oidc_metadata_provider_retrieve(r, cfg, NULL,
+						    oidc_cfg_provider_metadata_url_get(oidc_cfg_provider_get(cfg)),
 						    &j_provider, &s_json) == FALSE) {
 			oidc_error(r, "could not retrieve metadata from url: %s",
-				   oidc_cfg_provider_metadata_url_get(oidc_cfg_provider_get(c)));
+				   oidc_cfg_provider_metadata_url_get(oidc_cfg_provider_get(cfg)));
 			return FALSE;
 		}
 		oidc_json_decref(j_provider);
 
-		if (oidc_provider_validate_metadata_str(r, c, s_json, &j_provider, FALSE) == FALSE)
+		if (oidc_provider_validate_metadata_str(r, cfg, s_json, &j_provider, FALSE) == FALSE)
 			return FALSE;
 
 		oidc_cache_set_provider(
-		    r, oidc_cfg_provider_metadata_url_get(oidc_cfg_provider_get(c)), s_json,
-		    apr_time_now() + apr_time_from_sec(oidc_cfg_provider_metadata_refresh_interval_get(c) <= 0
+		    r, oidc_cfg_provider_metadata_url_get(oidc_cfg_provider_get(cfg)), s_json,
+		    apr_time_now() + apr_time_from_sec(oidc_cfg_provider_metadata_refresh_interval_get(cfg) <= 0
 							   ? OIDC_CACHE_PROVIDER_METADATA_EXPIRY_DEFAULT
-							   : oidc_cfg_provider_metadata_refresh_interval_get(c)));
+							   : oidc_cfg_provider_metadata_refresh_interval_get(cfg)));
 	}
 
-	*provider = oidc_cfg_provider_copy(r->pool, oidc_cfg_provider_get(c));
+	*provider = oidc_cfg_provider_copy(r->pool, oidc_cfg_provider_get(cfg));
 
-	if (oidc_metadata_provider_parse(r, c, j_provider, *provider) == FALSE) {
+	if (oidc_metadata_provider_parse(r, cfg, j_provider, *provider) == FALSE) {
 		oidc_error(r, "could not parse metadata from url: %s",
-			   oidc_cfg_provider_metadata_url_get(oidc_cfg_provider_get(c)));
+			   oidc_cfg_provider_metadata_url_get(oidc_cfg_provider_get(cfg)));
 		oidc_json_decref(j_provider);
 		return FALSE;
 	}
@@ -108,18 +108,18 @@ apr_byte_t oidc_provider_static_config(request_rec *r, oidc_cfg_t *c, oidc_provi
 /*
  * return the oidc_provider_t struct for the specified issuer
  */
-oidc_provider_t *oidc_provider_for_issuer(request_rec *r, oidc_cfg_t *c, const char *issuer,
+oidc_provider_t *oidc_provider_for_issuer(request_rec *r, oidc_cfg_t *cfg, const char *issuer,
 					  apr_byte_t allow_discovery) {
 
 	/* by default we'll assume that we're dealing with a single statically configured OP */
 	oidc_provider_t *provider = NULL;
-	if (oidc_provider_static_config(r, c, &provider) == FALSE)
+	if (oidc_provider_static_config(r, cfg, &provider) == FALSE)
 		return NULL;
 
 	/* if a metadata directory was configured, try and get the provider settings from there; there
 	 * are none for a missing issuer, whose metadata file name cannot be derived */
-	if ((oidc_cfg_metadata_dir_get(c) != NULL) &&
-	    ((issuer == NULL) || (oidc_metadata_get(r, c, issuer, &provider, allow_discovery) == FALSE) ||
+	if ((oidc_cfg_metadata_dir_get(cfg) != NULL) &&
+	    ((issuer == NULL) || (oidc_metadata_get(r, cfg, issuer, &provider, allow_discovery) == FALSE) ||
 	     (provider == NULL))) {
 		/* don't know nothing about this OP/issuer */
 		oidc_error(r, "no provider metadata found for issuer \"%s\"", issuer);
@@ -132,7 +132,7 @@ oidc_provider_t *oidc_provider_for_issuer(request_rec *r, oidc_cfg_t *c, const c
 /*
  * get a handle to the provider configuration via the "issuer" stored in the session
  */
-apr_byte_t oidc_provider_from_session(request_rec *r, oidc_cfg_t *c, const oidc_session_t *session,
+apr_byte_t oidc_provider_from_session(request_rec *r, oidc_cfg_t *cfg, const oidc_session_t *session,
 				      oidc_provider_t **provider) {
 
 	oidc_debug(r, "enter");
@@ -145,7 +145,7 @@ apr_byte_t oidc_provider_from_session(request_rec *r, oidc_cfg_t *c, const oidc_
 	}
 
 	/* get the provider info associated with the issuer value */
-	oidc_provider_t *p = oidc_provider_for_issuer(r, c, issuer, FALSE);
+	oidc_provider_t *p = oidc_provider_for_issuer(r, cfg, issuer, FALSE);
 	if (p == NULL) {
 		oidc_error(r, "session corrupted: no provider found for issuer: %s", issuer);
 		return FALSE;

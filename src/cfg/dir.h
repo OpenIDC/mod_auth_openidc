@@ -93,11 +93,11 @@ typedef enum {
 } oidc_unauth_action_t;
 
 typedef enum {
-	OIDC_UNAUTZ_RETURN403 = 1,
-	OIDC_UNAUTZ_RETURN401 = 2,
-	OIDC_UNAUTZ_AUTHENTICATE = 3,
-	OIDC_UNAUTZ_RETURN302 = 4
-} oidc_unautz_action_t;
+	OIDC_UNAUTHZ_RETURN403 = 1,
+	OIDC_UNAUTHZ_RETURN401 = 2,
+	OIDC_UNAUTHZ_AUTHENTICATE = 3,
+	OIDC_UNAUTHZ_RETURN302 = 4
+} oidc_unauthz_action_t;
 
 /*
  * The directives that can be set for a directory or location: for each the handler that
@@ -148,8 +148,8 @@ oidc_unauth_action_t oidc_cfg_dir_unauth_action_get(request_rec *r);
 apr_byte_t oidc_cfg_dir_unauth_expr_is_set(request_rec *r);
 
 /* OIDCUnAutzAction: the action and, optionally, its argument */
-const char *oidc_cmd_dir_unautz_action_set(cmd_parms *cmd, void *ptr, const char *arg1, const char *arg2);
-oidc_unautz_action_t oidc_cfg_dir_unautz_action_get(request_rec *r);
+const char *oidc_cmd_dir_unauthz_action_set(cmd_parms *cmd, void *ptr, const char *arg1, const char *arg2);
+oidc_unauthz_action_t oidc_cfg_dir_unauthz_action_get(request_rec *r);
 const char *oidc_cfg_dir_unauthz_arg_get(request_rec *r);
 
 /* OIDCPathScope */

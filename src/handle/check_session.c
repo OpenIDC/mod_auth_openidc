@@ -53,7 +53,7 @@ static int oidc_check_session_iframe_op(request_rec *r, const char *check_sessio
 	return HTTP_MOVED_TEMPORARILY;
 }
 
-static int oidc_check_session_iframe_rp(request_rec *r, const oidc_cfg_t *c, const oidc_session_t *session,
+static int oidc_check_session_iframe_rp(request_rec *r, const oidc_cfg_t *cfg, const oidc_session_t *session,
 					const char *client_id, const char *check_session_iframe) {
 
 	oidc_debug(r, "enter");
@@ -133,12 +133,12 @@ static int oidc_check_session_iframe_rp(request_rec *r, const oidc_cfg_t *c, con
 	char *error_str = NULL;
 	char *error_description = NULL;
 	oidc_util_url_parameter_get(r, "login_uri", &login_uri);
-	if ((login_uri != NULL) && (oidc_redirect_url_validate(r, c, login_uri, OIDC_REDIRECT_URL_SAME_HOST, &error_str,
-							       &error_description) == FALSE)) {
+	if ((login_uri != NULL) && (oidc_redirect_url_validate(r, cfg, login_uri, OIDC_REDIRECT_URL_SAME_HOST,
+							       &error_str, &error_description) == FALSE)) {
 		return HTTP_BAD_REQUEST;
 	}
 
-	const char *redirect_uri = oidc_util_url_redirect_uri(r, c);
+	const char *redirect_uri = oidc_util_url_redirect_uri(r, cfg);
 
 	const char *java_script =
 	    apr_psprintf(r->pool, java_script_tmpl, oidc_util_html_javascript_escape(r->pool, origin),
@@ -153,7 +153,7 @@ static int oidc_check_session_iframe_rp(request_rec *r, const oidc_cfg_t *c, con
 /*
  * handle session management request
  */
-int oidc_check_session_request(request_rec *r, oidc_cfg_t *c, oidc_session_t *session) {
+int oidc_check_session_request(request_rec *r, oidc_cfg_t *cfg, oidc_session_t *session) {
 	char *cmd = NULL;
 	const char *id_token_hint = NULL;
 	oidc_provider_t *provider = NULL;
@@ -170,12 +170,12 @@ int oidc_check_session_request(request_rec *r, oidc_cfg_t *c, oidc_session_t *se
 		oidc_debug(
 		    r,
 		    "[session=logout] calling oidc_handle_logout_request because of session mgmt local logout call.");
-		return oidc_logout_request(r, c, session, oidc_util_url_abs(r, c, oidc_cfg_default_slo_url_get(c)),
-					   TRUE);
+		return oidc_logout_request(r, cfg, session,
+					   oidc_util_url_abs(r, cfg, oidc_cfg_default_slo_url_get(cfg)), TRUE);
 	}
 
-	if ((oidc_provider_from_session(r, c, session, &provider) == FALSE) &&
-	    ((oidc_provider_static_config(r, c, &provider) == FALSE) || (provider == NULL)))
+	if ((oidc_provider_from_session(r, cfg, session, &provider) == FALSE) &&
+	    ((oidc_provider_static_config(r, cfg, &provider) == FALSE) || (provider == NULL)))
 		return HTTP_NOT_FOUND;
 
 	const char *iframe = oidc_cfg_provider_check_session_iframe_get(provider);
@@ -192,7 +192,7 @@ int oidc_check_session_request(request_rec *r, oidc_cfg_t *c, oidc_session_t *se
 	if (_oidc_strcmp("iframe_rp", cmd) == 0) {
 		const char *client_id = oidc_cfg_provider_client_id_get(provider);
 		if ((client_id != NULL) && (iframe != NULL)) {
-			return oidc_check_session_iframe_rp(r, c, session, client_id, iframe);
+			return oidc_check_session_iframe_rp(r, cfg, session, client_id, iframe);
 		}
 		oidc_debug(r, "iframe_rp command issued but no client (%s) and/or no check_session_iframe (%s) set",
 			   client_id, iframe);
@@ -214,13 +214,13 @@ int oidc_check_session_request(request_rec *r, oidc_cfg_t *c, oidc_session_t *se
 			path_scope = oidc_cfg_dir_path_scope_get(r);
 		const oidc_request_authn_t authn = {
 		    .provider = provider,
-		    .original_url = apr_psprintf(r->pool, "%s?session=iframe_rp", oidc_util_url_redirect_uri(r, c)),
+		    .original_url = apr_psprintf(r->pool, "%s?session=iframe_rp", oidc_util_url_redirect_uri(r, cfg)),
 		    .id_token_hint = id_token_hint,
 		    .prompt = "none",
 		    .auth_request_params = auth_request_params,
 		    .path_scope = path_scope,
 		};
-		return oidc_request_authenticate_user(r, c, &authn);
+		return oidc_request_authenticate_user(r, cfg, &authn);
 	}
 
 	/* handle failure in fallthrough */

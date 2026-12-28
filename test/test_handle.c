@@ -62,7 +62,7 @@ char *e2e_sign_idtoken_hs256(request_rec *r, const char *issuer, const char *cli
 
 /* build a state cookie for an implicit/hybrid flow; the extra knobs (prompt,
  * original_method, issuer) parameterize the negative-path variants */
-char *e2e_implicit_state_cookie_mode(request_rec *r, oidc_cfg_t *c, const char *response_type,
+char *e2e_implicit_state_cookie_mode(request_rec *r, oidc_cfg_t *cfg, const char *response_type,
 				     const char *response_mode, const char *nonce, const char *prompt,
 				     const char *original_method, const char *issuer) {
 	oidc_proto_state_t *ps = oidc_proto_state_new();
@@ -79,17 +79,17 @@ char *e2e_implicit_state_cookie_mode(request_rec *r, oidc_cfg_t *c, const char *
 	oidc_proto_state_set_path_scope(ps, "openid profile");
 	oidc_proto_state_set_timestamp_now(ps);
 
-	char *fingerprint = oidc_state_browser_fingerprint(r, c, nonce);
-	char *cookie = oidc_proto_state_to_cookie(r, c, ps);
+	char *fingerprint = oidc_state_browser_fingerprint(r, cfg, nonce);
+	char *cookie = oidc_proto_state_to_cookie(r, cfg, ps);
 	const char *cookie_name = oidc_state_cookie_name(r, fingerprint);
 	apr_table_set(r->headers_in, "Cookie", apr_psprintf(r->pool, "foo=bar; %s=%s; baz=zot", cookie_name, cookie));
 	oidc_proto_state_destroy(ps);
 	return fingerprint;
 }
 
-char *e2e_implicit_state_cookie(request_rec *r, oidc_cfg_t *c, const char *response_type, const char *nonce,
+char *e2e_implicit_state_cookie(request_rec *r, oidc_cfg_t *cfg, const char *response_type, const char *nonce,
 				const char *prompt, const char *original_method, const char *issuer) {
-	return e2e_implicit_state_cookie_mode(r, c, response_type, OIDC_PROTO_RESPONSE_MODE_QUERY, nonce, prompt,
+	return e2e_implicit_state_cookie_mode(r, cfg, response_type, OIDC_PROTO_RESPONSE_MODE_QUERY, nonce, prompt,
 					      original_method, issuer);
 }
 
@@ -111,7 +111,7 @@ void e2e_post_body(request_rec *r, const char *body) {
 }
 
 /* log "sub" in with an id_token that carries "sid" (none when NULL) and return the stored session */
-oidc_session_t *e2e_login_session(request_rec *r, oidc_cfg_t *c, oidc_provider_t *provider, const char *sub,
+oidc_session_t *e2e_login_session(request_rec *r, oidc_cfg_t *cfg, oidc_provider_t *provider, const char *sub,
 				  const char *sid) {
 	oidc_jwt_t *jwt = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
 	jwt->payload.sub = apr_pstrdup(r->pool, sub);
@@ -131,7 +131,7 @@ oidc_session_t *e2e_login_session(request_rec *r, oidc_cfg_t *c, oidc_provider_t
 	    .state = "st",
 	    .original_url = "https://www.example.com/protected/",
 	};
-	ck_assert_int_eq(oidc_response_save_in_session(r, c, session, provider, &response), TRUE);
+	ck_assert_int_eq(oidc_response_save_in_session(r, cfg, session, provider, &response), TRUE);
 	oidc_jose_jwt_destroy(jwt);
 	return session;
 }

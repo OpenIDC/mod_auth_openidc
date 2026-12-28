@@ -77,7 +77,7 @@ START_TEST(test_handle_response_save_in_session_minimal) {
 	    .state = "state-1",
 	    .original_url = "https://www.example.com/protected/",
 	};
-	apr_byte_t rc = oidc_response_save_in_session(r, c, session, provider, &response);
+	apr_byte_t rc = oidc_response_save_in_session(r, cfg, session, provider, &response);
 	ck_assert_int_eq(rc, TRUE);
 	ck_assert_str_eq(session->remote_user, "alice");
 	ck_assert_str_eq(oidc_session_get_access_token(r, session), "access-token");
@@ -121,7 +121,7 @@ START_TEST(test_handle_response_save_in_session_with_userinfo) {
 	    .original_url = "https://www.example.com/protected/",
 	    .userinfo_jwt = "userinfo-jwt-here",
 	};
-	apr_byte_t rc = oidc_response_save_in_session(r, c, session, provider, &response);
+	apr_byte_t rc = oidc_response_save_in_session(r, cfg, session, provider, &response);
 	ck_assert_int_eq(rc, TRUE);
 
 	oidc_json_t *stored = oidc_session_get_userinfo_claims(r, session);
@@ -162,7 +162,7 @@ START_TEST(test_handle_response_save_in_session_sub_index) {
 	    .state = "st",
 	    .original_url = "https://www.example.com/protected/",
 	};
-	ck_assert_int_eq(oidc_response_save_in_session(r, c, s1, provider, &response), TRUE);
+	ck_assert_int_eq(oidc_response_save_in_session(r, cfg, s1, provider, &response), TRUE);
 	ck_assert_msg(_oidc_strstr(s1->sid, "real-sid@") != NULL, "sid is derived from the sid claim");
 	ck_assert_ptr_null(s1->sub);
 	oidc_session_free(r, s1);
@@ -171,7 +171,7 @@ START_TEST(test_handle_response_save_in_session_sub_index) {
 	ck_assert_ptr_null(oidc_cfg_provider_backchannel_logout_supported_set(r->pool, provider, 1));
 	oidc_session_t *s2 = NULL;
 	oidc_session_load(r, &s2);
-	ck_assert_int_eq(oidc_response_save_in_session(r, c, s2, provider, &response), TRUE);
+	ck_assert_int_eq(oidc_response_save_in_session(r, cfg, s2, provider, &response), TRUE);
 	ck_assert_ptr_nonnull(s2->sub);
 	ck_assert_msg(_oidc_strstr(s2->sub, "alice@") != NULL, "sub index is derived from the sub claim");
 	/* and the secondary index resolves to the session uuid in a cache section of its own */
@@ -194,7 +194,7 @@ START_TEST(test_handle_response_save_in_session_sub_index) {
 	oidc_session_load(r, &s3);
 	response.remote_user = "carol";
 	response.id_token_jwt = jwt;
-	ck_assert_int_eq(oidc_response_save_in_session(r, c, s3, provider, &response), TRUE);
+	ck_assert_int_eq(oidc_response_save_in_session(r, cfg, s3, provider, &response), TRUE);
 	ck_assert_ptr_null(s3->sid);
 	ck_assert_str_eq(s3->sub, oidc_response_make_sid_iss_unique(r, "carol", iss));
 	by_sub = NULL;
@@ -215,7 +215,7 @@ START_TEST(test_handle_response_authorization_redirect_state_mismatch) {
 
 	/* no state parameter at all => state-mismatch handler, with no default SSO URL => BAD_REQUEST */
 	r->args = "";
-	int rc = oidc_response_authorization_redirect(r, c, session);
+	int rc = oidc_response_authorization_redirect(r, cfg, session);
 	ck_assert_int_eq(rc, HTTP_BAD_REQUEST);
 
 	oidc_session_free(r, session);
@@ -231,7 +231,7 @@ START_TEST(test_handle_response_authorization_redirect_state_mismatch_with_sso_u
 	ck_assert_ptr_null(oidc_cmd_default_sso_url_set(cmd, NULL, "https://www.example.com/fallback"));
 
 	r->args = "";
-	int rc = oidc_response_authorization_redirect(r, c, session);
+	int rc = oidc_response_authorization_redirect(r, cfg, session);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(loc);
@@ -248,7 +248,7 @@ START_TEST(test_handle_response_authorization_post_non_post_method) {
 	/* M_GET is the test fixture default => oidc_http_read_post_params returns FALSE
 	 * => oidc_response_authorization_post rejects the malformed request */
 	r->method_number = M_GET;
-	int rc = oidc_response_authorization_post(r, c, session);
+	int rc = oidc_response_authorization_post(r, cfg, session);
 	ck_assert_int_eq(rc, HTTP_BAD_REQUEST);
 
 	oidc_session_free(r, session);
@@ -264,7 +264,7 @@ START_TEST(test_handle_response_authorization_post_duplicate_param) {
 	apr_table_set(r->headers_in, "Content-Type", "application/x-www-form-urlencoded");
 	r->args = apr_pstrdup(r->pool, "state=a&code=x&state=b");
 	r->remaining = (apr_size_t)_oidc_strlen(r->args);
-	ck_assert_int_eq(oidc_response_authorization_post(r, c, session), HTTP_BAD_REQUEST);
+	ck_assert_int_eq(oidc_response_authorization_post(r, cfg, session), HTTP_BAD_REQUEST);
 
 	oidc_session_free(r, session);
 }
@@ -276,7 +276,7 @@ START_TEST(test_handle_response_authorization_redirect_duplicate_param) {
 	oidc_session_load(r, &session);
 
 	r->args = apr_pstrdup(r->pool, "code=a&code=b");
-	ck_assert_int_eq(oidc_response_authorization_redirect(r, c, session), HTTP_BAD_REQUEST);
+	ck_assert_int_eq(oidc_response_authorization_redirect(r, cfg, session), HTTP_BAD_REQUEST);
 
 	oidc_session_free(r, session);
 }
@@ -294,7 +294,7 @@ START_TEST(test_handle_response_authorization_post_only_response_mode_fragment) 
 	r->args = apr_pstrdup(r->pool, form);
 	r->remaining = (apr_size_t)_oidc_strlen(form);
 
-	int rc = oidc_response_authorization_post(r, c, session);
+	int rc = oidc_response_authorization_post(r, cfg, session);
 	ck_assert_int_eq(rc, HTTP_INTERNAL_SERVER_ERROR);
 
 	oidc_session_free(r, session);
@@ -303,7 +303,7 @@ END_TEST
 
 /* build a state cookie that oidc_response_proto_state_restore will accept, returning
  * the matching state fingerprint that the test must pass via the state query param */
-static char *e2e_build_state_cookie(request_rec *r, oidc_cfg_t *c, const char *response_type) {
+static char *e2e_build_state_cookie(request_rec *r, oidc_cfg_t *cfg, const char *response_type) {
 	oidc_proto_state_t *ps = oidc_proto_state_new();
 	oidc_proto_state_set_nonce(ps, "rndnonce");
 	oidc_proto_state_set_state(ps, "s1");
@@ -313,8 +313,8 @@ static char *e2e_build_state_cookie(request_rec *r, oidc_cfg_t *c, const char *r
 	oidc_proto_state_set_response_type(ps, response_type);
 	oidc_proto_state_set_timestamp_now(ps);
 
-	char *fingerprint = oidc_state_browser_fingerprint(r, c, "rndnonce");
-	char *cookie = oidc_proto_state_to_cookie(r, c, ps);
+	char *fingerprint = oidc_state_browser_fingerprint(r, cfg, "rndnonce");
+	char *cookie = oidc_proto_state_to_cookie(r, cfg, ps);
 	const char *cookie_name = oidc_state_cookie_name(r, fingerprint);
 	apr_table_set(r->headers_in, "Cookie", apr_psprintf(r->pool, "foo=bar; %s=%s; baz=zot", cookie_name, cookie));
 	oidc_proto_state_destroy(ps);
@@ -325,11 +325,11 @@ START_TEST(test_handle_response_authorization_redirect_error_param) {
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
-	char *state = e2e_build_state_cookie(r, c, OIDC_PROTO_RESPONSE_TYPE_CODE);
+	char *state = e2e_build_state_cookie(r, cfg, OIDC_PROTO_RESPONSE_TYPE_CODE);
 	/* state restoration succeeds; an "error" param is present so the handler maps to authorization_error */
 	r->args = apr_psprintf(r->pool, "state=%s&error=invalid_request&error_description=Bad+request",
 			       oidc_http_url_encode(r, state));
-	int rc = oidc_response_authorization_redirect(r, c, session);
+	int rc = oidc_response_authorization_redirect(r, cfg, session);
 	ck_assert_int_eq(rc, HTTP_BAD_REQUEST);
 
 	oidc_session_free(r, session);
@@ -372,15 +372,15 @@ START_TEST(test_handle_response_authorization_redirect_code_flow_happy_path) {
 	oidc_proto_state_set_pkce_state(ps, "pkce-state-1234567890abcdef1234567890abcdef1234567890ab");
 	oidc_proto_state_set_timestamp_now(ps);
 
-	char *fingerprint = oidc_state_browser_fingerprint(r, c, "nonce-code");
-	char *cookie = oidc_proto_state_to_cookie(r, c, ps);
+	char *fingerprint = oidc_state_browser_fingerprint(r, cfg, "nonce-code");
+	char *cookie = oidc_proto_state_to_cookie(r, cfg, ps);
 	const char *cookie_name = oidc_state_cookie_name(r, fingerprint);
 	apr_table_set(r->headers_in, "Cookie", apr_psprintf(r->pool, "foo=bar; %s=%s; baz=zot", cookie_name, cookie));
 	oidc_proto_state_destroy(ps);
 
 	r->args = apr_psprintf(r->pool, "state=%s&code=the-auth-code", oidc_http_url_encode(r, fingerprint));
 
-	int rc = oidc_response_authorization_redirect(r, c, session);
+	int rc = oidc_response_authorization_redirect(r, cfg, session);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(loc);
@@ -420,8 +420,8 @@ START_TEST(test_handle_response_authorization_redirect_idtoken_happy_path) {
 	oidc_proto_state_set_response_mode(ps, OIDC_PROTO_RESPONSE_MODE_QUERY);
 	oidc_proto_state_set_timestamp_now(ps);
 
-	char *fingerprint = oidc_state_browser_fingerprint(r, c, "nonce-1");
-	char *cookie = oidc_proto_state_to_cookie(r, c, ps);
+	char *fingerprint = oidc_state_browser_fingerprint(r, cfg, "nonce-1");
+	char *cookie = oidc_proto_state_to_cookie(r, cfg, ps);
 	const char *cookie_name = oidc_state_cookie_name(r, fingerprint);
 	apr_table_set(r->headers_in, "Cookie", apr_psprintf(r->pool, "foo=bar; %s=%s; baz=zot", cookie_name, cookie));
 	oidc_proto_state_destroy(ps);
@@ -430,7 +430,7 @@ START_TEST(test_handle_response_authorization_redirect_idtoken_happy_path) {
 	r->args = apr_psprintf(r->pool, "state=%s&id_token=%s", oidc_http_url_encode(r, fingerprint),
 			       oidc_http_url_encode(r, id_token));
 
-	int rc = oidc_response_authorization_redirect(r, c, session);
+	int rc = oidc_response_authorization_redirect(r, cfg, session);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(loc);
@@ -452,9 +452,9 @@ START_TEST(test_handle_response_authorization_redirect_unknown_response_type) {
 
 	/* state validates, but the response_type stored in the cookie is unsupported
 	 * => oidc_response_flows fails => authorization_error => HTTP_BAD_REQUEST */
-	char *state = e2e_build_state_cookie(r, c, "totally_bogus_flow");
+	char *state = e2e_build_state_cookie(r, cfg, "totally_bogus_flow");
 	r->args = apr_psprintf(r->pool, "state=%s", oidc_http_url_encode(r, state));
-	int rc = oidc_response_authorization_redirect(r, c, session);
+	int rc = oidc_response_authorization_redirect(r, cfg, session);
 	ck_assert_int_eq(rc, HTTP_BAD_REQUEST);
 
 	oidc_session_free(r, session);
@@ -529,7 +529,7 @@ START_TEST(test_handle_response_hybrid_code_idtoken_token) {
 	oidc_cfg_provider_token_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 
-	char *state = e2e_implicit_state_cookie_mode(r, c, OIDC_PROTO_RESPONSE_TYPE_CODE_IDTOKEN_TOKEN,
+	char *state = e2e_implicit_state_cookie_mode(r, cfg, OIDC_PROTO_RESPONSE_TYPE_CODE_IDTOKEN_TOKEN,
 						     OIDC_PROTO_RESPONSE_MODE_FRAGMENT, "nonce-hyb1", NULL, NULL, NULL);
 	char *id_token = e2e_sign_hybrid_idtoken_handle(r, secret, "nonce-hyb1", "the-code", "AT-hyb1");
 	char *body = apr_psprintf(
@@ -537,7 +537,7 @@ START_TEST(test_handle_response_hybrid_code_idtoken_token) {
 	    oidc_http_url_encode(r, state), oidc_http_url_encode(r, id_token));
 	e2e_post_body(r, body);
 
-	int rc = oidc_response_authorization_post(r, c, session);
+	int rc = oidc_response_authorization_post(r, cfg, session);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 	ck_assert_str_eq(session->remote_user, "alice@idp.example.com");
 
@@ -564,14 +564,14 @@ START_TEST(test_handle_response_hybrid_code_idtoken) {
 	oidc_cfg_provider_token_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 
-	char *state = e2e_implicit_state_cookie_mode(r, c, OIDC_PROTO_RESPONSE_TYPE_CODE_IDTOKEN,
+	char *state = e2e_implicit_state_cookie_mode(r, cfg, OIDC_PROTO_RESPONSE_TYPE_CODE_IDTOKEN,
 						     OIDC_PROTO_RESPONSE_MODE_FRAGMENT, "nonce-hyb2", NULL, NULL, NULL);
 	char *id_token = e2e_sign_hybrid_idtoken_handle(r, secret, "nonce-hyb2", "the-code", NULL);
 	char *body = apr_psprintf(r->pool, "response_mode=fragment&state=%s&code=the-code&id_token=%s",
 				  oidc_http_url_encode(r, state), oidc_http_url_encode(r, id_token));
 	e2e_post_body(r, body);
 
-	int rc = oidc_response_authorization_post(r, c, session);
+	int rc = oidc_response_authorization_post(r, cfg, session);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 	ck_assert_str_eq(session->remote_user, "alice@idp.example.com");
 	ck_assert_str_eq(oidc_session_get_access_token(r, session), "AT-hyb2");
@@ -598,7 +598,7 @@ START_TEST(test_handle_response_hybrid_code_token_no_idtoken) {
 	oidc_cfg_provider_token_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 
-	char *state = e2e_implicit_state_cookie_mode(r, c, OIDC_PROTO_RESPONSE_TYPE_CODE_TOKEN,
+	char *state = e2e_implicit_state_cookie_mode(r, cfg, OIDC_PROTO_RESPONSE_TYPE_CODE_TOKEN,
 						     OIDC_PROTO_RESPONSE_MODE_FRAGMENT, "nonce-hyb3", NULL, NULL, NULL);
 	char *body = apr_psprintf(r->pool,
 				  "response_mode=fragment&state=%s&code=the-code&access_token=AT-hyb3"
@@ -606,7 +606,7 @@ START_TEST(test_handle_response_hybrid_code_token_no_idtoken) {
 				  oidc_http_url_encode(r, state));
 	e2e_post_body(r, body);
 
-	int rc = oidc_response_authorization_post(r, c, session);
+	int rc = oidc_response_authorization_post(r, cfg, session);
 	ck_assert_int_ne(rc, HTTP_MOVED_TEMPORARILY);
 
 	(void)oidc_test_http_server_wait(srv);
@@ -632,7 +632,7 @@ START_TEST(test_handle_response_implicit_idtoken_token) {
 	oidc_cfg_provider_userinfo_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(ui_srv, r->pool));
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 
-	char *state = e2e_implicit_state_cookie_mode(r, c, OIDC_PROTO_RESPONSE_TYPE_IDTOKEN_TOKEN,
+	char *state = e2e_implicit_state_cookie_mode(r, cfg, OIDC_PROTO_RESPONSE_TYPE_IDTOKEN_TOKEN,
 						     OIDC_PROTO_RESPONSE_MODE_FRAGMENT, "nonce-imp1", NULL, NULL, NULL);
 	char *id_token = e2e_sign_hybrid_idtoken_handle(r, secret, "nonce-imp1", NULL, "AT-imp1");
 	char *body =
@@ -640,7 +640,7 @@ START_TEST(test_handle_response_implicit_idtoken_token) {
 			 oidc_http_url_encode(r, state), oidc_http_url_encode(r, id_token));
 	e2e_post_body(r, body);
 
-	int rc = oidc_response_authorization_post(r, c, session);
+	int rc = oidc_response_authorization_post(r, cfg, session);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 	ck_assert_str_eq(session->remote_user, "alice@idp.example.com");
 	/* the userinfo claims were resolved and stored */
@@ -659,11 +659,11 @@ START_TEST(test_handle_response_state_expired) {
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
-	c->state_timeout = 0;
-	char *state = e2e_build_state_cookie(r, c, OIDC_PROTO_RESPONSE_TYPE_CODE);
+	cfg->state_timeout = 0;
+	char *state = e2e_build_state_cookie(r, cfg, OIDC_PROTO_RESPONSE_TYPE_CODE);
 	r->args = apr_psprintf(r->pool, "state=%s&code=the-code", oidc_http_url_encode(r, state));
 
-	int rc = oidc_response_authorization_redirect(r, c, session);
+	int rc = oidc_response_authorization_redirect(r, cfg, session);
 	ck_assert_int_eq(rc, HTTP_BAD_REQUEST);
 
 	oidc_session_free(r, session);
@@ -676,13 +676,13 @@ START_TEST(test_handle_response_state_expired_no_default_url_env) {
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
-	c->state_timeout = 0;
-	c->default_sso_url = apr_pstrdup(r->pool, "/sso");
+	cfg->state_timeout = 0;
+	cfg->default_sso_url = apr_pstrdup(r->pool, "/sso");
 	apr_table_set(r->subprocess_env, "OIDC_NO_DEFAULT_URL_ON_STATE_TIMEOUT", "1");
-	char *state = e2e_build_state_cookie(r, c, OIDC_PROTO_RESPONSE_TYPE_CODE);
+	char *state = e2e_build_state_cookie(r, cfg, OIDC_PROTO_RESPONSE_TYPE_CODE);
 	r->args = apr_psprintf(r->pool, "state=%s&code=the-code", oidc_http_url_encode(r, state));
 
-	int rc = oidc_response_authorization_redirect(r, c, session);
+	int rc = oidc_response_authorization_redirect(r, cfg, session);
 	apr_table_unset(r->subprocess_env, "OIDC_NO_DEFAULT_URL_ON_STATE_TIMEOUT");
 	/* the state-mismatch handler still sends the user to the default SSO URL */
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
@@ -705,14 +705,14 @@ START_TEST(test_handle_response_state_fingerprint_mismatch) {
 	oidc_proto_state_set_original_method(ps, OIDC_METHOD_GET);
 	oidc_proto_state_set_response_type(ps, OIDC_PROTO_RESPONSE_TYPE_CODE);
 	oidc_proto_state_set_timestamp_now(ps);
-	char *cookie = oidc_proto_state_to_cookie(r, c, ps);
+	char *cookie = oidc_proto_state_to_cookie(r, cfg, ps);
 	oidc_proto_state_destroy(ps);
 	const char *forged_state = "forged-state-value-1234567890abcdef1234567";
 	apr_table_set(r->headers_in, "Cookie",
 		      apr_psprintf(r->pool, "%s=%s", oidc_state_cookie_name(r, forged_state), cookie));
 	r->args = apr_psprintf(r->pool, "state=%s&code=the-code", oidc_http_url_encode(r, forged_state));
 
-	int rc = oidc_response_authorization_redirect(r, c, session);
+	int rc = oidc_response_authorization_redirect(r, cfg, session);
 	ck_assert_int_eq(rc, HTTP_BAD_REQUEST);
 
 	oidc_session_free(r, session);
@@ -736,14 +736,14 @@ START_TEST(test_handle_response_hybrid_token_endpoint_error) {
 						 apr_psprintf(r->pool, "http://127.0.0.1:%d/token", free_port));
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 
-	char *state = e2e_implicit_state_cookie_mode(r, c, OIDC_PROTO_RESPONSE_TYPE_CODE_IDTOKEN,
+	char *state = e2e_implicit_state_cookie_mode(r, cfg, OIDC_PROTO_RESPONSE_TYPE_CODE_IDTOKEN,
 						     OIDC_PROTO_RESPONSE_MODE_FRAGMENT, "nonce-hyb4", NULL, NULL, NULL);
 	char *id_token = e2e_sign_hybrid_idtoken_handle(r, secret, "nonce-hyb4", "the-code", NULL);
 	char *body = apr_psprintf(r->pool, "response_mode=fragment&state=%s&code=the-code&id_token=%s",
 				  oidc_http_url_encode(r, state), oidc_http_url_encode(r, id_token));
 	e2e_post_body(r, body);
 
-	int rc = oidc_response_authorization_post(r, c, session);
+	int rc = oidc_response_authorization_post(r, cfg, session);
 	ck_assert_int_ne(rc, HTTP_MOVED_TEMPORARILY);
 
 	oidc_session_free(r, session);
@@ -766,10 +766,10 @@ START_TEST(test_handle_response_code_flow_no_idtoken) {
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 	ck_assert_ptr_null(oidc_cfg_provider_pkce_set(r->pool, provider, "none"));
 
-	char *state = e2e_build_state_cookie(r, c, OIDC_PROTO_RESPONSE_TYPE_CODE);
+	char *state = e2e_build_state_cookie(r, cfg, OIDC_PROTO_RESPONSE_TYPE_CODE);
 	r->args = apr_psprintf(r->pool, "state=%s&code=the-auth-code", oidc_http_url_encode(r, state));
 
-	int rc = oidc_response_authorization_redirect(r, c, session);
+	int rc = oidc_response_authorization_redirect(r, cfg, session);
 	ck_assert_int_eq(rc, HTTP_BAD_REQUEST);
 
 	(void)oidc_test_http_server_wait(srv);
@@ -785,15 +785,16 @@ START_TEST(test_handle_response_remote_user_claim_missing) {
 
 	const char *secret = "remote-user-shared-secret-long-enough";
 	oidc_cfg_provider_client_secret_set(r->pool, provider, secret);
-	c->remote_user_claim.claim_name = "no_such_claim";
+	cfg->remote_user_claim.claim_name = "no_such_claim";
 
-	char *state = e2e_implicit_state_cookie(r, c, OIDC_PROTO_RESPONSE_TYPE_IDTOKEN, "nonce-ru1", NULL, NULL, NULL);
+	char *state =
+	    e2e_implicit_state_cookie(r, cfg, OIDC_PROTO_RESPONSE_TYPE_IDTOKEN, "nonce-ru1", NULL, NULL, NULL);
 	char *id_token =
 	    e2e_sign_idtoken_hs256(r, "https://idp.example.com", "client_id", "alice", "nonce-ru1", secret);
 	r->args = apr_psprintf(r->pool, "state=%s&id_token=%s", oidc_http_url_encode(r, state),
 			       oidc_http_url_encode(r, id_token));
 
-	int rc = oidc_response_authorization_redirect(r, c, session);
+	int rc = oidc_response_authorization_redirect(r, cfg, session);
 	ck_assert_int_eq(rc, HTTP_BAD_REQUEST);
 
 	oidc_session_free(r, session);
@@ -809,14 +810,14 @@ START_TEST(test_handle_response_prompt_none_user_changed) {
 	const char *secret = "prompt-none-shared-secret-long-enough";
 	oidc_cfg_provider_client_secret_set(r->pool, provider, secret);
 
-	char *state = e2e_implicit_state_cookie(r, c, OIDC_PROTO_RESPONSE_TYPE_IDTOKEN, "nonce-pn1",
+	char *state = e2e_implicit_state_cookie(r, cfg, OIDC_PROTO_RESPONSE_TYPE_IDTOKEN, "nonce-pn1",
 						OIDC_PROTO_PROMPT_NONE, NULL, NULL);
 	char *id_token =
 	    e2e_sign_idtoken_hs256(r, "https://idp.example.com", "client_id", "alice", "nonce-pn1", secret);
 	r->args = apr_psprintf(r->pool, "state=%s&id_token=%s", oidc_http_url_encode(r, state),
 			       oidc_http_url_encode(r, id_token));
 
-	int rc = oidc_response_authorization_redirect(r, c, session);
+	int rc = oidc_response_authorization_redirect(r, cfg, session);
 	ck_assert_int_ne(rc, HTTP_MOVED_TEMPORARILY);
 
 	oidc_session_free(r, session);
@@ -832,14 +833,14 @@ START_TEST(test_handle_response_prompt_none_no_prior_user) {
 	const char *secret = "prompt-none-no-prior-secret-long-enough";
 	oidc_cfg_provider_client_secret_set(r->pool, provider, secret);
 
-	char *state = e2e_implicit_state_cookie(r, c, OIDC_PROTO_RESPONSE_TYPE_IDTOKEN, "nonce-pn0",
+	char *state = e2e_implicit_state_cookie(r, cfg, OIDC_PROTO_RESPONSE_TYPE_IDTOKEN, "nonce-pn0",
 						OIDC_PROTO_PROMPT_NONE, NULL, NULL);
 	char *id_token =
 	    e2e_sign_idtoken_hs256(r, "https://idp.example.com", "client_id", "alice", "nonce-pn0", secret);
 	r->args = apr_psprintf(r->pool, "state=%s&id_token=%s", oidc_http_url_encode(r, state),
 			       oidc_http_url_encode(r, id_token));
 
-	int rc = oidc_response_authorization_redirect(r, c, session);
+	int rc = oidc_response_authorization_redirect(r, cfg, session);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 	ck_assert_str_eq(session->remote_user, "alice@idp.example.com");
 
@@ -856,13 +857,13 @@ START_TEST(test_handle_response_non_https_issuer_postfix) {
 	oidc_cfg_provider_client_secret_set(r->pool, provider, secret);
 	oidc_cfg_provider_issuer_set(r->pool, provider, "op.example.org");
 
-	char *state = e2e_implicit_state_cookie(r, c, OIDC_PROTO_RESPONSE_TYPE_IDTOKEN, "nonce-iss1", NULL, NULL,
+	char *state = e2e_implicit_state_cookie(r, cfg, OIDC_PROTO_RESPONSE_TYPE_IDTOKEN, "nonce-iss1", NULL, NULL,
 						"op.example.org");
 	char *id_token = e2e_sign_idtoken_hs256(r, "op.example.org", "client_id", "alice", "nonce-iss1", secret);
 	r->args = apr_psprintf(r->pool, "state=%s&id_token=%s", oidc_http_url_encode(r, state),
 			       oidc_http_url_encode(r, id_token));
 
-	int rc = oidc_response_authorization_redirect(r, c, session);
+	int rc = oidc_response_authorization_redirect(r, cfg, session);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 	ck_assert_str_eq(session->remote_user, "alice@op.example.org");
 
@@ -878,16 +879,16 @@ START_TEST(test_handle_response_post_restore_template) {
 	const char *secret = "post-restore-shared-secret-long-enough";
 	oidc_cfg_provider_client_secret_set(r->pool, provider, secret);
 	const char *dir = oidc_test_srcdir();
-	c->post_restore_template = apr_psprintf(r->pool, "%s/post_restore.template", dir);
+	cfg->post_restore_template = apr_psprintf(r->pool, "%s/post_restore.template", dir);
 
-	char *state = e2e_implicit_state_cookie(r, c, OIDC_PROTO_RESPONSE_TYPE_IDTOKEN, "nonce-pr1", NULL,
+	char *state = e2e_implicit_state_cookie(r, cfg, OIDC_PROTO_RESPONSE_TYPE_IDTOKEN, "nonce-pr1", NULL,
 						OIDC_METHOD_FORM_POST, NULL);
 	char *id_token =
 	    e2e_sign_idtoken_hs256(r, "https://idp.example.com", "client_id", "alice", "nonce-pr1", secret);
 	r->args = apr_psprintf(r->pool, "state=%s&id_token=%s", oidc_http_url_encode(r, state),
 			       oidc_http_url_encode(r, id_token));
 
-	int rc = oidc_response_authorization_redirect(r, c, session);
+	int rc = oidc_response_authorization_redirect(r, cfg, session);
 	ck_assert_int_eq(rc, OK);
 
 	oidc_session_free(r, session);
@@ -911,7 +912,7 @@ START_TEST(test_handle_response_post_preserve_javascript_legs) {
 
 	/* a proper form POST rendered through the configured preserve template */
 	const char *dir = oidc_test_srcdir();
-	c->post_preserve_template = apr_psprintf(r->pool, "%s/post_preserve.template", dir);
+	cfg->post_preserve_template = apr_psprintf(r->pool, "%s/post_preserve.template", dir);
 	e2e_post_body(r, "field1=value1&field2=value2");
 	ck_assert_int_eq(oidc_response_post_preserve_javascript(r, "https://www.example.com/return", &js, &jm), TRUE);
 }
@@ -932,8 +933,8 @@ START_TEST(test_handle_response_authorization_error_prompt_none) {
 	oidc_proto_state_set_response_mode(ps, OIDC_PROTO_RESPONSE_MODE_QUERY);
 	oidc_proto_state_set_prompt(ps, OIDC_PROTO_PROMPT_NONE);
 	oidc_proto_state_set_timestamp_now(ps);
-	char *fingerprint = oidc_state_browser_fingerprint(r, c, "rndnonce");
-	char *cookie = oidc_proto_state_to_cookie(r, c, ps);
+	char *fingerprint = oidc_state_browser_fingerprint(r, cfg, "rndnonce");
+	char *cookie = oidc_proto_state_to_cookie(r, cfg, ps);
 	const char *cookie_name = oidc_state_cookie_name(r, fingerprint);
 	apr_table_set(r->headers_in, "Cookie", apr_psprintf(r->pool, "%s=%s", cookie_name, cookie));
 	oidc_proto_state_destroy(ps);
@@ -942,7 +943,7 @@ START_TEST(test_handle_response_authorization_error_prompt_none) {
 	 * render an error page */
 	r->args = apr_psprintf(r->pool, "state=%s&error=login_required&error_description=x",
 			       oidc_http_url_encode(r, fingerprint));
-	int rc = oidc_response_authorization_redirect(r, c, session);
+	int rc = oidc_response_authorization_redirect(r, cfg, session);
 	ck_assert_int_eq(rc, OK);
 	const char *head = oidc_util_request_state_get(r, "head");
 	ck_assert_ptr_nonnull(head);
@@ -964,7 +965,7 @@ START_TEST(test_handle_response_browser_back) {
 	oidc_session_set_original_url(r, session, "https://www.example.com/protected/page");
 
 	r->args = "state=bb-state&code=whatever";
-	int rc = oidc_response_authorization_redirect(r, c, session);
+	int rc = oidc_response_authorization_redirect(r, cfg, session);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(loc);
@@ -1017,7 +1018,7 @@ START_TEST(test_handle_response_save_in_session_session_mgmt) {
 	    .state = "state-3",
 	    .original_url = "https://www.example.com/protected/",
 	};
-	apr_byte_t rc = oidc_response_save_in_session(r, c, session, provider, &response);
+	apr_byte_t rc = oidc_response_save_in_session(r, cfg, session, provider, &response);
 	ck_assert_int_eq(rc, TRUE);
 	ck_assert_str_eq(oidc_session_get_session_state(r, session), "the-session-state");
 	ck_assert_str_eq(oidc_session_get_cookie_domain(r, session), "www.example.com");
@@ -1047,7 +1048,7 @@ START_TEST(test_handle_response_save_in_session_no_session_state) {
 	    .state = "state-4",
 	    .original_url = "https://www.example.com/protected/",
 	};
-	apr_byte_t rc = oidc_response_save_in_session(r, c, session, provider, &response);
+	apr_byte_t rc = oidc_response_save_in_session(r, cfg, session, provider, &response);
 	ck_assert_int_eq(rc, TRUE);
 	ck_assert(oidc_session_get_session_expires(r, session) == apr_time_from_sec(jwt->payload.exp));
 	ck_assert_ptr_null(oidc_session_get_session_state(r, session));
@@ -1067,7 +1068,7 @@ START_TEST(test_handle_response_state_restore_no_cookie) {
 	 * SSO URL the mismatch handler short-circuits to 400 */
 	apr_table_set(r->subprocess_env, OIDC_ERROR_ENVVAR, "earlier error");
 	r->args = "state=no-such-cookie";
-	int rc = oidc_response_authorization_redirect(r, c, session);
+	int rc = oidc_response_authorization_redirect(r, cfg, session);
 	ck_assert_int_eq(rc, HTTP_BAD_REQUEST);
 
 	oidc_session_free(r, session);
@@ -1093,8 +1094,8 @@ START_TEST(test_handle_response_finish_form_post_restore) {
 	oidc_proto_state_set_response_mode(ps, OIDC_PROTO_RESPONSE_MODE_QUERY);
 	oidc_proto_state_set_timestamp_now(ps);
 
-	char *fingerprint = oidc_state_browser_fingerprint(r, c, "nonce-fp");
-	char *cookie = oidc_proto_state_to_cookie(r, c, ps);
+	char *fingerprint = oidc_state_browser_fingerprint(r, cfg, "nonce-fp");
+	char *cookie = oidc_proto_state_to_cookie(r, cfg, ps);
 	const char *cookie_name = oidc_state_cookie_name(r, fingerprint);
 	apr_table_set(r->headers_in, "Cookie", apr_psprintf(r->pool, "%s=%s", cookie_name, cookie));
 	oidc_proto_state_destroy(ps);
@@ -1103,7 +1104,7 @@ START_TEST(test_handle_response_finish_form_post_restore) {
 	r->args = apr_psprintf(r->pool, "state=%s&id_token=%s", oidc_http_url_encode(r, fingerprint),
 			       oidc_http_url_encode(r, id_token));
 
-	int rc = oidc_response_authorization_redirect(r, c, session);
+	int rc = oidc_response_authorization_redirect(r, cfg, session);
 	ck_assert_int_eq(rc, OK);
 	const char *head = oidc_util_request_state_get(r, "head");
 	ck_assert_ptr_nonnull(head);
@@ -1121,7 +1122,7 @@ START_TEST(test_handle_response_authorization_post_state_mismatch) {
 	/* a real form POST with parameters reaches oidc_response_process through the POST entrypoint; the
 	 * state has no matching cookie so it ends in a state-mismatch 400 */
 	e2e_post_body(r, "state=no-cookie&code=abc");
-	int rc = oidc_response_authorization_post(r, c, session);
+	int rc = oidc_response_authorization_post(r, cfg, session);
 	ck_assert_int_eq(rc, HTTP_BAD_REQUEST);
 
 	oidc_session_free(r, session);

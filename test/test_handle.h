@@ -65,7 +65,7 @@
 /* the top-level dispatch entry for OIDCRedirectURI requests lives in
  * mod_auth_openidc.c and has no public header — declare it here so the
  * dispatch tests can exercise the routing decisions directly */
-extern int oidc_redirect_uri_request(request_rec *r, oidc_cfg_t *c, oidc_session_t *session);
+extern int oidc_redirect_uri_request(request_rec *r, oidc_cfg_t *cfg, oidc_session_t *session);
 
 /* build an HS256-signed id_token signed with the symmetric key derived from the provider's
  * client_secret, with the standard claims that oidc_proto_validate_idtoken requires */
@@ -74,11 +74,11 @@ char *e2e_sign_idtoken_hs256(request_rec *r, const char *issuer, const char *cli
 
 /* build a state cookie for an implicit/hybrid flow; the extra knobs (prompt,
  * original_method, issuer) parameterize the negative-path variants */
-char *e2e_implicit_state_cookie_mode(request_rec *r, oidc_cfg_t *c, const char *response_type,
+char *e2e_implicit_state_cookie_mode(request_rec *r, oidc_cfg_t *cfg, const char *response_type,
 				     const char *response_mode, const char *nonce, const char *prompt,
 				     const char *original_method, const char *issuer);
 
-char *e2e_implicit_state_cookie(request_rec *r, oidc_cfg_t *c, const char *response_type, const char *nonce,
+char *e2e_implicit_state_cookie(request_rec *r, oidc_cfg_t *cfg, const char *response_type, const char *nonce,
 				const char *prompt, const char *original_method, const char *issuer);
 
 /* point OIDCMetadataDir at a fresh empty temp dir so oidc_discovery_response
@@ -89,7 +89,7 @@ void e2e_discovery_set_empty_metadata_dir(request_rec *r);
 void e2e_post_body(request_rec *r, const char *body);
 
 /* log "sub" in with an id_token that carries "sid" (none when NULL) and return the stored session */
-oidc_session_t *e2e_login_session(request_rec *r, oidc_cfg_t *c, oidc_provider_t *provider, const char *sub,
+oidc_session_t *e2e_login_session(request_rec *r, oidc_cfg_t *cfg, oidc_provider_t *provider, const char *sub,
 				  const char *sid);
 
 apr_byte_t e2e_session_cached(request_rec *r, const char *uuid);

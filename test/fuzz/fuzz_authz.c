@@ -50,7 +50,7 @@
 /* util.h first: see the include-order note in fuzz_metadata.c */
 /* clang-format off */
 #include "util.h"               /* test fixture */
-#include "cfg/dir.h"            /* oidc_cfg_dir_config_create, oidc_cmd_dir_unautz_action_set, ... */
+#include "cfg/dir.h"            /* oidc_cfg_dir_config_create, oidc_cmd_dir_unauthz_action_set, ... */
 #include "cfg/directives.h"     /* OIDCUnAutzAction, OIDCUnAuthAction */
 #include "handle/handle.h"      /* oidc_authz_24_checker_claim */
 #include "util/request_state.h" /* oidc_util_request_state_set, oidc_util_request_state_json_set_new */
@@ -61,7 +61,7 @@
 #include <string.h>
 
 /* the OIDCUnAutzAction 302 target */
-#define FUZZ_UNAUTZ_URL "https://www.example.com/denied"
+#define FUZZ_UNAUTHZ_URL "https://www.example.com/denied"
 
 /*
  * The largest input whose Require arguments may contain a "~" regex. The
@@ -167,13 +167,13 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
 	cmd_parms *cmd = fuzz_cmd(pool, &r, OIDCUnAutzAction);
 	switch (sel & 3) {
 	case 1:
-		oidc_cmd_dir_unautz_action_set(cmd, dir_cfg, "401", NULL);
+		oidc_cmd_dir_unauthz_action_set(cmd, dir_cfg, "401", NULL);
 		break;
 	case 2:
-		oidc_cmd_dir_unautz_action_set(cmd, dir_cfg, "302", FUZZ_UNAUTZ_URL);
+		oidc_cmd_dir_unauthz_action_set(cmd, dir_cfg, "302", FUZZ_UNAUTHZ_URL);
 		break;
 	case 3:
-		oidc_cmd_dir_unautz_action_set(cmd, dir_cfg, "auth", NULL);
+		oidc_cmd_dir_unauthz_action_set(cmd, dir_cfg, "auth", NULL);
 		break;
 	default:
 		break;

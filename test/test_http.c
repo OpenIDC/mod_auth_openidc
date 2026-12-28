@@ -1045,9 +1045,10 @@ static int slist_contains(struct curl_slist *l, const char *needle) {
 
 START_TEST(test_build_header_list_bearer_and_content_type) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
-	struct curl_slist *l = oidc_http_request_build_header_list(r, c, OIDC_HTTP_CONTENT_TYPE_JSON, "tok-abc", NULL);
+	struct curl_slist *l =
+	    oidc_http_request_build_header_list(r, cfg, OIDC_HTTP_CONTENT_TYPE_JSON, "tok-abc", NULL);
 	ck_assert_ptr_nonnull(l);
 	ck_assert_msg(slist_count(l) == 2, "Authorization + Content-Type entries present");
 	ck_assert_msg(slist_contains(l, "Authorization: Bearer tok-abc"), "Bearer scheme used when no DPoP");
@@ -1058,9 +1059,9 @@ END_TEST
 
 START_TEST(test_build_header_list_dpop_switches_scheme_and_adds_header) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
-	struct curl_slist *l = oidc_http_request_build_header_list(r, c, NULL, "tok-xyz", "PROOF.JWT.HERE");
+	struct curl_slist *l = oidc_http_request_build_header_list(r, cfg, NULL, "tok-xyz", "PROOF.JWT.HERE");
 	ck_assert_ptr_nonnull(l);
 	ck_assert_msg(slist_contains(l, "Authorization: DPoP tok-xyz"),
 		      "DPoP scheme replaces Bearer when proof present");
@@ -1072,9 +1073,9 @@ END_TEST
 
 START_TEST(test_build_header_list_no_inputs) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
-	struct curl_slist *l = oidc_http_request_build_header_list(r, c, NULL, NULL, NULL);
+	struct curl_slist *l = oidc_http_request_build_header_list(r, cfg, NULL, NULL, NULL);
 	/* with no incoming traceparent and no inputs, slist should be empty */
 	apr_table_unset(r->headers_in, OIDC_HTTP_HDR_TRACE_PARENT);
 	ck_assert_msg(l == NULL || slist_count(l) == 0, "no entries when no inputs");

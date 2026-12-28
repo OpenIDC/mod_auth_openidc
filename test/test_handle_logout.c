@@ -46,7 +46,7 @@ START_TEST(test_handle_logout_op_request_with_id_token_hint) {
 	oidc_cfg_provider_end_session_endpoint_set(r->pool, provider, "https://idp.example.com/endsession");
 
 	r->args = "logout=https%3A%2F%2Fwww.example.com%2Floggedout";
-	int rc = oidc_logout(r, c, session);
+	int rc = oidc_logout(r, cfg, session);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(loc);
@@ -74,7 +74,7 @@ START_TEST(test_handle_logout_op_request_no_session_no_extra_params) {
 	oidc_cfg_provider_end_session_endpoint_set(r->pool, provider, "https://idp.example.com/endsession?fixed=1");
 
 	r->args = "logout=https%3A%2F%2Fwww.example.com%2Floggedout";
-	int rc = oidc_logout(r, c, session);
+	int rc = oidc_logout(r, cfg, session);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(loc);
@@ -95,7 +95,7 @@ START_TEST(test_handle_logout_local_no_return_url) {
 
 	/* no ?logout= and no end_session_endpoint configured => local-logout HTML response */
 	r->args = "";
-	int rc = oidc_logout(r, c, session);
+	int rc = oidc_logout(r, cfg, session);
 	ck_assert_int_eq(rc, OK);
 
 	oidc_session_free(r, session);
@@ -111,13 +111,13 @@ START_TEST(test_handle_logout_client_cookie_chunk_count_out_of_bounds) {
 	oidc_session_t *session = NULL;
 	int set_cookies = 0;
 
-	c->session_type = OIDC_SESSION_TYPE_CLIENT_COOKIE;
+	cfg->session_type = OIDC_SESSION_TYPE_CLIENT_COOKIE;
 	apr_table_set(r->headers_in, "Cookie", apr_psprintf(r->pool, "%s_chunks=100", oidc_cfg_dir_cookie_get(r)));
 	oidc_session_load(r, &session);
 	ck_assert_ptr_null(session->remote_user);
 
 	r->args = "logout=get";
-	ck_assert_int_eq(oidc_logout(r, c, session), OK);
+	ck_assert_int_eq(oidc_logout(r, cfg, session), OK);
 
 	/* the session cookie and its counter are removed, and that is all */
 	const apr_array_header_t *h = apr_table_elts(r->err_headers_out);
@@ -127,7 +127,7 @@ START_TEST(test_handle_logout_client_cookie_chunk_count_out_of_bounds) {
 			set_cookies++;
 	ck_assert_int_eq(set_cookies, 2);
 
-	c->session_type = OIDC_SESSION_TYPE_SERVER_CACHE;
+	cfg->session_type = OIDC_SESSION_TYPE_SERVER_CACHE;
 	oidc_session_free(r, session);
 }
 END_TEST
@@ -138,7 +138,7 @@ START_TEST(test_handle_logout_local_with_return_url) {
 
 	/* return URL pointing to our hostname is accepted by the open-redirect guard */
 	r->args = "logout=https%3A%2F%2Fwww.example.com%2Flogged-out";
-	int rc = oidc_logout(r, c, session);
+	int rc = oidc_logout(r, cfg, session);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 	ck_assert_table_str(r->headers_out, "Location", "https://www.example.com/logged-out");
 
@@ -152,7 +152,7 @@ START_TEST(test_handle_logout_invalid_return_url) {
 
 	/* a return URL on a different host is rejected as a potential open redirect */
 	r->args = "logout=https%3A%2F%2Fevil.example.com%2Foops";
-	int rc = oidc_logout(r, c, session);
+	int rc = oidc_logout(r, cfg, session);
 	ck_assert_int_ne(rc, HTTP_MOVED_TEMPORARILY);
 
 	oidc_session_free(r, session);
@@ -164,7 +164,7 @@ START_TEST(test_handle_logout_request_no_url_no_session) {
 	oidc_session_load(r, &session);
 
 	/* direct entry: no session, no URL => "Logged Out" HTML page */
-	int rc = oidc_logout_request(r, c, session, NULL, FALSE);
+	int rc = oidc_logout_request(r, cfg, session, NULL, FALSE);
 	ck_assert_int_eq(rc, OK);
 
 	oidc_session_free(r, session);
@@ -177,7 +177,7 @@ START_TEST(test_handle_logout_request_frontchannel_get) {
 
 	/* front-channel "get" style: spec-compliant iframe logout; OP supplies sid+iss */
 	r->args = "logout=get&sid=session-id&iss=https%3A%2F%2Fidp.example.com";
-	int rc = oidc_logout(r, c, session);
+	int rc = oidc_logout(r, cfg, session);
 	ck_assert_int_eq(rc, OK);
 	/* the recommended caching headers must be emitted */
 	const char *cc = apr_table_get(r->err_headers_out, "Cache-Control");
@@ -194,7 +194,7 @@ START_TEST(test_handle_logout_request_frontchannel_img) {
 
 	/* "img" style returns a transparent pixel rather than an HTML body */
 	r->args = "logout=img";
-	int rc = oidc_logout(r, c, session);
+	int rc = oidc_logout(r, cfg, session);
 	ck_assert_int_eq(rc, OK);
 
 	oidc_session_free(r, session);
@@ -291,7 +291,7 @@ START_TEST(test_handle_logout_backchannel_happy_path) {
 	r->args = apr_pstrcat(r->pool, "logout=backchannel&", body, NULL);
 	r->remaining = (apr_size_t)_oidc_strlen(r->args);
 
-	int rc = oidc_logout(r, c, session);
+	int rc = oidc_logout(r, cfg, session);
 	ck_assert_int_eq(rc, OK);
 	/* the recommended caching headers should have been emitted */
 	const char *cc = apr_table_get(r->err_headers_out, "Cache-Control");
@@ -324,7 +324,7 @@ START_TEST(test_handle_logout_backchannel_dangling_sid_index) {
 	r->args = apr_pstrcat(r->pool, "logout=backchannel&", body, NULL);
 	r->remaining = (apr_size_t)_oidc_strlen(r->args);
 
-	int rc = oidc_logout(r, c, session);
+	int rc = oidc_logout(r, cfg, session);
 	ck_assert_int_eq(rc, OK);
 
 	/* the dangling index entry must be gone */
@@ -354,7 +354,7 @@ static void e2e_backchannel_logout_missing_claim(const char *jti, apr_byte_t wit
 	r->args = apr_pstrcat(r->pool, "logout=backchannel&", body, NULL);
 	r->remaining = (apr_size_t)_oidc_strlen(r->args);
 
-	ck_assert_int_eq(oidc_logout(r, c, session), HTTP_BAD_REQUEST);
+	ck_assert_int_eq(oidc_logout(r, cfg, session), HTTP_BAD_REQUEST);
 
 	oidc_session_free(r, session);
 }
@@ -386,7 +386,7 @@ START_TEST(test_handle_logout_backchannel_encrypted) {
 	r->args = apr_pstrcat(r->pool, "logout=backchannel&", body, NULL);
 	r->remaining = (apr_size_t)_oidc_strlen(r->args);
 
-	int rc = oidc_logout(r, c, session);
+	int rc = oidc_logout(r, cfg, session);
 	ck_assert_int_eq(rc, OK);
 
 	oidc_session_free(r, session);
@@ -421,7 +421,7 @@ START_TEST(test_handle_logout_backchannel_by_sub) {
 	r->args = apr_pstrcat(r->pool, "logout=backchannel&", body, NULL);
 	r->remaining = (apr_size_t)_oidc_strlen(r->args);
 
-	int rc = oidc_logout(r, c, session);
+	int rc = oidc_logout(r, cfg, session);
 	ck_assert_int_eq(rc, OK);
 
 	/* the session and BOTH of its cache index entries are now gone */
@@ -438,16 +438,16 @@ START_TEST(test_handle_logout_backchannel_by_sub) {
 END_TEST
 
 /* an unauthenticated front-channel logout request, i.e. one that carries no session */
-static void e2e_frontchannel_logout(request_rec *r, oidc_cfg_t *c, const char *sid, const char *iss) {
+static void e2e_frontchannel_logout(request_rec *r, oidc_cfg_t *cfg, const char *sid, const char *iss) {
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 	r->args = apr_psprintf(r->pool, "logout=get&sid=%s&iss=%s", oidc_http_url_encode(r, sid),
 			       oidc_http_url_encode(r, iss));
-	ck_assert_int_eq(oidc_logout(r, c, session), OK);
+	ck_assert_int_eq(oidc_logout(r, cfg, session), OK);
 	oidc_session_free(r, session);
 }
 
-static int e2e_backchannel_logout(request_rec *r, oidc_cfg_t *c, const char *iss, const char *sub, const char *jti,
+static int e2e_backchannel_logout(request_rec *r, oidc_cfg_t *cfg, const char *iss, const char *sub, const char *jti,
 				  const char *secret) {
 	char *logout_jwt = e2e_sign_backchannel_logout_jwt(r, iss, "client_id", sub, jti, TRUE, FALSE, secret);
 	char *body = apr_psprintf(r->pool, "logout_token=%s", oidc_http_url_encode(r, logout_jwt));
@@ -457,7 +457,7 @@ static int e2e_backchannel_logout(request_rec *r, oidc_cfg_t *c, const char *iss
 	r->remaining = (apr_size_t)_oidc_strlen(r->args);
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
-	int rc = oidc_logout(r, c, session);
+	int rc = oidc_logout(r, cfg, session);
 	oidc_session_free(r, session);
 	return rc;
 }
@@ -470,18 +470,18 @@ static int e2e_backchannel_logout(request_rec *r, oidc_cfg_t *c, const char *iss
 START_TEST(test_handle_logout_frontchannel_cannot_reach_sub_index) {
 	const char *iss = oidc_cfg_provider_issuer_get(provider);
 
-	oidc_session_t *carol = e2e_login_session(r, c, provider, "carol@example.com", NULL);
+	oidc_session_t *carol = e2e_login_session(r, cfg, provider, "carol@example.com", NULL);
 	ck_assert_ptr_null(oidc_cfg_provider_backchannel_logout_supported_set(r->pool, provider, 1));
-	oidc_session_t *alice = e2e_login_session(r, c, provider, "alice@example.com", "alice-sid");
+	oidc_session_t *alice = e2e_login_session(r, cfg, provider, "alice@example.com", "alice-sid");
 	ck_assert_ptr_nonnull(alice->sub);
 
-	e2e_frontchannel_logout(r, c, "alice@example.com", iss);
+	e2e_frontchannel_logout(r, cfg, "alice@example.com", iss);
 	ck_assert_int_eq(e2e_session_cached(r, alice->uuid), TRUE);
-	e2e_frontchannel_logout(r, c, "carol@example.com", iss);
+	e2e_frontchannel_logout(r, cfg, "carol@example.com", iss);
 	ck_assert_int_eq(e2e_session_cached(r, carol->uuid), TRUE);
 
 	/* the sid itself does terminate the session, and clears its sub index too */
-	e2e_frontchannel_logout(r, c, "alice-sid", iss);
+	e2e_frontchannel_logout(r, cfg, "alice-sid", iss);
 	ck_assert_int_eq(e2e_session_cached(r, alice->uuid), FALSE);
 	char *v = NULL;
 	oidc_cache_get_sub(r, alice->sub, &v);
@@ -499,10 +499,10 @@ START_TEST(test_handle_logout_backchannel_by_sub_without_sid_claim) {
 	const char *secret = "backchannel-logout-shared-secret-XYZ";
 	oidc_cfg_provider_client_secret_set(r->pool, provider, secret);
 
-	oidc_session_t *carol = e2e_login_session(r, c, provider, "carol", NULL);
+	oidc_session_t *carol = e2e_login_session(r, cfg, provider, "carol", NULL);
 	ck_assert_int_eq(e2e_session_cached(r, carol->uuid), TRUE);
 
-	ck_assert_int_eq(e2e_backchannel_logout(r, c, iss, "carol", "jti-no-sid-claim", secret), OK);
+	ck_assert_int_eq(e2e_backchannel_logout(r, cfg, iss, "carol", "jti-no-sid-claim", secret), OK);
 	ck_assert_int_eq(e2e_session_cached(r, carol->uuid), FALSE);
 	char *v = NULL;
 	oidc_cache_get_sub(r, carol->sub, &v);
@@ -531,7 +531,7 @@ START_TEST(test_handle_logout_backchannel_by_sub_legacy_index) {
 	session->sid = apr_pstrdup(r->pool, legacy);
 	ck_assert_int_eq(oidc_session_save(r, session, OIDC_SESSION_SAVE_NEW), TRUE);
 
-	ck_assert_int_eq(e2e_backchannel_logout(r, c, iss, "dave", "jti-legacy-index", secret), OK);
+	ck_assert_int_eq(e2e_backchannel_logout(r, cfg, iss, "dave", "jti-legacy-index", secret), OK);
 	ck_assert_int_eq(e2e_session_cached(r, uuid), FALSE);
 	char *v = NULL;
 	oidc_cache_get_sid(r, legacy, &v);
@@ -553,14 +553,14 @@ START_TEST(test_handle_logout_by_sid_keeps_sub_index_of_newer_session) {
 	oidc_cfg_provider_client_secret_set(r->pool, provider, secret);
 	ck_assert_ptr_null(oidc_cfg_provider_backchannel_logout_supported_set(r->pool, provider, 1));
 
-	oidc_session_t *earlier = e2e_login_session(r, c, provider, "erin", "erin-sid-1");
-	oidc_session_t *later = e2e_login_session(r, c, provider, "erin", "erin-sid-2");
+	oidc_session_t *earlier = e2e_login_session(r, cfg, provider, "erin", "erin-sid-1");
+	oidc_session_t *later = e2e_login_session(r, cfg, provider, "erin", "erin-sid-2");
 	char *v = NULL;
 	oidc_cache_get_sub(r, later->sub, &v);
 	ck_assert_ptr_nonnull(v);
 	ck_assert_str_eq(v, later->uuid);
 
-	e2e_frontchannel_logout(r, c, "erin-sid-1", iss);
+	e2e_frontchannel_logout(r, cfg, "erin-sid-1", iss);
 	ck_assert_int_eq(e2e_session_cached(r, earlier->uuid), FALSE);
 	ck_assert_int_eq(e2e_session_cached(r, later->uuid), TRUE);
 	v = NULL;
@@ -571,7 +571,7 @@ START_TEST(test_handle_logout_by_sid_keeps_sub_index_of_newer_session) {
 	/* the provider's request carries no cookies of the browser, which the fixture's request has */
 	apr_table_unset(r->headers_in, "Cookie");
 	apr_table_clear(r->err_headers_out);
-	ck_assert_int_eq(e2e_backchannel_logout(r, c, iss, "erin", "jti-sub-of-later", secret), OK);
+	ck_assert_int_eq(e2e_backchannel_logout(r, cfg, iss, "erin", "jti-sub-of-later", secret), OK);
 	ck_assert_int_eq(e2e_session_cached(r, later->uuid), FALSE);
 	ck_assert_msg(e2e_session_cookies_set(r) == 0, "a session cookie was set: %s",
 		      apr_table_get(r->err_headers_out, "Set-Cookie"));
@@ -582,11 +582,11 @@ START_TEST(test_handle_logout_by_sid_keeps_sub_index_of_newer_session) {
 END_TEST
 
 /* a copy of the stored session as a request loads it that is still working with it */
-static oidc_session_t *e2e_session_in_flight(request_rec *r, oidc_cfg_t *c, const char *uuid) {
-	oidc_session_t *z = apr_pcalloc(r->pool, sizeof(oidc_session_t));
-	ck_assert_int_eq(oidc_session_load_cache_by_uuid(r, c, uuid, z), TRUE);
-	ck_assert_int_eq(oidc_session_extract(r, z), TRUE);
-	return z;
+static oidc_session_t *e2e_session_in_flight(request_rec *r, oidc_cfg_t *cfg, const char *uuid) {
+	oidc_session_t *session = apr_pcalloc(r->pool, sizeof(oidc_session_t));
+	ck_assert_int_eq(oidc_session_load_cache_by_uuid(r, cfg, uuid, session), TRUE);
+	ck_assert_int_eq(oidc_session_extract(r, session), TRUE);
+	return session;
 }
 
 /*
@@ -600,10 +600,10 @@ START_TEST(test_handle_logout_backchannel_not_undone_by_request_in_flight) {
 	oidc_cfg_provider_client_secret_set(r->pool, provider, secret);
 	ck_assert_ptr_null(oidc_cfg_provider_backchannel_logout_supported_set(r->pool, provider, 1));
 
-	oidc_session_t *session = e2e_login_session(r, c, provider, "gina", "gina-sid");
-	oidc_session_t *in_flight = e2e_session_in_flight(r, c, session->uuid);
+	oidc_session_t *session = e2e_login_session(r, cfg, provider, "gina", "gina-sid");
+	oidc_session_t *in_flight = e2e_session_in_flight(r, cfg, session->uuid);
 	apr_table_unset(r->headers_in, "Cookie");
-	ck_assert_int_eq(e2e_backchannel_logout(r, c, iss, "gina", "jti-in-flight", secret), OK);
+	ck_assert_int_eq(e2e_backchannel_logout(r, cfg, iss, "gina", "jti-in-flight", secret), OK);
 	ck_assert_int_eq(e2e_session_cached(r, session->uuid), FALSE);
 
 	oidc_session_set_access_token(r, in_flight, "AT-refreshed");
@@ -613,10 +613,10 @@ START_TEST(test_handle_logout_backchannel_not_undone_by_request_in_flight) {
 	oidc_session_free(r, in_flight);
 	oidc_session_free(r, session);
 
-	session = e2e_login_session(r, c, provider, "gina", "gina-sid-2");
-	in_flight = e2e_session_in_flight(r, c, session->uuid);
+	session = e2e_login_session(r, cfg, provider, "gina", "gina-sid-2");
+	in_flight = e2e_session_in_flight(r, cfg, session->uuid);
 	r->args = apr_psprintf(r->pool, "revoke_session=%s", session->uuid);
-	ck_assert_int_eq(oidc_revoke_session(r, c), OK);
+	ck_assert_int_eq(oidc_revoke_session(r, cfg), OK);
 	oidc_session_set_access_token(r, in_flight, "AT-refreshed");
 	ck_assert_int_eq(oidc_session_save(r, in_flight, OIDC_SESSION_SAVE_UPDATE), TRUE);
 	ck_assert_msg(e2e_session_cached(r, session->uuid) == FALSE,
@@ -636,7 +636,7 @@ START_TEST(test_handle_logout_backchannel_expired_session_sets_no_cookie) {
 	oidc_cfg_provider_client_secret_set(r->pool, provider, secret);
 	ck_assert_ptr_null(oidc_cfg_provider_backchannel_logout_supported_set(r->pool, provider, 1));
 
-	oidc_session_t *session = e2e_login_session(r, c, provider, "ivan", "ivan-sid");
+	oidc_session_t *session = e2e_login_session(r, cfg, provider, "ivan", "ivan-sid");
 	char *s_json = NULL;
 	ck_assert_int_eq(oidc_cache_get_session(r, session->uuid, &s_json), TRUE);
 	ck_assert_ptr_nonnull(s_json);
@@ -654,7 +654,7 @@ START_TEST(test_handle_logout_backchannel_expired_session_sets_no_cookie) {
 
 	apr_table_unset(r->headers_in, "Cookie");
 	apr_table_clear(r->err_headers_out);
-	ck_assert_int_eq(e2e_backchannel_logout(r, c, iss, "ivan", "jti-expired", secret), OK);
+	ck_assert_int_eq(e2e_backchannel_logout(r, cfg, iss, "ivan", "jti-expired", secret), OK);
 	ck_assert_int_eq(e2e_session_cached(r, session->uuid), FALSE);
 	ck_assert_msg(e2e_session_cookies_set(r) == 0, "a back-channel logout of an expired session set a cookie: %s",
 		      apr_table_get(r->err_headers_out, "Set-Cookie"));
@@ -674,12 +674,12 @@ START_TEST(test_handle_logout_backchannel_of_evicted_session_not_undone) {
 	oidc_cfg_provider_client_secret_set(r->pool, provider, secret);
 	ck_assert_ptr_null(oidc_cfg_provider_backchannel_logout_supported_set(r->pool, provider, 1));
 
-	oidc_session_t *session = e2e_login_session(r, c, provider, "judy", "judy-sid");
-	oidc_session_t *in_flight = e2e_session_in_flight(r, c, session->uuid);
+	oidc_session_t *session = e2e_login_session(r, cfg, provider, "judy", "judy-sid");
+	oidc_session_t *in_flight = e2e_session_in_flight(r, cfg, session->uuid);
 	ck_assert_int_eq(oidc_cache_set_session(r, session->uuid, NULL, 0), TRUE);
 
 	apr_table_unset(r->headers_in, "Cookie");
-	ck_assert_int_eq(e2e_backchannel_logout(r, c, iss, "judy", "jti-evicted", secret), OK);
+	ck_assert_int_eq(e2e_backchannel_logout(r, cfg, iss, "judy", "jti-evicted", secret), OK);
 
 	oidc_session_set_access_token(r, in_flight, "AT-refreshed");
 	ck_assert_int_eq(oidc_session_save(r, in_flight, OIDC_SESSION_SAVE_UPDATE), TRUE);
@@ -706,7 +706,7 @@ START_TEST(test_handle_logout_backchannel_missing_events_claim) {
 	r->args = apr_pstrcat(r->pool, "logout=backchannel&", body, NULL);
 	r->remaining = (apr_size_t)_oidc_strlen(r->args);
 
-	int rc = oidc_logout(r, c, session);
+	int rc = oidc_logout(r, cfg, session);
 	ck_assert_int_eq(rc, HTTP_BAD_REQUEST);
 
 	oidc_session_free(r, session);
@@ -728,7 +728,7 @@ START_TEST(test_handle_logout_backchannel_nonce_claim_rejected) {
 	r->args = apr_pstrcat(r->pool, "logout=backchannel&", body, NULL);
 	r->remaining = (apr_size_t)_oidc_strlen(r->args);
 
-	int rc = oidc_logout(r, c, session);
+	int rc = oidc_logout(r, cfg, session);
 	ck_assert_int_eq(rc, HTTP_BAD_REQUEST);
 
 	oidc_session_free(r, session);
@@ -744,7 +744,7 @@ START_TEST(test_handle_logout_backchannel_no_token) {
 	r->method_number = M_POST;
 	apr_table_set(r->headers_in, "Content-Type", "application/x-www-form-urlencoded");
 	r->remaining = 0;
-	int rc = oidc_logout(r, c, session);
+	int rc = oidc_logout(r, cfg, session);
 	ck_assert_int_eq(rc, HTTP_BAD_REQUEST);
 
 	oidc_session_free(r, session);
@@ -757,7 +757,7 @@ START_TEST(test_handle_logout_backchannel_get_method_rejected) {
 
 	/* a GET to the backchannel endpoint cannot carry POST parameters => BAD_REQUEST */
 	r->args = "logout=backchannel";
-	int rc = oidc_logout(r, c, session);
+	int rc = oidc_logout(r, cfg, session);
 	ck_assert_int_eq(rc, HTTP_BAD_REQUEST);
 
 	oidc_session_free(r, session);
@@ -776,7 +776,7 @@ START_TEST(test_handle_logout_backchannel_unsigned_rejected) {
 	r->args = apr_pstrcat(r->pool, "logout=backchannel&", body, NULL);
 	r->remaining = (apr_size_t)_oidc_strlen(r->args);
 
-	int rc = oidc_logout(r, c, session);
+	int rc = oidc_logout(r, cfg, session);
 	ck_assert_int_eq(rc, HTTP_BAD_REQUEST);
 
 	oidc_session_free(r, session);
@@ -791,7 +791,7 @@ START_TEST(test_handle_logout_backchannel_unknown_issuer) {
 	oidc_cfg_provider_client_secret_set(r->pool, provider, secret);
 	/* metadata-driven multi-provider setup: an unknown issuer does not fall
 	 * back to the static provider but fails to resolve */
-	c->metadata_dir = apr_pstrdup(r->pool, "/no-such-metadata-dir");
+	cfg->metadata_dir = apr_pstrdup(r->pool, "/no-such-metadata-dir");
 
 	/* a valid signature but an issuer no provider is configured for */
 	char *logout_jwt = e2e_sign_backchannel_logout_jwt(r, "https://unknown.example.org", "client_id", "alice",
@@ -801,7 +801,7 @@ START_TEST(test_handle_logout_backchannel_unknown_issuer) {
 	r->args = apr_pstrcat(r->pool, "logout=backchannel&", body, NULL);
 	r->remaining = (apr_size_t)_oidc_strlen(r->args);
 
-	int rc = oidc_logout(r, c, session);
+	int rc = oidc_logout(r, cfg, session);
 	ck_assert_int_eq(rc, HTTP_BAD_REQUEST);
 
 	oidc_session_free(r, session);
@@ -814,7 +814,7 @@ START_TEST(test_handle_logout_backchannel_no_issuer_metadata_dir) {
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
-	c->metadata_dir = apr_pstrdup(r->pool, "/no-such-metadata-dir");
+	cfg->metadata_dir = apr_pstrdup(r->pool, "/no-such-metadata-dir");
 
 	/* {"alg":"HS256"} . {} . <any signature>, and one where "iss" is not a string */
 	static const char *const tokens[] = {"eyJhbGciOiJIUzI1NiJ9.e30.AA", "eyJhbGciOiJIUzI1NiJ9.eyJpc3MiOjEyM30.AA"};
@@ -823,11 +823,11 @@ START_TEST(test_handle_logout_backchannel_no_issuer_metadata_dir) {
 		e2e_post_body(r, body);
 		r->args = apr_pstrcat(r->pool, "logout=backchannel&", body, NULL);
 		r->remaining = (apr_size_t)_oidc_strlen(r->args);
-		ck_assert_int_eq(oidc_logout(r, c, session), HTTP_BAD_REQUEST);
+		ck_assert_int_eq(oidc_logout(r, cfg, session), HTTP_BAD_REQUEST);
 	}
 
 	/* the same lookup by any other caller without an issuer finds no provider */
-	ck_assert_ptr_null(oidc_provider_for_issuer(r, c, NULL, FALSE));
+	ck_assert_ptr_null(oidc_provider_for_issuer(r, cfg, NULL, FALSE));
 
 	oidc_session_free(r, session);
 }
@@ -849,7 +849,7 @@ START_TEST(test_handle_logout_backchannel_alg_mismatch) {
 	r->args = apr_pstrcat(r->pool, "logout=backchannel&", body, NULL);
 	r->remaining = (apr_size_t)_oidc_strlen(r->args);
 
-	int rc = oidc_logout(r, c, session);
+	int rc = oidc_logout(r, cfg, session);
 	ck_assert_int_eq(rc, HTTP_BAD_REQUEST);
 
 	oidc_session_free(r, session);
@@ -871,7 +871,7 @@ START_TEST(test_handle_logout_backchannel_bad_signature) {
 	r->args = apr_pstrcat(r->pool, "logout=backchannel&", body, NULL);
 	r->remaining = (apr_size_t)_oidc_strlen(r->args);
 
-	int rc = oidc_logout(r, c, session);
+	int rc = oidc_logout(r, cfg, session);
 	ck_assert_int_eq(rc, HTTP_BAD_REQUEST);
 
 	oidc_session_free(r, session);
@@ -893,7 +893,7 @@ START_TEST(test_handle_logout_backchannel_no_sub_no_sid) {
 	r->args = apr_pstrcat(r->pool, "logout=backchannel&", body, NULL);
 	r->remaining = (apr_size_t)_oidc_strlen(r->args);
 
-	int rc = oidc_logout(r, c, session);
+	int rc = oidc_logout(r, cfg, session);
 	ck_assert_int_eq(rc, HTTP_BAD_REQUEST);
 
 	oidc_session_free(r, session);
@@ -907,7 +907,7 @@ START_TEST(test_handle_logout_frontchannel_no_iss_static_provider) {
 	/* an Entra-ID-style front-channel logout carrying a sid but no iss: the
 	 * statically configured provider is used as a fallback */
 	r->args = "logout=get&sid=some-unknown-sid";
-	int rc = oidc_logout(r, c, session);
+	int rc = oidc_logout(r, cfg, session);
 	ck_assert_int_eq(rc, OK);
 
 	oidc_session_free(r, session);
@@ -922,7 +922,7 @@ START_TEST(test_handle_logout_frontchannel_accept_png_pixel) {
 	 * transparent pixel (prepped into request state for the content handler) */
 	apr_table_set(r->headers_in, "Accept", "image/png");
 	r->args = "logout=get";
-	int rc = oidc_logout(r, c, session);
+	int rc = oidc_logout(r, cfg, session);
 	ck_assert_int_eq(rc, OK);
 
 	oidc_session_free(r, session);
@@ -963,7 +963,7 @@ START_TEST(test_handle_logout_frontchannel_by_sid_does_not_revoke) {
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 	r->args = apr_psprintf(r->pool, "logout=get&sid=fc-sid&iss=%s", oidc_http_url_encode(r, iss));
-	int rc = oidc_logout(r, c, session);
+	int rc = oidc_logout(r, cfg, session);
 	ck_assert_int_eq(rc, OK);
 
 	/* the stored session is gone */
@@ -979,7 +979,7 @@ START_TEST(test_handle_logout_frontchannel_by_sid_does_not_revoke) {
 	oidc_session_set_issuer(r, owner, iss);
 	oidc_session_set_refresh_token(r, owner, "RT-owner");
 	r->args = NULL;
-	ck_assert_int_eq(oidc_logout_request(r, c, owner, NULL, TRUE), OK);
+	ck_assert_int_eq(oidc_logout_request(r, cfg, owner, NULL, TRUE), OK);
 
 	const oidc_test_http_captured_t *cap = oidc_test_http_server_wait(srv);
 	ck_assert_ptr_nonnull(cap);
@@ -1015,22 +1015,22 @@ START_TEST(test_handle_logout_revoke_tokens_negatives) {
 	oidc_session_load(r, &session);
 	session->remote_user = apr_pstrdup(r->pool, "alice");
 	oidc_session_set_refresh_token(r, session, "RT-neg");
-	ck_assert_int_eq(oidc_logout_request(r, c, session, NULL, TRUE), OK);
+	ck_assert_int_eq(oidc_logout_request(r, cfg, session, NULL, TRUE), OK);
 	oidc_session_free(r, session);
 
 	/* 2: revocation disabled through the environment variable */
 	session = e2e_revocable_session(r, provider);
 	oidc_cfg_provider_revocation_endpoint_url_set(r->pool, provider, "https://idp.example.com/revoke");
 	apr_table_set(r->subprocess_env, "OIDC_DONT_REVOKE_TOKENS_BEFORE_LOGOUT", "1");
-	ck_assert_int_eq(oidc_logout_request(r, c, session, NULL, TRUE), OK);
+	ck_assert_int_eq(oidc_logout_request(r, cfg, session, NULL, TRUE), OK);
 	apr_table_unset(r->subprocess_env, "OIDC_DONT_REVOKE_TOKENS_BEFORE_LOGOUT");
 	oidc_session_free(r, session);
 
 	/* 3: a token endpoint auth method that cannot be satisfied (no client keys) */
 	session = e2e_revocable_session(r, provider);
-	ck_assert_ptr_null(oidc_cfg_provider_token_endpoint_auth_set(r->pool, c, provider, "private_key_jwt"));
-	ck_assert_int_eq(oidc_logout_request(r, c, session, NULL, TRUE), OK);
-	oidc_cfg_provider_token_endpoint_auth_set(r->pool, c, provider, "client_secret_basic");
+	ck_assert_ptr_null(oidc_cfg_provider_token_endpoint_auth_set(r->pool, cfg, provider, "private_key_jwt"));
+	ck_assert_int_eq(oidc_logout_request(r, cfg, session, NULL, TRUE), OK);
+	oidc_cfg_provider_token_endpoint_auth_set(r->pool, cfg, provider, "client_secret_basic");
 	oidc_session_free(r, session);
 
 	/* 4: an unreachable revocation endpoint makes the revocation call fail with a warning */
@@ -1039,7 +1039,7 @@ START_TEST(test_handle_logout_revoke_tokens_negatives) {
 	ck_assert_int_ne(free_port, 0);
 	oidc_cfg_provider_revocation_endpoint_url_set(r->pool, provider,
 						      apr_psprintf(r->pool, "http://127.0.0.1:%d/revoke", free_port));
-	ck_assert_int_eq(oidc_logout_request(r, c, session, NULL, TRUE), OK);
+	ck_assert_int_eq(oidc_logout_request(r, cfg, session, NULL, TRUE), OK);
 	oidc_session_free(r, session);
 }
 END_TEST
@@ -1054,7 +1054,7 @@ START_TEST(test_handle_logout_backchannel_garbage_token) {
 	r->args = apr_pstrcat(r->pool, "logout=backchannel&", body, NULL);
 	r->remaining = (apr_size_t)_oidc_strlen(r->args);
 
-	int rc = oidc_logout(r, c, session);
+	int rc = oidc_logout(r, cfg, session);
 	ck_assert_int_eq(rc, HTTP_BAD_REQUEST);
 
 	oidc_session_free(r, session);
@@ -1076,7 +1076,7 @@ START_TEST(test_handle_logout_backchannel_jti_replay) {
 	e2e_post_body(r, body);
 	r->args = apr_pstrcat(r->pool, "logout=backchannel&", body, NULL);
 	r->remaining = (apr_size_t)_oidc_strlen(r->args);
-	ck_assert_int_eq(oidc_logout(r, c, session), OK);
+	ck_assert_int_eq(oidc_logout(r, cfg, session), OK);
 	oidc_session_free(r, session);
 
 	/* the exact same token again: the jti is in the replay cache now */
@@ -1084,7 +1084,7 @@ START_TEST(test_handle_logout_backchannel_jti_replay) {
 	e2e_post_body(r, body);
 	r->args = apr_pstrcat(r->pool, "logout=backchannel&", body, NULL);
 	r->remaining = (apr_size_t)_oidc_strlen(r->args);
-	ck_assert_int_eq(oidc_logout(r, c, session), HTTP_BAD_REQUEST);
+	ck_assert_int_eq(oidc_logout(r, cfg, session), HTTP_BAD_REQUEST);
 	oidc_session_free(r, session);
 }
 END_TEST
@@ -1105,7 +1105,7 @@ START_TEST(test_handle_logout_backchannel_duplicate_logout_token) {
 	r->args = apr_pstrcat(r->pool, "logout=backchannel&", body, NULL);
 	r->remaining = (apr_size_t)_oidc_strlen(r->args);
 
-	ck_assert_int_eq(oidc_logout(r, c, session), HTTP_BAD_REQUEST);
+	ck_assert_int_eq(oidc_logout(r, cfg, session), HTTP_BAD_REQUEST);
 	oidc_session_free(r, session);
 }
 END_TEST
@@ -1135,7 +1135,7 @@ static oidc_cache_t e2e_jti_failure_cache = {"jti-section-failure", 1,	 NULL, NU
 
 /* JTI cache errors fail open without preventing back-channel logout from clearing the sid index. */
 START_TEST(test_handle_logout_backchannel_jti_cache_errors_fail_open) {
-	oidc_cache_t *old_impl = (oidc_cache_t *)c->cache.impl;
+	oidc_cache_t *old_impl = (oidc_cache_t *)cfg->cache.impl;
 	const char *secret = "backchannel-logout-shared-secret-XYZ";
 	oidc_cfg_provider_client_secret_set(r->pool, provider, secret);
 
@@ -1159,9 +1159,9 @@ START_TEST(test_handle_logout_backchannel_jti_cache_errors_fail_open) {
 
 		e2e_jti_passthrough_impl = old_impl;
 		e2e_jti_cache_failure_mode = mode;
-		c->cache.impl = &e2e_jti_failure_cache;
-		ck_assert_int_eq(oidc_logout(r, c, session), OK);
-		c->cache.impl = old_impl;
+		cfg->cache.impl = &e2e_jti_failure_cache;
+		ck_assert_int_eq(oidc_logout(r, cfg, session), OK);
+		cfg->cache.impl = old_impl;
 		e2e_jti_cache_failure_mode = 0;
 
 		/* the logout still ran to completion and cleared the sub index */
@@ -1212,7 +1212,7 @@ START_TEST(test_handle_logout_backchannel_events_wrong_member) {
 	r->args = apr_pstrcat(r->pool, "logout=backchannel&", body, NULL);
 	r->remaining = (apr_size_t)_oidc_strlen(r->args);
 
-	int rc = oidc_logout(r, c, session);
+	int rc = oidc_logout(r, cfg, session);
 	ck_assert_int_eq(rc, HTTP_BAD_REQUEST);
 
 	oidc_session_free(r, session);
@@ -1230,7 +1230,7 @@ START_TEST(test_handle_logout_op_request_refresh_hint_fails) {
 	apr_table_set(r->subprocess_env, "OIDC_REFRESH_TOKENS_BEFORE_LOGOUT", "1");
 
 	r->args = "logout=https%3A%2F%2Fwww.example.com%2Floggedout";
-	int rc = oidc_logout(r, c, session);
+	int rc = oidc_logout(r, cfg, session);
 	apr_table_unset(r->subprocess_env, "OIDC_REFRESH_TOKENS_BEFORE_LOGOUT");
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
@@ -1265,7 +1265,7 @@ START_TEST(test_handle_logout_revoke_tokens) {
 	oidc_session_set_issuer(r, session, oidc_cfg_provider_issuer_get(provider));
 	oidc_session_set_refresh_token(r, session, "RT-revoke");
 
-	int rc = oidc_logout_request(r, c, session, NULL, TRUE);
+	int rc = oidc_logout_request(r, cfg, session, NULL, TRUE);
 	ck_assert_int_eq(rc, OK);
 
 	const oidc_test_http_captured_t *cap = oidc_test_http_server_wait(srv);
@@ -1290,7 +1290,7 @@ START_TEST(test_handle_logout_revoke_tokens_no_endpoint) {
 	oidc_session_set_issuer(r, session, oidc_cfg_provider_issuer_get(provider));
 	oidc_session_set_refresh_token(r, session, "RT-x");
 
-	int rc = oidc_logout_request(r, c, session, NULL, TRUE);
+	int rc = oidc_logout_request(r, cfg, session, NULL, TRUE);
 	ck_assert_int_eq(rc, OK);
 
 	oidc_session_free(r, session);

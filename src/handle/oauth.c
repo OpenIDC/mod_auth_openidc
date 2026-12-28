@@ -81,27 +81,27 @@ apr_byte_t oidc_oauth_metadata_provider_retrieve(request_rec *r, const oidc_cfg_
  * Return the shared configuration or a request-scoped copy containing metadata endpoints.
  * Request-pool strings must never be stored in the shared server configuration.
  */
-static oidc_cfg_t *oidc_oauth_provider_config(request_rec *r, oidc_cfg_t *c) {
+static oidc_cfg_t *oidc_oauth_provider_config(request_rec *r, oidc_cfg_t *cfg) {
 
 	oidc_json_t *j_provider = NULL;
 	char *s_json = NULL;
 	oidc_cfg_t *rc = NULL;
-	const char *metadata_url = oidc_cfg_oauth_metadata_url_get(c);
+	const char *metadata_url = oidc_cfg_oauth_metadata_url_get(cfg);
 
 	/* see if we should configure a static provider based on external (cached) metadata */
 	if (metadata_url == NULL)
-		return c;
+		return cfg;
 
 	oidc_cache_get_oauth_provider(r, metadata_url, &s_json);
 
 	if (s_json == NULL) {
 
-		if (oidc_oauth_metadata_provider_retrieve(r, c, metadata_url, &j_provider, &s_json) == FALSE) {
+		if (oidc_oauth_metadata_provider_retrieve(r, cfg, metadata_url, &j_provider, &s_json) == FALSE) {
 			oidc_error(r, "could not retrieve metadata from url: %s", metadata_url);
-			return c;
+			return cfg;
 		}
 
-		int refresh_interval = oidc_cfg_provider_metadata_refresh_interval_get(c);
+		int refresh_interval = oidc_cfg_provider_metadata_refresh_interval_get(cfg);
 		oidc_cache_set_oauth_provider(r, metadata_url, s_json,
 					      apr_time_now() +
 						  apr_time_from_sec(refresh_interval <= 0
@@ -113,10 +113,10 @@ static oidc_cfg_t *oidc_oauth_provider_config(request_rec *r, oidc_cfg_t *c) {
 	}
 
 	/* parse into a private per-request view; on failure fall back to the (unmutated) shared config */
-	rc = oidc_cfg_request_view(r->pool, c);
+	rc = oidc_cfg_request_view(r->pool, cfg);
 	if (oidc_metadata_oauth_provider_parse(r, rc, j_provider) == FALSE) {
 		oidc_error(r, "could not parse metadata from url: %s", metadata_url);
-		rc = c;
+		rc = cfg;
 	}
 
 	if (j_provider)
@@ -128,7 +128,7 @@ static oidc_cfg_t *oidc_oauth_provider_config(request_rec *r, oidc_cfg_t *c) {
 /*
  * validate an access token against the validation endpoint of the Authorization server and gets a response back
  */
-static apr_byte_t oidc_oauth_validate_access_token(request_rec *r, const oidc_cfg_t *c, const char *token,
+static apr_byte_t oidc_oauth_validate_access_token(request_rec *r, const oidc_cfg_t *cfg, const char *token,
 						   char **response) {
 
 	oidc_debug(r, "enter");
@@ -140,46 +140,47 @@ static apr_byte_t oidc_oauth_validate_access_token(request_rec *r, const oidc_cf
 	apr_table_t *params = apr_table_make(r->pool, 4);
 
 	/* add any configured extra static parameters to the introspection endpoint */
-	oidc_util_table_add_query_encoded_params(r->pool, params, oidc_cfg_oauth_introspection_endpoint_params_get(c));
+	oidc_util_table_add_query_encoded_params(r->pool, params,
+						 oidc_cfg_oauth_introspection_endpoint_params_get(cfg));
 
 	/* add the access_token itself */
-	apr_table_addn(params, oidc_cfg_oauth_introspection_token_param_name_get(c), token);
+	apr_table_addn(params, oidc_cfg_oauth_introspection_token_param_name_get(cfg), token);
 
-	const char *bearer_token_cfg = oidc_cfg_oauth_introspection_client_auth_bearer_token_get(c);
+	const char *bearer_token_cfg = oidc_cfg_oauth_introspection_client_auth_bearer_token_get(cfg);
 	const char *bearer_access_token_auth =
 	    ((bearer_token_cfg != NULL) && (_oidc_strcmp(bearer_token_cfg, "") == 0)) ? token : bearer_token_cfg;
 
 	/* a JWT client assertion is addressed to the configured issuer identifier of the AS (RFC 10070), or else
 	 * to the introspection endpoint URL as before */
 	oidc_proto_endpoint_auth_aud_t aud = {
-	    .value = oidc_cfg_oauth_introspection_endpoint_auth_aud_get(c),
+	    .value = oidc_cfg_oauth_introspection_endpoint_auth_aud_get(cfg),
 	    .is_issuer = TRUE,
 	};
 	if (aud.value == NULL) {
-		aud.value = oidc_cfg_oauth_introspection_endpoint_url_get(c);
+		aud.value = oidc_cfg_oauth_introspection_endpoint_url_get(cfg);
 		aud.is_issuer = FALSE;
 	}
 
 	/* add the token endpoint authentication credentials */
 	oidc_proto_endpoint_auth_t auth = {
-	    .method = oidc_cfg_oauth_introspection_endpoint_auth_get(c),
-	    .alg = oidc_cfg_oauth_introspection_endpoint_auth_alg_get(c),
-	    .client_id = oidc_cfg_oauth_client_id_get(c),
-	    .client_secret = oidc_cfg_oauth_client_secret_get(c),
+	    .method = oidc_cfg_oauth_introspection_endpoint_auth_get(cfg),
+	    .alg = oidc_cfg_oauth_introspection_endpoint_auth_alg_get(cfg),
+	    .client_id = oidc_cfg_oauth_client_id_get(cfg),
+	    .client_secret = oidc_cfg_oauth_client_secret_get(cfg),
 	    .audience = aud,
 	    .bearer_access_token = bearer_access_token_auth,
 	};
-	if (oidc_proto_endpoint_auth(r, c, &auth, params, &basic_auth, &bearer_auth) == FALSE)
+	if (oidc_proto_endpoint_auth(r, cfg, &auth, params, &basic_auth, &bearer_auth) == FALSE)
 		return FALSE;
 
-	oidc_http_options_t opts = oidc_http_options_long(r, c, oidc_cfg_oauth_ssl_validate_server_get(c));
-	opts.ssl_cert = oidc_cfg_oauth_introspection_endpoint_tls_client_cert_get(c);
-	opts.ssl_key = oidc_cfg_oauth_introspection_endpoint_tls_client_key_get(c);
-	opts.ssl_key_pwd = oidc_cfg_oauth_introspection_endpoint_tls_client_key_pwd_get(c);
+	oidc_http_options_t opts = oidc_http_options_long(r, cfg, oidc_cfg_oauth_ssl_validate_server_get(cfg));
+	opts.ssl_cert = oidc_cfg_oauth_introspection_endpoint_tls_client_cert_get(cfg);
+	opts.ssl_key = oidc_cfg_oauth_introspection_endpoint_tls_client_key_get(cfg);
+	opts.ssl_key_pwd = oidc_cfg_oauth_introspection_endpoint_tls_client_key_pwd_get(cfg);
 	opts.basic_auth = basic_auth;
 	opts.access_token = bearer_auth;
-	const char *url = oidc_cfg_oauth_introspection_endpoint_url_get(c);
-	if (oidc_cfg_oauth_introspection_endpoint_method_get(c) == OIDC_INTROSPECTION_METHOD_GET)
+	const char *url = oidc_cfg_oauth_introspection_endpoint_url_get(cfg);
+	if (oidc_cfg_oauth_introspection_endpoint_method_get(cfg) == OIDC_INTROSPECTION_METHOD_GET)
 		return oidc_http_get(r, url, params, &opts, response);
 	return oidc_http_post_form(r, url, params, &opts, response);
 }
@@ -388,9 +389,9 @@ static int oidc_oauth_cache_key_cmp(const void *a, const void *b) {
  * add the JSON serialization of each local verification key, sorted so that the result does not
  * depend on configuration order or on the iteration order of the shared key hash table
  */
-static apr_byte_t oidc_oauth_cache_key_add_jwks(request_rec *r, const oidc_cfg_t *c, apr_array_header_t *parts) {
-	const apr_array_header_t *public_keys = oidc_cfg_oauth_verify_public_keys_get(c);
-	apr_hash_t *shared_keys = oidc_cfg_oauth_verify_shared_keys_get(c);
+static apr_byte_t oidc_oauth_cache_key_add_jwks(request_rec *r, const oidc_cfg_t *cfg, apr_array_header_t *parts) {
+	const apr_array_header_t *public_keys = oidc_cfg_oauth_verify_public_keys_get(cfg);
+	apr_hash_t *shared_keys = oidc_cfg_oauth_verify_shared_keys_get(cfg);
 	apr_array_header_t *keys = apr_array_make(r->pool, 4, sizeof(const char *));
 	oidc_jose_error_t err;
 	char *s_json = NULL;
@@ -425,19 +426,19 @@ error:
  * the verifier that produced it, so bind it to the introspection endpoint and client, or to the
  * JWKs URI and the local verification keys; returns NULL when the key cannot be constructed
  */
-const char *oidc_oauth_cache_key(request_rec *r, const oidc_cfg_t *c, const char *access_token) {
+const char *oidc_oauth_cache_key(request_rec *r, const oidc_cfg_t *cfg, const char *access_token) {
 	apr_array_header_t *parts = apr_array_make(r->pool, 8, sizeof(const char *));
-	const char *url = oidc_cfg_oauth_introspection_endpoint_url_get(c);
+	const char *url = oidc_cfg_oauth_introspection_endpoint_url_get(cfg);
 	char *binding = NULL;
 
 	if (url != NULL) {
 		APR_ARRAY_PUSH(parts, const char *) = "introspect";
 		APR_ARRAY_PUSH(parts, const char *) = url;
-		APR_ARRAY_PUSH(parts, const char *) = oidc_oauth_cache_key_str(oidc_cfg_oauth_client_id_get(c));
+		APR_ARRAY_PUSH(parts, const char *) = oidc_oauth_cache_key_str(oidc_cfg_oauth_client_id_get(cfg));
 	} else {
 		APR_ARRAY_PUSH(parts, const char *) = "jwt";
-		APR_ARRAY_PUSH(parts, const char *) = oidc_oauth_cache_key_str(oidc_cfg_oauth_verify_jwks_uri_get(c));
-		if (oidc_oauth_cache_key_add_jwks(r, c, parts) == FALSE)
+		APR_ARRAY_PUSH(parts, const char *) = oidc_oauth_cache_key_str(oidc_cfg_oauth_verify_jwks_uri_get(cfg));
+		if (oidc_oauth_cache_key_add_jwks(r, cfg, parts) == FALSE)
 			return NULL;
 	}
 
@@ -452,14 +453,14 @@ const char *oidc_oauth_cache_key(request_rec *r, const oidc_cfg_t *c, const char
  * the cache key of an access token's validation result as oidc_oauth_check_userid() stores it, i.e. with the
  * endpoints obtained from OIDCOAuthServerMetadataURL when configured
  */
-const char *oidc_oauth_cache_key_resolved(request_rec *r, oidc_cfg_t *c, const char *access_token) {
-	return oidc_oauth_cache_key(r, oidc_oauth_provider_config(r, c), access_token);
+const char *oidc_oauth_cache_key_resolved(request_rec *r, oidc_cfg_t *cfg, const char *access_token) {
+	return oidc_oauth_cache_key(r, oidc_oauth_provider_config(r, cfg), access_token);
 }
 
 /*
  * cache the OAuth 2.0 introspection results for the specified access token
  */
-static apr_byte_t oidc_oauth_cache_access_token(request_rec *r, const oidc_cfg_t *c, apr_time_t cache_until,
+static apr_byte_t oidc_oauth_cache_access_token(request_rec *r, const oidc_cfg_t *cfg, apr_time_t cache_until,
 						const char *access_token, oidc_json_t *json) {
 
 	/* no cache mode */
@@ -469,7 +470,7 @@ static apr_byte_t oidc_oauth_cache_access_token(request_rec *r, const oidc_cfg_t
 		return TRUE;
 	}
 
-	const char *key = oidc_oauth_cache_key(r, c, access_token);
+	const char *key = oidc_oauth_cache_key(r, cfg, access_token);
 	if (key == NULL)
 		return FALSE;
 
@@ -493,7 +494,7 @@ static apr_byte_t oidc_oauth_cache_access_token(request_rec *r, const oidc_cfg_t
 /*
  * retrieve the OAuth 2.0 introspection results from the cache, for a previously introspected access token
  */
-static apr_byte_t oidc_oauth_get_cached_access_token(request_rec *r, const oidc_cfg_t *c, const char *access_token,
+static apr_byte_t oidc_oauth_get_cached_access_token(request_rec *r, const oidc_cfg_t *cfg, const char *access_token,
 						     oidc_json_t **json) {
 	oidc_json_t *cache_entry = NULL;
 	char *s_cache_entry = NULL;
@@ -504,7 +505,7 @@ static apr_byte_t oidc_oauth_get_cached_access_token(request_rec *r, const oidc_
 		return FALSE;
 	}
 
-	const char *key = oidc_oauth_cache_key(r, c, access_token);
+	const char *key = oidc_oauth_cache_key(r, cfg, access_token);
 	if (key == NULL)
 		return FALSE;
 
@@ -574,7 +575,7 @@ static apr_byte_t oidc_oauth_introspection_active_is_valid(request_rec *r, const
 /*
  * validate the introspection response (active claim + expiry) and cache it on success
  */
-static apr_byte_t oidc_oauth_introspection_validate_and_cache(request_rec *r, const oidc_cfg_t *c,
+static apr_byte_t oidc_oauth_introspection_validate_and_cache(request_rec *r, const oidc_cfg_t *cfg,
 							      const char *access_token, oidc_json_t *result) {
 	const oidc_json_t *active = oidc_json_object_get(result, OIDC_PROTO_ACTIVE);
 	apr_time_t cache_until = apr_time_now() + apr_time_from_sec(OIDC_OAUTH_CACHE_DEFAULT_EXPIRY_SECONDS);
@@ -591,7 +592,7 @@ static apr_byte_t oidc_oauth_introspection_validate_and_cache(request_rec *r, co
 			return FALSE;
 		}
 	} else {
-		const char *expiry_claim_name = oidc_cfg_oauth_introspection_token_expiry_claim_name_get(c);
+		const char *expiry_claim_name = oidc_cfg_oauth_introspection_token_expiry_claim_name_get(cfg);
 		/* the "active" member is REQUIRED by RFC 7662; warn when it is absent since validity is then
 		 * derived solely from the (possibly optional) configured expiry claim */
 		oidc_warn(r,
@@ -599,8 +600,8 @@ static apr_byte_t oidc_oauth_introspection_validate_and_cache(request_rec *r, co
 			  "determined solely from the \"%s\" expiry claim",
 			  OIDC_PROTO_ACTIVE, expiry_claim_name);
 		if (oidc_oauth_parse_and_cache_token_expiry(
-			r, result, expiry_claim_name, oidc_cfg_oauth_introspection_token_expiry_claim_format_get(c),
-			oidc_cfg_oauth_introspection_token_expiry_claim_required_get(c), &cache_until) == FALSE) {
+			r, result, expiry_claim_name, oidc_cfg_oauth_introspection_token_expiry_claim_format_get(cfg),
+			oidc_cfg_oauth_introspection_token_expiry_claim_required_get(cfg), &cache_until) == FALSE) {
 			OIDC_METRICS_ERROR_REASON(r, "exp");
 			return FALSE;
 		}
@@ -608,20 +609,20 @@ static apr_byte_t oidc_oauth_introspection_validate_and_cache(request_rec *r, co
 
 	/* set it in the cache so subsequent request don't need to validate the access_token and get the claims anymore
 	 */
-	oidc_oauth_cache_access_token(r, c, cache_until, access_token, result);
+	oidc_oauth_cache_access_token(r, cfg, cache_until, access_token, result);
 	return TRUE;
 }
 
 /*
  * fetch and validate an introspection result for the given access_token from the AS
  */
-static apr_byte_t oidc_oauth_introspect(request_rec *r, const oidc_cfg_t *c, const char *access_token,
+static apr_byte_t oidc_oauth_introspect(request_rec *r, const oidc_cfg_t *cfg, const char *access_token,
 					oidc_json_t **result) {
 	char *s_json = NULL;
 
 	/* not cached, go out and validate the access_token against the Authorization server and get the JSON
 	 * claims back */
-	if (oidc_oauth_validate_access_token(r, c, access_token, &s_json) == FALSE) {
+	if (oidc_oauth_validate_access_token(r, cfg, access_token, &s_json) == FALSE) {
 		oidc_error(r, "could not get a validation response from the Authorization server");
 		OIDC_METRICS_ERROR_REASON(r, "introspection");
 		return FALSE;
@@ -633,7 +634,7 @@ static apr_byte_t oidc_oauth_introspect(request_rec *r, const oidc_cfg_t *c, con
 		return FALSE;
 	}
 
-	if (oidc_oauth_introspection_validate_and_cache(r, c, access_token, *result) == FALSE) {
+	if (oidc_oauth_introspection_validate_and_cache(r, cfg, access_token, *result) == FALSE) {
 		oidc_json_decref(*result);
 		*result = NULL;
 		return FALSE;
@@ -667,14 +668,14 @@ static void oidc_oauth_shape_introspection_token(oidc_json_t *result, oidc_json_
 /*
  * resolve and validate an access_token against the configured Authorization Server
  */
-static apr_byte_t oidc_oauth_resolve_access_token(request_rec *r, const oidc_cfg_t *c, const char *access_token,
+static apr_byte_t oidc_oauth_resolve_access_token(request_rec *r, const oidc_cfg_t *cfg, const char *access_token,
 						  oidc_json_t **token, char **response) {
 	oidc_json_t *result = NULL;
 
 	/* see if we've got the claims for this access_token cached already */
-	oidc_oauth_get_cached_access_token(r, c, access_token, &result);
+	oidc_oauth_get_cached_access_token(r, cfg, access_token, &result);
 
-	if ((result == NULL) && (oidc_oauth_introspect(r, c, access_token, &result) == FALSE))
+	if ((result == NULL) && (oidc_oauth_introspect(r, cfg, access_token, &result) == FALSE))
 		return FALSE;
 
 	/* return the access_token JSON object */
@@ -691,8 +692,8 @@ static apr_byte_t oidc_oauth_resolve_access_token(request_rec *r, const oidc_cfg
  * audience value(s): this resource server must be among the intended recipients of the token,
  * but - unlike an id_token - other audiences may legitimately be present as well
  */
-static apr_byte_t oidc_oauth_validate_jwt_aud(request_rec *r, const oidc_cfg_t *c, const oidc_json_t *claims) {
-	const apr_array_header_t *arr = oidc_cfg_oauth_verify_aud_values_get(c);
+static apr_byte_t oidc_oauth_validate_jwt_aud(request_rec *r, const oidc_cfg_t *cfg, const oidc_json_t *claims) {
+	const apr_array_header_t *arr = oidc_cfg_oauth_verify_aud_values_get(cfg);
 	const oidc_json_t *aud = NULL;
 
 	/* no audience configured: nothing to match against */
@@ -732,8 +733,8 @@ static apr_byte_t oidc_oauth_validate_jwt_aud(request_rec *r, const oidc_cfg_t *
 /*
  * validate the "iss" claim of a locally validated JWT access token against the configured issuer
  */
-static apr_byte_t oidc_oauth_validate_jwt_iss(request_rec *r, const oidc_cfg_t *c, const oidc_json_t *claims) {
-	const char *iss = oidc_cfg_oauth_verify_issuer_get(c);
+static apr_byte_t oidc_oauth_validate_jwt_iss(request_rec *r, const oidc_cfg_t *cfg, const oidc_json_t *claims) {
+	const char *iss = oidc_cfg_oauth_verify_issuer_get(cfg);
 	char *s_iss = NULL;
 
 	/* no issuer configured: nothing to match against */
@@ -766,12 +767,12 @@ static apr_byte_t oidc_oauth_validate_jwt_iss(request_rec *r, const oidc_cfg_t *
  * Validate RFC 9068 resource-server claims even on cache hits, which may be shared by vhosts
  * with different audience or issuer settings.
  */
-static apr_byte_t oidc_oauth_validate_jwt_claims(request_rec *r, const oidc_cfg_t *c, const oidc_json_t *claims) {
-	if (oidc_oauth_validate_jwt_iss(r, c, claims) == FALSE) {
+static apr_byte_t oidc_oauth_validate_jwt_claims(request_rec *r, const oidc_cfg_t *cfg, const oidc_json_t *claims) {
+	if (oidc_oauth_validate_jwt_iss(r, cfg, claims) == FALSE) {
 		OIDC_METRICS_ERROR_REASON(r, "iss");
 		return FALSE;
 	}
-	if (oidc_oauth_validate_jwt_aud(r, c, claims) == FALSE) {
+	if (oidc_oauth_validate_jwt_aud(r, cfg, claims) == FALSE) {
 		OIDC_METRICS_ERROR_REASON(r, "aud");
 		return FALSE;
 	}
@@ -790,7 +791,7 @@ static apr_byte_t oidc_oauth_validate_jwt_claims(request_rec *r, const oidc_cfg_
  * # 32x 61 hex
  * OIDCOAuthVerifySharedKeys aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
  */
-static apr_byte_t oidc_oauth_validate_jwt_access_token(request_rec *r, oidc_cfg_t *c, const char *access_token,
+static apr_byte_t oidc_oauth_validate_jwt_access_token(request_rec *r, oidc_cfg_t *cfg, const char *access_token,
 						       oidc_json_t **token, char **response) {
 
 	oidc_debug(r, "enter: JWT access_token header=%s",
@@ -802,9 +803,9 @@ static apr_byte_t oidc_oauth_validate_jwt_access_token(request_rec *r, oidc_cfg_
 	oidc_json_t *cached = NULL;
 
 	/* Reuse cached validation until token expiry or the configured introspection interval. */
-	oidc_oauth_get_cached_access_token(r, c, access_token, &cached);
+	oidc_oauth_get_cached_access_token(r, cfg, access_token, &cached);
 	if (cached != NULL) {
-		if (oidc_oauth_validate_jwt_claims(r, c, cached) == FALSE) {
+		if (oidc_oauth_validate_jwt_claims(r, cfg, cached) == FALSE) {
 			oidc_json_decref(cached);
 			return FALSE;
 		}
@@ -813,17 +814,17 @@ static apr_byte_t oidc_oauth_validate_jwt_access_token(request_rec *r, oidc_cfg_
 		return TRUE;
 	}
 
-	apr_hash_t *decrypt_shared_keys = oidc_cfg_oauth_decrypt_shared_keys_get(c);
+	apr_hash_t *decrypt_shared_keys = oidc_cfg_oauth_decrypt_shared_keys_get(cfg);
 	if (decrypt_shared_keys != NULL) {
 		/* symmetric decryption keys configured with OIDCOAuthDecryptSharedKeys */
-		decrypt_keys = oidc_util_key_sets_merge(r->pool, decrypt_shared_keys, oidc_cfg_private_keys_get(c));
+		decrypt_keys = oidc_util_key_sets_merge(r->pool, decrypt_shared_keys, oidc_cfg_private_keys_get(cfg));
 	} else {
 		/* fall back to a symmetric key derived from the client secret configured for the
 		 * OpenID Connect provider, alongside the OIDCPrivateKeyFiles key material */
-		if (oidc_util_key_symmetric_create(r, oidc_cfg_provider_client_secret_get(oidc_cfg_provider_get(c)), 0,
-						   NULL, TRUE, &jwk) == FALSE)
+		if (oidc_util_key_symmetric_create(r, oidc_cfg_provider_client_secret_get(oidc_cfg_provider_get(cfg)),
+						   0, NULL, TRUE, &jwk) == FALSE)
 			return FALSE;
-		decrypt_keys = oidc_util_key_symmetric_merge(r->pool, oidc_cfg_private_keys_get(c), jwk);
+		decrypt_keys = oidc_util_key_symmetric_merge(r->pool, oidc_cfg_private_keys_get(cfg), jwk);
 	}
 
 	oidc_jwt_t *jwt = NULL;
@@ -847,9 +848,9 @@ static apr_byte_t oidc_oauth_validate_jwt_access_token(request_rec *r, oidc_cfg_
 		return FALSE;
 	}
 
-	const apr_array_header_t *verify_public_keys = oidc_cfg_oauth_verify_public_keys_get(c);
-	apr_hash_t *verify_shared_keys = oidc_cfg_oauth_verify_shared_keys_get(c);
-	const char *verify_jwks_uri = oidc_cfg_oauth_verify_jwks_uri_get(c);
+	const apr_array_header_t *verify_public_keys = oidc_cfg_oauth_verify_public_keys_get(cfg);
+	apr_hash_t *verify_shared_keys = oidc_cfg_oauth_verify_shared_keys_get(cfg);
+	const char *verify_jwks_uri = oidc_cfg_oauth_verify_jwks_uri_get(cfg);
 
 	oidc_debug(
 	    r, "verify JWT against %d statically configured public keys and %d shared keys, with JWKs URI set to %s",
@@ -860,9 +861,9 @@ static apr_byte_t oidc_oauth_validate_jwt_access_token(request_rec *r, oidc_cfg_
 	 * as documented in auth_openidc.conf */
 	oidc_jwks_uri_t jwks_uri = {
 	    .uri = verify_jwks_uri,
-	    .refresh_interval = oidc_cfg_provider_jwks_uri_refresh_interval_get(oidc_cfg_provider_get(c)),
+	    .refresh_interval = oidc_cfg_provider_jwks_uri_refresh_interval_get(oidc_cfg_provider_get(cfg)),
 	};
-	if (oidc_proto_jwt_verify(r, c, jwt, &jwks_uri, oidc_cfg_oauth_ssl_validate_server_get(c),
+	if (oidc_proto_jwt_verify(r, cfg, jwt, &jwks_uri, oidc_cfg_oauth_ssl_validate_server_get(cfg),
 				  oidc_util_key_sets_merge(r->pool, verify_shared_keys, verify_public_keys),
 				  NULL) == FALSE) {
 		oidc_error(r, "JWT access token signature could not be validated, aborting");
@@ -874,7 +875,7 @@ static apr_byte_t oidc_oauth_validate_jwt_access_token(request_rec *r, oidc_cfg_
 	oidc_debug(r, "successfully verified JWT access token: %s", jwt->payload.value.str);
 
 	/* the signature is authentic: now check that the token was actually meant for us */
-	if (oidc_oauth_validate_jwt_claims(r, c, jwt->payload.value.json) == FALSE) {
+	if (oidc_oauth_validate_jwt_claims(r, cfg, jwt->payload.value.json) == FALSE) {
 		oidc_jose_jwt_destroy(jwt);
 		return FALSE;
 	}
@@ -886,7 +887,7 @@ static apr_byte_t oidc_oauth_validate_jwt_access_token(request_rec *r, oidc_cfg_
 	if (oidc_oauth_parse_and_cache_token_expiry(r, jwt->payload.value.json, OIDC_CLAIM_EXP,
 						    OIDC_TOKEN_EXPIRY_CLAIM_FORMAT_ABSOLUTE,
 						    OIDC_TOKEN_EXPIRY_CLAIM_REQUIRED_OPTIONAL, &cache_until) == TRUE)
-		oidc_oauth_cache_access_token(r, c, cache_until, access_token, jwt->payload.value.json);
+		oidc_oauth_cache_access_token(r, cfg, cache_until, access_token, jwt->payload.value.json);
 
 	*token = oidc_json_copy(jwt->payload.value.json);
 	*response = jwt->payload.value.str;
@@ -899,9 +900,9 @@ static apr_byte_t oidc_oauth_validate_jwt_access_token(request_rec *r, oidc_cfg_
 /*
  * set the unique user identifier that will be propagated in the Apache r->user and REMOTE_USER variables
  */
-static apr_byte_t oidc_oauth_set_request_user(request_rec *r, const oidc_cfg_t *c, const oidc_json_t *token) {
-	const oidc_remote_user_claim_t *claim = oidc_cfg_oauth_remote_user_claim_get(c);
-	const char *claim_name = oidc_cfg_oauth_remote_user_claim_name_get(c);
+static apr_byte_t oidc_oauth_set_request_user(request_rec *r, const oidc_cfg_t *cfg, const oidc_json_t *token) {
+	const oidc_remote_user_claim_t *claim = oidc_cfg_oauth_remote_user_claim_get(cfg);
+	const char *claim_name = oidc_cfg_oauth_remote_user_claim_name_get(cfg);
 	char *remote_user = NULL;
 
 	if (oidc_pass_remote_user(r, claim_name, claim->reg_exp, claim->replace, token, &remote_user) == FALSE) {
@@ -926,9 +927,9 @@ static apr_byte_t oidc_oauth_set_request_user(request_rec *r, const oidc_cfg_t *
  * handle "special" requests directed at the Redirect URI (JWKS, remove-access-token-cache);
  * returns the status to send back, or DECLINED if not a special request
  */
-static int oidc_oauth_check_userid_redirect_uri(request_rec *r, oidc_cfg_t *c) {
+static int oidc_oauth_check_userid_redirect_uri(request_rec *r, oidc_cfg_t *cfg) {
 	if (oidc_util_url_has_parameter(r, OIDC_REDIRECT_URI_REQUEST_JWKS)) {
-		OIDC_METRICS_COUNTER_INC(r, c, OM_REDIRECT_URI_REQUEST_JWKS);
+		OIDC_METRICS_COUNTER_INC(r, cfg, OM_REDIRECT_URI_REQUEST_JWKS);
 		/*
 		 * Will be handled in the content handler; avoid:
 		 * No authentication done but request not allowed without authentication
@@ -940,24 +941,24 @@ static int oidc_oauth_check_userid_redirect_uri(request_rec *r, oidc_cfg_t *c) {
 		return OK;
 	}
 	if (oidc_util_url_has_parameter(r, OIDC_REDIRECT_URI_REQUEST_REMOVE_AT_CACHE))
-		return oidc_revoke_at_cache_remove(r, c);
+		return oidc_revoke_at_cache_remove(r, cfg);
 	return DECLINED;
 }
 
 /*
  * validate the access token via the configured introspection endpoint or as a local JWT
  */
-static apr_byte_t oidc_oauth_validate_token(request_rec *r, oidc_cfg_t *c, const char *access_token,
+static apr_byte_t oidc_oauth_validate_token(request_rec *r, oidc_cfg_t *cfg, const char *access_token,
 					    oidc_json_t **claims, char **s_token) {
-	if (oidc_cfg_oauth_introspection_endpoint_url_get(c) != NULL)
-		return oidc_oauth_resolve_access_token(r, c, access_token, claims, s_token);
-	return oidc_oauth_validate_jwt_access_token(r, c, access_token, claims, s_token);
+	if (oidc_cfg_oauth_introspection_endpoint_url_get(cfg) != NULL)
+		return oidc_oauth_resolve_access_token(r, cfg, access_token, claims, s_token);
+	return oidc_oauth_validate_jwt_access_token(r, cfg, access_token, claims, s_token);
 }
 
 /*
  * propagate claims and access_token into the application HTTP headers
  */
-static void oidc_oauth_pass_info_to_app(request_rec *r, const oidc_cfg_t *c, oidc_json_t *claims,
+static void oidc_oauth_pass_info_to_app(request_rec *r, const oidc_cfg_t *cfg, oidc_json_t *claims,
 					const char *access_token) {
 	const char *authn_header = oidc_cfg_dir_authn_header_get(r);
 	oidc_appinfo_pass_in_t pass_in = oidc_cfg_dir_pass_info_in_get(r);
@@ -966,7 +967,7 @@ static void oidc_oauth_pass_info_to_app(request_rec *r, const oidc_cfg_t *c, oid
 	if ((r->user != NULL) && (authn_header != NULL))
 		oidc_http_hdr_in_set(r, authn_header, r->user);
 
-	oidc_util_appinfo_set_all(r, claims, oidc_cfg_claim_prefix_get(c), oidc_cfg_claim_delimiter_get(c), pass_in,
+	oidc_util_appinfo_set_all(r, claims, oidc_cfg_claim_prefix_get(cfg), oidc_cfg_claim_delimiter_get(cfg), pass_in,
 				  encoding);
 
 	if (access_token != NULL)
@@ -984,9 +985,9 @@ static void oidc_oauth_pass_info_to_app(request_rec *r, const oidc_cfg_t *c, oid
  *     hook never runs for it: that is where a request that does not meet a Require is counted in this same
  *     counter (oidc_authz_24_unauthorized_user), without a value, which is why a rejected token always has one
  */
-static int oidc_oauth_return_invalid_token(request_rec *r, const oidc_cfg_t *c, const char *error_description) {
+static int oidc_oauth_return_invalid_token(request_rec *r, const oidc_cfg_t *cfg, const char *error_description) {
 	const char *reason = oidc_metrics_error_reason_consume(r);
-	OIDC_METRICS_COUNTER_INC_VALUE(r, c, OM_AUTHZ_ERROR_OAUTH20,
+	OIDC_METRICS_COUNTER_INC_VALUE(r, cfg, OM_AUTHZ_ERROR_OAUTH20,
 				       reason != NULL ? reason : OIDC_OAUTH_ERROR_REASON_OTHER);
 	return oidc_proto_return_www_authenticate(r, OIDC_PROTO_ERR_INVALID_TOKEN, error_description);
 }
@@ -994,7 +995,7 @@ static int oidc_oauth_return_invalid_token(request_rec *r, const oidc_cfg_t *c, 
 /*
  * main routine: handle OAuth 2.0 authentication/authorization
  */
-int oidc_oauth_check_userid(request_rec *r, oidc_cfg_t *c, const char *access_token) {
+int oidc_oauth_check_userid(request_rec *r, oidc_cfg_t *cfg, const char *access_token) {
 	oidc_json_t *claims = NULL;
 	char *s_token = NULL;
 	int rv = DECLINED;
@@ -1004,8 +1005,8 @@ int oidc_oauth_check_userid(request_rec *r, oidc_cfg_t *c, const char *access_to
 	 * Apache core already does that when the per-directory configuration is identical and only
 	 * runs this hook when it differs, in which case the bearer token must be validated here
 	 */
-	if (ap_is_initial_req(r) && (oidc_util_url_matches_redirect_uri(r, c) == TRUE))
-		rv = oidc_oauth_check_userid_redirect_uri(r, c);
+	if (ap_is_initial_req(r) && (oidc_util_url_matches_redirect_uri(r, cfg) == TRUE))
+		rv = oidc_oauth_check_userid_redirect_uri(r, cfg);
 	if (rv != DECLINED)
 		return rv;
 
@@ -1013,7 +1014,7 @@ int oidc_oauth_check_userid(request_rec *r, oidc_cfg_t *c, const char *access_to
 
 	/* obtain/refresh metadata from OAuth metadata document URL if configured; from here on use the
 	 * returned per-request view so metadata-derived endpoints never mutate the shared server config */
-	c = oidc_oauth_provider_config(r, c);
+	cfg = oidc_oauth_provider_config(r, cfg);
 
 	/* get the bearer access token from the Authorization header */
 	if ((access_token == NULL) && (oidc_oauth_get_bearer_token(r, &access_token) == FALSE)) {
@@ -1029,19 +1030,19 @@ int oidc_oauth_check_userid(request_rec *r, oidc_cfg_t *c, const char *access_to
 							  "No bearer token found in the request");
 	}
 
-	oidc_http_hdr_set_trace_parent(r, c, access_token);
+	oidc_http_hdr_set_trace_parent(r, cfg, access_token);
 
 	/* validate the obtained access token against the OAuth AS validation endpoint */
-	if (oidc_oauth_validate_token(r, c, access_token, &claims, &s_token) == FALSE)
-		return oidc_oauth_return_invalid_token(r, c,
-						       oidc_cfg_oauth_introspection_endpoint_url_get(c) != NULL
+	if (oidc_oauth_validate_token(r, cfg, access_token, &claims, &s_token) == FALSE)
+		return oidc_oauth_return_invalid_token(r, cfg,
+						       oidc_cfg_oauth_introspection_endpoint_url_get(cfg) != NULL
 							   ? "Reference token could not be introspected"
 							   : "JWT token could not be validated");
 
 	/* check that we've got something back */
 	if (claims == NULL) {
 		oidc_error(r, "could not resolve claims (token == NULL)");
-		return oidc_oauth_return_invalid_token(r, c, "No claims could be parsed from the token");
+		return oidc_oauth_return_invalid_token(r, cfg, "No claims could be parsed from the token");
 	}
 
 	/* store the parsed token (cq. the claims from the response) in the request state so it can be accessed by the
@@ -1049,10 +1050,10 @@ int oidc_oauth_check_userid(request_rec *r, oidc_cfg_t *c, const char *access_to
 	oidc_util_request_state_json_set(r, OIDC_REQUEST_STATE_KEY_CLAIMS, claims);
 
 	/* set the request user */
-	if (oidc_oauth_set_request_user(r, c, claims) == FALSE) {
+	if (oidc_oauth_set_request_user(r, cfg, claims) == FALSE) {
 		oidc_json_decref(claims);
 		oidc_error(r, "remote user could not be set, aborting with HTTP_UNAUTHORIZED");
-		return oidc_oauth_return_invalid_token(r, c, "Could not set remote user");
+		return oidc_oauth_return_invalid_token(r, cfg, "Could not set remote user");
 	}
 
 	/*
@@ -1061,7 +1062,7 @@ int oidc_oauth_check_userid(request_rec *r, oidc_cfg_t *c, const char *access_to
 	 */
 	oidc_pass_scrub_headers(r);
 
-	oidc_oauth_pass_info_to_app(r, c, claims, access_token);
+	oidc_oauth_pass_info_to_app(r, cfg, claims, access_token);
 
 	/* free JSON resources */
 	oidc_json_decref(claims);

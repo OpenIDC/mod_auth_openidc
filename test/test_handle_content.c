@@ -91,14 +91,14 @@ START_TEST(test_handle_content_handler_redirect_uri_info_no_session) {
 END_TEST
 
 /* put a session for a user in the cache and its cookie on the request, as a browser would present it */
-static void _content_session_cookie(request_rec *r, oidc_cfg_t *c, const char *user) {
-	oidc_session_t *s = e2e_login_session(r, c, oidc_cfg_provider_get(c), user, NULL);
+static void _content_session_cookie(request_rec *r, oidc_cfg_t *cfg, const char *user) {
+	oidc_session_t *s = e2e_login_session(r, cfg, oidc_cfg_provider_get(cfg), user, NULL);
 	ck_assert_ptr_nonnull(s->uuid);
 	apr_table_set(r->headers_in, "Cookie", apr_psprintf(r->pool, "%s=%s", oidc_cfg_dir_cookie_get(r), s->uuid));
 	oidc_session_free(r, s);
 
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCInfoHook);
-	ck_assert_ptr_null(oidc_cmd_info_hook_data_set(cmd, NULL, OIDC_HOOK_INFO_ACCES_TOKEN));
+	ck_assert_ptr_null(oidc_cmd_info_hook_data_set(cmd, NULL, OIDC_HOOK_INFO_ACCESS_TOKEN));
 
 	r->parsed_uri.path = apr_pstrdup(r->pool, "/protected/");
 	r->args = "info=json&extend_session=false";
@@ -110,7 +110,7 @@ static void _content_session_cookie(request_rec *r, oidc_cfg_t *c, const char *u
  * cookie refers to was not checked then
  */
 START_TEST(test_handle_content_handler_info_session_not_authenticated) {
-	_content_session_cookie(r, c, "alice");
+	_content_session_cookie(r, cfg, "alice");
 
 	/* let through without authentication: a CORS preflight, or a request that also asks for the JWKs */
 	r->user = "";
@@ -150,14 +150,14 @@ END_TEST
  * from a request that was authenticated with the session is served from the session cookie
  */
 START_TEST(test_handle_content_handler_info_session_inherited) {
-	_content_session_cookie(r, c, "alice");
+	_content_session_cookie(r, cfg, "alice");
 
 	r->user = "alice";
 	r->ap_auth_type = "OpenID-Connect";
 	ck_assert_int_eq(oidc_content_handler(r), OK);
 	const char *body = oidc_util_request_state_get(r, "sent_body");
 	ck_assert_ptr_nonnull(body);
-	ck_assert_ptr_nonnull(_oidc_strstr(body, "\"" OIDC_HOOK_INFO_ACCES_TOKEN "\""));
+	ck_assert_ptr_nonnull(_oidc_strstr(body, "\"" OIDC_HOOK_INFO_ACCESS_TOKEN "\""));
 }
 END_TEST
 

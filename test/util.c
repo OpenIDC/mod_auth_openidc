@@ -62,7 +62,7 @@ static request_rec *request = NULL;
 
 /* the fixture as the tests see it, see util.h */
 request_rec *r = NULL;
-oidc_cfg_t *c = NULL;
+oidc_cfg_t *cfg = NULL;
 oidc_provider_t *provider = NULL;
 
 /* Cache PBKDF2 by secret across tests; direct KDF tests bypass this optimization. */
@@ -230,22 +230,20 @@ void oidc_test_setup(void) {
 	apr_pool_create(&pool, NULL);
 	request = oidc_test_request_init(pool);
 	r = request;
-	c = oidc_test_cfg_get();
-	provider = oidc_cfg_provider_get(c);
+	cfg = oidc_test_cfg_get();
+	provider = oidc_cfg_provider_get(cfg);
 }
 
 void oidc_test_teardown(void) {
 	/* release the process-wide refresh mutex before apr_terminate frees its pool */
-	if (request != NULL) {
-		oidc_cfg_t *cfg = oidc_test_cfg_get();
-		oidc_server_process_cleanup(cfg, request->server);
-	}
+	if (request != NULL)
+		oidc_server_process_cleanup(oidc_test_cfg_get(), request->server);
 	EVP_cleanup();
 	apr_terminate();
 	request = NULL;
 	pool = NULL;
 	r = NULL;
-	c = NULL;
+	cfg = NULL;
 	provider = NULL;
 }
 

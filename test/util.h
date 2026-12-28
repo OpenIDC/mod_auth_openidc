@@ -64,7 +64,7 @@ oidc_cfg_t *oidc_test_cfg_get(void);
  * itself has its own.
  */
 extern request_rec *r;
-extern oidc_cfg_t *c;
+extern oidc_cfg_t *cfg;
 extern oidc_provider_t *provider;
 cmd_parms *oidc_test_cmd_get(const char *primitive);
 /* a fresh, empty directory under the system temp dir, "<tmp>/<prefix>.<unique>"; NULL when it

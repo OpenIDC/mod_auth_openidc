@@ -101,10 +101,10 @@ END_TEST
 
 START_TEST(test_oauth_check_userid_no_token) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	apr_table_unset(r->headers_in, OIDC_HTTP_HDR_AUTHORIZATION);
 
-	int rc = oidc_oauth_check_userid(r, c, NULL);
+	int rc = oidc_oauth_check_userid(r, cfg, NULL);
 	ck_assert_int_eq(rc, HTTP_UNAUTHORIZED);
 	const char *hdr = apr_table_get(r->err_headers_out, "WWW-Authenticate");
 	ck_assert_ptr_nonnull(hdr);
@@ -114,7 +114,7 @@ END_TEST
 
 START_TEST(test_oauth_check_userid_options_no_token) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	apr_table_unset(r->headers_in, OIDC_HTTP_HDR_AUTHORIZATION);
 	r->method_number = M_OPTIONS;
 
@@ -124,7 +124,7 @@ START_TEST(test_oauth_check_userid_options_no_token) {
 	apr_table_set(r->headers_in, "X-Original", "kept");
 
 	/* OPTIONS without a token is special-cased: returns OK with an empty user */
-	int rc = oidc_oauth_check_userid(r, c, NULL);
+	int rc = oidc_oauth_check_userid(r, cfg, NULL);
 	ck_assert_int_eq(rc, OK);
 	ck_assert_ptr_nonnull(r->user);
 	ck_assert_str_eq(r->user, "");
@@ -134,17 +134,17 @@ START_TEST(test_oauth_check_userid_options_no_token) {
 END_TEST
 
 /* helper: wire the introspection endpoint to point at the test server and disable TLS validation */
-static void e2e_set_introspection_endpoint(oidc_cfg_t *c, const char *url) {
+static void e2e_set_introspection_endpoint(oidc_cfg_t *cfg, const char *url) {
 	cmd_parms *cmd_ep = oidc_test_cmd_get(OIDCOAuthIntrospectionEndpoint);
 	ck_assert_ptr_null(oidc_cmd_oauth_introspection_endpoint_url_set(cmd_ep, NULL, url));
 	cmd_parms *cmd_ssl = oidc_test_cmd_get(OIDCOAuthSSLValidateServer);
 	ck_assert_ptr_null(oidc_cmd_oauth_ssl_validate_server_set(cmd_ssl, NULL, "Off"));
-	(void)c;
+	(void)cfg;
 }
 
 START_TEST(test_oauth_check_userid_introspection_active) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	apr_table_unset(r->headers_in, OIDC_HTTP_HDR_AUTHORIZATION);
 
 	oidc_test_http_response_t resp = {.status_code = 200,
@@ -153,9 +153,9 @@ START_TEST(test_oauth_check_userid_introspection_active) {
 						  "\"client_id\":\"rp-1\"}"};
 	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
 	ck_assert_ptr_nonnull(srv);
-	e2e_set_introspection_endpoint(c, oidc_test_http_server_url(srv, r->pool));
+	e2e_set_introspection_endpoint(cfg, oidc_test_http_server_url(srv, r->pool));
 
-	int rc = oidc_oauth_check_userid(r, c, "AT-VALID");
+	int rc = oidc_oauth_check_userid(r, cfg, "AT-VALID");
 	ck_assert_int_eq(rc, OK);
 	ck_assert_ptr_nonnull(r->user);
 	ck_assert_str_eq(r->user, "alice");
@@ -169,16 +169,16 @@ START_TEST(test_oauth_check_userid_introspection_active) {
 END_TEST
 
 /* introspect token with client_secret_jwt at a fresh test server; returns the client_assertion it received */
-static const char *e2e_introspection_client_assertion(request_rec *r, oidc_cfg_t *c, const char *token,
+static const char *e2e_introspection_client_assertion(request_rec *r, oidc_cfg_t *cfg, const char *token,
 						      const char **endpoint) {
 	oidc_test_http_response_t resp = {
 	    .status_code = 200, .content_type = "application/json", .body = "{\"active\":true,\"sub\":\"alice\"}"};
 	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
 	ck_assert_ptr_nonnull(srv);
 	*endpoint = oidc_test_http_server_url(srv, r->pool);
-	e2e_set_introspection_endpoint(c, *endpoint);
+	e2e_set_introspection_endpoint(cfg, *endpoint);
 
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, token), OK);
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, token), OK);
 
 	const oidc_test_http_captured_t *cap = oidc_test_http_server_wait(srv);
 	const char *start = _oidc_strstr(cap->body, OIDC_PROTO_CLIENT_ASSERTION "=");
@@ -194,7 +194,7 @@ static const char *e2e_introspection_client_assertion(request_rec *r, oidc_cfg_t
 /* RFC 10070: OIDCOAuthIntrospectionEndpointAuthAud addresses the client assertion to the AS issuer identifier */
 START_TEST(test_oauth_check_userid_introspection_client_assertion_aud) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	const char *endpoint = NULL;
 	const char *assertion = NULL;
 	apr_table_unset(r->headers_in, OIDC_HTTP_HDR_AUTHORIZATION);
@@ -206,14 +206,14 @@ START_TEST(test_oauth_check_userid_introspection_client_assertion_aud) {
 	    oidc_test_cmd_get(OIDCOAuthIntrospectionEndpointAuth), NULL, OIDC_PROTO_CLIENT_SECRET_JWT));
 
 	/* not configured: addressed to the introspection endpoint URL and not typed, as before */
-	assertion = e2e_introspection_client_assertion(r, c, "AT-AUD-ENDPOINT", &endpoint);
+	assertion = e2e_introspection_client_assertion(r, cfg, "AT-AUD-ENDPOINT", &endpoint);
 	ck_assert_str_eq(oidc_test_jwt_part_str_get(r->pool, assertion, 1, OIDC_CLAIM_AUD), endpoint);
 	ck_assert_ptr_null(oidc_test_jwt_part_str_get(r->pool, assertion, 0, OIDC_CLAIM_TYP));
 
 	/* configured: addressed to the issuer identifier and typed */
 	ck_assert_ptr_null(oidc_cmd_oauth_introspection_endpoint_auth_aud_set(
 	    oidc_test_cmd_get(OIDCOAuthIntrospectionEndpointAuthAud), NULL, "https://as.example.com"));
-	assertion = e2e_introspection_client_assertion(r, c, "AT-AUD-ISSUER", &endpoint);
+	assertion = e2e_introspection_client_assertion(r, cfg, "AT-AUD-ISSUER", &endpoint);
 	ck_assert_str_eq(oidc_test_jwt_part_str_get(r->pool, assertion, 1, OIDC_CLAIM_AUD), "https://as.example.com");
 	ck_assert_str_eq(oidc_test_jwt_part_str_get(r->pool, assertion, 0, OIDC_CLAIM_TYP),
 			 OIDC_PROTO_CLIENT_ASSERTION_JWT_TYP);
@@ -222,16 +222,16 @@ END_TEST
 
 START_TEST(test_oauth_check_userid_introspection_inactive) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	apr_table_unset(r->headers_in, OIDC_HTTP_HDR_AUTHORIZATION);
 
 	oidc_test_http_response_t resp = {
 	    .status_code = 200, .content_type = "application/json", .body = "{\"active\":false}"};
 	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
 	ck_assert_ptr_nonnull(srv);
-	e2e_set_introspection_endpoint(c, oidc_test_http_server_url(srv, r->pool));
+	e2e_set_introspection_endpoint(cfg, oidc_test_http_server_url(srv, r->pool));
 
-	int rc = oidc_oauth_check_userid(r, c, "AT-INACTIVE");
+	int rc = oidc_oauth_check_userid(r, cfg, "AT-INACTIVE");
 	ck_assert_int_eq(rc, HTTP_UNAUTHORIZED);
 	const char *hdr = apr_table_get(r->err_headers_out, "WWW-Authenticate");
 	ck_assert_ptr_nonnull(hdr);
@@ -245,7 +245,7 @@ END_TEST
 /* Without active, a real-valued NumericDate expiry can establish token validity. */
 START_TEST(test_oauth_check_userid_introspection_mandatory_real_expiry) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	apr_table_unset(r->headers_in, OIDC_HTTP_HDR_AUTHORIZATION);
 
 	apr_time_t exp = apr_time_sec(apr_time_now()) + 300;
@@ -255,11 +255,11 @@ START_TEST(test_oauth_check_userid_introspection_mandatory_real_expiry) {
 	    .body = apr_psprintf(r->pool, "{\"sub\":\"alice\",\"exp\":%" APR_TIME_T_FMT ".5}", exp)};
 	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
 	ck_assert_ptr_nonnull(srv);
-	e2e_set_introspection_endpoint(c, oidc_test_http_server_url(srv, r->pool));
+	e2e_set_introspection_endpoint(cfg, oidc_test_http_server_url(srv, r->pool));
 	ck_assert_ptr_null(oidc_cmd_oauth_token_expiry_claim_set(oidc_test_cmd_get(OIDCOAuthTokenExpiryClaim), NULL,
 								 OIDC_CLAIM_EXP, "absolute", "mandatory"));
 
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, "AT-REAL-EXP"), OK);
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, "AT-REAL-EXP"), OK);
 	ck_assert_str_eq(r->user, "alice");
 
 	(void)oidc_test_http_server_wait(srv);
@@ -269,7 +269,7 @@ END_TEST
 
 START_TEST(test_oauth_check_userid_introspection_error_response) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	apr_table_unset(r->headers_in, OIDC_HTTP_HDR_AUTHORIZATION);
 
 	/* the AS returns a JSON error object — the introspection must fail */
@@ -278,9 +278,9 @@ START_TEST(test_oauth_check_userid_introspection_error_response) {
 					  .body = "{\"error\":\"invalid_token\",\"error_description\":\"expired\"}"};
 	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
 	ck_assert_ptr_nonnull(srv);
-	e2e_set_introspection_endpoint(c, oidc_test_http_server_url(srv, r->pool));
+	e2e_set_introspection_endpoint(cfg, oidc_test_http_server_url(srv, r->pool));
 
-	int rc = oidc_oauth_check_userid(r, c, "AT-ERR");
+	int rc = oidc_oauth_check_userid(r, cfg, "AT-ERR");
 	ck_assert_int_eq(rc, HTTP_UNAUTHORIZED);
 
 	(void)oidc_test_http_server_wait(srv);
@@ -290,7 +290,7 @@ END_TEST
 
 START_TEST(test_oauth_check_userid_introspection_cached) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	apr_table_unset(r->headers_in, OIDC_HTTP_HDR_AUTHORIZATION);
 
 	/* the AS response includes an "exp" claim so the result is eligible for caching */
@@ -300,17 +300,17 @@ START_TEST(test_oauth_check_userid_introspection_cached) {
 	oidc_test_http_response_t resp = {.status_code = 200, .content_type = "application/json", .body = body};
 	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
 	ck_assert_ptr_nonnull(srv);
-	e2e_set_introspection_endpoint(c, oidc_test_http_server_url(srv, r->pool));
+	e2e_set_introspection_endpoint(cfg, oidc_test_http_server_url(srv, r->pool));
 
 	/* prime the cache via a real introspection */
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, "AT-CACHE"), OK);
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, "AT-CACHE"), OK);
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
 
 	/* clear r->user, then call again with the same token; the cache hit must satisfy us
 	 * without going back to the (now-gone) introspection endpoint */
 	r->user = NULL;
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, "AT-CACHE"), OK);
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, "AT-CACHE"), OK);
 	ck_assert_ptr_nonnull(r->user);
 	ck_assert_str_eq(r->user, "alice");
 }
@@ -423,7 +423,7 @@ END_TEST
 
 START_TEST(test_oauth_check_userid_redirect_uri_jwks) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	apr_table_unset(r->headers_in, OIDC_HTTP_HDR_AUTHORIZATION);
 
 	/* point the request path at the configured OIDCRedirectURI and ask for ?jwks=:
@@ -433,7 +433,7 @@ START_TEST(test_oauth_check_userid_redirect_uri_jwks) {
 	r->args = "jwks=1";
 	r->user = NULL;
 
-	int rc = oidc_oauth_check_userid(r, c, NULL);
+	int rc = oidc_oauth_check_userid(r, cfg, NULL);
 	ck_assert_int_eq(rc, OK);
 	ck_assert_ptr_nonnull(r->user);
 	ck_assert_str_eq(r->user, "");
@@ -442,7 +442,7 @@ END_TEST
 
 START_TEST(test_oauth_check_userid_redirect_uri_remove_at_cache) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	apr_table_unset(r->headers_in, OIDC_HTTP_HDR_AUTHORIZATION);
 
 	/* same path but with ?remove_at_cache= — the dispatcher hands off to
@@ -450,7 +450,7 @@ START_TEST(test_oauth_check_userid_redirect_uri_remove_at_cache) {
 	r->parsed_uri.path = apr_pstrdup(r->pool, "/protected/");
 	r->args = "remove_at_cache=AT-not-cached";
 
-	int rc = oidc_oauth_check_userid(r, c, NULL);
+	int rc = oidc_oauth_check_userid(r, cfg, NULL);
 	ck_assert_int_eq(rc, HTTP_NOT_FOUND);
 }
 END_TEST
@@ -503,11 +503,11 @@ static char *e2e_sign_jwt_access_token_hs256(request_rec *r, const char *secret,
 
 /* configure the shared verification secret and the client_secret the JWT
  * validation path derives its decryption key candidate from */
-static const char *e2e_setup_jwt_validation(request_rec *r, oidc_cfg_t *c) {
+static const char *e2e_setup_jwt_validation(request_rec *r, oidc_cfg_t *cfg) {
 	const char *secret = "0123456789abcdef0123456789abcdef";
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCOAuthVerifySharedKeys);
 	ck_assert_ptr_null(oidc_cmd_oauth_verify_shared_keys_set(cmd, NULL, secret));
-	oidc_cfg_provider_client_secret_set(r->pool, oidc_cfg_provider_get(c), secret);
+	oidc_cfg_provider_client_secret_set(r->pool, oidc_cfg_provider_get(cfg), secret);
 	apr_table_unset(r->headers_in, OIDC_HTTP_HDR_AUTHORIZATION);
 	return secret;
 }
@@ -516,12 +516,12 @@ static const char *e2e_setup_jwt_validation(request_rec *r, oidc_cfg_t *c) {
  * and sets REMOTE_USER from the default "sub" claim */
 START_TEST(test_oauth_check_userid_jwt_valid_hs256) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
-	const char *secret = e2e_setup_jwt_validation(r, c);
+	const char *secret = e2e_setup_jwt_validation(r, cfg);
 	char *access_token = e2e_sign_jwt_access_token_hs256(r, secret, 300);
 
-	int rc = oidc_oauth_check_userid(r, c, access_token);
+	int rc = oidc_oauth_check_userid(r, cfg, access_token);
 	ck_assert_int_eq(rc, OK);
 	ck_assert_ptr_nonnull(r->user);
 	ck_assert_str_eq(r->user, "alice");
@@ -532,18 +532,18 @@ END_TEST
  * populates the cache and subsequent requests are served from it, skipping re-verification */
 START_TEST(test_oauth_check_userid_jwt_validation_cached) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	char *s_cache_entry = NULL;
 
-	const char *secret = e2e_setup_jwt_validation(r, c);
+	const char *secret = e2e_setup_jwt_validation(r, cfg);
 	char *access_token = e2e_sign_jwt_access_token_hs256(r, secret, 300);
 
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, access_token), OK);
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, access_token), OK);
 	ck_assert_ptr_nonnull(r->user);
 	ck_assert_str_eq(r->user, "alice");
 
 	/* the first validation must have populated the access-token cache */
-	oidc_cache_get_access_token(r, oidc_oauth_cache_key(r, c, access_token), &s_cache_entry);
+	oidc_cache_get_access_token(r, oidc_oauth_cache_key(r, cfg, access_token), &s_cache_entry);
 	ck_assert_ptr_nonnull(s_cache_entry);
 
 	/* plant a synthetic cache entry for the same token; the next request must then be
@@ -551,28 +551,28 @@ START_TEST(test_oauth_check_userid_jwt_validation_cached) {
 	apr_time_t now = apr_time_sec(apr_time_now());
 	const char *planted = apr_psprintf(
 	    r->pool, "{\"r\":{\"sub\":\"bob\",\"exp\":%" APR_TIME_T_FMT "},\"t\":%" APR_TIME_T_FMT "}", now + 300, now);
-	oidc_cache_set_access_token(r, oidc_oauth_cache_key(r, c, access_token), planted,
+	oidc_cache_set_access_token(r, oidc_oauth_cache_key(r, cfg, access_token), planted,
 				    apr_time_now() + apr_time_from_sec(300));
 	r->user = NULL;
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, access_token), OK);
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, access_token), OK);
 	ck_assert_ptr_nonnull(r->user);
 	ck_assert_str_eq(r->user, "bob");
 
 	/* remove the planted entry: a cache that outlives this test would serve it to a later test that signs the
 	 * identical token (same claims and key, within the same second) */
-	ck_assert_int_eq(oidc_cache_set_access_token(r, oidc_oauth_cache_key(r, c, access_token), NULL, 0), TRUE);
+	ck_assert_int_eq(oidc_cache_set_access_token(r, oidc_oauth_cache_key(r, cfg, access_token), NULL, 0), TRUE);
 }
 END_TEST
 
 /* an expired JWT access token must be rejected by the local validation path */
 START_TEST(test_oauth_check_userid_jwt_expired) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
-	const char *secret = e2e_setup_jwt_validation(r, c);
+	const char *secret = e2e_setup_jwt_validation(r, cfg);
 	char *access_token = e2e_sign_jwt_access_token_hs256(r, secret, -3600);
 
-	int rc = oidc_oauth_check_userid(r, c, access_token);
+	int rc = oidc_oauth_check_userid(r, cfg, access_token);
 	ck_assert_int_eq(rc, HTTP_UNAUTHORIZED);
 }
 END_TEST
@@ -580,12 +580,12 @@ END_TEST
 /* a JWT access token signed with a different key must fail signature validation */
 START_TEST(test_oauth_check_userid_jwt_bad_signature) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
-	(void)e2e_setup_jwt_validation(r, c);
+	(void)e2e_setup_jwt_validation(r, cfg);
 	char *access_token = e2e_sign_jwt_access_token_hs256(r, "fedcba9876543210fedcba9876543210", 300);
 
-	int rc = oidc_oauth_check_userid(r, c, access_token);
+	int rc = oidc_oauth_check_userid(r, cfg, access_token);
 	ck_assert_int_eq(rc, HTTP_UNAUTHORIZED);
 }
 END_TEST
@@ -662,15 +662,15 @@ static char *e2e_sign_jwt_access_token_real_exp(request_rec *r, const char *secr
  * be rejected once this resource server's audience is configured (RFC 9068 section 4) */
 START_TEST(test_oauth_check_userid_jwt_wrong_audience) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
-	const char *secret = e2e_setup_jwt_validation(r, c);
+	const char *secret = e2e_setup_jwt_validation(r, cfg);
 	ck_assert_ptr_null(oidc_cmd_oauth_verify_aud_values_set(oidc_test_cmd_get(OIDCOAuthVerifyAudience), NULL,
 								OIDC_TEST_OAUTH_AUD));
 	char *access_token =
 	    e2e_sign_jwt_access_token_claims(r, secret, 300, oidc_json_string("https://other-api.example.org"), NULL);
 
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, access_token), HTTP_UNAUTHORIZED);
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, access_token), HTTP_UNAUTHORIZED);
 	ck_assert_ptr_null(r->user);
 }
 END_TEST
@@ -678,15 +678,15 @@ END_TEST
 /* the same token is accepted when its "aud" claim matches the configured audience */
 START_TEST(test_oauth_check_userid_jwt_matching_audience) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
-	const char *secret = e2e_setup_jwt_validation(r, c);
+	const char *secret = e2e_setup_jwt_validation(r, cfg);
 	ck_assert_ptr_null(oidc_cmd_oauth_verify_aud_values_set(oidc_test_cmd_get(OIDCOAuthVerifyAudience), NULL,
 								OIDC_TEST_OAUTH_AUD));
 	char *access_token =
 	    e2e_sign_jwt_access_token_claims(r, secret, 300, oidc_json_string(OIDC_TEST_OAUTH_AUD), NULL);
 
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, access_token), OK);
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, access_token), OK);
 	ck_assert_str_eq(r->user, "alice");
 }
 END_TEST
@@ -695,9 +695,9 @@ END_TEST
  * audiences may legitimately be present alongside it */
 START_TEST(test_oauth_check_userid_jwt_audience_array) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
-	const char *secret = e2e_setup_jwt_validation(r, c);
+	const char *secret = e2e_setup_jwt_validation(r, cfg);
 	ck_assert_ptr_null(oidc_cmd_oauth_verify_aud_values_set(oidc_test_cmd_get(OIDCOAuthVerifyAudience), NULL,
 								OIDC_TEST_OAUTH_AUD));
 	oidc_json_t *aud = oidc_json_array();
@@ -705,7 +705,7 @@ START_TEST(test_oauth_check_userid_jwt_audience_array) {
 	oidc_json_array_append_new(aud, oidc_json_string(OIDC_TEST_OAUTH_AUD));
 	char *access_token = e2e_sign_jwt_access_token_claims(r, secret, 300, aud, NULL);
 
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, access_token), OK);
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, access_token), OK);
 	ck_assert_str_eq(r->user, "alice");
 }
 END_TEST
@@ -713,14 +713,14 @@ END_TEST
 /* with an audience configured, a token that carries no "aud" claim at all cannot satisfy it */
 START_TEST(test_oauth_check_userid_jwt_no_audience_claim) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
-	const char *secret = e2e_setup_jwt_validation(r, c);
+	const char *secret = e2e_setup_jwt_validation(r, cfg);
 	ck_assert_ptr_null(oidc_cmd_oauth_verify_aud_values_set(oidc_test_cmd_get(OIDCOAuthVerifyAudience), NULL,
 								OIDC_TEST_OAUTH_AUD));
 	char *access_token = e2e_sign_jwt_access_token_claims(r, secret, 300, NULL, NULL);
 
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, access_token), HTTP_UNAUTHORIZED);
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, access_token), HTTP_UNAUTHORIZED);
 }
 END_TEST
 
@@ -728,15 +728,15 @@ END_TEST
  * share validation cache entries even when they bind to different audiences */
 START_TEST(test_oauth_check_userid_jwt_audience_cached) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
-	const char *secret = e2e_setup_jwt_validation(r, c);
+	const char *secret = e2e_setup_jwt_validation(r, cfg);
 	ck_assert_ptr_null(oidc_cmd_oauth_verify_aud_values_set(oidc_test_cmd_get(OIDCOAuthVerifyAudience), NULL,
 								OIDC_TEST_OAUTH_AUD));
 	char *access_token =
 	    e2e_sign_jwt_access_token_claims(r, secret, 300, oidc_json_string(OIDC_TEST_OAUTH_AUD), NULL);
 
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, access_token), OK);
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, access_token), OK);
 	ck_assert_str_eq(r->user, "alice");
 
 	/* plant claims for the same token as another vhost would have cached them: valid, but
@@ -747,15 +747,15 @@ START_TEST(test_oauth_check_userid_jwt_audience_cached) {
 			 "{\"r\":{\"sub\":\"bob\",\"aud\":\"https://other-api.example.org\",\"exp\":%" APR_TIME_T_FMT
 			 "},\"t\":%" APR_TIME_T_FMT "}",
 			 now + 300, now);
-	oidc_cache_set_access_token(r, oidc_oauth_cache_key(r, c, access_token), planted,
+	oidc_cache_set_access_token(r, oidc_oauth_cache_key(r, cfg, access_token), planted,
 				    apr_time_now() + apr_time_from_sec(300));
 	r->user = NULL;
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, access_token), HTTP_UNAUTHORIZED);
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, access_token), HTTP_UNAUTHORIZED);
 	ck_assert_ptr_null(r->user);
 
 	/* remove the planted entry: a cache that outlives this test would serve it to a later test that signs the
 	 * identical token (same claims and key, within the same second) */
-	ck_assert_int_eq(oidc_cache_set_access_token(r, oidc_oauth_cache_key(r, c, access_token), NULL, 0), TRUE);
+	ck_assert_int_eq(oidc_cache_set_access_token(r, oidc_oauth_cache_key(r, cfg, access_token), NULL, 0), TRUE);
 }
 END_TEST
 
@@ -794,18 +794,18 @@ static oidc_cfg_t *e2e_vhost_with_shared_key(request_rec *r, oidc_cfg_t *base, c
 /* a JWT validated by one vhost must not be accepted from the cache by a vhost with another key */
 START_TEST(test_oauth_check_userid_jwt_cached_other_verifier) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
-	const char *secret = e2e_setup_jwt_validation(r, c);
+	const char *secret = e2e_setup_jwt_validation(r, cfg);
 	char *access_token = e2e_sign_jwt_access_token_hs256(r, secret, 300);
-	oidc_cfg_t *other = e2e_vhost_with_shared_key(r, c, "fedcba9876543210fedcba9876543210");
+	oidc_cfg_t *other = e2e_vhost_with_shared_key(r, cfg, "fedcba9876543210fedcba9876543210");
 
 	/* cold: the other vhost rejects the token on its signature */
 	ck_assert_int_eq(oidc_oauth_check_userid(r, other, access_token), HTTP_UNAUTHORIZED);
 
 	/* the vhost that holds the signing key validates it and populates the cache */
 	r->user = NULL;
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, access_token), OK);
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, access_token), OK);
 	ck_assert_str_eq(r->user, "alice");
 
 	/* warm: the other vhost must still verify the signature itself */
@@ -814,10 +814,10 @@ START_TEST(test_oauth_check_userid_jwt_cached_other_verifier) {
 	ck_assert_ptr_null(r->user);
 
 	/* a vhost configured with the same key does share the cached result */
-	oidc_cfg_t *same = e2e_vhost_with_shared_key(r, c, secret);
-	ck_assert_str_eq(oidc_oauth_cache_key(r, same, access_token), oidc_oauth_cache_key(r, c, access_token));
+	oidc_cfg_t *same = e2e_vhost_with_shared_key(r, cfg, secret);
+	ck_assert_str_eq(oidc_oauth_cache_key(r, same, access_token), oidc_oauth_cache_key(r, cfg, access_token));
 	ck_assert_ptr_nonnull(oidc_oauth_cache_key(r, other, access_token));
-	ck_assert_str_ne(oidc_oauth_cache_key(r, other, access_token), oidc_oauth_cache_key(r, c, access_token));
+	ck_assert_str_ne(oidc_oauth_cache_key(r, other, access_token), oidc_oauth_cache_key(r, cfg, access_token));
 	ck_assert_int_eq(oidc_oauth_check_userid(r, same, access_token), OK);
 	ck_assert_str_eq(r->user, "alice");
 }
@@ -890,7 +890,7 @@ END_TEST
  * introspects at another endpoint */
 START_TEST(test_oauth_check_userid_introspection_cached_other_endpoint) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	apr_table_unset(r->headers_in, OIDC_HTTP_HDR_AUTHORIZATION);
 
 	int exp_ts = (int)apr_time_sec(apr_time_now()) + 3600;
@@ -900,8 +900,8 @@ START_TEST(test_oauth_check_userid_introspection_cached_other_endpoint) {
 	    .body = apr_psprintf(r->pool, "{\"active\":true,\"sub\":\"alice\",\"exp\":%d}", exp_ts)};
 	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
 	ck_assert_ptr_nonnull(srv);
-	e2e_set_introspection_endpoint(c, oidc_test_http_server_url(srv, r->pool));
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, "AT-OTHER-AS"), OK);
+	e2e_set_introspection_endpoint(cfg, oidc_test_http_server_url(srv, r->pool));
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, "AT-OTHER-AS"), OK);
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
 
@@ -913,7 +913,7 @@ START_TEST(test_oauth_check_userid_introspection_cached_other_endpoint) {
 	server_rec *s = e2e_vhost_create(r);
 	ck_assert_ptr_null(oidc_cmd_oauth_introspection_endpoint_url_set(
 	    e2e_vhost_cmd(s, OIDCOAuthIntrospectionEndpoint), NULL, oidc_test_http_server_url(srv2, r->pool)));
-	oidc_cfg_t *other = e2e_vhost_merge(r, c, s);
+	oidc_cfg_t *other = e2e_vhost_merge(r, cfg, s);
 
 	r->user = NULL;
 	ck_assert_int_eq(oidc_oauth_check_userid(r, other, "AT-OTHER-AS"), HTTP_UNAUTHORIZED);
@@ -926,10 +926,10 @@ END_TEST
 /* an introspection result must not satisfy a vhost that validates JWTs locally */
 START_TEST(test_oauth_check_userid_introspection_cached_jwt_vhost) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
 	/* the test server validates JWTs locally */
-	(void)e2e_setup_jwt_validation(r, c);
+	(void)e2e_setup_jwt_validation(r, cfg);
 
 	/* a vhost that introspects populates the cache with its result */
 	int exp_ts = (int)apr_time_sec(apr_time_now()) + 3600;
@@ -944,14 +944,14 @@ START_TEST(test_oauth_check_userid_introspection_cached_jwt_vhost) {
 	    e2e_vhost_cmd(s, OIDCOAuthIntrospectionEndpoint), NULL, oidc_test_http_server_url(srv, r->pool)));
 	ck_assert_ptr_null(
 	    oidc_cmd_oauth_ssl_validate_server_set(e2e_vhost_cmd(s, OIDCOAuthSSLValidateServer), NULL, "Off"));
-	oidc_cfg_t *introspecting = e2e_vhost_merge(r, c, s);
+	oidc_cfg_t *introspecting = e2e_vhost_merge(r, cfg, s);
 	ck_assert_int_eq(oidc_oauth_check_userid(r, introspecting, "AT-OPAQUE"), OK);
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
 
 	/* the opaque token is not a JWT signed with the local key */
 	r->user = NULL;
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, "AT-OPAQUE"), HTTP_UNAUTHORIZED);
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, "AT-OPAQUE"), HTTP_UNAUTHORIZED);
 	ck_assert_ptr_null(r->user);
 }
 END_TEST
@@ -959,28 +959,28 @@ END_TEST
 /* a JWT access token issued by an issuer other than the configured one must be rejected */
 START_TEST(test_oauth_check_userid_jwt_wrong_issuer) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
-	const char *secret = e2e_setup_jwt_validation(r, c);
+	const char *secret = e2e_setup_jwt_validation(r, cfg);
 	ck_assert_ptr_null(
 	    oidc_cmd_oauth_verify_issuer_set(oidc_test_cmd_get(OIDCOAuthVerifyIssuer), NULL, OIDC_TEST_OAUTH_ISS));
 	char *access_token = e2e_sign_jwt_access_token_claims(r, secret, 300, NULL, "https://evil-issuer.example.org");
 
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, access_token), HTTP_UNAUTHORIZED);
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, access_token), HTTP_UNAUTHORIZED);
 }
 END_TEST
 
 /* ... and accepted when the "iss" claim matches */
 START_TEST(test_oauth_check_userid_jwt_matching_issuer) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
-	const char *secret = e2e_setup_jwt_validation(r, c);
+	const char *secret = e2e_setup_jwt_validation(r, cfg);
 	ck_assert_ptr_null(
 	    oidc_cmd_oauth_verify_issuer_set(oidc_test_cmd_get(OIDCOAuthVerifyIssuer), NULL, OIDC_TEST_OAUTH_ISS));
 	char *access_token = e2e_sign_jwt_access_token_claims(r, secret, 300, NULL, OIDC_TEST_OAUTH_ISS);
 
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, access_token), OK);
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, access_token), OK);
 	ck_assert_str_eq(r->user, "alice");
 }
 END_TEST
@@ -988,26 +988,26 @@ END_TEST
 /* with an issuer configured, a token that carries no "iss" claim cannot satisfy it */
 START_TEST(test_oauth_check_userid_jwt_no_issuer_claim) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
-	const char *secret = e2e_setup_jwt_validation(r, c);
+	const char *secret = e2e_setup_jwt_validation(r, cfg);
 	ck_assert_ptr_null(
 	    oidc_cmd_oauth_verify_issuer_set(oidc_test_cmd_get(OIDCOAuthVerifyIssuer), NULL, OIDC_TEST_OAUTH_ISS));
 	char *access_token = e2e_sign_jwt_access_token_claims(r, secret, 300, NULL, NULL);
 
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, access_token), HTTP_UNAUTHORIZED);
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, access_token), HTTP_UNAUTHORIZED);
 }
 END_TEST
 
 /* a JWT access token without an "exp" claim would never expire, so it must be rejected */
 START_TEST(test_oauth_check_userid_jwt_no_exp) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
-	const char *secret = e2e_setup_jwt_validation(r, c);
+	const char *secret = e2e_setup_jwt_validation(r, cfg);
 	char *access_token = e2e_sign_jwt_access_token_claims(r, secret, 0, NULL, NULL);
 
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, access_token), HTTP_UNAUTHORIZED);
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, access_token), HTTP_UNAUTHORIZED);
 }
 END_TEST
 
@@ -1016,13 +1016,13 @@ END_TEST
  * what OIDCOAuthVerifyAudience exists to prevent */
 START_TEST(test_oauth_check_userid_jwt_no_audience_configured) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
-	const char *secret = e2e_setup_jwt_validation(r, c);
+	const char *secret = e2e_setup_jwt_validation(r, cfg);
 	char *access_token = e2e_sign_jwt_access_token_claims(
 	    r, secret, 300, oidc_json_string("https://other-api.example.org"), "https://evil-issuer.example.org");
 
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, access_token), OK);
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, access_token), OK);
 	ck_assert_str_eq(r->user, "alice");
 }
 END_TEST
@@ -1033,16 +1033,16 @@ END_TEST
  */
 START_TEST(test_oauth_check_userid_jwt_real_exp) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	char *s_cache_entry = NULL;
 
-	const char *secret = e2e_setup_jwt_validation(r, c);
+	const char *secret = e2e_setup_jwt_validation(r, cfg);
 	char *access_token = e2e_sign_jwt_access_token_real_exp(r, secret, 300);
 
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, access_token), OK);
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, access_token), OK);
 	ck_assert_str_eq(r->user, "alice");
 
-	oidc_cache_get_access_token(r, oidc_oauth_cache_key(r, c, access_token), &s_cache_entry);
+	oidc_cache_get_access_token(r, oidc_oauth_cache_key(r, cfg, access_token), &s_cache_entry);
 	ck_assert_ptr_nonnull(s_cache_entry);
 }
 END_TEST
@@ -1050,12 +1050,12 @@ END_TEST
 /* Decrypt with OIDCOAuthDecryptSharedKeys and verify the inner token with OIDCOAuthVerifySharedKeys. */
 START_TEST(test_oauth_check_userid_jwt_encrypted_decrypt_shared_keys) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	oidc_jose_error_t err;
 	oidc_jwk_t *jwk = NULL;
 	char *access_token = NULL;
 
-	const char *secret = e2e_setup_jwt_validation(r, c);
+	const char *secret = e2e_setup_jwt_validation(r, cfg);
 	const char *enc_secret = "fedcba9876543210fedcba9876543210";
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCOAuthDecryptSharedKeys);
 	ck_assert_ptr_null(oidc_cmd_oauth_decrypt_shared_keys_set(cmd, NULL, enc_secret));
@@ -1073,12 +1073,12 @@ START_TEST(test_oauth_check_userid_jwt_encrypted_decrypt_shared_keys) {
 	oidc_jose_jwk_destroy(jwk);
 	oidc_jose_jwt_destroy(jwe);
 
-	int rc = oidc_oauth_check_userid(r, c, access_token);
+	int rc = oidc_oauth_check_userid(r, cfg, access_token);
 	ck_assert_int_eq(rc, OK);
 	ck_assert_ptr_nonnull(r->user);
 	ck_assert_str_eq(r->user, "alice");
 
-	oidc_jose_jwk_list_destroy_hash(oidc_cfg_oauth_decrypt_shared_keys_get(c));
+	oidc_jose_jwk_list_destroy_hash(oidc_cfg_oauth_decrypt_shared_keys_get(cfg));
 }
 END_TEST
 
@@ -1087,7 +1087,7 @@ END_TEST
  * cache on the next request */
 START_TEST(test_oauth_check_userid_metadata_url) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	apr_table_unset(r->headers_in, OIDC_HTTP_HDR_AUTHORIZATION);
 
 	/* introspection endpoint server: serve two identical "active" responses */
@@ -1116,7 +1116,7 @@ START_TEST(test_oauth_check_userid_metadata_url) {
 	ck_assert_ptr_null(oidc_cmd_oauth_ssl_validate_server_set(cmd_ssl, NULL, "Off"));
 
 	/* first call: retrieves the metadata over HTTP, caches it and introspects */
-	int rc = oidc_oauth_check_userid(r, c, "AT-MD-1");
+	int rc = oidc_oauth_check_userid(r, cfg, "AT-MD-1");
 	ck_assert_int_eq(rc, OK);
 	ck_assert_str_eq(r->user, "alice");
 
@@ -1127,7 +1127,7 @@ START_TEST(test_oauth_check_userid_metadata_url) {
 	/* second call: the metadata comes from the cache (the metadata server is
 	 * down now), a fresh token forces a second introspection round-trip */
 	r->user = NULL;
-	rc = oidc_oauth_check_userid(r, c, "AT-MD-2");
+	rc = oidc_oauth_check_userid(r, cfg, "AT-MD-2");
 	ck_assert_int_eq(rc, OK);
 	ck_assert_str_eq(r->user, "alice");
 
@@ -1140,7 +1140,7 @@ END_TEST
  * microseconds and be re-fetched on almost every request */
 START_TEST(test_oauth_metadata_cache_expiry_seconds) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	apr_table_unset(r->headers_in, OIDC_HTTP_HDR_AUTHORIZATION);
 
 	/* introspection endpoint: one "active" response so the initial call succeeds */
@@ -1170,7 +1170,7 @@ START_TEST(test_oauth_metadata_cache_expiry_seconds) {
 	ck_assert_ptr_null(oidc_cmd_provider_metadata_refresh_interval_set(cmd_ri, NULL, "30"));
 
 	/* retrieves the metadata over HTTP and caches it with the interval-based expiry */
-	int rc = oidc_oauth_check_userid(r, c, "AT-CACHE-1");
+	int rc = oidc_oauth_check_userid(r, cfg, "AT-CACHE-1");
 	ck_assert_int_eq(rc, OK);
 
 	(void)oidc_test_http_server_wait(md_srv);
@@ -1189,7 +1189,7 @@ END_TEST
  * threaded MPMs, since the strings are request-pool-scoped) */
 START_TEST(test_oauth_metadata_does_not_mutate_shared_config) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	apr_table_unset(r->headers_in, OIDC_HTTP_HDR_AUTHORIZATION);
 
 	oidc_test_http_response_t intro_resp = {
@@ -1213,15 +1213,15 @@ START_TEST(test_oauth_metadata_does_not_mutate_shared_config) {
 	ck_assert_ptr_null(oidc_cmd_oauth_ssl_validate_server_set(cmd_ssl, NULL, "Off"));
 
 	/* no statically-configured introspection endpoint on the shared config to start with */
-	ck_assert_ptr_null((void *)oidc_cfg_oauth_introspection_endpoint_url_get(c));
+	ck_assert_ptr_null((void *)oidc_cfg_oauth_introspection_endpoint_url_get(cfg));
 
-	int rc = oidc_oauth_check_userid(r, c, "AT-SHARED-1");
+	int rc = oidc_oauth_check_userid(r, cfg, "AT-SHARED-1");
 	ck_assert_int_eq(rc, OK);
 	ck_assert_str_eq(r->user, "alice");
 
 	/* the metadata-derived endpoint drove introspection above but must NOT have leaked into the
 	 * shared server config; with the per-request view it stays unset */
-	ck_assert_ptr_null((void *)oidc_cfg_oauth_introspection_endpoint_url_get(c));
+	ck_assert_ptr_null((void *)oidc_cfg_oauth_introspection_endpoint_url_get(cfg));
 
 	oidc_test_http_server_stop(md_srv);
 	oidc_test_http_server_stop(intro_srv);
@@ -1232,8 +1232,8 @@ END_TEST
  * user set by another module or configuration must not satisfy this location's authentication */
 START_TEST(test_oauth_check_userid_subrequest) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	const char *secret = e2e_setup_jwt_validation(r, c);
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	const char *secret = e2e_setup_jwt_validation(r, cfg);
 
 	/* an authenticated user, and the empty user set by an anonymous "pass" location */
 	const char *users[] = {"alice", ""};
@@ -1244,14 +1244,14 @@ START_TEST(test_oauth_check_userid_subrequest) {
 		sub->main = r;
 		sub->prev = NULL;
 		sub->user = NULL;
-		ck_assert_int_eq(oidc_oauth_check_userid(sub, c, NULL), HTTP_UNAUTHORIZED);
+		ck_assert_int_eq(oidc_oauth_check_userid(sub, cfg, NULL), HTTP_UNAUTHORIZED);
 		ck_assert_ptr_null(sub->user);
 
 		request_rec *redir = apr_pmemdup(r->pool, r, sizeof(request_rec));
 		redir->main = NULL;
 		redir->prev = r;
 		redir->user = NULL;
-		ck_assert_int_eq(oidc_oauth_check_userid(redir, c, NULL), HTTP_UNAUTHORIZED);
+		ck_assert_int_eq(oidc_oauth_check_userid(redir, cfg, NULL), HTTP_UNAUTHORIZED);
 		ck_assert_ptr_null(redir->user);
 	}
 
@@ -1261,7 +1261,7 @@ START_TEST(test_oauth_check_userid_subrequest) {
 	sub->main = r;
 	sub->prev = NULL;
 	sub->user = NULL;
-	ck_assert_int_eq(oidc_oauth_check_userid(sub, c, e2e_sign_jwt_access_token_hs256(r, secret, 300)), OK);
+	ck_assert_int_eq(oidc_oauth_check_userid(sub, cfg, e2e_sign_jwt_access_token_hs256(r, secret, 300)), OK);
 	ck_assert_ptr_nonnull(sub->user);
 	ck_assert_str_eq(sub->user, "alice");
 }
@@ -1269,7 +1269,7 @@ END_TEST
 
 START_TEST(test_oauth_metadata_provider_retrieve_success) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
 	const char *body = "{\"issuer\":\"https://idp.example.com\","
 			   "\"introspection_endpoint\":\"https://idp.example.com/introspect\"}";
@@ -1281,9 +1281,9 @@ START_TEST(test_oauth_metadata_provider_retrieve_success) {
 
 	oidc_json_t *metadata = NULL;
 	char *response = NULL;
-	ck_assert_int_eq(
-	    oidc_oauth_metadata_provider_retrieve(r, c, oidc_test_http_server_url(srv, r->pool), &metadata, &response),
-	    TRUE);
+	ck_assert_int_eq(oidc_oauth_metadata_provider_retrieve(r, cfg, oidc_test_http_server_url(srv, r->pool),
+							       &metadata, &response),
+			 TRUE);
 	ck_assert_ptr_nonnull(metadata);
 	ck_assert_str_eq(oidc_json_string_value(oidc_json_object_get(metadata, "issuer")), "https://idp.example.com");
 
@@ -1295,7 +1295,7 @@ END_TEST
 
 START_TEST(test_oauth_metadata_provider_retrieve_invalid_json) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
 	/* server replies with non-JSON content => decode-and-check-error fails => FALSE */
 	oidc_test_http_response_t resp = {
@@ -1307,9 +1307,9 @@ START_TEST(test_oauth_metadata_provider_retrieve_invalid_json) {
 
 	oidc_json_t *metadata = NULL;
 	char *response = NULL;
-	ck_assert_int_eq(
-	    oidc_oauth_metadata_provider_retrieve(r, c, oidc_test_http_server_url(srv, r->pool), &metadata, &response),
-	    FALSE);
+	ck_assert_int_eq(oidc_oauth_metadata_provider_retrieve(r, cfg, oidc_test_http_server_url(srv, r->pool),
+							       &metadata, &response),
+			 FALSE);
 	ck_assert_ptr_null(metadata);
 
 	(void)oidc_test_http_server_wait(srv);
@@ -1319,11 +1319,11 @@ END_TEST
 
 START_TEST(test_oauth_check_userid_jwt_no_keys_configured) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	apr_table_unset(r->headers_in, OIDC_HTTP_HDR_AUTHORIZATION);
 	/* no introspection endpoint and no client_secret => oidc_util_key_symmetric_create
 	 * cannot derive a verification key => the JWT validation path fails => 401 */
-	int rc = oidc_oauth_check_userid(r, c, "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhbGljZSJ9.x");
+	int rc = oidc_oauth_check_userid(r, cfg, "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhbGljZSJ9.x");
 	ck_assert_int_eq(rc, HTTP_UNAUTHORIZED);
 	const char *hdr = apr_table_get(r->err_headers_out, "WWW-Authenticate");
 	ck_assert_ptr_nonnull(hdr);
@@ -1336,7 +1336,7 @@ END_TEST
  * fall back to the shared configuration */
 START_TEST(test_oauth_check_userid_metadata_url_failures) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	apr_table_unset(r->headers_in, OIDC_HTTP_HDR_AUTHORIZATION);
 
 	/* 1: unreachable metadata URL; no shared introspection endpoint or keys => 401 */
@@ -1347,7 +1347,7 @@ START_TEST(test_oauth_check_userid_metadata_url_failures) {
 	    cmd, NULL, apr_psprintf(r->pool, "http://127.0.0.1:%d/metadata", free_port)));
 	cmd = oidc_test_cmd_get(OIDCOAuthSSLValidateServer);
 	ck_assert_ptr_null(oidc_cmd_oauth_ssl_validate_server_set(cmd, NULL, "Off"));
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, "AT-META-DEAD"), HTTP_UNAUTHORIZED);
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, "AT-META-DEAD"), HTTP_UNAUTHORIZED);
 
 	/* 2: metadata that fetches but does not parse as AS metadata */
 	oidc_test_http_response_t resp = {
@@ -1356,7 +1356,7 @@ START_TEST(test_oauth_check_userid_metadata_url_failures) {
 	ck_assert_ptr_nonnull(srv);
 	cmd = oidc_test_cmd_get(OIDCOAuthServerMetadataURL);
 	ck_assert_ptr_null(oidc_cmd_oauth_metadata_url_set(cmd, NULL, oidc_test_http_server_url(srv, r->pool)));
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, "AT-META-BAD"), HTTP_UNAUTHORIZED);
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, "AT-META-BAD"), HTTP_UNAUTHORIZED);
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
 }
@@ -1366,7 +1366,7 @@ END_TEST
  * OIDCOAuthIntrospectionClientAuthBearerToken re-uses the token being introspected) */
 START_TEST(test_oauth_check_userid_introspection_get_bearer) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	/* extra spaces after the Bearer scheme are skipped */
 	apr_table_set(r->headers_in, OIDC_HTTP_HDR_AUTHORIZATION, "Bearer   AT-GET-BEARER");
 
@@ -1374,7 +1374,7 @@ START_TEST(test_oauth_check_userid_introspection_get_bearer) {
 	    .status_code = 200, .content_type = "application/json", .body = "{\"active\":true,\"sub\":\"alice\"}"};
 	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
 	ck_assert_ptr_nonnull(srv);
-	e2e_set_introspection_endpoint(c, oidc_test_http_server_url(srv, r->pool));
+	e2e_set_introspection_endpoint(cfg, oidc_test_http_server_url(srv, r->pool));
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCOAuthIntrospectionEndpointMethod);
 	ck_assert_ptr_null(oidc_cmd_oauth_introspection_endpoint_method_set(cmd, NULL, "GET"));
 	cmd = oidc_test_cmd_get(OIDCOAuthClientID);
@@ -1386,7 +1386,7 @@ START_TEST(test_oauth_check_userid_introspection_get_bearer) {
 	cmd = oidc_test_cmd_get(OIDCOAuthIntrospectionClientAuthBearerToken);
 	ck_assert_ptr_null(oidc_cmd_oauth_introspection_client_auth_bearer_token_set(cmd, NULL, ""));
 
-	int rc = oidc_oauth_check_userid(r, c, NULL);
+	int rc = oidc_oauth_check_userid(r, cfg, NULL);
 	ck_assert_int_eq(rc, OK);
 	ck_assert_str_eq(r->user, "alice");
 
@@ -1419,7 +1419,7 @@ END_TEST
  * optional-and-malformed, non-positive and relative expiry values */
 START_TEST(test_oauth_expiry_claim_variants) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	apr_table_unset(r->headers_in, OIDC_HTTP_HDR_AUTHORIZATION);
 	oidc_test_http_server_t *srv = NULL;
 	oidc_test_http_response_t resp = {.status_code = 200, .content_type = "application/json"};
@@ -1429,16 +1429,16 @@ START_TEST(test_oauth_expiry_claim_variants) {
 								 OIDC_CLAIM_EXP, "absolute", "mandatory"));
 	resp.body = "{\"sub\":\"alice\"}";
 	srv = oidc_test_http_server_start(r->pool, &resp);
-	e2e_set_introspection_endpoint(c, oidc_test_http_server_url(srv, r->pool));
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, "AT-EXP-1"), HTTP_UNAUTHORIZED);
+	e2e_set_introspection_endpoint(cfg, oidc_test_http_server_url(srv, r->pool));
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, "AT-EXP-1"), HTTP_UNAUTHORIZED);
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
 
 	/* 2: mandatory expiry claim that is not a number */
 	resp.body = "{\"sub\":\"alice\",\"exp\":\"tomorrow\"}";
 	srv = oidc_test_http_server_start(r->pool, &resp);
-	e2e_set_introspection_endpoint(c, oidc_test_http_server_url(srv, r->pool));
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, "AT-EXP-2"), HTTP_UNAUTHORIZED);
+	e2e_set_introspection_endpoint(cfg, oidc_test_http_server_url(srv, r->pool));
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, "AT-EXP-2"), HTTP_UNAUTHORIZED);
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
 
@@ -1447,8 +1447,8 @@ START_TEST(test_oauth_expiry_claim_variants) {
 								 OIDC_CLAIM_EXP, "absolute", "optional"));
 	r->user = NULL;
 	srv = oidc_test_http_server_start(r->pool, &resp);
-	e2e_set_introspection_endpoint(c, oidc_test_http_server_url(srv, r->pool));
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, "AT-EXP-3"), OK);
+	e2e_set_introspection_endpoint(cfg, oidc_test_http_server_url(srv, r->pool));
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, "AT-EXP-3"), OK);
 	ck_assert_str_eq(r->user, "alice");
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
@@ -1457,8 +1457,8 @@ START_TEST(test_oauth_expiry_claim_variants) {
 	resp.body = "{\"sub\":\"alice\",\"exp\":0}";
 	r->user = NULL;
 	srv = oidc_test_http_server_start(r->pool, &resp);
-	e2e_set_introspection_endpoint(c, oidc_test_http_server_url(srv, r->pool));
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, "AT-EXP-4"), OK);
+	e2e_set_introspection_endpoint(cfg, oidc_test_http_server_url(srv, r->pool));
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, "AT-EXP-4"), OK);
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
 
@@ -1468,8 +1468,8 @@ START_TEST(test_oauth_expiry_claim_variants) {
 	resp.body = "{\"sub\":\"alice\",\"expires_in\":300}";
 	r->user = NULL;
 	srv = oidc_test_http_server_start(r->pool, &resp);
-	e2e_set_introspection_endpoint(c, oidc_test_http_server_url(srv, r->pool));
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, "AT-EXP-5"), OK);
+	e2e_set_introspection_endpoint(cfg, oidc_test_http_server_url(srv, r->pool));
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, "AT-EXP-5"), OK);
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
 }
@@ -1479,7 +1479,7 @@ END_TEST
  * the freshness requirement, and the no-cache mode */
 START_TEST(test_oauth_introspection_cache_negatives) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
 	apr_table_unset(r->headers_in, OIDC_HTTP_HDR_AUTHORIZATION);
 	oidc_test_http_response_t resp = {
@@ -1489,11 +1489,11 @@ START_TEST(test_oauth_introspection_cache_negatives) {
 
 	/* 1: a cached entry that does not decode falls through to a live introspection */
 	srv = oidc_test_http_server_start(r->pool, &resp);
-	e2e_set_introspection_endpoint(c, oidc_test_http_server_url(srv, r->pool));
+	e2e_set_introspection_endpoint(cfg, oidc_test_http_server_url(srv, r->pool));
 	ck_assert_int_eq(
-	    oidc_cache_set_access_token(r, oidc_oauth_cache_key(r, c, "AT-CACHE-GARBAGE"), "not-json-at-all", future),
+	    oidc_cache_set_access_token(r, oidc_oauth_cache_key(r, cfg, "AT-CACHE-GARBAGE"), "not-json-at-all", future),
 	    TRUE);
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, "AT-CACHE-GARBAGE"), OK);
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, "AT-CACHE-GARBAGE"), OK);
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
 
@@ -1504,10 +1504,10 @@ START_TEST(test_oauth_introspection_cache_negatives) {
 				   (int)apr_time_sec(apr_time_now()) - 3600);
 	r->user = NULL;
 	srv = oidc_test_http_server_start(r->pool, &resp);
-	e2e_set_introspection_endpoint(c, oidc_test_http_server_url(srv, r->pool));
-	ck_assert_int_eq(oidc_cache_set_access_token(r, oidc_oauth_cache_key(r, c, "AT-CACHE-STALE"), stale, future),
+	e2e_set_introspection_endpoint(cfg, oidc_test_http_server_url(srv, r->pool));
+	ck_assert_int_eq(oidc_cache_set_access_token(r, oidc_oauth_cache_key(r, cfg, "AT-CACHE-STALE"), stale, future),
 			 TRUE);
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, "AT-CACHE-STALE"), OK);
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, "AT-CACHE-STALE"), OK);
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
 
@@ -1515,8 +1515,8 @@ START_TEST(test_oauth_introspection_cache_negatives) {
 	ck_assert_ptr_null(oidc_cmd_dir_token_introspection_interval_set(cmd, dir_cfg, "-1"));
 	r->user = NULL;
 	srv = oidc_test_http_server_start(r->pool, &resp);
-	e2e_set_introspection_endpoint(c, oidc_test_http_server_url(srv, r->pool));
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, "AT-NO-CACHE"), OK);
+	e2e_set_introspection_endpoint(cfg, oidc_test_http_server_url(srv, r->pool));
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, "AT-NO-CACHE"), OK);
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
 }
@@ -1525,7 +1525,7 @@ END_TEST
 /* the "active" claim as a string and as an unusable type */
 START_TEST(test_oauth_introspection_active_claim_variants) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	apr_table_unset(r->headers_in, OIDC_HTTP_HDR_AUTHORIZATION);
 	oidc_test_http_response_t resp = {.status_code = 200, .content_type = "application/json"};
 	oidc_test_http_server_t *srv = NULL;
@@ -1533,24 +1533,24 @@ START_TEST(test_oauth_introspection_active_claim_variants) {
 	/* a string "true" is accepted */
 	resp.body = "{\"active\":\"true\",\"sub\":\"alice\"}";
 	srv = oidc_test_http_server_start(r->pool, &resp);
-	e2e_set_introspection_endpoint(c, oidc_test_http_server_url(srv, r->pool));
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, "AT-ACT-1"), OK);
+	e2e_set_introspection_endpoint(cfg, oidc_test_http_server_url(srv, r->pool));
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, "AT-ACT-1"), OK);
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
 
 	/* any other string is rejected */
 	resp.body = "{\"active\":\"maybe\",\"sub\":\"alice\"}";
 	srv = oidc_test_http_server_start(r->pool, &resp);
-	e2e_set_introspection_endpoint(c, oidc_test_http_server_url(srv, r->pool));
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, "AT-ACT-2"), HTTP_UNAUTHORIZED);
+	e2e_set_introspection_endpoint(cfg, oidc_test_http_server_url(srv, r->pool));
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, "AT-ACT-2"), HTTP_UNAUTHORIZED);
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
 
 	/* a number is neither boolean nor string */
 	resp.body = "{\"active\":42,\"sub\":\"alice\"}";
 	srv = oidc_test_http_server_start(r->pool, &resp);
-	e2e_set_introspection_endpoint(c, oidc_test_http_server_url(srv, r->pool));
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, "AT-ACT-3"), HTTP_UNAUTHORIZED);
+	e2e_set_introspection_endpoint(cfg, oidc_test_http_server_url(srv, r->pool));
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, "AT-ACT-3"), HTTP_UNAUTHORIZED);
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
 }
@@ -1559,14 +1559,14 @@ END_TEST
 /* an unreachable introspection endpoint yields a 401 */
 START_TEST(test_oauth_introspection_endpoint_unreachable) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	apr_table_unset(r->headers_in, OIDC_HTTP_HDR_AUTHORIZATION);
 
 	int free_port = oidc_test_http_free_port(r->pool);
 	ck_assert_int_ne(free_port, 0);
-	e2e_set_introspection_endpoint(c, apr_psprintf(r->pool, "http://127.0.0.1:%d/introspect", free_port));
+	e2e_set_introspection_endpoint(cfg, apr_psprintf(r->pool, "http://127.0.0.1:%d/introspect", free_port));
 
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, "AT-DEAD-EP"), HTTP_UNAUTHORIZED);
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, "AT-DEAD-EP"), HTTP_UNAUTHORIZED);
 }
 END_TEST
 
@@ -1574,7 +1574,7 @@ END_TEST
  * enriched with client_id/scope; the authenticated user is set through OIDCAuthNHeader */
 START_TEST(test_oauth_introspection_pingfederate_shape) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
 	apr_table_unset(r->headers_in, OIDC_HTTP_HDR_AUTHORIZATION);
 
@@ -1587,9 +1587,9 @@ START_TEST(test_oauth_introspection_pingfederate_shape) {
 						  "\"access_token\":{\"sub\":\"alice\"}}"};
 	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
 	ck_assert_ptr_nonnull(srv);
-	e2e_set_introspection_endpoint(c, oidc_test_http_server_url(srv, r->pool));
+	e2e_set_introspection_endpoint(cfg, oidc_test_http_server_url(srv, r->pool));
 
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, "AT-PF"), OK);
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, "AT-PF"), OK);
 	ck_assert_str_eq(r->user, "alice");
 	const char *hdr = apr_table_get(r->headers_in, "X-Remote-User");
 	ck_assert_ptr_nonnull(hdr);
@@ -1603,11 +1603,11 @@ END_TEST
 /* a JWT access token whose aud claim is neither a string nor an array is rejected */
 START_TEST(test_oauth_check_userid_jwt_aud_wrong_type) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	oidc_jose_error_t err;
 	oidc_jwk_t *jwk = NULL;
 
-	const char *secret = e2e_setup_jwt_validation(r, c);
+	const char *secret = e2e_setup_jwt_validation(r, cfg);
 	ck_assert_ptr_null(
 	    oidc_cmd_oauth_verify_aud_values_set(oidc_test_cmd_get(OIDCOAuthVerifyAudience), NULL, "expected-aud"));
 
@@ -1627,7 +1627,7 @@ START_TEST(test_oauth_check_userid_jwt_aud_wrong_type) {
 	oidc_jose_jwk_destroy(jwk);
 	oidc_jose_jwt_destroy(jwt);
 
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, access_token), HTTP_UNAUTHORIZED);
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, access_token), HTTP_UNAUTHORIZED);
 }
 END_TEST
 
@@ -1680,12 +1680,12 @@ static void e2e_metrics_assert_rejected(const char *body, const char *reason, in
 }
 
 /* serve one introspection response and present a token that is validated against it */
-static int e2e_introspect(request_rec *r, oidc_cfg_t *c, const char *response, const char *access_token) {
+static int e2e_introspect(request_rec *r, oidc_cfg_t *cfg, const char *response, const char *access_token) {
 	oidc_test_http_response_t resp = {.status_code = 200, .content_type = "application/json", .body = response};
 	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
 	ck_assert_ptr_nonnull(srv);
-	e2e_set_introspection_endpoint(c, oidc_test_http_server_url(srv, r->pool));
-	int rc = oidc_oauth_check_userid(r, c, access_token);
+	e2e_set_introspection_endpoint(cfg, oidc_test_http_server_url(srv, r->pool));
+	int rc = oidc_oauth_check_userid(r, cfg, access_token);
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
 	return rc;
@@ -1694,21 +1694,21 @@ static int e2e_introspect(request_rec *r, oidc_cfg_t *c, const char *response, c
 /* a JWT access token that is rejected is counted with the check that it failed */
 START_TEST(test_oauth_metrics_rejected_jwt) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	const char *secret = e2e_setup_jwt_validation(r, c);
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	const char *secret = e2e_setup_jwt_validation(r, cfg);
 	const char *body = NULL;
 
 	e2e_metrics_setup(r);
 
 	/* an expired token, presented twice */
 	const char *token = e2e_sign_jwt_access_token_hs256(r, secret, -3600);
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, token), HTTP_UNAUTHORIZED);
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, token), HTTP_UNAUTHORIZED);
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, token), HTTP_UNAUTHORIZED);
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, token), HTTP_UNAUTHORIZED);
 
 	/* a token that is signed with another key, and something that is not a JWT at all */
 	token = e2e_sign_jwt_access_token_hs256(r, "fedcba9876543210fedcba9876543210", 300);
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, token), HTTP_UNAUTHORIZED);
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, "not-a-jwt"), HTTP_UNAUTHORIZED);
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, token), HTTP_UNAUTHORIZED);
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, "not-a-jwt"), HTTP_UNAUTHORIZED);
 
 	/* a token that was issued for another resource server */
 	ck_assert_ptr_null(oidc_cmd_oauth_verify_aud_values_set(oidc_test_cmd_get(OIDCOAuthVerifyAudience), NULL,
@@ -1717,17 +1717,17 @@ START_TEST(test_oauth_metrics_rejected_jwt) {
 	    oidc_cmd_oauth_verify_issuer_set(oidc_test_cmd_get(OIDCOAuthVerifyIssuer), NULL, OIDC_TEST_OAUTH_ISS));
 	token = e2e_sign_jwt_access_token_claims(r, secret, 300, oidc_json_string("https://other-api.example.org"),
 						 OIDC_TEST_OAUTH_ISS);
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, token), HTTP_UNAUTHORIZED);
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, token), HTTP_UNAUTHORIZED);
 
 	/* a token that is accepted is not counted */
 	token = e2e_sign_jwt_access_token_claims(r, secret, 300, oidc_json_string(OIDC_TEST_OAUTH_AUD),
 						 OIDC_TEST_OAUTH_ISS);
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, token), OK);
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, token), OK);
 
 	/* a token that was issued by another issuer */
 	token = e2e_sign_jwt_access_token_claims(r, secret, 300, oidc_json_string(OIDC_TEST_OAUTH_AUD),
 						 "https://evil-issuer.example.org");
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, token), HTTP_UNAUTHORIZED);
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, token), HTTP_UNAUTHORIZED);
 
 	body = e2e_metrics_wait_for(r, E2E_METRICS_OAUTH20_ERROR ",value=\"iss\"}");
 	e2e_metrics_assert_rejected(body, "exp", 2);
@@ -1746,33 +1746,33 @@ END_TEST
 /* a reference token that is rejected is counted with the check that it failed */
 START_TEST(test_oauth_metrics_rejected_reference_token) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	const char *body = NULL;
 	apr_table_unset(r->headers_in, OIDC_HTTP_HDR_AUTHORIZATION);
 
 	e2e_metrics_setup(r);
 
 	/* the Authorization Server says that the token is not active */
-	ck_assert_int_eq(e2e_introspect(r, c, "{\"active\":false}", "AT-M-INACTIVE"), HTTP_UNAUTHORIZED);
+	ck_assert_int_eq(e2e_introspect(r, cfg, "{\"active\":false}", "AT-M-INACTIVE"), HTTP_UNAUTHORIZED);
 
 	/* the Authorization Server returns an error, or cannot be reached at all */
-	ck_assert_int_eq(e2e_introspect(r, c, "{\"error\":\"invalid_request\"}", "AT-M-ERROR"), HTTP_UNAUTHORIZED);
+	ck_assert_int_eq(e2e_introspect(r, cfg, "{\"error\":\"invalid_request\"}", "AT-M-ERROR"), HTTP_UNAUTHORIZED);
 	int free_port = oidc_test_http_free_port(r->pool);
 	ck_assert_int_ne(free_port, 0);
-	e2e_set_introspection_endpoint(c, apr_psprintf(r->pool, "http://127.0.0.1:%d/introspect", free_port));
-	ck_assert_int_eq(oidc_oauth_check_userid(r, c, "AT-M-DEAD"), HTTP_UNAUTHORIZED);
+	e2e_set_introspection_endpoint(cfg, apr_psprintf(r->pool, "http://127.0.0.1:%d/introspect", free_port));
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, "AT-M-DEAD"), HTTP_UNAUTHORIZED);
 
 	/* the token is active, but lacks the claim that names the user */
-	ck_assert_int_eq(e2e_introspect(r, c, "{\"active\":true,\"scope\":\"read\"}", "AT-M-NO-USER"),
+	ck_assert_int_eq(e2e_introspect(r, cfg, "{\"active\":true,\"scope\":\"read\"}", "AT-M-NO-USER"),
 			 HTTP_UNAUTHORIZED);
 
 	/* a token that is accepted is not counted */
-	ck_assert_int_eq(e2e_introspect(r, c, "{\"active\":true,\"sub\":\"alice\"}", "AT-M-OK"), OK);
+	ck_assert_int_eq(e2e_introspect(r, cfg, "{\"active\":true,\"sub\":\"alice\"}", "AT-M-OK"), OK);
 
 	/* the response has no "active" member, and not the expiry claim that is then required instead */
 	ck_assert_ptr_null(oidc_cmd_oauth_token_expiry_claim_set(oidc_test_cmd_get(OIDCOAuthTokenExpiryClaim), NULL,
 								 OIDC_CLAIM_EXP, "absolute", "mandatory"));
-	ck_assert_int_eq(e2e_introspect(r, c, "{\"sub\":\"alice\"}", "AT-M-EXP"), HTTP_UNAUTHORIZED);
+	ck_assert_int_eq(e2e_introspect(r, cfg, "{\"sub\":\"alice\"}", "AT-M-EXP"), HTTP_UNAUTHORIZED);
 
 	body = e2e_metrics_wait_for(r, E2E_METRICS_OAUTH20_ERROR ",value=\"exp\"}");
 	e2e_metrics_assert_rejected(body, "inactive", 1);

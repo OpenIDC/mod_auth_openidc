@@ -55,7 +55,7 @@ START_TEST(test_handle_discovery_request_external_url) {
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCDiscoverURL);
 	ck_assert_ptr_null(oidc_cmd_dir_discover_url_set(cmd, dir_cfg, "https://disco.example.com/select"));
 
-	int rc = oidc_discovery_request(r, c);
+	int rc = oidc_discovery_request(r, cfg);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(loc);
@@ -73,7 +73,7 @@ START_TEST(test_handle_discovery_response_static_provider_redirects) {
 	 * which dispatches to oidc_request_authenticate_user -> 302 to the authorization_endpoint */
 	r->args = "iss=https%3A%2F%2Fidp.example.com"
 		  "&target_link_uri=https%3A%2F%2Fwww.example.com%2Fprotected%2Fwhatever";
-	int rc = oidc_discovery_response(r, c);
+	int rc = oidc_discovery_response(r, cfg);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(loc);
@@ -88,7 +88,7 @@ START_TEST(test_handle_discovery_response_3rd_party_ignores_scopes_and_params) {
 		  "&target_link_uri=https%3A%2F%2Fwww.example.com%2Fprotected%2Fwhatever"
 		  "&scopes=adminscope"
 		  "&auth_request_params=acr_values%3Dweak";
-	int rc = oidc_discovery_response(r, c);
+	int rc = oidc_discovery_response(r, cfg);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(loc);
@@ -106,7 +106,7 @@ START_TEST(test_handle_discovery_response_issuer_input_trimmed) {
 	 * HTTP_INTERNAL_SERVER_ERROR on an issuer mismatch without the trim) */
 	r->args = "iss=%20%09https%3A%2F%2Fidp.example.com%20"
 		  "&target_link_uri=https%3A%2F%2Fwww.example.com%2Fprotected%2Fwhatever";
-	int rc = oidc_discovery_response(r, c);
+	int rc = oidc_discovery_response(r, cfg);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(loc);
@@ -119,7 +119,7 @@ START_TEST(test_handle_discovery_response_static_provider_iss_mismatch) {
 	/* a different iss than the configured static provider's => INTERNAL_SERVER_ERROR */
 	r->args = "iss=https%3A%2F%2Fother.example.com"
 		  "&target_link_uri=https%3A%2F%2Fwww.example.com%2Fprotected%2F";
-	int rc = oidc_discovery_response(r, c);
+	int rc = oidc_discovery_response(r, cfg);
 	ck_assert_int_eq(rc, HTTP_INTERNAL_SERVER_ERROR);
 }
 END_TEST
@@ -128,7 +128,7 @@ START_TEST(test_handle_discovery_response_target_link_uri_open_redirect) {
 	/* iss is valid but target_link_uri points to a different host => open-redirect rejected */
 	r->args = "iss=https%3A%2F%2Fidp.example.com"
 		  "&target_link_uri=https%3A%2F%2Fevil.example.com%2Foops";
-	int rc = oidc_discovery_response(r, c);
+	int rc = oidc_discovery_response(r, cfg);
 	ck_assert_int_eq(rc, HTTP_UNAUTHORIZED);
 }
 END_TEST
@@ -142,7 +142,7 @@ START_TEST(test_handle_discovery_response_user_discovery_fails) {
 	/* 127.0.0.1:1 => https://127.0.0.1:1 => connection refused */
 	r->args = "disc_user=127.0.0.1%3A1"
 		  "&target_link_uri=https%3A%2F%2Fwww.example.com%2Fprotected%2F";
-	int rc = oidc_discovery_response(r, c);
+	int rc = oidc_discovery_response(r, cfg);
 	ck_assert_int_eq(rc, HTTP_NOT_FOUND);
 }
 END_TEST
@@ -154,7 +154,7 @@ START_TEST(test_handle_discovery_response_account_discovery_fails) {
 
 	r->args = "iss=jane%40127.0.0.1%3A1"
 		  "&target_link_uri=https%3A%2F%2Fwww.example.com%2Fprotected%2F";
-	int rc = oidc_discovery_response(r, c);
+	int rc = oidc_discovery_response(r, cfg);
 	ck_assert_int_eq(rc, HTTP_NOT_FOUND);
 }
 END_TEST
@@ -168,7 +168,7 @@ START_TEST(test_handle_discovery_response_url_based_issuer_not_allowed) {
 
 	r->args = "disc_user=127.0.0.1%3A1"
 		  "&target_link_uri=https%3A%2F%2Fwww.example.com%2Fprotected%2F";
-	int rc = oidc_discovery_response(r, c);
+	int rc = oidc_discovery_response(r, cfg);
 	ck_assert_int_eq(rc, HTTP_UNAUTHORIZED);
 }
 END_TEST
@@ -181,7 +181,7 @@ START_TEST(test_handle_discovery_response_account_based_issuer_not_allowed) {
 
 	r->args = "iss=jane%40127.0.0.1%3A1"
 		  "&target_link_uri=https%3A%2F%2Fwww.example.com%2Fprotected%2F";
-	int rc = oidc_discovery_response(r, c);
+	int rc = oidc_discovery_response(r, cfg);
 	ck_assert_int_eq(rc, HTTP_UNAUTHORIZED);
 }
 END_TEST
@@ -219,7 +219,7 @@ START_TEST(test_handle_discovery_request_with_metadata_dir) {
 	apr_file_write(f, client_json, &len);
 	apr_file_close(f);
 
-	int rc = oidc_discovery_request(r, c);
+	int rc = oidc_discovery_request(r, cfg);
 	ck_assert_int_eq(rc, OK);
 }
 END_TEST
@@ -228,7 +228,7 @@ START_TEST(test_handle_discovery_response_no_target_link_uri_no_sso_url) {
 	/* iss is set so it looks like a discovery response, but there's no target_link_uri
 	 * and no OIDCDefaultURL configured => INTERNAL_SERVER_ERROR */
 	r->args = "iss=https%3A%2F%2Fidp.example.com";
-	int rc = oidc_discovery_response(r, c);
+	int rc = oidc_discovery_response(r, cfg);
 	ck_assert_int_eq(rc, HTTP_INTERNAL_SERVER_ERROR);
 }
 END_TEST
@@ -270,11 +270,11 @@ static void e2e_write_metadata_dir(request_rec *r, const char *jwks_uri) {
 /* a discovery request without an OIDCMetadataDir (used to segfault in apr_dir_open)
  * or with one that cannot be listed has no providers to offer */
 START_TEST(test_handle_discovery_request_no_providers) {
-	c->metadata_dir = NULL;
-	ck_assert_int_eq(oidc_discovery_request(r, c), HTTP_UNAUTHORIZED);
+	cfg->metadata_dir = NULL;
+	ck_assert_int_eq(oidc_discovery_request(r, cfg), HTTP_UNAUTHORIZED);
 
-	c->metadata_dir = apr_pstrdup(r->pool, "/no-such-metadata-dir");
-	ck_assert_int_eq(oidc_discovery_request(r, c), HTTP_UNAUTHORIZED);
+	cfg->metadata_dir = apr_pstrdup(r->pool, "/no-such-metadata-dir");
+	ck_assert_int_eq(oidc_discovery_request(r, cfg), HTTP_UNAUTHORIZED);
 }
 END_TEST
 
@@ -288,15 +288,15 @@ START_TEST(test_handle_discovery_request_path_params) {
 	ck_assert_ptr_null(oidc_cmd_dir_path_scope_set(cmd, dir_cfg, "openid profile"));
 	cmd = oidc_test_cmd_get(OIDCPathAuthRequestParams);
 	ck_assert_ptr_null(oidc_cmd_dir_path_auth_request_params_set(cmd, dir_cfg, "prompt=consent"));
-	c->cookie_same_site_discovery_csrf = OIDC_SAMESITE_COOKIE_NONE;
+	cfg->cookie_same_site_discovery_csrf = OIDC_SAMESITE_COOKIE_NONE;
 
 	/* the internal discovery page with the per-path values in links and form */
-	ck_assert_int_eq(oidc_discovery_request(r, c), OK);
+	ck_assert_int_eq(oidc_discovery_request(r, cfg), OK);
 
 	/* the external discovery page with the per-path values as query parameters */
 	cmd = oidc_test_cmd_get(OIDCDiscoverURL);
 	ck_assert_ptr_null(oidc_cmd_dir_discover_url_set(cmd, dir_cfg, "https://disco.example.com/select"));
-	int rc = oidc_discovery_request(r, c);
+	int rc = oidc_discovery_request(r, cfg);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(loc);
@@ -312,26 +312,26 @@ START_TEST(test_handle_discovery_response_target_link_uri_negatives) {
 
 	/* 1: a target_link_uri without a hostname */
 	r->args = "iss=https%3A%2F%2Fidp.example.com&target_link_uri=not-a-url";
-	ck_assert_int_eq(oidc_discovery_response(r, c), HTTP_UNAUTHORIZED);
+	ck_assert_int_eq(oidc_discovery_response(r, cfg), HTTP_UNAUTHORIZED);
 
 	/* 2: a cookie domain that does not cover the target_link_uri host */
-	c->cookie_domain = apr_pstrdup(r->pool, "other.example.net");
+	cfg->cookie_domain = apr_pstrdup(r->pool, "other.example.net");
 	r->args = "iss=https%3A%2F%2Fidp.example.com&"
 		  "target_link_uri=https%3A%2F%2Fwww.example.com%2Fprotected%2F";
-	ck_assert_int_eq(oidc_discovery_response(r, c), HTTP_UNAUTHORIZED);
-	c->cookie_domain = NULL;
+	ck_assert_int_eq(oidc_discovery_response(r, cfg), HTTP_UNAUTHORIZED);
+	cfg->cookie_domain = NULL;
 
 	/* 3: a cookie path that is not a prefix of the target_link_uri path */
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCCookiePath);
 	ck_assert_ptr_null(oidc_cmd_dir_cookie_path_set(cmd, dir_cfg, "/app"));
 	r->args = "iss=https%3A%2F%2Fidp.example.com&"
 		  "target_link_uri=https%3A%2F%2Fwww.example.com%2Fother%2F";
-	ck_assert_int_eq(oidc_discovery_response(r, c), HTTP_UNAUTHORIZED);
+	ck_assert_int_eq(oidc_discovery_response(r, cfg), HTTP_UNAUTHORIZED);
 
 	/* 4: a prefix that does not end on a path-segment boundary */
 	r->args = "iss=https%3A%2F%2Fidp.example.com&"
 		  "target_link_uri=https%3A%2F%2Fwww.example.com%2Fappx";
-	ck_assert_int_eq(oidc_discovery_response(r, c), HTTP_UNAUTHORIZED);
+	ck_assert_int_eq(oidc_discovery_response(r, cfg), HTTP_UNAUTHORIZED);
 }
 END_TEST
 
@@ -340,13 +340,13 @@ END_TEST
  * an invalid pair is treated as third-party initiated SSO */
 START_TEST(test_handle_discovery_response_csrf_and_authenticate) {
 	e2e_write_metadata_dir(r, "https://idp.example.com/jwks");
-	c->default_sso_url = apr_pstrdup(r->pool, "/landing");
+	cfg->default_sso_url = apr_pstrdup(r->pool, "/landing");
 
 	/* a matching CSRF cookie/query pair; the issuer carries a trailing slash and no
 	 * target_link_uri is provided so the default SSO URL applies */
 	apr_table_set(r->headers_in, "Cookie", "x_csrf=csrf-token-123");
 	r->args = "iss=https%3A%2F%2Fidp.example.com%2F&x_csrf=csrf-token-123";
-	int rc = oidc_discovery_response(r, c);
+	int rc = oidc_discovery_response(r, cfg);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(loc);
@@ -359,7 +359,7 @@ START_TEST(test_handle_discovery_response_csrf_and_authenticate) {
 	apr_table_set(r->headers_in, "Cookie", "x_csrf=csrf-token-123");
 	apr_table_unset(r->headers_out, "Location");
 	r->args = "iss=https%3A%2F%2Fidp.example.com&x_csrf=some-other-value";
-	rc = oidc_discovery_response(r, c);
+	rc = oidc_discovery_response(r, cfg);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 }
 END_TEST
@@ -371,10 +371,10 @@ START_TEST(test_handle_discovery_response_test_jwks_uri) {
 	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
 	ck_assert_ptr_nonnull(srv);
 	e2e_write_metadata_dir(r, oidc_test_http_server_url(srv, r->pool));
-	c->default_sso_url = apr_pstrdup(r->pool, "/landing");
+	cfg->default_sso_url = apr_pstrdup(r->pool, "/landing");
 
 	r->args = "iss=https%3A%2F%2Fidp.example.com&test-jwks-uri=1";
-	int rc = oidc_discovery_response(r, c);
+	int rc = oidc_discovery_response(r, cfg);
 	ck_assert_int_eq(rc, OK);
 
 	(void)oidc_test_http_server_wait(srv);
@@ -422,7 +422,7 @@ START_TEST(test_handle_discovery_response_test_config_short_circuit) {
 	r->args = "iss=https%3A%2F%2Fidp.example.com"
 		  "&target_link_uri=https%3A%2F%2Fwww.example.com%2Fprotected%2F"
 		  "&test-config=1";
-	int rc = oidc_discovery_response(r, c);
+	int rc = oidc_discovery_response(r, cfg);
 	ck_assert_int_eq(rc, OK);
 }
 END_TEST
@@ -470,7 +470,7 @@ START_TEST(test_handle_discovery_response_issuer_not_allowed) {
 	r->args = "iss=https%3A%2F%2Fidp.example.com"
 		  "&target_link_uri=https%3A%2F%2Fwww.example.com%2Fprotected%2F"
 		  "&test-config=1";
-	int rc = oidc_discovery_response(r, c);
+	int rc = oidc_discovery_response(r, cfg);
 	ck_assert_int_eq(rc, HTTP_UNAUTHORIZED);
 }
 END_TEST
@@ -488,7 +488,7 @@ START_TEST(test_handle_discovery_response_issuer_allowed) {
 	r->args = "iss=https%3A%2F%2Fidp.example.com"
 		  "&target_link_uri=https%3A%2F%2Fwww.example.com%2Fprotected%2F"
 		  "&test-config=1";
-	int rc = oidc_discovery_response(r, c);
+	int rc = oidc_discovery_response(r, cfg);
 	ck_assert_int_eq(rc, OK);
 }
 END_TEST

@@ -46,7 +46,7 @@ START_TEST(test_handle_dispatch_jwks) {
 	r->args = "jwks=1";
 	r->method_number = M_GET;
 	r->user = NULL;
-	int rc = oidc_redirect_uri_request(r, c, session);
+	int rc = oidc_redirect_uri_request(r, cfg, session);
 	ck_assert_int_eq(rc, OK);
 	ck_assert_ptr_nonnull(r->user);
 	ck_assert_str_eq(r->user, "");
@@ -67,7 +67,7 @@ START_TEST(test_handle_dispatch_info_takes_precedence) {
 		r->args = apr_pstrdup(r->pool, args[i]);
 		r->user = NULL;
 		/* no session: refused, instead of left to the content handler with an empty user */
-		ck_assert_int_eq(oidc_redirect_uri_request(r, c, session), HTTP_UNAUTHORIZED);
+		ck_assert_int_eq(oidc_redirect_uri_request(r, cfg, session), HTTP_UNAUTHORIZED);
 		ck_assert_ptr_null(r->user);
 	}
 
@@ -75,7 +75,7 @@ START_TEST(test_handle_dispatch_info_takes_precedence) {
 	session->remote_user = apr_pstrdup(r->pool, "alice");
 	oidc_session_set_cookie_domain(r, session, "other.example.com");
 	r->args = "jwks=1&info=json";
-	ck_assert_int_eq(oidc_redirect_uri_request(r, c, session), HTTP_UNAUTHORIZED);
+	ck_assert_int_eq(oidc_redirect_uri_request(r, cfg, session), HTTP_UNAUTHORIZED);
 
 	oidc_session_free(r, session);
 }
@@ -94,7 +94,7 @@ START_TEST(test_handle_dispatch_request_uri) {
 	/* a request object is fetched by reference from the cache; an unknown reference is a 404 */
 	r->args = "request_uri=nonexistent";
 	r->method_number = M_GET;
-	ck_assert_int_eq(oidc_redirect_uri_request(r, c, session), HTTP_NOT_FOUND);
+	ck_assert_int_eq(oidc_redirect_uri_request(r, cfg, session), HTTP_NOT_FOUND);
 
 	oidc_session_free(r, session);
 }
@@ -107,14 +107,14 @@ START_TEST(test_handle_dispatch_remove_at_cache) {
 	/* a token that was never cached cannot be invalidated */
 	r->args = "remove_at_cache=at-1";
 	r->method_number = M_GET;
-	ck_assert_int_eq(oidc_redirect_uri_request(r, c, session), HTTP_NOT_FOUND);
+	ck_assert_int_eq(oidc_redirect_uri_request(r, cfg, session), HTTP_NOT_FOUND);
 
 	/* ... one that was is removed */
 	char *entry = NULL;
-	oidc_cache_set_access_token(r, oidc_oauth_cache_key(r, c, "at-1"), "{\"sub\":\"alice\"}",
+	oidc_cache_set_access_token(r, oidc_oauth_cache_key(r, cfg, "at-1"), "{\"sub\":\"alice\"}",
 				    apr_time_now() + apr_time_from_sec(60));
-	ck_assert_int_eq(oidc_redirect_uri_request(r, c, session), OK);
-	oidc_cache_get_access_token(r, oidc_oauth_cache_key(r, c, "at-1"), &entry);
+	ck_assert_int_eq(oidc_redirect_uri_request(r, cfg, session), OK);
+	oidc_cache_get_access_token(r, oidc_oauth_cache_key(r, cfg, "at-1"), &entry);
 	ck_assert_ptr_null(entry);
 
 	oidc_session_free(r, session);
@@ -132,7 +132,7 @@ START_TEST(test_handle_dispatch_revoke_session) {
 	r->args = "revoke_session=sess-1";
 	r->method_number = M_GET;
 	r->user = NULL;
-	ck_assert_int_eq(oidc_redirect_uri_request(r, c, session), OK);
+	ck_assert_int_eq(oidc_redirect_uri_request(r, cfg, session), OK);
 	ck_assert_ptr_nonnull(r->user);
 	oidc_cache_get_session(r, "sess-1", &entry);
 	ck_assert_ptr_null(entry);
@@ -150,7 +150,7 @@ START_TEST(test_handle_dispatch_dpop) {
 	r->args = "dpop=1";
 	r->method_number = M_GET;
 	r->user = NULL;
-	int rc = oidc_redirect_uri_request(r, c, session);
+	int rc = oidc_redirect_uri_request(r, cfg, session);
 	ck_assert_int_eq(rc, OK);
 	ck_assert_ptr_nonnull(r->user);
 	ck_assert_str_eq(r->user, "");
@@ -168,7 +168,7 @@ START_TEST(test_handle_dispatch_info_no_session_returns_unauthorized) {
 	ck_assert_ptr_null(session->remote_user);
 	r->args = "info=json";
 	r->method_number = M_GET;
-	int rc = oidc_redirect_uri_request(r, c, session);
+	int rc = oidc_redirect_uri_request(r, cfg, session);
 	ck_assert_int_eq(rc, HTTP_UNAUTHORIZED);
 
 	oidc_session_free(r, session);
@@ -184,7 +184,7 @@ START_TEST(test_handle_dispatch_unknown_args_returns_500) {
 	 * which returns HTTP_INTERNAL_SERVER_ERROR via oidc_util_html_send_error */
 	r->args = "unrecognized=1";
 	r->method_number = M_GET;
-	int rc = oidc_redirect_uri_request(r, c, session);
+	int rc = oidc_redirect_uri_request(r, cfg, session);
 	ck_assert_int_eq(rc, HTTP_INTERNAL_SERVER_ERROR);
 
 	oidc_session_free(r, session);
@@ -201,7 +201,7 @@ START_TEST(test_handle_dispatch_empty_args_routes_to_implicit_flow) {
 	r->args = NULL;
 	r->method_number = M_GET;
 	r->user = NULL;
-	int rc = oidc_redirect_uri_request(r, c, session);
+	int rc = oidc_redirect_uri_request(r, cfg, session);
 	ck_assert_int_eq(rc, OK);
 	/* oidc_util_html_content_prep stores the body under the "body" request
 	 * state key and stamps r->user="" so the content handler runs */
@@ -225,7 +225,7 @@ START_TEST(test_handle_dispatch_logout_takes_precedence_over_post_authn) {
 	r->method_number = M_POST;
 	apr_table_set(r->headers_in, "Content-Type", "application/x-www-form-urlencoded");
 	r->remaining = 0;
-	int rc = oidc_redirect_uri_request(r, c, session);
+	int rc = oidc_redirect_uri_request(r, cfg, session);
 	ck_assert_int_eq(rc, HTTP_BAD_REQUEST);
 
 	oidc_session_free(r, session);
@@ -256,9 +256,9 @@ START_TEST(test_handle_dispatch_response_and_discovery) {
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 
 	oidc_session_load(r, &session);
-	char *state = e2e_implicit_state_cookie(r, c, OIDC_PROTO_RESPONSE_TYPE_CODE, "nonce-dsp", NULL, NULL, NULL);
+	char *state = e2e_implicit_state_cookie(r, cfg, OIDC_PROTO_RESPONSE_TYPE_CODE, "nonce-dsp", NULL, NULL, NULL);
 	r->args = apr_psprintf(r->pool, "state=%s&code=the-auth-code", oidc_http_url_encode(r, state));
-	ck_assert_int_eq(oidc_redirect_uri_request(r, c, session), HTTP_MOVED_TEMPORARILY);
+	ck_assert_int_eq(oidc_redirect_uri_request(r, cfg, session), HTTP_MOVED_TEMPORARILY);
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
 	oidc_session_free(r, session);
@@ -266,14 +266,14 @@ START_TEST(test_handle_dispatch_response_and_discovery) {
 	/* 2: an error parameter without a state parameter takes the error branch */
 	oidc_session_load(r, &session);
 	r->args = "error=access_denied&error_description=denied";
-	ck_assert_int_eq(oidc_redirect_uri_request(r, c, session), HTTP_BAD_REQUEST);
+	ck_assert_int_eq(oidc_redirect_uri_request(r, cfg, session), HTTP_BAD_REQUEST);
 	oidc_session_free(r, session);
 
 	/* 3: a discovery response through the dispatcher */
 	oidc_session_load(r, &session);
-	c->default_sso_url = apr_pstrdup(r->pool, "/landing");
+	cfg->default_sso_url = apr_pstrdup(r->pool, "/landing");
 	r->args = "iss=https%3A%2F%2Fidp.example.com";
-	int rc = oidc_redirect_uri_request(r, c, session);
+	int rc = oidc_redirect_uri_request(r, cfg, session);
 	ck_assert_msg((rc == HTTP_MOVED_TEMPORARILY) || (rc == HTTP_INTERNAL_SERVER_ERROR) || (rc == HTTP_UNAUTHORIZED),
 		      "discovery response dispatched, got %d", rc);
 	oidc_session_free(r, session);
@@ -302,7 +302,7 @@ START_TEST(test_handle_dispatch_existing_session_passes_tokens) {
 
 	r->args = "info=json";
 	r->method_number = M_GET;
-	ck_assert_int_eq(oidc_redirect_uri_request(r, c, session), OK);
+	ck_assert_int_eq(oidc_redirect_uri_request(r, cfg, session), OK);
 	/* the id_token payload and its serialized form were passed to the app */
 	ck_assert_ptr_nonnull(apr_table_get(r->headers_in, OIDC_DEFAULT_HEADER_PREFIX OIDC_APP_INFO_ID_TOKEN_PAYLOAD));
 	const char *hdr = apr_table_get(r->headers_in, OIDC_DEFAULT_HEADER_PREFIX OIDC_APP_INFO_ID_TOKEN);
@@ -327,7 +327,7 @@ START_TEST(test_handle_dispatch_info_happy_sets_authn_header) {
 	existing_session_seed(r, session, TRUE);
 	r->args = "info=json";
 	r->method_number = M_GET;
-	ck_assert_int_eq(oidc_redirect_uri_request(r, c, session), OK);
+	ck_assert_int_eq(oidc_redirect_uri_request(r, cfg, session), OK);
 	ck_assert_ptr_nonnull(r->user);
 	ck_assert_str_eq(r->user, "alice");
 	ck_assert_table_str(r->headers_in, "X-Remote-User", "alice");
@@ -360,7 +360,7 @@ START_TEST(test_handle_info_retained_session_is_released_with_the_request) {
 	ck_assert_int_eq((int)state->refcount, 2);
 
 	/* refused because of the cookie domain, so that the content handler will not run */
-	ck_assert_int_eq(oidc_redirect_uri_request(rr, c, session), HTTP_UNAUTHORIZED);
+	ck_assert_int_eq(oidc_redirect_uri_request(rr, cfg, session), HTTP_UNAUTHORIZED);
 	apr_pool_destroy(pool);
 
 	ck_assert_int_eq((int)state->refcount, 1);

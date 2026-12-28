@@ -669,15 +669,15 @@ START_TEST(test_handle_authz_24_oauth20_sets_bearer_scope_error) {
 }
 END_TEST
 
-START_TEST(test_handle_authz_24_unautz_authenticate_redirects) {
+START_TEST(test_handle_authz_24_unauthz_authenticate_redirects) {
 	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
 	r->user = apr_pstrdup(r->pool, "alice");
 	r->ap_auth_type = apr_pstrdup(r->pool, OIDC_AUTH_TYPE_OPENID_CONNECT);
 
 	/* OIDCUnAutzAction must be explicitly set to "auth" - the default is 403, which never
-	 * reaches the OIDC_UNAUTZ_AUTHENTICATE case at all */
+	 * reaches the OIDC_UNAUTHZ_AUTHENTICATE case at all */
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCUnAutzAction);
-	ck_assert_ptr_null(oidc_cmd_dir_unautz_action_set(cmd, dir_cfg, "auth", NULL));
+	ck_assert_ptr_null(oidc_cmd_dir_unauthz_action_set(cmd, dir_cfg, "auth", NULL));
 
 	/* An HTML-capable request without an unauth expression reaches static-provider step-up authentication. */
 	apr_table_set(r->headers_in, "Accept", "text/html");
@@ -696,14 +696,14 @@ START_TEST(test_handle_authz_24_unautz_authenticate_redirects) {
 }
 END_TEST
 
-START_TEST(test_handle_authz_24_unautz_authenticate_xhr_denied_401) {
+START_TEST(test_handle_authz_24_unauthz_authenticate_xhr_denied_401) {
 	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
 	r->user = apr_pstrdup(r->pool, "alice");
 	r->ap_auth_type = apr_pstrdup(r->pool, OIDC_AUTH_TYPE_OPENID_CONNECT);
 
 	/* OIDCUnAutzAction must be explicitly set to "auth" to reach the AUTHENTICATE case */
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCUnAutzAction);
-	ck_assert_ptr_null(oidc_cmd_dir_unautz_action_set(cmd, dir_cfg, "auth", NULL));
+	ck_assert_ptr_null(oidc_cmd_dir_unauthz_action_set(cmd, dir_cfg, "auth", NULL));
 
 	/* no unauth_expression configured, and an XHR-shaped request is not auth-capable,
 	 * so the exception check denies with a plain 401 instead of redirecting */
@@ -716,13 +716,13 @@ START_TEST(test_handle_authz_24_unautz_authenticate_xhr_denied_401) {
 }
 END_TEST
 
-START_TEST(test_handle_authz_24_unautz_authenticate_expr_bypasses_xhr_check) {
+START_TEST(test_handle_authz_24_unauthz_authenticate_expr_bypasses_xhr_check) {
 	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
 	r->user = apr_pstrdup(r->pool, "alice");
 	r->ap_auth_type = apr_pstrdup(r->pool, OIDC_AUTH_TYPE_OPENID_CONNECT);
 
 	/* OIDCUnAutzAction must be explicitly set to "auth" to reach the AUTHENTICATE case */
-	ck_assert_ptr_null(oidc_cmd_dir_unautz_action_set(oidc_test_cmd_get(OIDCUnAutzAction), dir_cfg, "auth", NULL));
+	ck_assert_ptr_null(oidc_cmd_dir_unauthz_action_set(oidc_test_cmd_get(OIDCUnAutzAction), dir_cfg, "auth", NULL));
 
 	/*
 	 * An OIDCUnAuthAction expression replaces the XHR heuristic. Here the stub evaluator reports
@@ -742,26 +742,26 @@ START_TEST(test_handle_authz_24_unautz_authenticate_expr_bypasses_xhr_check) {
 }
 END_TEST
 
-START_TEST(test_handle_authz_24_oidc_unautz_return_401) {
+START_TEST(test_handle_authz_24_oidc_unauthz_return_401) {
 	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
 	r->user = apr_pstrdup(r->pool, "alice");
 	r->ap_auth_type = apr_pstrdup(r->pool, OIDC_AUTH_TYPE_OPENID_CONNECT);
 
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCUnAutzAction);
-	ck_assert_ptr_null(oidc_cmd_dir_unautz_action_set(cmd, dir_cfg, "401", "Denied"));
+	ck_assert_ptr_null(oidc_cmd_dir_unauthz_action_set(cmd, dir_cfg, "401", "Denied"));
 
 	authz_status rc = oidc_authz_24_checker_claim(r, "claim sub:bob", NULL);
 	ck_assert_int_eq(rc, AUTHZ_DENIED);
 }
 END_TEST
 
-START_TEST(test_handle_authz_24_oidc_unautz_return_302) {
+START_TEST(test_handle_authz_24_oidc_unauthz_return_302) {
 	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
 	r->user = apr_pstrdup(r->pool, "alice");
 	r->ap_auth_type = apr_pstrdup(r->pool, OIDC_AUTH_TYPE_OPENID_CONNECT);
 
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCUnAutzAction);
-	ck_assert_ptr_null(oidc_cmd_dir_unautz_action_set(cmd, dir_cfg, "302", "https://www.example.com/denied"));
+	ck_assert_ptr_null(oidc_cmd_dir_unauthz_action_set(cmd, dir_cfg, "302", "https://www.example.com/denied"));
 
 	authz_status rc = oidc_authz_24_checker_claim(r, "claim sub:bob", NULL);
 	ck_assert_int_eq(rc, AUTHZ_DENIED);
@@ -775,11 +775,11 @@ END_TEST
 
 /* with OIDCMetadataDir the provider is chosen on the discovery page that the content handler sends, so the
  * request is let through to it, with an empty user */
-START_TEST(test_handle_authz_24_unautz_authenticate_discovery) {
+START_TEST(test_handle_authz_24_unauthz_authenticate_discovery) {
 	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
 	r->user = apr_pstrdup(r->pool, "alice");
 	r->ap_auth_type = apr_pstrdup(r->pool, OIDC_AUTH_TYPE_OPENID_CONNECT);
-	ck_assert_ptr_null(oidc_cmd_dir_unautz_action_set(oidc_test_cmd_get(OIDCUnAutzAction), dir_cfg, "auth", NULL));
+	ck_assert_ptr_null(oidc_cmd_dir_unauthz_action_set(oidc_test_cmd_get(OIDCUnAutzAction), dir_cfg, "auth", NULL));
 	apr_table_set(r->headers_in, "Accept", "text/html");
 	e2e_discovery_set_empty_metadata_dir(r);
 
@@ -791,14 +791,14 @@ START_TEST(test_handle_authz_24_unautz_authenticate_discovery) {
 END_TEST
 
 /* a step-up authentication request that cannot be made, here for want of the provider's metadata, is denied */
-START_TEST(test_handle_authz_24_unautz_authenticate_fails) {
+START_TEST(test_handle_authz_24_unauthz_authenticate_fails) {
 	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
 	r->user = apr_pstrdup(r->pool, "alice");
 	r->ap_auth_type = apr_pstrdup(r->pool, OIDC_AUTH_TYPE_OPENID_CONNECT);
-	ck_assert_ptr_null(oidc_cmd_dir_unautz_action_set(oidc_test_cmd_get(OIDCUnAutzAction), dir_cfg, "auth", NULL));
+	ck_assert_ptr_null(oidc_cmd_dir_unauthz_action_set(oidc_test_cmd_get(OIDCUnAutzAction), dir_cfg, "auth", NULL));
 	apr_table_set(r->headers_in, "Accept", "text/html");
 	ck_assert_ptr_null(
-	    oidc_cfg_provider_metadata_url_set(r->pool, oidc_cfg_provider_get(c), "http://127.0.0.1:1/metadata"));
+	    oidc_cfg_provider_metadata_url_set(r->pool, oidc_cfg_provider_get(cfg), "http://127.0.0.1:1/metadata"));
 
 	ck_assert_int_eq(oidc_authz_24_checker_claim(r, "claim sub:bob", NULL), AUTHZ_DENIED);
 	ck_assert_str_eq(r->user, "alice");
@@ -829,11 +829,11 @@ void oidc_test_handle_authz(Suite *s) {
 	tcase_add_test(tc, test_handle_authz_24_authenticated_unauth_pass_still_checks_claims);
 	tcase_add_test(tc, test_handle_authz_24_oauth20_denied);
 	tcase_add_test(tc, test_handle_authz_24_oauth20_sets_bearer_scope_error);
-	tcase_add_test(tc, test_handle_authz_24_oidc_unautz_return_401);
-	tcase_add_test(tc, test_handle_authz_24_oidc_unautz_return_302);
-	tcase_add_test(tc, test_handle_authz_24_unautz_authenticate_redirects);
-	tcase_add_test(tc, test_handle_authz_24_unautz_authenticate_xhr_denied_401);
-	tcase_add_test(tc, test_handle_authz_24_unautz_authenticate_expr_bypasses_xhr_check);
-	tcase_add_test(tc, test_handle_authz_24_unautz_authenticate_discovery);
-	tcase_add_test(tc, test_handle_authz_24_unautz_authenticate_fails);
+	tcase_add_test(tc, test_handle_authz_24_oidc_unauthz_return_401);
+	tcase_add_test(tc, test_handle_authz_24_oidc_unauthz_return_302);
+	tcase_add_test(tc, test_handle_authz_24_unauthz_authenticate_redirects);
+	tcase_add_test(tc, test_handle_authz_24_unauthz_authenticate_xhr_denied_401);
+	tcase_add_test(tc, test_handle_authz_24_unauthz_authenticate_expr_bypasses_xhr_check);
+	tcase_add_test(tc, test_handle_authz_24_unauthz_authenticate_discovery);
+	tcase_add_test(tc, test_handle_authz_24_unauthz_authenticate_fails);
 }

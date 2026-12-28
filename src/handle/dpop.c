@@ -52,7 +52,7 @@
 #define OIDC_DPOP_PARAM_NONCE "nonce"
 #define OIDC_DPOP_PARAM_METHOD "method"
 
-int oidc_dpop_request(request_rec *r, const oidc_cfg_t *c) {
+int oidc_dpop_request(request_rec *r, const oidc_cfg_t *cfg) {
 	int rc = HTTP_BAD_REQUEST;
 	char *s_url = NULL;
 	char *s_access_token = NULL;
@@ -69,7 +69,7 @@ int oidc_dpop_request(request_rec *r, const oidc_cfg_t *c) {
 	remote_ip = r->connection->remote_ip;
 #endif
 
-	if (!oidc_cfg_dpop_api_enabled_get(c)) {
+	if (!oidc_cfg_dpop_api_enabled_get(cfg)) {
 		oidc_error(r, "DPoP hook called but the DPoP API is not enabled in %s", OIDCDPoPMode);
 		goto end;
 	}
@@ -113,7 +113,7 @@ int oidc_dpop_request(request_rec *r, const oidc_cfg_t *c) {
 		s_method = "GET";
 
 	/* create the DPoP header value */
-	if ((oidc_proto_dpop_create(r, c, s_url, s_method, s_access_token, s_nonce, &s_dpop) == FALSE) ||
+	if ((oidc_proto_dpop_create(r, cfg, s_url, s_method, s_access_token, s_nonce, &s_dpop) == FALSE) ||
 	    (s_dpop == NULL)) {
 		oidc_error(r, "creating the DPoP proof value failed");
 		rc = HTTP_INTERNAL_SERVER_ERROR;

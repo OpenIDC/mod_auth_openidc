@@ -54,7 +54,7 @@
 /* build a single state cookie value with `ts_offset` seconds applied to the
  * timestamp (negative => already expired) — returns the serialized cookie
  * value so the caller can stitch together a Cookie header */
-static char *state_cookie_value(request_rec *r, oidc_cfg_t *c, int ts_offset) {
+static char *state_cookie_value(request_rec *r, oidc_cfg_t *cfg, int ts_offset) {
 	oidc_proto_state_t *ps = oidc_proto_state_new();
 	oidc_proto_state_set_nonce(ps, "n");
 	oidc_proto_state_set_state(ps, "s");
@@ -65,7 +65,7 @@ static char *state_cookie_value(request_rec *r, oidc_cfg_t *c, int ts_offset) {
 	oidc_proto_state_set_timestamp_now(ps);
 	/* override the timestamp the setter just wrote */
 	oidc_json_object_set_new(ps, "t", oidc_json_integer(apr_time_sec(apr_time_now()) + ts_offset));
-	char *cv = oidc_proto_state_to_cookie(r, c, ps);
+	char *cv = oidc_proto_state_to_cookie(r, cfg, ps);
 	oidc_proto_state_destroy(ps);
 	return cv;
 }
@@ -83,21 +83,21 @@ END_TEST
 
 START_TEST(test_state_browser_fingerprint_user_agent) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
 	/* default OIDCStateInputHeaders is "user-agent": the User-Agent header
 	 * (when present) feeds into the SHA1 input alongside the nonce */
 	apr_table_set(r->headers_in, "User-Agent", "TestAgent/1.0");
-	char *fp1 = oidc_state_browser_fingerprint(r, c, "nonce-1");
+	char *fp1 = oidc_state_browser_fingerprint(r, cfg, "nonce-1");
 	ck_assert_ptr_nonnull(fp1);
 
 	apr_table_set(r->headers_in, "User-Agent", "OtherAgent/2.0");
-	char *fp2 = oidc_state_browser_fingerprint(r, c, "nonce-1");
+	char *fp2 = oidc_state_browser_fingerprint(r, cfg, "nonce-1");
 	ck_assert_str_ne(fp1, fp2);
 
 	/* same User-Agent + same nonce must produce the same fingerprint */
 	apr_table_set(r->headers_in, "User-Agent", "TestAgent/1.0");
-	char *fp3 = oidc_state_browser_fingerprint(r, c, "nonce-1");
+	char *fp3 = oidc_state_browser_fingerprint(r, cfg, "nonce-1");
 	ck_assert_str_eq(fp1, fp3);
 
 	apr_table_unset(r->headers_in, "User-Agent");
@@ -106,16 +106,16 @@ END_TEST
 
 START_TEST(test_state_browser_fingerprint_xff) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCStateInputHeaders);
 	ck_assert_ptr_null(oidc_cmd_state_input_headers_set(cmd, NULL, "x-forwarded-for"));
 
 	/* XFF mode: a different X-Forwarded-For value must yield a different
 	 * fingerprint — this exercises the XFF branch in oidc_state_browser_fingerprint */
 	apr_table_set(r->headers_in, "X-Forwarded-For", "10.0.0.1");
-	char *fp1 = oidc_state_browser_fingerprint(r, c, "nonce-xff");
+	char *fp1 = oidc_state_browser_fingerprint(r, cfg, "nonce-xff");
 	apr_table_set(r->headers_in, "X-Forwarded-For", "10.0.0.2");
-	char *fp2 = oidc_state_browser_fingerprint(r, c, "nonce-xff");
+	char *fp2 = oidc_state_browser_fingerprint(r, cfg, "nonce-xff");
 	ck_assert_str_ne(fp1, fp2);
 
 	apr_table_unset(r->headers_in, "X-Forwarded-For");
@@ -124,16 +124,16 @@ END_TEST
 
 START_TEST(test_state_browser_fingerprint_none) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCStateInputHeaders);
 	ck_assert_ptr_null(oidc_cmd_state_input_headers_set(cmd, NULL, "none"));
 
 	/* with NONE the User-Agent must NOT influence the fingerprint; only the
 	 * nonce does */
 	apr_table_set(r->headers_in, "User-Agent", "TestAgent/1.0");
-	char *fp_ua = oidc_state_browser_fingerprint(r, c, "same-nonce");
+	char *fp_ua = oidc_state_browser_fingerprint(r, cfg, "same-nonce");
 	apr_table_set(r->headers_in, "User-Agent", "OtherAgent/2.0");
-	char *fp_other = oidc_state_browser_fingerprint(r, c, "same-nonce");
+	char *fp_other = oidc_state_browser_fingerprint(r, cfg, "same-nonce");
 	ck_assert_str_eq(fp_ua, fp_other);
 
 	apr_table_unset(r->headers_in, "User-Agent");
@@ -142,38 +142,38 @@ END_TEST
 
 START_TEST(test_state_cookies_clean_no_cookie_header) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
 	apr_table_unset(r->headers_in, "Cookie");
-	ck_assert_int_eq(oidc_state_cookies_clean_expired(r, c, NULL, 0), 0);
+	ck_assert_int_eq(oidc_state_cookies_clean_expired(r, cfg, NULL, 0), 0);
 }
 END_TEST
 
 START_TEST(test_state_cookies_clean_skip_current_and_non_state) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
 	/* a non-state cookie and the current state cookie are both ignored:
 	 * non-state cookies because they don't match the state prefix,
 	 * the current one because it matches the currentCookieName argument */
-	char *cv = state_cookie_value(r, c, 0);
+	char *cv = state_cookie_value(r, cfg, 0);
 	char *current_name = oidc_state_cookie_name(r, "current");
 	apr_table_set(r->headers_in, "Cookie", apr_psprintf(r->pool, "foo=bar; %s=%s; baz=zot", current_name, cv));
 
-	ck_assert_int_eq(oidc_state_cookies_clean_expired(r, c, current_name, 0), 0);
+	ck_assert_int_eq(oidc_state_cookies_clean_expired(r, cfg, current_name, 0), 0);
 }
 END_TEST
 
 START_TEST(test_state_cookies_clean_undecodable) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
 	/* a state-prefixed cookie that does not decode as a signed-JWT proto
 	 * state => oidc_proto_state_from_cookie returns NULL and the cookie is
 	 * scheduled for deletion via Set-Cookie */
 	apr_table_set(r->headers_in, "Cookie", "mod_auth_openidc_state_garbage=not-a-jwt");
 
-	ck_assert_int_eq(oidc_state_cookies_clean_expired(r, c, NULL, 0), 0);
+	ck_assert_int_eq(oidc_state_cookies_clean_expired(r, cfg, NULL, 0), 0);
 	/* the function appends a deletion Set-Cookie to err_headers_out */
 	const apr_array_header_t *arr = apr_table_elts(r->err_headers_out);
 	int found = 0;
@@ -189,55 +189,55 @@ END_TEST
 
 START_TEST(test_state_cookies_clean_no_value) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
 	/* a state-prefixed cookie token without a '=' must be rejected and must not scan past the end of
 	 * the token buffer looking for a '=' (out-of-bounds read + NUL write) */
 	apr_table_set(r->headers_in, "Cookie", "mod_auth_openidc_state_novalue");
 
-	ck_assert_int_eq(oidc_state_cookies_clean_expired(r, c, NULL, 0), 0);
+	ck_assert_int_eq(oidc_state_cookies_clean_expired(r, cfg, NULL, 0), 0);
 }
 END_TEST
 
 START_TEST(test_state_cookies_clean_valid_kept) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
 	/* a fresh, decodable, non-expired state cookie is kept and counts as one
 	 * valid outstanding request */
-	char *cv = state_cookie_value(r, c, 0);
+	char *cv = state_cookie_value(r, cfg, 0);
 	apr_table_set(r->headers_in, "Cookie", apr_psprintf(r->pool, "mod_auth_openidc_state_keep=%s", cv));
 
-	ck_assert_int_eq(oidc_state_cookies_clean_expired(r, c, NULL, 0), 1);
+	ck_assert_int_eq(oidc_state_cookies_clean_expired(r, cfg, NULL, 0), 1);
 }
 END_TEST
 
 START_TEST(test_state_cookies_clean_expired_deleted) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
 	/* a decodable state cookie whose timestamp pre-dates the state-timeout
 	 * window is treated as expired => deletion Set-Cookie + not counted */
-	char *cv = state_cookie_value(r, c, -1000);
+	char *cv = state_cookie_value(r, cfg, -1000);
 	apr_table_set(r->headers_in, "Cookie", apr_psprintf(r->pool, "mod_auth_openidc_state_old=%s", cv));
 
-	ck_assert_int_eq(oidc_state_cookies_clean_expired(r, c, NULL, 0), 0);
+	ck_assert_int_eq(oidc_state_cookies_clean_expired(r, cfg, NULL, 0), 0);
 }
 END_TEST
 
 START_TEST(test_state_cookies_clean_delete_oldest) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
 	/* the trim loop is `while (n >= max)` so 4 valid cookies with max=3
 	 * gets trimmed to 2 (delete one to get n=3, n>=max again → delete another) */
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCStateMaxNumberOfCookies);
 	ck_assert_ptr_null(oidc_cmd_max_number_of_state_cookies_set(cmd, NULL, "3", "true"));
 
-	char *cv_oldest = state_cookie_value(r, c, -180);
-	char *cv_mid = state_cookie_value(r, c, -120);
-	char *cv_newer = state_cookie_value(r, c, -60);
-	char *cv_newest = state_cookie_value(r, c, 0);
+	char *cv_oldest = state_cookie_value(r, cfg, -180);
+	char *cv_mid = state_cookie_value(r, cfg, -120);
+	char *cv_newer = state_cookie_value(r, cfg, -60);
+	char *cv_newest = state_cookie_value(r, cfg, 0);
 
 	/* deliberately list the oldest cookie (_a) in the middle so the linked-list
 	 * walk in oidc_state_cookies_delete_oldest has to *update* the running
@@ -250,7 +250,7 @@ START_TEST(test_state_cookies_clean_delete_oldest) {
 				   "mod_auth_openidc_state_c=%s",
 				   cv_newest, cv_oldest, cv_mid, cv_newer));
 
-	int remaining = oidc_state_cookies_clean_expired(r, c, NULL, 1);
+	int remaining = oidc_state_cookies_clean_expired(r, cfg, NULL, 1);
 	ck_assert_int_eq(remaining, 2);
 
 	/* the oldest cookie (_a) must be among the deleted ones */

@@ -218,8 +218,8 @@ check_merge() {
 
 # not merged: svr, the server that a configuration is created for (a merge reads it from "add"), and cache, which
 # has a merge function of its own, checked next
-check_merge oidc_cfg_t cfg.c 'oidc_cfg_server_merge(apr_pool_t' 'c->' svr cache
-check_merge oidc_cfg_cache_t cache.c 'oidc_cfg_cache_merge_server_config(oidc_cfg_t' 'c->cache\.'
+check_merge oidc_cfg_t cfg.c 'oidc_cfg_server_merge(apr_pool_t' 'cfg->' svr cache
+check_merge oidc_cfg_cache_t cache.c 'oidc_cfg_cache_merge_server_config(oidc_cfg_t' 'cfg->cache\.'
 check_merge oidc_provider_t provider.c 'oidc_cfg_provider_merge(apr_pool_t' 'dst->'
 check_merge oidc_oauth_t oauth.c 'oidc_cfg_oauth_merge(apr_pool_t' 'dst->'
 

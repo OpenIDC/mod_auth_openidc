@@ -79,9 +79,9 @@ apr_byte_t oidc_discovery_is_response(const request_rec *r) {
 	       oidc_util_url_has_parameter(r, OIDC_DISC_USER_PARAM);
 }
 
-static const char *oidc_discovery_csrf_cookie_samesite(const request_rec *r, const oidc_cfg_t *c) {
+static const char *oidc_discovery_csrf_cookie_samesite(const request_rec *r, const oidc_cfg_t *cfg) {
 	const char *rv = NULL;
-	switch (oidc_cfg_cookie_same_site_discovery_csrf_get(c)) {
+	switch (oidc_cfg_cookie_same_site_discovery_csrf_get(cfg)) {
 	case OIDC_SAMESITE_COOKIE_STRICT:
 		rv = OIDC_HTTP_COOKIE_SAMESITE_STRICT;
 		break;
@@ -89,7 +89,7 @@ static const char *oidc_discovery_csrf_cookie_samesite(const request_rec *r, con
 		rv = OIDC_HTTP_COOKIE_SAMESITE_LAX;
 		break;
 	case OIDC_SAMESITE_COOKIE_NONE:
-		rv = OIDC_HTTP_COOKIE_SAMESITE_NONE(c, r);
+		rv = OIDC_HTTP_COOKIE_SAMESITE_NONE(cfg, r);
 		break;
 	case OIDC_SAMESITE_COOKIE_DISABLED:
 		break;
@@ -344,7 +344,7 @@ static apr_byte_t oidc_discovery_target_link_uri_match(request_rec *r, const oid
  * client registration allowed), FALSE for 3rd-party initiated SSO or when
  * the CSRF check fails
  */
-static apr_byte_t oidc_discovery_response_csrf_check(request_rec *r, const oidc_cfg_t *c) {
+static apr_byte_t oidc_discovery_response_csrf_check(request_rec *r, const oidc_cfg_t *cfg) {
 
 	const char *csrf_cookie = oidc_http_cookie_get(r, OIDC_CSRF_NAME);
 	char *csrf_query = NULL;
@@ -354,7 +354,7 @@ static apr_byte_t oidc_discovery_response_csrf_check(request_rec *r, const oidc_
 		return FALSE;
 
 	/* clean CSRF cookie */
-	oidc_http_cookie_set(r, OIDC_CSRF_NAME, "", 0, OIDC_HTTP_COOKIE_SAMESITE_NONE(c, r));
+	oidc_http_cookie_set(r, OIDC_CSRF_NAME, "", 0, OIDC_HTTP_COOKIE_SAMESITE_NONE(cfg, r));
 
 	/* compare CSRF cookie value with query parameter value */
 	oidc_util_url_parameter_get(r, OIDC_CSRF_NAME, &csrf_query);
@@ -370,14 +370,14 @@ static apr_byte_t oidc_discovery_response_csrf_check(request_rec *r, const oidc_
  * apply the default and validate the target_link_uri; on failure sets
  * *rv to the HTTP status the caller should return
  */
-static apr_byte_t oidc_discovery_response_target_link_uri_validate(request_rec *r, const oidc_cfg_t *c,
+static apr_byte_t oidc_discovery_response_target_link_uri_validate(request_rec *r, const oidc_cfg_t *cfg,
 								   char **target_link_uri, int *rv) {
 
 	char *error_str = NULL;
 	char *error_description = NULL;
 
 	if (*target_link_uri == NULL) {
-		if (oidc_cfg_default_sso_url_get(c) == NULL) {
+		if (oidc_cfg_default_sso_url_get(cfg) == NULL) {
 			*rv = oidc_util_html_send_error(r, "Invalid Request",
 							"SSO to this module without specifying a \"target_link_uri\" "
 							"parameter is not possible because " OIDCDefaultURL
@@ -385,11 +385,11 @@ static apr_byte_t oidc_discovery_response_target_link_uri_validate(request_rec *
 							HTTP_INTERNAL_SERVER_ERROR);
 			return FALSE;
 		}
-		*target_link_uri = apr_pstrdup(r->pool, oidc_util_url_abs(r, c, oidc_cfg_default_sso_url_get(c)));
+		*target_link_uri = apr_pstrdup(r->pool, oidc_util_url_abs(r, cfg, oidc_cfg_default_sso_url_get(cfg)));
 	}
 
 	/* do open redirect prevention, step 1 */
-	if (oidc_discovery_target_link_uri_match(r, c, *target_link_uri) == FALSE) {
+	if (oidc_discovery_target_link_uri_match(r, cfg, *target_link_uri) == FALSE) {
 		*rv = oidc_util_html_send_error(r, "Invalid Request",
 						"\"target_link_uri\" parameter does not match configuration settings, "
 						"aborting to prevent an open redirect.",
@@ -398,7 +398,7 @@ static apr_byte_t oidc_discovery_response_target_link_uri_validate(request_rec *
 	}
 
 	/* do input validation on the target_link_uri parameter value, step 2 */
-	if (oidc_redirect_url_validate(r, c, *target_link_uri, OIDC_REDIRECT_URL_SAME_HOST, &error_str,
+	if (oidc_redirect_url_validate(r, cfg, *target_link_uri, OIDC_REDIRECT_URL_SAME_HOST, &error_str,
 				       &error_description) == FALSE) {
 		*rv = oidc_util_html_send_error(r, error_str, error_description, HTTP_UNAUTHORIZED);
 		return FALSE;
@@ -411,17 +411,17 @@ static apr_byte_t oidc_discovery_response_target_link_uri_validate(request_rec *
  * handle a static (single-OP) configuration: optionally validate that the
  * supplied issuer matches the configured one, then trigger authentication
  */
-static int oidc_discovery_response_static(request_rec *r, oidc_cfg_t *c, const char *issuer,
+static int oidc_discovery_response_static(request_rec *r, oidc_cfg_t *cfg, const char *issuer,
 					  const char *target_link_uri, const char *login_hint,
 					  const char *auth_request_params, const char *path_scopes) {
 
 	oidc_provider_t *provider = NULL;
-	if ((oidc_provider_static_config(r, c, &provider) == TRUE) && (issuer != NULL) &&
+	if ((oidc_provider_static_config(r, cfg, &provider) == TRUE) && (issuer != NULL) &&
 	    (_oidc_strcmp(oidc_cfg_provider_issuer_get(provider), issuer) != 0)) {
 		return oidc_util_html_send_error(
 		    r, "Invalid Request",
 		    apr_psprintf(r->pool, "The \"iss\" value must match the configured providers' one (%s != %s).",
-				 issuer, oidc_cfg_provider_issuer_get(oidc_cfg_provider_get(c))),
+				 issuer, oidc_cfg_provider_issuer_get(oidc_cfg_provider_get(cfg))),
 		    HTTP_INTERNAL_SERVER_ERROR);
 	}
 
@@ -431,7 +431,7 @@ static int oidc_discovery_response_static(request_rec *r, oidc_cfg_t *c, const c
 	    .auth_request_params = auth_request_params,
 	    .path_scope = path_scopes,
 	};
-	return oidc_request_authenticate_user(r, c, &authn);
+	return oidc_request_authenticate_user(r, cfg, &authn);
 }
 
 /*
@@ -439,8 +439,8 @@ static int oidc_discovery_response_static(request_rec *r, oidc_cfg_t *c, const c
  * this bounds the set of hosts that a client-driven Discovery request (webfinger/URL-based,
  * account-based, or direct issuer selection) can cause the server to make outbound requests to
  */
-static apr_byte_t oidc_discovery_issuer_allowed(request_rec *r, const oidc_cfg_t *c, const char *issuer) {
-	apr_hash_t *allowed = oidc_cfg_discover_issuers_allowed_get(c);
+static apr_byte_t oidc_discovery_issuer_allowed(request_rec *r, const oidc_cfg_t *cfg, const char *issuer) {
+	apr_hash_t *allowed = oidc_cfg_discover_issuers_allowed_get(cfg);
 	const char *pattern = NULL;
 	char *error_str = NULL;
 
@@ -461,7 +461,7 @@ static apr_byte_t oidc_discovery_issuer_allowed(request_rec *r, const oidc_cfg_t
  * resolve the issuer for user-identifier or account-name based discovery;
  * on failure sets *rv to the HTTP status the caller should return
  */
-static apr_byte_t oidc_discovery_response_resolve_issuer(request_rec *r, oidc_cfg_t *c, char *user, char **issuer,
+static apr_byte_t oidc_discovery_response_resolve_issuer(request_rec *r, oidc_cfg_t *cfg, char *user, char **issuer,
 							 char **login_hint, int *rv) {
 
 	if (user != NULL) {
@@ -477,7 +477,7 @@ static apr_byte_t oidc_discovery_response_resolve_issuer(request_rec *r, oidc_cf
 		 * (rather than only against the issuer it resolves to): otherwise a disallowed host
 		 * could still be probed with an outbound request even though the response would
 		 * ultimately be rejected */
-		if (oidc_discovery_issuer_allowed(r, c, user) == FALSE) {
+		if (oidc_discovery_issuer_allowed(r, cfg, user) == FALSE) {
 			*rv = oidc_util_html_send_error(
 			    r, "Invalid Request",
 			    "The provided user identifier is not in the list of allowed issuers; contact the "
@@ -487,7 +487,7 @@ static apr_byte_t oidc_discovery_response_resolve_issuer(request_rec *r, oidc_cf
 		}
 
 		/* got a user identifier as input, perform OP discovery with that */
-		if (oidc_proto_discovery_url_based(r, c, user, issuer) == FALSE) {
+		if (oidc_proto_discovery_url_based(r, cfg, user, issuer) == FALSE) {
 			*rv = oidc_util_html_send_error(r, "Invalid Request",
 							"Could not resolve the provided user identifier to an OpenID "
 							"Connect provider; check your syntax.",
@@ -507,7 +507,7 @@ static apr_byte_t oidc_discovery_response_resolve_issuer(request_rec *r, oidc_cf
 		 * would otherwise probe, before the outbound HTTP call is made */
 		const char *domain = strrchr(*issuer, '@');
 		const char *domain_issuer = apr_psprintf(r->pool, "https://%s", domain ? domain + 1 : *issuer);
-		if (oidc_discovery_issuer_allowed(r, c, domain_issuer) == FALSE) {
+		if (oidc_discovery_issuer_allowed(r, cfg, domain_issuer) == FALSE) {
 			*rv = oidc_util_html_send_error(
 			    r, "Invalid Request",
 			    "The provided account name is not in the list of allowed issuers; contact the "
@@ -517,7 +517,7 @@ static apr_byte_t oidc_discovery_response_resolve_issuer(request_rec *r, oidc_cf
 		}
 
 		/* got an account name as input, perform OP discovery with that */
-		if (oidc_proto_discovery_account_based(r, c, *issuer, issuer) == FALSE) {
+		if (oidc_proto_discovery_account_based(r, cfg, *issuer, issuer) == FALSE) {
 			*rv = oidc_util_html_send_error(r, "Invalid Request",
 							"Could not resolve the provided account name to an OpenID "
 							"Connect provider; check your syntax.",
@@ -533,7 +533,7 @@ static apr_byte_t oidc_discovery_response_resolve_issuer(request_rec *r, oidc_cf
  * post-discovery: handle the test-config / test-jwks-uri short-circuits or
  * trigger authentication with the resolved provider
  */
-static int oidc_discovery_response_authenticate(request_rec *r, oidc_cfg_t *c, char *issuer,
+static int oidc_discovery_response_authenticate(request_rec *r, oidc_cfg_t *cfg, char *issuer,
 						const char *target_link_uri, const char *login_hint,
 						const char *auth_request_params, const char *path_scopes,
 						apr_byte_t allow_dyn_reg) {
@@ -543,7 +543,7 @@ static int oidc_discovery_response_authenticate(request_rec *r, oidc_cfg_t *c, c
 	if ((n > 0) && (issuer[n - 1] == '/'))
 		issuer[n - 1] = '\0';
 
-	if (oidc_discovery_issuer_allowed(r, c, issuer) == FALSE)
+	if (oidc_discovery_issuer_allowed(r, cfg, issuer) == FALSE)
 		return oidc_util_html_send_error(
 		    r, "Invalid Request",
 		    "The selected OpenID Connect provider issuer is not in the list of allowed issuers; "
@@ -552,7 +552,7 @@ static int oidc_discovery_response_authenticate(request_rec *r, oidc_cfg_t *c, c
 
 	if (oidc_util_url_has_parameter(r, "test-config")) {
 		oidc_json_t *j_provider = NULL;
-		oidc_metadata_provider_get(r, c, issuer, &j_provider, allow_dyn_reg);
+		oidc_metadata_provider_get(r, cfg, issuer, &j_provider, allow_dyn_reg);
 		if (j_provider)
 			oidc_json_decref(j_provider);
 		return OK;
@@ -560,7 +560,7 @@ static int oidc_discovery_response_authenticate(request_rec *r, oidc_cfg_t *c, c
 
 	/* try and get metadata from the metadata directories for the selected OP */
 	oidc_provider_t *provider = NULL;
-	if ((oidc_metadata_get(r, c, issuer, &provider, allow_dyn_reg) == FALSE) || (provider == NULL))
+	if ((oidc_metadata_get(r, cfg, issuer, &provider, allow_dyn_reg) == FALSE) || (provider == NULL))
 		return oidc_util_html_send_error(
 		    r, "Invalid Request",
 		    "Could not find valid provider metadata for the selected OpenID Connect "
@@ -570,7 +570,7 @@ static int oidc_discovery_response_authenticate(request_rec *r, oidc_cfg_t *c, c
 	if (oidc_util_url_has_parameter(r, "test-jwks-uri")) {
 		oidc_json_t *j_jwks = NULL;
 		apr_byte_t force_refresh = TRUE;
-		oidc_metadata_jwks_get(r, c, oidc_cfg_provider_jwks_uri_get(provider),
+		oidc_metadata_jwks_get(r, cfg, oidc_cfg_provider_jwks_uri_get(provider),
 				       oidc_cfg_provider_ssl_validate_server_get(provider), &j_jwks, &force_refresh);
 		oidc_json_decref(j_jwks);
 		return OK;
@@ -584,7 +584,7 @@ static int oidc_discovery_response_authenticate(request_rec *r, oidc_cfg_t *c, c
 	    .auth_request_params = auth_request_params,
 	    .path_scope = path_scopes,
 	};
-	return oidc_request_authenticate_user(r, c, &authn);
+	return oidc_request_authenticate_user(r, cfg, &authn);
 }
 
 /*
@@ -606,7 +606,7 @@ static char *oidc_discovery_response_input_trim(char *value) {
 /*
  * handle a response from an IDP discovery page and/or handle 3rd-party initiated SSO
  */
-int oidc_discovery_response(request_rec *r, oidc_cfg_t *c) {
+int oidc_discovery_response(request_rec *r, oidc_cfg_t *cfg) {
 
 	char *issuer = NULL;
 	char *target_link_uri = NULL;
@@ -624,7 +624,7 @@ int oidc_discovery_response(request_rec *r, oidc_cfg_t *c) {
 	oidc_util_url_parameter_get(r, OIDC_DISC_AR_PARAM, &auth_request_params);
 
 	/* do CSRF protection if not 3rd party initiated SSO */
-	apr_byte_t csrf_valid = oidc_discovery_response_csrf_check(r, c);
+	apr_byte_t csrf_valid = oidc_discovery_response_csrf_check(r, cfg);
 
 	/* Only a CSRF-validated Discovery response may control scopes, authorization parameters or the method
 	 * of the original request, which oidc_request_original_method reads from this request state. */
@@ -647,18 +647,18 @@ int oidc_discovery_response(request_rec *r, oidc_cfg_t *c) {
 	oidc_debug(r, "issuer=\"%s\", target_link_uri=\"%s\", login_hint=\"%s\", user=\"%s\"", issuer, target_link_uri,
 		   login_hint, user);
 
-	if (oidc_discovery_response_target_link_uri_validate(r, c, &target_link_uri, &rv) == FALSE)
+	if (oidc_discovery_response_target_link_uri_validate(r, cfg, &target_link_uri, &rv) == FALSE)
 		return rv;
 
 	/* see if this is a static setup */
-	if (oidc_cfg_metadata_dir_get(c) == NULL)
-		return oidc_discovery_response_static(r, c, issuer, target_link_uri, login_hint, auth_request_params,
+	if (oidc_cfg_metadata_dir_get(cfg) == NULL)
+		return oidc_discovery_response_static(r, cfg, issuer, target_link_uri, login_hint, auth_request_params,
 						      path_scopes);
 
 	/* find out if the user entered an account name or selected an OP manually */
-	if (oidc_discovery_response_resolve_issuer(r, c, user, &issuer, &login_hint, &rv) == FALSE)
+	if (oidc_discovery_response_resolve_issuer(r, cfg, user, &issuer, &login_hint, &rv) == FALSE)
 		return rv;
 
-	return oidc_discovery_response_authenticate(r, c, issuer, target_link_uri, login_hint, auth_request_params,
+	return oidc_discovery_response_authenticate(r, cfg, issuer, target_link_uri, login_hint, auth_request_params,
 						    path_scopes, csrf_valid);
 }

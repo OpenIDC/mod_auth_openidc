@@ -111,13 +111,13 @@ END_TEST
  * re-sets the method resets the algorithm rather than inheriting the base server's algorithm */
 START_TEST(test_cfg_provider_merge_endpoint_auth_pair) {
 	apr_pool_t *pool = oidc_test_pool_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
 	oidc_provider_t *base = oidc_cfg_provider_create(pool);
-	ck_assert_ptr_null((void *)oidc_cfg_provider_token_endpoint_auth_set(pool, c, base, "private_key_jwt:PS512"));
+	ck_assert_ptr_null((void *)oidc_cfg_provider_token_endpoint_auth_set(pool, cfg, base, "private_key_jwt:PS512"));
 
 	oidc_provider_t *add = oidc_cfg_provider_create(pool);
-	ck_assert_ptr_null((void *)oidc_cfg_provider_token_endpoint_auth_set(pool, c, add, "private_key_jwt"));
+	ck_assert_ptr_null((void *)oidc_cfg_provider_token_endpoint_auth_set(pool, cfg, add, "private_key_jwt"));
 
 	oidc_provider_t *dst = oidc_cfg_provider_create(pool);
 	oidc_cfg_provider_merge(pool, dst, base, add);
@@ -1957,12 +1957,12 @@ static void test_cfg_merge_check_dir(const oidc_dir_cfg_t *m, const oidc_dir_cfg
 }
 
 static oidc_cfg_t *test_cfg_merge_server_filled(apr_pool_t *pool, server_rec *s, int v) {
-	oidc_cfg_t *c = oidc_cfg_server_create(pool, s);
-	test_cfg_merge_fill_server(pool, c, v);
-	test_cfg_merge_fill_cache(pool, &c->cache, v);
-	test_cfg_merge_fill_provider(pool, c->provider, v);
-	test_cfg_merge_fill_oauth(pool, c->oauth, v);
-	return c;
+	oidc_cfg_t *cfg = oidc_cfg_server_create(pool, s);
+	test_cfg_merge_fill_server(pool, cfg, v);
+	test_cfg_merge_fill_cache(pool, &cfg->cache, v);
+	test_cfg_merge_fill_provider(pool, cfg->provider, v);
+	test_cfg_merge_fill_oauth(pool, cfg->oauth, v);
+	return cfg;
 }
 
 static void test_cfg_merge_check_server_all(const oidc_cfg_t *m, const oidc_cfg_t *w, const char *side) {
@@ -2221,26 +2221,26 @@ START_TEST(test_cmd_dir_preserve_post) {
 }
 END_TEST
 
-START_TEST(test_cmd_dir_unautz_action) {
+START_TEST(test_cmd_dir_unauthz_action) {
 	request_rec *r = oidc_test_request_get();
 	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCUnAutzAction);
 
-	ck_assert_ptr_null(oidc_cmd_dir_unautz_action_set(cmd, dir_cfg, "403", NULL));
-	ck_assert_int_eq(oidc_cfg_dir_unautz_action_get(r), OIDC_UNAUTZ_RETURN403);
-	ck_assert_ptr_null(oidc_cmd_dir_unautz_action_set(cmd, dir_cfg, "401", NULL));
-	ck_assert_int_eq(oidc_cfg_dir_unautz_action_get(r), OIDC_UNAUTZ_RETURN401);
-	ck_assert_ptr_null(oidc_cmd_dir_unautz_action_set(cmd, dir_cfg, "auth", NULL));
-	ck_assert_int_eq(oidc_cfg_dir_unautz_action_get(r), OIDC_UNAUTZ_AUTHENTICATE);
+	ck_assert_ptr_null(oidc_cmd_dir_unauthz_action_set(cmd, dir_cfg, "403", NULL));
+	ck_assert_int_eq(oidc_cfg_dir_unauthz_action_get(r), OIDC_UNAUTHZ_RETURN403);
+	ck_assert_ptr_null(oidc_cmd_dir_unauthz_action_set(cmd, dir_cfg, "401", NULL));
+	ck_assert_int_eq(oidc_cfg_dir_unauthz_action_get(r), OIDC_UNAUTHZ_RETURN401);
+	ck_assert_ptr_null(oidc_cmd_dir_unauthz_action_set(cmd, dir_cfg, "auth", NULL));
+	ck_assert_int_eq(oidc_cfg_dir_unauthz_action_get(r), OIDC_UNAUTHZ_AUTHENTICATE);
 
 	/* 302 requires the 2nd URL argument */
-	ck_assert_ptr_nonnull(oidc_cmd_dir_unautz_action_set(cmd, dir_cfg, "302", NULL));
-	ck_assert_ptr_null(oidc_cmd_dir_unautz_action_set(cmd, dir_cfg, "302", "https://app.example.com/unauthz"));
-	ck_assert_int_eq(oidc_cfg_dir_unautz_action_get(r), OIDC_UNAUTZ_RETURN302);
+	ck_assert_ptr_nonnull(oidc_cmd_dir_unauthz_action_set(cmd, dir_cfg, "302", NULL));
+	ck_assert_ptr_null(oidc_cmd_dir_unauthz_action_set(cmd, dir_cfg, "302", "https://app.example.com/unauthz"));
+	ck_assert_int_eq(oidc_cfg_dir_unauthz_action_get(r), OIDC_UNAUTHZ_RETURN302);
 	ck_assert_str_eq(oidc_cfg_dir_unauthz_arg_get(r), "https://app.example.com/unauthz");
 
 	/* unknown action rejected */
-	ck_assert_ptr_nonnull(oidc_cmd_dir_unautz_action_set(cmd, dir_cfg, "503", NULL));
+	ck_assert_ptr_nonnull(oidc_cmd_dir_unauthz_action_set(cmd, dir_cfg, "503", NULL));
 }
 END_TEST
 
@@ -3047,7 +3047,7 @@ int main(void) {
 	tcase_add_test(dir, test_cmd_dir_accept_oauth_token_in);
 	tcase_add_test(dir, test_cmd_dir_strip_pass_cookies);
 	tcase_add_test(dir, test_cmd_dir_preserve_post);
-	tcase_add_test(dir, test_cmd_dir_unautz_action);
+	tcase_add_test(dir, test_cmd_dir_unauthz_action);
 	tcase_add_test(dir, test_cmd_dir_path_auth_request_params_and_scope);
 	tcase_add_test(dir, test_cmd_dir_refresh_access_token_before_expiry);
 	tcase_add_test(dir, test_cmd_dir_refresh_access_token_interval);

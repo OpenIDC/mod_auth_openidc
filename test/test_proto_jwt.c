@@ -242,7 +242,7 @@ START_TEST(test_proto_jwt_verify_no_kid_retry_needs_jwks_uri) {
 	ck_assert_jwt_parses(r->pool, s, jwt, NULL, err);
 	ck_assert_ptr_null(jwt->header.kid);
 	ck_assert_int_eq(
-	    oidc_proto_jwt_verify(r, c, jwt, &jwks_uri, 1, oidc_util_key_symmetric_merge(r->pool, NULL, jwk), NULL),
+	    oidc_proto_jwt_verify(r, cfg, jwt, &jwks_uri, 1, oidc_util_key_symmetric_merge(r->pool, NULL, jwk), NULL),
 	    FALSE);
 	oidc_jose_jwt_destroy(jwt);
 	oidc_jose_jwk_destroy(jwk);
@@ -253,7 +253,7 @@ START_TEST(test_proto_jwt_verify_no_kid_retry_needs_jwks_uri) {
 			 TRUE);
 	ck_assert_jwt_parses(r->pool, s, jwt, NULL, err);
 	ck_assert_int_eq(
-	    oidc_proto_jwt_verify(r, c, jwt, &jwks_uri, 1, oidc_util_key_symmetric_merge(r->pool, NULL, jwk), NULL),
+	    oidc_proto_jwt_verify(r, cfg, jwt, &jwks_uri, 1, oidc_util_key_symmetric_merge(r->pool, NULL, jwk), NULL),
 	    FALSE);
 	oidc_jose_jwt_destroy(jwt);
 	oidc_jose_jwk_destroy(jwk);
@@ -267,7 +267,7 @@ START_TEST(test_proto_jwt_verify_no_kid_retry_needs_jwks_uri) {
 		char *response = NULL;
 		long status = 0;
 		oidc_http_options_t opts = {.timeout = &to,
-					    .proxy = oidc_cfg_outgoing_proxy_get(c),
+					    .proxy = oidc_cfg_outgoing_proxy_get(cfg),
 					    .ssl_validate_server = FALSE,
 					    .response_code = &status};
 		oidc_http_get(r, apr_pstrcat(r->pool, url, "/not-the-verifier", NULL), NULL, &opts, &response);
@@ -288,18 +288,18 @@ START_TEST(test_proto_jwt_verify_paths) {
 	/* an explicitly configured algorithm must match the JWT header algorithm */
 	jwt = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
 	jwt->header.alg = apr_pstrdup(r->pool, "HS256");
-	ck_assert_int_eq(oidc_proto_jwt_verify(r, c, jwt, &jwks_uri, 1, NULL, "RS256"), FALSE);
+	ck_assert_int_eq(oidc_proto_jwt_verify(r, cfg, jwt, &jwks_uri, 1, NULL, "RS256"), FALSE);
 
 	/* without a configured algorithm an unset/none JWT algorithm is refused outright */
 	jwt->header.alg = NULL;
-	ck_assert_int_eq(oidc_proto_jwt_verify(r, c, jwt, &jwks_uri, 1, NULL, NULL), FALSE);
+	ck_assert_int_eq(oidc_proto_jwt_verify(r, cfg, jwt, &jwks_uri, 1, NULL, NULL), FALSE);
 	oidc_jose_jwt_destroy(jwt);
 
 	/* a JWKs URI that cannot be retrieved fails the verification of an asymmetric signature */
 	jwt = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
 	jwt->header.alg = apr_pstrdup(r->pool, "RS256");
 	jwks_uri.uri = "http://127.0.0.1:1/jwks";
-	ck_assert_int_eq(oidc_proto_jwt_verify(r, c, jwt, &jwks_uri, 1, NULL, NULL), FALSE);
+	ck_assert_int_eq(oidc_proto_jwt_verify(r, cfg, jwt, &jwks_uri, 1, NULL, NULL), FALSE);
 	oidc_jose_jwt_destroy(jwt);
 
 	/* verify a real HS256 signature against the merged symmetric key, without any JWKs URI
@@ -311,19 +311,19 @@ START_TEST(test_proto_jwt_verify_paths) {
 	ck_assert_jwt_parses(r->pool, s, jwt, NULL, err);
 	_oidc_memset(&jwks_uri, 0, sizeof(jwks_uri));
 	ck_assert_int_eq(
-	    oidc_proto_jwt_verify(r, c, jwt, &jwks_uri, 1, oidc_util_key_symmetric_merge(r->pool, NULL, jwk), NULL),
+	    oidc_proto_jwt_verify(r, cfg, jwt, &jwks_uri, 1, oidc_util_key_symmetric_merge(r->pool, NULL, jwk), NULL),
 	    TRUE);
 	jwks_uri.uri = "https://idp.example.com/jwks";
 	ck_assert_int_eq(
-	    oidc_proto_jwt_verify(r, c, jwt, &jwks_uri, 1, oidc_util_key_symmetric_merge(r->pool, NULL, jwk), NULL),
+	    oidc_proto_jwt_verify(r, cfg, jwt, &jwks_uri, 1, oidc_util_key_symmetric_merge(r->pool, NULL, jwk), NULL),
 	    TRUE);
 	/* ... and with that algorithm configured, but not with another one, although the key would verify it */
-	ck_assert_int_eq(
-	    oidc_proto_jwt_verify(r, c, jwt, &jwks_uri, 1, oidc_util_key_symmetric_merge(r->pool, NULL, jwk), "HS256"),
-	    TRUE);
-	ck_assert_int_eq(
-	    oidc_proto_jwt_verify(r, c, jwt, &jwks_uri, 1, oidc_util_key_symmetric_merge(r->pool, NULL, jwk), "RS256"),
-	    FALSE);
+	ck_assert_int_eq(oidc_proto_jwt_verify(r, cfg, jwt, &jwks_uri, 1,
+					       oidc_util_key_symmetric_merge(r->pool, NULL, jwk), "HS256"),
+			 TRUE);
+	ck_assert_int_eq(oidc_proto_jwt_verify(r, cfg, jwt, &jwks_uri, 1,
+					       oidc_util_key_symmetric_merge(r->pool, NULL, jwk), "RS256"),
+			 FALSE);
 	oidc_jose_jwt_destroy(jwt);
 	oidc_jose_jwk_destroy(jwk);
 
@@ -477,7 +477,7 @@ START_TEST(test_proto_jwt_verify_no_kid_rollover_refresh) {
 	jwks_uri.refresh_interval = 3600;
 
 	oidc_jwt_t *jwt = e2e_rs256_jwt_without_kid(r);
-	ck_assert_int_eq(oidc_proto_jwt_verify(r, c, jwt, &jwks_uri, 0, NULL, NULL), TRUE);
+	ck_assert_int_eq(oidc_proto_jwt_verify(r, cfg, jwt, &jwks_uri, 0, NULL, NULL), TRUE);
 	ck_assert_int_eq(oidc_test_http_server_request_count(srv), 2);
 
 	oidc_test_http_server_stop(srv);
@@ -502,7 +502,7 @@ START_TEST(test_proto_jwt_verify_no_kid_refresh_fails) {
 	jwks_uri.refresh_interval = 3600;
 
 	oidc_jwt_t *jwt = e2e_rs256_jwt_without_kid(r);
-	ck_assert_int_eq(oidc_proto_jwt_verify(r, c, jwt, &jwks_uri, 0, NULL, NULL), FALSE);
+	ck_assert_int_eq(oidc_proto_jwt_verify(r, cfg, jwt, &jwks_uri, 0, NULL, NULL), FALSE);
 	ck_assert_int_eq(oidc_test_http_server_request_count(srv), 2);
 
 	oidc_test_http_server_stop(srv);
@@ -522,7 +522,7 @@ START_TEST(test_proto_jwt_verify_static_keys_without_jwks_uri) {
 	oidc_jwks_uri_t jwks_uri = {0};
 
 	oidc_jwt_t *jwt = e2e_rs256_jwt_without_kid(r);
-	ck_assert_int_eq(oidc_proto_jwt_verify(r, c, jwt, &jwks_uri, 0, static_keys, NULL), TRUE);
+	ck_assert_int_eq(oidc_proto_jwt_verify(r, cfg, jwt, &jwks_uri, 0, static_keys, NULL), TRUE);
 
 	oidc_jose_jwt_destroy(jwt);
 	oidc_jose_jwk_destroy(jwk);

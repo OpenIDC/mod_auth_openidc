@@ -45,14 +45,14 @@ START_TEST(test_handle_mod_provider_static_config_no_metadata_url) {
 	/* default fixture has no metadata_dir and no provider_metadata_url => the
 	 * early-return branch hands back the configured provider as-is */
 	oidc_provider_t *provider = NULL;
-	ck_assert_int_eq(oidc_provider_static_config(r, c, &provider), TRUE);
+	ck_assert_int_eq(oidc_provider_static_config(r, cfg, &provider), TRUE);
 	ck_assert_ptr_nonnull(provider);
-	ck_assert_ptr_eq(provider, oidc_cfg_provider_get(c));
+	ck_assert_ptr_eq(provider, oidc_cfg_provider_get(cfg));
 }
 END_TEST
 
 START_TEST(test_handle_mod_provider_static_config_metadata_url_cached) {
-	oidc_provider_t *cfg_provider = oidc_cfg_provider_get(c);
+	oidc_provider_t *cfg_provider = oidc_cfg_provider_get(cfg);
 
 	/* configure a metadata URL (no metadata dir) and pre-seed the provider cache,
 	 * so static config takes the cache-hit branch (validate-decode, no HTTP fetch) */
@@ -62,7 +62,7 @@ START_TEST(test_handle_mod_provider_static_config_metadata_url_cached) {
 				apr_time_now() + apr_time_from_sec(300));
 
 	oidc_provider_t *provider = NULL;
-	ck_assert_int_eq(oidc_provider_static_config(r, c, &provider), TRUE);
+	ck_assert_int_eq(oidc_provider_static_config(r, cfg, &provider), TRUE);
 	ck_assert_ptr_nonnull(provider);
 	/* a metadata-derived provider is a fresh copy, not the configured struct */
 	ck_assert_ptr_ne(provider, cfg_provider);
@@ -70,7 +70,7 @@ START_TEST(test_handle_mod_provider_static_config_metadata_url_cached) {
 END_TEST
 
 START_TEST(test_handle_mod_provider_static_config_metadata_url_fetch) {
-	oidc_provider_t *cfg_provider = oidc_cfg_provider_get(c);
+	oidc_provider_t *cfg_provider = oidc_cfg_provider_get(cfg);
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, cfg_provider, 0);
 
 	/* serve the metadata from the loopback server and point the provider at it;
@@ -82,7 +82,7 @@ START_TEST(test_handle_mod_provider_static_config_metadata_url_fetch) {
 	oidc_cfg_provider_metadata_url_set(r->pool, cfg_provider, oidc_test_http_server_url(srv, r->pool));
 
 	oidc_provider_t *provider = NULL;
-	ck_assert_int_eq(oidc_provider_static_config(r, c, &provider), TRUE);
+	ck_assert_int_eq(oidc_provider_static_config(r, cfg, &provider), TRUE);
 	ck_assert_ptr_nonnull(provider);
 	ck_assert_ptr_ne(provider, cfg_provider);
 
@@ -94,7 +94,7 @@ START_TEST(test_handle_mod_provider_static_config_metadata_url_fetch) {
 END_TEST
 
 START_TEST(test_handle_mod_provider_static_config_metadata_url_fetch_fails) {
-	oidc_provider_t *cfg_provider = oidc_cfg_provider_get(c);
+	oidc_provider_t *cfg_provider = oidc_cfg_provider_get(cfg);
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, cfg_provider, 0);
 
 	/* point the provider at a port with nothing listening: the metadata fetch
@@ -105,7 +105,7 @@ START_TEST(test_handle_mod_provider_static_config_metadata_url_fetch_fails) {
 					   apr_psprintf(r->pool, "http://127.0.0.1:%d/metadata", port));
 
 	oidc_provider_t *provider = NULL;
-	ck_assert_int_eq(oidc_provider_static_config(r, c, &provider), FALSE);
+	ck_assert_int_eq(oidc_provider_static_config(r, cfg, &provider), FALSE);
 }
 END_TEST
 
@@ -115,7 +115,7 @@ START_TEST(test_handle_mod_get_provider_from_session_no_issuer) {
 
 	/* an empty session has no issuer => returns FALSE */
 	oidc_provider_t *provider = NULL;
-	ck_assert_int_eq(oidc_provider_from_session(r, c, session, &provider), FALSE);
+	ck_assert_int_eq(oidc_provider_from_session(r, cfg, session, &provider), FALSE);
 	ck_assert_ptr_null(provider);
 
 	oidc_session_free(r, session);
@@ -125,10 +125,10 @@ END_TEST
 START_TEST(test_handle_mod_get_provider_from_session_with_issuer) {
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
-	oidc_session_set_issuer(r, session, oidc_cfg_provider_issuer_get(oidc_cfg_provider_get(c)));
+	oidc_session_set_issuer(r, session, oidc_cfg_provider_issuer_get(oidc_cfg_provider_get(cfg)));
 
 	oidc_provider_t *provider = NULL;
-	ck_assert_int_eq(oidc_provider_from_session(r, c, session, &provider), TRUE);
+	ck_assert_int_eq(oidc_provider_from_session(r, cfg, session, &provider), TRUE);
 	ck_assert_ptr_nonnull(provider);
 
 	oidc_session_free(r, session);
@@ -145,10 +145,10 @@ START_TEST(test_handle_mod_static_provider_metadata_url_negatives) {
 	    .status_code = 200, .content_type = "application/json", .body = "{\"unrelated\":true}"};
 	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
 	ck_assert_ptr_nonnull(srv);
-	ck_assert_ptr_null(oidc_cfg_provider_metadata_url_set(r->pool, oidc_cfg_provider_get(c),
+	ck_assert_ptr_null(oidc_cfg_provider_metadata_url_set(r->pool, oidc_cfg_provider_get(cfg),
 							      oidc_test_http_server_url(srv, r->pool)));
-	oidc_cfg_provider_ssl_validate_server_set(r->pool, oidc_cfg_provider_get(c), 0);
-	ck_assert_int_eq(oidc_provider_static_config(r, c, &provider), FALSE);
+	oidc_cfg_provider_ssl_validate_server_set(r->pool, oidc_cfg_provider_get(cfg), 0);
+	ck_assert_int_eq(oidc_provider_static_config(r, cfg, &provider), FALSE);
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
 }
@@ -159,10 +159,10 @@ START_TEST(test_handle_mod_get_provider_from_session_unknown_issuer) {
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
 
-	c->metadata_dir = apr_pstrdup(r->pool, "/no-such-metadata-dir");
+	cfg->metadata_dir = apr_pstrdup(r->pool, "/no-such-metadata-dir");
 	oidc_session_set_issuer(r, session, "https://unknown.example.org");
 	oidc_provider_t *provider = NULL;
-	ck_assert_int_eq(oidc_provider_from_session(r, c, session, &provider), FALSE);
+	ck_assert_int_eq(oidc_provider_from_session(r, cfg, session, &provider), FALSE);
 
 	oidc_session_free(r, session);
 }

@@ -147,7 +147,7 @@ START_TEST(test_handle_check_user_id_existing_session) {
 	session->uuid = apr_pstrdup(r->pool, uuid);
 	session->remote_user = apr_pstrdup(r->pool, "alice@idp.example.com");
 	session->expiry = apr_time_now() + apr_time_from_sec(3600);
-	oidc_session_set_issuer(r, session, oidc_cfg_provider_issuer_get(oidc_cfg_provider_get(c)));
+	oidc_session_set_issuer(r, session, oidc_cfg_provider_issuer_get(oidc_cfg_provider_get(cfg)));
 	oidc_session_set_session_expires(r, session, apr_time_now() + apr_time_from_sec(3600));
 	oidc_session_set_cookie_domain(r, session, "www.example.com");
 	ck_assert_int_eq(oidc_session_save(r, session, OIDC_SESSION_SAVE_NEW), TRUE);
@@ -176,7 +176,7 @@ START_TEST(test_handle_check_user_id_existing_session_expired) {
 	session->uuid = apr_pstrdup(r->pool, uuid);
 	session->remote_user = apr_pstrdup(r->pool, "alice@idp.example.com");
 	session->expiry = apr_time_now() + apr_time_from_sec(3600);
-	oidc_session_set_issuer(r, session, oidc_cfg_provider_issuer_get(oidc_cfg_provider_get(c)));
+	oidc_session_set_issuer(r, session, oidc_cfg_provider_issuer_get(oidc_cfg_provider_get(cfg)));
 	oidc_session_set_session_expires(r, session, apr_time_now() - apr_time_from_sec(60));
 	oidc_session_set_cookie_domain(r, session, "www.example.com");
 	ck_assert_int_eq(oidc_session_save(r, session, OIDC_SESSION_SAVE_NEW), TRUE);

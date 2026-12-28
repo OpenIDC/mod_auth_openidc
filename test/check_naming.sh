@@ -37,6 +37,12 @@
 #    EVP_MD_CTX_free, which jose/jose.c defines for old OpenSSL versions) are
 #    not checked
 #
+# And two things have the same name in every function that has them in hand, so
+# that a line reads the same wherever it stands: the configuration of the
+# server, an oidc_cfg_t, is cfg (it was c in a third of the functions), and a
+# session, an oidc_session_t, is session (it was z in session/). Another name
+# is for when a function has two of them: base and add in a merge.
+#
 # Notes:
 #  - Two readings, of which the second is there for what the first cannot see:
 #    1. the source. A definition is a line at the start of which a type and a
@@ -323,6 +329,20 @@ while IFS= read -r f; do
 	done
 done <"$tmp_files"
 
+# the names of the configuration and of a session, in the sources and in the headers next to them
+{
+	cat "$tmp_files"
+	sed -n 's|/[^/]*$||p' "$tmp_files" | LC_ALL=C sort -u | while IFS= read -r d; do
+		(cd "$src" && ls "$d"/*.h 2>/dev/null) || :
+	done
+	(cd "$src" && ls ./*.h 2>/dev/null | sed 's|^\./||') || :
+} | while IFS= read -r f; do
+	grep -nE 'oidc_cfg_t \*(const )?c[],;) =[]|oidc_session_t \*(const )?z[],;) =[]' "$src/$f" 2>/dev/null |
+		while IFS=: read -r n rest; do
+			echo "ERROR: $f:$n: an oidc_cfg_t is named cfg and an oidc_session_t session" >>"$tmp_errors"
+		done
+done
+
 nfuncs=$(wc -l <"$tmp_names" | tr -d ' ')
 # the files of which an object showed its functions, and the functions that only an object showed
 nobjs=$(grep -v '^+ ' "$tmp_objnames" | LC_ALL=C sort -u | wc -l | tr -d ' ')
@@ -336,7 +356,7 @@ fi
 
 if [ -s "$tmp_errors" ]; then
 	cat "$tmp_errors" >&2
-	echo "FAIL: rename the functions above, or move them to where their name says" >&2
+	echo "FAIL: rename what is named above, or move a function to where its name says" >&2
 	exit 1
 fi
 

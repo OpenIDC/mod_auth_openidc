@@ -875,12 +875,12 @@ static authz_status oidc_authz_24_unauthorized_user(request_rec *r) {
 
 	oidc_debug(r, "enter");
 
-	oidc_cfg_t *c = ap_get_module_config(r->server->module_config, &auth_openidc_module);
+	oidc_cfg_t *cfg = ap_get_module_config(r->server->module_config, &auth_openidc_module);
 
 	if (_oidc_strnatcasecmp(ap_auth_type(r), OIDC_AUTH_TYPE_OPENID_OAUTH20) == 0) {
 		/* counted without a value: the access token of this request was accepted; one that is rejected
 		 * never gets here and is counted, with the check that it failed, in oidc_oauth_check_userid */
-		OIDC_METRICS_COUNTER_INC(r, c, OM_AUTHZ_ERROR_OAUTH20);
+		OIDC_METRICS_COUNTER_INC(r, cfg, OM_AUTHZ_ERROR_OAUTH20);
 		oidc_debug(r, "setting environment variable %s to \"%s\" for usage in mod_headers",
 			   OIDC_OAUTH_BEARER_SCOPE_ERROR, OIDC_OAUTH_BEARER_SCOPE_ERROR_VALUE);
 		apr_table_set(r->subprocess_env, OIDC_OAUTH_BEARER_SCOPE_ERROR, OIDC_OAUTH_BEARER_SCOPE_ERROR_VALUE);
@@ -888,42 +888,42 @@ static authz_status oidc_authz_24_unauthorized_user(request_rec *r) {
 	}
 
 	/* see if we've configured OIDCUnAutzAction for this path */
-	switch (oidc_cfg_dir_unautz_action_get(r)) {
-	case OIDC_UNAUTZ_RETURN403:
-	case OIDC_UNAUTZ_RETURN401:
-		OIDC_METRICS_COUNTER_INC(r, c, OM_AUTHZ_ACTION_401);
+	switch (oidc_cfg_dir_unauthz_action_get(r)) {
+	case OIDC_UNAUTHZ_RETURN403:
+	case OIDC_UNAUTHZ_RETURN401:
+		OIDC_METRICS_COUNTER_INC(r, cfg, OM_AUTHZ_ACTION_401);
 		oidc_util_html_send_error(r, "Authorization Error", oidc_cfg_dir_unauthz_arg_get(r), HTTP_UNAUTHORIZED);
 		return AUTHZ_DENIED;
-	case OIDC_UNAUTZ_RETURN302:
-		OIDC_METRICS_COUNTER_INC(r, c, OM_AUTHZ_ACTION_302);
+	case OIDC_UNAUTHZ_RETURN302:
+		OIDC_METRICS_COUNTER_INC(r, cfg, OM_AUTHZ_ACTION_302);
 		html_head = apr_psprintf(r->pool, "<meta http-equiv=\"refresh\" content=\"0; url=%s\">",
 					 oidc_util_html_escape(r->pool, oidc_cfg_dir_unauthz_arg_get(r)));
 		oidc_util_html_send(r, "Authorization Error Redirect", html_head, NULL, NULL, HTTP_UNAUTHORIZED);
 		r->header_only = 1;
 		return AUTHZ_DENIED;
-	case OIDC_UNAUTZ_AUTHENTICATE:
+	case OIDC_UNAUTHZ_AUTHENTICATE:
 		/* Do not redirect requests that cannot complete authentication; OIDCUnAuthAction may identify them. */
 		if (oidc_cfg_dir_unauth_expr_is_set(r) == TRUE) {
 			if (oidc_cfg_dir_unauth_action_get(r) != OIDC_UNAUTH_AUTHENTICATE) {
-				OIDC_METRICS_COUNTER_INC(r, c, OM_AUTHZ_ACTION_401);
+				OIDC_METRICS_COUNTER_INC(r, cfg, OM_AUTHZ_ACTION_401);
 				return AUTHZ_DENIED;
 			}
 		} else if (oidc_request_is_auth_capable(r) == FALSE) {
-			OIDC_METRICS_COUNTER_INC(r, c, OM_AUTHZ_ACTION_401);
+			OIDC_METRICS_COUNTER_INC(r, cfg, OM_AUTHZ_ACTION_401);
 			return AUTHZ_DENIED;
 		}
 
-		OIDC_METRICS_COUNTER_INC(r, c, OM_AUTHZ_ACTION_AUTH);
+		OIDC_METRICS_COUNTER_INC(r, cfg, OM_AUTHZ_ACTION_AUTH);
 
 		break;
 	}
 
 	const oidc_request_authn_t authn = {
-	    .original_url = oidc_util_url_cur(r, oidc_cfg_x_forwarded_headers_get(c)),
+	    .original_url = oidc_util_url_cur(r, oidc_cfg_x_forwarded_headers_get(cfg)),
 	    .auth_request_params = oidc_cfg_dir_path_auth_request_params_get(r),
 	    .path_scope = oidc_cfg_dir_path_scope_get(r),
 	};
-	oidc_request_authenticate_user(r, c, &authn);
+	oidc_request_authenticate_user(r, cfg, &authn);
 
 	const char *location = oidc_http_hdr_out_location_get(r);
 

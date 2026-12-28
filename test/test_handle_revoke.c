@@ -36,7 +36,7 @@
 START_TEST(test_handle_revoke_session_no_id) {
 	/* no ?revoke_session= => BAD_REQUEST */
 	r->args = "";
-	int rc = oidc_revoke_session(r, c);
+	int rc = oidc_revoke_session(r, cfg);
 	ck_assert_int_eq(rc, HTTP_BAD_REQUEST);
 }
 END_TEST
@@ -44,7 +44,7 @@ END_TEST
 START_TEST(test_handle_revoke_session_server_cache) {
 	/* test fixture uses server-cache session type; cache_set with NULL value returns TRUE => OK */
 	r->args = "revoke_session=session-uuid-1";
-	int rc = oidc_revoke_session(r, c);
+	int rc = oidc_revoke_session(r, cfg);
 	ck_assert_int_eq(rc, OK);
 	ck_assert_str_eq(r->user, "");
 }
@@ -67,12 +67,12 @@ static oidc_cache_t e2e_no_delete_cache = {"no-delete", 1, NULL, NULL, e2e_no_de
 
 /* a session that could not be removed from the cache is not reported as revoked */
 START_TEST(test_handle_revoke_session_delete_fails) {
-	oidc_cache_t *old_impl = (oidc_cache_t *)c->cache.impl;
+	oidc_cache_t *old_impl = (oidc_cache_t *)cfg->cache.impl;
 
 	r->args = "revoke_session=session-uuid-1";
-	c->cache.impl = &e2e_no_delete_cache;
-	int rc = oidc_revoke_session(r, c);
-	c->cache.impl = old_impl;
+	cfg->cache.impl = &e2e_no_delete_cache;
+	int rc = oidc_revoke_session(r, cfg);
+	cfg->cache.impl = old_impl;
 	ck_assert_int_eq(rc, HTTP_INTERNAL_SERVER_ERROR);
 }
 END_TEST
@@ -80,7 +80,7 @@ END_TEST
 START_TEST(test_handle_revoke_at_cache_remove_no_token) {
 	/* no ?remove_at_cache= value => BAD_REQUEST (same as revoke_session with no id) */
 	r->args = "";
-	int rc = oidc_revoke_at_cache_remove(r, c);
+	int rc = oidc_revoke_at_cache_remove(r, cfg);
 	ck_assert_int_eq(rc, HTTP_BAD_REQUEST);
 }
 END_TEST
@@ -88,7 +88,7 @@ END_TEST
 START_TEST(test_handle_revoke_at_cache_remove_not_cached) {
 	r->args = "remove_at_cache=AT-not-in-cache";
 	oidc_test_log_errors_start();
-	int rc = oidc_revoke_at_cache_remove(r, c);
+	int rc = oidc_revoke_at_cache_remove(r, cfg);
 	const char *errors = oidc_test_log_errors_stop();
 	ck_assert_int_eq(rc, HTTP_NOT_FOUND);
 
@@ -100,10 +100,10 @@ END_TEST
 
 START_TEST(test_handle_revoke_at_cache_remove_cached) {
 	/* prime the AT cache then remove */
-	oidc_cache_set_access_token(r, oidc_oauth_cache_key(r, c, "AT-cached"), "{\"sub\":\"alice\"}",
+	oidc_cache_set_access_token(r, oidc_oauth_cache_key(r, cfg, "AT-cached"), "{\"sub\":\"alice\"}",
 				    apr_time_now() + apr_time_from_sec(3600));
 	r->args = "remove_at_cache=AT-cached";
-	int rc = oidc_revoke_at_cache_remove(r, c);
+	int rc = oidc_revoke_at_cache_remove(r, cfg);
 	ck_assert_int_eq(rc, OK);
 }
 END_TEST
@@ -121,13 +121,13 @@ START_TEST(test_handle_revoke_at_cache_remove_metadata_url) {
 				      "\"https://idp.example.com/introspect\"}",
 				      apr_time_now() + apr_time_from_sec(3600));
 
-	const char *key = oidc_oauth_cache_key_resolved(r, c, "AT-md");
+	const char *key = oidc_oauth_cache_key_resolved(r, cfg, "AT-md");
 	ck_assert_ptr_nonnull(key);
-	ck_assert_str_ne(key, oidc_oauth_cache_key(r, c, "AT-md"));
+	ck_assert_str_ne(key, oidc_oauth_cache_key(r, cfg, "AT-md"));
 	oidc_cache_set_access_token(r, key, "{\"sub\":\"alice\"}", apr_time_now() + apr_time_from_sec(3600));
 
 	r->args = "remove_at_cache=AT-md";
-	ck_assert_int_eq(oidc_revoke_at_cache_remove(r, c), OK);
+	ck_assert_int_eq(oidc_revoke_at_cache_remove(r, cfg), OK);
 	oidc_cache_get_access_token(r, key, &value);
 	ck_assert_ptr_null(value);
 }
@@ -138,13 +138,13 @@ END_TEST
 START_TEST(test_handle_revoke_session_removes_index_entries) {
 	ck_assert_ptr_null(oidc_cfg_provider_backchannel_logout_supported_set(r->pool, provider, 1));
 
-	oidc_session_t *session = e2e_login_session(r, c, provider, "frank", "frank-sid");
+	oidc_session_t *session = e2e_login_session(r, cfg, provider, "frank", "frank-sid");
 	ck_assert_ptr_nonnull(session->sid);
 	ck_assert_ptr_nonnull(session->sub);
 
 	apr_table_clear(r->err_headers_out);
 	r->args = apr_psprintf(r->pool, "revoke_session=%s", session->uuid);
-	ck_assert_int_eq(oidc_revoke_session(r, c), OK);
+	ck_assert_int_eq(oidc_revoke_session(r, cfg), OK);
 	ck_assert_str_eq(r->user, "");
 	ck_assert_int_eq(e2e_session_cached(r, session->uuid), FALSE);
 	char *v = NULL;
@@ -165,10 +165,10 @@ END_TEST
 START_TEST(test_handle_revoke_session_unreadable_leaves_marker) {
 	const apr_time_t future = apr_time_now() + apr_time_from_sec(3600);
 
-	oidc_session_t *z = NULL;
-	oidc_session_load(r, &z);
-	const char *uuid = apr_pstrdup(r->pool, z->uuid);
-	oidc_session_free(r, z);
+	oidc_session_t *session = NULL;
+	oidc_session_load(r, &session);
+	const char *uuid = apr_pstrdup(r->pool, session->uuid);
+	oidc_session_free(r, session);
 
 	/* an entry that is not the session that its key says it is */
 	const char *s_json =
@@ -176,7 +176,7 @@ START_TEST(test_handle_revoke_session_unreadable_leaves_marker) {
 	ck_assert_int_eq(oidc_cache_set_session(r, uuid, s_json, future), TRUE);
 
 	r->args = apr_psprintf(r->pool, "revoke_session=%s", uuid);
-	ck_assert_int_eq(oidc_revoke_session(r, c), OK);
+	ck_assert_int_eq(oidc_revoke_session(r, cfg), OK);
 	ck_assert_int_eq(e2e_session_cached(r, uuid), FALSE);
 	char *v = NULL;
 	oidc_cache_get_session_removed(r, uuid, &v);
@@ -189,7 +189,7 @@ START_TEST(test_handle_revoke_session_unknown_leaves_no_marker) {
 	const char *uuid = "6666666666666666666666666666666666666666666666666666666666666666";
 
 	r->args = apr_psprintf(r->pool, "revoke_session=%s", uuid);
-	ck_assert_int_eq(oidc_revoke_session(r, c), OK);
+	ck_assert_int_eq(oidc_revoke_session(r, cfg), OK);
 	char *v = NULL;
 	oidc_cache_get_session_removed(r, uuid, &v);
 	ck_assert_ptr_null(v);

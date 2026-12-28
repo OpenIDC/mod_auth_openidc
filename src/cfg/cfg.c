@@ -483,10 +483,10 @@ OIDC_CFG_MEMBER_FUNC_GET(filter_claims_expr, oidc_apr_expr_t *)
 const char *oidc_cmd_info_hook_data_set(cmd_parms *cmd, void *m, const char *arg) {
 	oidc_cfg_t *cfg = (oidc_cfg_t *)ap_get_module_config(cmd->server->module_config, &auth_openidc_module);
 	static const char *options[] = {
-	    OIDC_HOOK_INFO_TIMESTAMP,		OIDC_HOOK_INFO_ACCES_TOKEN, OIDC_HOOK_INFO_ACCES_TOKEN_EXP,
-	    OIDC_HOOK_INFO_ID_TOKEN_HINT,	OIDC_HOOK_INFO_ID_TOKEN,    OIDC_HOOK_INFO_USER_INFO,
-	    OIDC_HOOK_INFO_REFRESH_TOKEN,	OIDC_HOOK_INFO_SESSION_EXP, OIDC_HOOK_INFO_SESSION_TIMEOUT,
-	    OIDC_HOOK_INFO_SESSION_REMOTE_USER, OIDC_HOOK_INFO_SESSION,	    NULL};
+	    OIDC_HOOK_INFO_TIMESTAMP,		OIDC_HOOK_INFO_ACCESS_TOKEN, OIDC_HOOK_INFO_ACCESS_TOKEN_EXP,
+	    OIDC_HOOK_INFO_ID_TOKEN_HINT,	OIDC_HOOK_INFO_ID_TOKEN,     OIDC_HOOK_INFO_USER_INFO,
+	    OIDC_HOOK_INFO_REFRESH_TOKEN,	OIDC_HOOK_INFO_SESSION_EXP,  OIDC_HOOK_INFO_SESSION_TIMEOUT,
+	    OIDC_HOOK_INFO_SESSION_REMOTE_USER, OIDC_HOOK_INFO_SESSION,	     NULL};
 	const char *rv = oidc_cfg_parse_is_valid_option(cmd->pool, arg, options);
 	if (rv != NULL)
 		return OIDC_CONFIG_DIR_RV(cmd, rv);
@@ -813,9 +813,9 @@ static apr_status_t oidc_cfg_server_cleanup(void *data) {
 }
 
 static oidc_cfg_t *oidc_cfg_server_alloc(apr_pool_t *pool, server_rec *s) {
-	oidc_cfg_t *c = apr_pcalloc(pool, sizeof(oidc_cfg_t));
+	oidc_cfg_t *cfg = apr_pcalloc(pool, sizeof(oidc_cfg_t));
 	oidc_cfg_cleanup_ctx_t *ctx = apr_pcalloc(pool, sizeof(oidc_cfg_cleanup_ctx_t));
-	ctx->cfg = c;
+	ctx->cfg = cfg;
 	// pconf pool used at destruction time
 	ctx->pool = pool;
 	ctx->svr = s;
@@ -828,66 +828,66 @@ static oidc_cfg_t *oidc_cfg_server_alloc(apr_pool_t *pool, server_rec *s) {
 	// in oidc_cache_shm_destroy() dereference an unmapped semaphore and segfault the parent process
 	// on a graceful restart; pre-cleanups are guaranteed to run before all regular cleanups
 	apr_pool_pre_cleanup_register(pool, ctx, oidc_cfg_server_cleanup);
-	return c;
+	return cfg;
 }
 
 /*
  * create a new server config record with defaults
  */
-#define OIDC_SVR_M_CREATE_PTR(type, name) c->name = NULL;
-#define OIDC_SVR_M_CREATE_INT(name) c->name = OIDC_CONFIG_POS_INT_UNSET;
-#define OIDC_SVR_M_MERGE_PTR(type, name) c->name = _oidc_cfg_merge_ptr(add->name, base->name);
-#define OIDC_SVR_M_MERGE_INT(name) c->name = _oidc_cfg_merge_pos_int(add->name, base->name);
+#define OIDC_SVR_M_CREATE_PTR(type, name) cfg->name = NULL;
+#define OIDC_SVR_M_CREATE_INT(name) cfg->name = OIDC_CONFIG_POS_INT_UNSET;
+#define OIDC_SVR_M_MERGE_PTR(type, name) cfg->name = _oidc_cfg_merge_ptr(add->name, base->name);
+#define OIDC_SVR_M_MERGE_INT(name) cfg->name = _oidc_cfg_merge_pos_int(add->name, base->name);
 
 void *oidc_cfg_server_create(apr_pool_t *pool, server_rec *svr) {
-	oidc_cfg_t *c = oidc_cfg_server_alloc(pool, svr);
-	c->svr = svr;
+	oidc_cfg_t *cfg = oidc_cfg_server_alloc(pool, svr);
+	cfg->svr = svr;
 
-	c->merged = FALSE;
+	cfg->merged = FALSE;
 	/* nothing to inherit from: whatever OIDCRedirectURI this config ends up with is its own */
-	c->redirect_uri_inherited = FALSE;
+	cfg->redirect_uri_inherited = FALSE;
 
 	OIDC_SVR_CFG_SIMPLE_MEMBERS(OIDC_SVR_M_CREATE_PTR, OIDC_SVR_M_CREATE_INT)
-	c->public_keys = NULL;
-	c->private_keys = NULL;
+	cfg->public_keys = NULL;
+	cfg->private_keys = NULL;
 
-	c->provider = oidc_cfg_provider_create(pool);
-	c->oauth = oidc_cfg_oauth_create(pool);
-	oidc_cfg_cache_create_server_config(c);
+	cfg->provider = oidc_cfg_provider_create(pool);
+	cfg->oauth = oidc_cfg_oauth_create(pool);
+	oidc_cfg_cache_create_server_config(cfg);
 
-	c->http_timeout_long.request_timeout = OIDC_CONFIG_POS_INT_UNSET;
-	c->http_timeout_long.connect_timeout = OIDC_DEFAULT_HTTP_CONNECT_TIMEOUT_LONG;
-	c->http_timeout_long.retries = OIDC_DEFAULT_HTTP_RETRIES_LONG;
-	c->http_timeout_long.retry_interval = OIDC_DEFAULT_HTTP_RETRY_INTERVAL_LONG;
-	c->http_timeout_short.request_timeout = OIDC_CONFIG_POS_INT_UNSET;
-	c->http_timeout_short.connect_timeout = OIDC_DEFAULT_HTTP_CONNECT_TIMEOUT_SHORT;
-	c->http_timeout_short.retries = OIDC_DEFAULT_HTTP_RETRIES_SHORT;
-	c->http_timeout_short.retry_interval = OIDC_DEFAULT_HTTP_RETRY_INTERVAL_SHORT;
+	cfg->http_timeout_long.request_timeout = OIDC_CONFIG_POS_INT_UNSET;
+	cfg->http_timeout_long.connect_timeout = OIDC_DEFAULT_HTTP_CONNECT_TIMEOUT_LONG;
+	cfg->http_timeout_long.retries = OIDC_DEFAULT_HTTP_RETRIES_LONG;
+	cfg->http_timeout_long.retry_interval = OIDC_DEFAULT_HTTP_RETRY_INTERVAL_LONG;
+	cfg->http_timeout_short.request_timeout = OIDC_CONFIG_POS_INT_UNSET;
+	cfg->http_timeout_short.connect_timeout = OIDC_DEFAULT_HTTP_CONNECT_TIMEOUT_SHORT;
+	cfg->http_timeout_short.retries = OIDC_DEFAULT_HTTP_RETRIES_SHORT;
+	cfg->http_timeout_short.retry_interval = OIDC_DEFAULT_HTTP_RETRY_INTERVAL_SHORT;
 
-	c->remote_user_claim.claim_name = NULL;
-	c->remote_user_claim.reg_exp = NULL;
-	c->remote_user_claim.replace = NULL;
+	cfg->remote_user_claim.claim_name = NULL;
+	cfg->remote_user_claim.reg_exp = NULL;
+	cfg->remote_user_claim.replace = NULL;
 
-	c->outgoing_proxy.host_port = NULL;
-	c->outgoing_proxy.username_password = NULL;
-	c->outgoing_proxy.auth_type = OIDC_CONFIG_POS_INT_UNSET;
+	cfg->outgoing_proxy.host_port = NULL;
+	cfg->outgoing_proxy.username_password = NULL;
+	cfg->outgoing_proxy.auth_type = OIDC_CONFIG_POS_INT_UNSET;
 
-	c->crypto_passphrase.secret1 = NULL;
-	c->crypto_passphrase.secret2 = NULL;
-	c->crypto_passphrase.derived_key1_set = FALSE;
-	c->crypto_passphrase.derived_key2_set = FALSE;
+	cfg->crypto_passphrase.secret1 = NULL;
+	cfg->crypto_passphrase.secret2 = NULL;
+	cfg->crypto_passphrase.derived_key1_set = FALSE;
+	cfg->crypto_passphrase.derived_key2_set = FALSE;
 
-	c->info_hook_data = NULL;
-	c->metrics_hook_data = NULL;
+	cfg->info_hook_data = NULL;
+	cfg->metrics_hook_data = NULL;
 
-	c->black_listed_claims = NULL;
-	c->white_listed_claims = NULL;
-	c->filter_claims_expr = NULL;
+	cfg->black_listed_claims = NULL;
+	cfg->white_listed_claims = NULL;
+	cfg->filter_claims_expr = NULL;
 
-	c->redirect_urls_allowed = NULL;
-	c->discover_issuers_allowed = NULL;
+	cfg->redirect_urls_allowed = NULL;
+	cfg->discover_issuers_allowed = NULL;
 
-	return c;
+	return cfg;
 }
 
 /*
@@ -948,53 +948,53 @@ void *oidc_cfg_server_merge(apr_pool_t *pool, void *BASE, void *ADD) {
 	const oidc_cfg_t *base = (const oidc_cfg_t *)BASE;
 	const oidc_cfg_t *add = (const oidc_cfg_t *)ADD;
 
-	oidc_cfg_t *c = oidc_cfg_server_alloc(pool, add->svr);
+	oidc_cfg_t *cfg = oidc_cfg_server_alloc(pool, add->svr);
 
-	c->provider = oidc_cfg_provider_create(pool);
-	c->oauth = oidc_cfg_oauth_create(pool);
+	cfg->provider = oidc_cfg_provider_create(pool);
+	cfg->oauth = oidc_cfg_oauth_create(pool);
 
-	c->merged = TRUE;
+	cfg->merged = TRUE;
 	/* record where the merged redirect_uri came from while "add" (this vhost's own config) and
 	 * "base" can still be told apart: the merge below collapses them into a single value */
-	c->redirect_uri_inherited = (add->redirect_uri == NULL) && (base->redirect_uri != NULL);
+	cfg->redirect_uri_inherited = (add->redirect_uri == NULL) && (base->redirect_uri != NULL);
 
-	oidc_cfg_provider_merge(pool, c->provider, base->provider, add->provider);
-	oidc_cfg_oauth_merge(pool, c->oauth, base->oauth, add->oauth);
-	oidc_cfg_cache_merge_server_config(c, base, add);
+	oidc_cfg_provider_merge(pool, cfg->provider, base->provider, add->provider);
+	oidc_cfg_oauth_merge(pool, cfg->oauth, base->oauth, add->oauth);
+	oidc_cfg_cache_merge_server_config(cfg, base, add);
 
 	OIDC_SVR_CFG_SIMPLE_MEMBERS(OIDC_SVR_M_MERGE_PTR, OIDC_SVR_M_MERGE_INT)
-	c->public_keys = oidc_jose_jwk_list_copy(pool, _oidc_cfg_merge_ptr(add->public_keys, base->public_keys));
-	c->private_keys = oidc_jose_jwk_list_copy(pool, _oidc_cfg_merge_ptr(add->private_keys, base->private_keys));
+	cfg->public_keys = oidc_jose_jwk_list_copy(pool, _oidc_cfg_merge_ptr(add->public_keys, base->public_keys));
+	cfg->private_keys = oidc_jose_jwk_list_copy(pool, _oidc_cfg_merge_ptr(add->private_keys, base->private_keys));
 
-	_oidc_cfg_merge_http_timeout(&c->http_timeout_long, &add->http_timeout_long, &base->http_timeout_long);
-	_oidc_cfg_merge_http_timeout(&c->http_timeout_short, &add->http_timeout_short, &base->http_timeout_short);
+	_oidc_cfg_merge_http_timeout(&cfg->http_timeout_long, &add->http_timeout_long, &base->http_timeout_long);
+	_oidc_cfg_merge_http_timeout(&cfg->http_timeout_short, &add->http_timeout_short, &base->http_timeout_short);
 
-	_oidc_cfg_merge_remote_user_claim(&c->remote_user_claim, &add->remote_user_claim, &base->remote_user_claim);
+	_oidc_cfg_merge_remote_user_claim(&cfg->remote_user_claim, &add->remote_user_claim, &base->remote_user_claim);
 
-	_oidc_cfg_merge_outgoing_proxy(&c->outgoing_proxy, &add->outgoing_proxy, &base->outgoing_proxy);
-	_oidc_cfg_merge_crypto_passphrase(&c->crypto_passphrase, &add->crypto_passphrase, &base->crypto_passphrase);
+	_oidc_cfg_merge_outgoing_proxy(&cfg->outgoing_proxy, &add->outgoing_proxy, &base->outgoing_proxy);
+	_oidc_cfg_merge_crypto_passphrase(&cfg->crypto_passphrase, &add->crypto_passphrase, &base->crypto_passphrase);
 
-	c->info_hook_data = _oidc_cfg_merge_ptr(add->info_hook_data, base->info_hook_data);
-	c->metrics_hook_data = _oidc_cfg_merge_ptr(add->metrics_hook_data, base->metrics_hook_data);
+	cfg->info_hook_data = _oidc_cfg_merge_ptr(add->info_hook_data, base->info_hook_data);
+	cfg->metrics_hook_data = _oidc_cfg_merge_ptr(add->metrics_hook_data, base->metrics_hook_data);
 
-	c->black_listed_claims = _oidc_cfg_merge_ptr(add->black_listed_claims, base->black_listed_claims);
-	c->white_listed_claims = _oidc_cfg_merge_ptr(add->white_listed_claims, base->white_listed_claims);
-	c->filter_claims_expr = _oidc_cfg_merge_ptr(add->filter_claims_expr, base->filter_claims_expr);
+	cfg->black_listed_claims = _oidc_cfg_merge_ptr(add->black_listed_claims, base->black_listed_claims);
+	cfg->white_listed_claims = _oidc_cfg_merge_ptr(add->white_listed_claims, base->white_listed_claims);
+	cfg->filter_claims_expr = _oidc_cfg_merge_ptr(add->filter_claims_expr, base->filter_claims_expr);
 
-	c->redirect_urls_allowed = _oidc_cfg_merge_ptr(add->redirect_urls_allowed, base->redirect_urls_allowed);
-	c->discover_issuers_allowed =
+	cfg->redirect_urls_allowed = _oidc_cfg_merge_ptr(add->redirect_urls_allowed, base->redirect_urls_allowed);
+	cfg->discover_issuers_allowed =
 	    _oidc_cfg_merge_ptr(add->discover_issuers_allowed, base->discover_issuers_allowed);
 
-	return c;
+	return cfg;
 }
 
 /*
  * Build a read-only request view with a private OAuth struct, allowing metadata endpoints to
  * change without mutating shared server state. Other members remain shared.
  */
-oidc_cfg_t *oidc_cfg_request_view(apr_pool_t *pool, const oidc_cfg_t *c) {
-	oidc_cfg_t *rc = apr_pmemdup(pool, c, sizeof(*c));
-	rc->oauth = oidc_cfg_oauth_shallow_copy(pool, c->oauth);
+oidc_cfg_t *oidc_cfg_request_view(apr_pool_t *pool, const oidc_cfg_t *cfg) {
+	oidc_cfg_t *rc = apr_pmemdup(pool, cfg, sizeof(*cfg));
+	rc->oauth = oidc_cfg_oauth_shallow_copy(pool, cfg->oauth);
 	return rc;
 }
 

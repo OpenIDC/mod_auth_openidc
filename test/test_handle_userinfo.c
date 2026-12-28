@@ -41,7 +41,7 @@ START_TEST(test_handle_userinfo_retrieve_no_endpoint) {
 
 	oidc_json_t *claims = NULL;
 	char *userinfo_jwt = NULL;
-	const char *result = oidc_userinfo_retrieve_claims(r, c, provider, "AT", "Bearer", NULL,
+	const char *result = oidc_userinfo_retrieve_claims(r, cfg, provider, "AT", "Bearer", NULL,
 							   apr_pstrdup(r->pool, "alice"), &claims, &userinfo_jwt);
 	ck_assert_ptr_null(result);
 	ck_assert_ptr_null(claims);
@@ -54,7 +54,7 @@ START_TEST(test_handle_userinfo_retrieve_no_access_token) {
 	oidc_json_t *claims = NULL;
 	char *userinfo_jwt = NULL;
 	/* NULL access_token short-circuits to NULL */
-	const char *result = oidc_userinfo_retrieve_claims(r, c, provider, NULL, "Bearer", NULL,
+	const char *result = oidc_userinfo_retrieve_claims(r, cfg, provider, NULL, "Bearer", NULL,
 							   apr_pstrdup(r->pool, "alice"), &claims, &userinfo_jwt);
 	ck_assert_ptr_null(result);
 }
@@ -71,7 +71,7 @@ START_TEST(test_handle_userinfo_retrieve_success_no_session) {
 
 	oidc_json_t *claims = NULL;
 	char *userinfo_jwt = NULL;
-	const char *result = oidc_userinfo_retrieve_claims(r, c, provider, "AT", "Bearer", NULL,
+	const char *result = oidc_userinfo_retrieve_claims(r, cfg, provider, "AT", "Bearer", NULL,
 							   apr_pstrdup(r->pool, "alice"), &claims, &userinfo_jwt);
 	ck_assert_ptr_nonnull(result);
 	ck_assert_ptr_nonnull(claims);
@@ -94,7 +94,7 @@ START_TEST(test_handle_userinfo_retrieve_failure_no_session) {
 	oidc_json_t *claims = NULL;
 	char *userinfo_jwt = NULL;
 	/* userinfo call fails and no session is provided => no refresh path => NULL */
-	const char *result = oidc_userinfo_retrieve_claims(r, c, provider, "AT", "Bearer", NULL,
+	const char *result = oidc_userinfo_retrieve_claims(r, cfg, provider, "AT", "Bearer", NULL,
 							   apr_pstrdup(r->pool, "alice"), &claims, &userinfo_jwt);
 	ck_assert_ptr_null(result);
 
@@ -126,7 +126,7 @@ START_TEST(test_handle_userinfo_retrieve_non_401_no_refresh) {
 	oidc_json_t *claims = NULL;
 	char *userinfo_jwt = NULL;
 	const char *result =
-	    oidc_userinfo_retrieve_claims(r, c, provider, "AT", "Bearer", session, NULL, &claims, &userinfo_jwt);
+	    oidc_userinfo_retrieve_claims(r, cfg, provider, "AT", "Bearer", session, NULL, &claims, &userinfo_jwt);
 	ck_assert_ptr_null(result);
 
 	char *cached = NULL;
@@ -154,7 +154,7 @@ START_TEST(test_handle_userinfo_retrieve_connectivity_error) {
 	oidc_json_t *claims = NULL;
 	char *userinfo_jwt = NULL;
 	const char *result =
-	    oidc_userinfo_retrieve_claims(r, c, provider, "AT", "Bearer", session, NULL, &claims, &userinfo_jwt);
+	    oidc_userinfo_retrieve_claims(r, cfg, provider, "AT", "Bearer", session, NULL, &claims, &userinfo_jwt);
 	ck_assert_ptr_null(result);
 	/* the refresh grant was never entered */
 	char *cached = NULL;
@@ -196,8 +196,8 @@ START_TEST(test_handle_userinfo_retrieve_refresh_and_retry) {
 
 	oidc_json_t *claims = NULL;
 	char *userinfo_jwt = NULL;
-	const char *result =
-	    oidc_userinfo_retrieve_claims(r, c, provider, "AT-STALE", "Bearer", session, NULL, &claims, &userinfo_jwt);
+	const char *result = oidc_userinfo_retrieve_claims(r, cfg, provider, "AT-STALE", "Bearer", session, NULL,
+							   &claims, &userinfo_jwt);
 	ck_assert_ptr_nonnull(result);
 	ck_assert_ptr_nonnull(claims);
 	ck_assert_str_eq(oidc_json_string_value(oidc_json_object_get(claims, "tier")), "gold");
@@ -238,7 +238,7 @@ START_TEST(test_handle_userinfo_retrieve_refresh_fails) {
 	oidc_json_t *claims = NULL;
 	char *userinfo_jwt = NULL;
 	const char *result =
-	    oidc_userinfo_retrieve_claims(r, c, provider, "AT", "Bearer", session, NULL, &claims, &userinfo_jwt);
+	    oidc_userinfo_retrieve_claims(r, cfg, provider, "AT", "Bearer", session, NULL, &claims, &userinfo_jwt);
 	ck_assert_ptr_null(result);
 
 	(void)oidc_test_http_server_wait(srv);
@@ -274,7 +274,7 @@ START_TEST(test_handle_userinfo_retrieve_retry_fails) {
 	oidc_json_t *claims = NULL;
 	char *userinfo_jwt = NULL;
 	const char *result =
-	    oidc_userinfo_retrieve_claims(r, c, provider, "AT", "Bearer", session, NULL, &claims, &userinfo_jwt);
+	    oidc_userinfo_retrieve_claims(r, cfg, provider, "AT", "Bearer", session, NULL, &claims, &userinfo_jwt);
 	ck_assert_ptr_null(result);
 	ck_assert_int_eq(oidc_test_http_server_request_count(ui_srv), 2);
 
@@ -289,7 +289,7 @@ START_TEST(test_handle_userinfo_store_and_clear_claims) {
 	oidc_session_load(r, &session);
 
 	oidc_json_t *claims = json_pack("{s:s,s:s}", "sub", "alice", "name", "Alice");
-	oidc_userinfo_store_claims(r, c, session, provider, claims, "the-jwt");
+	oidc_userinfo_store_claims(r, cfg, session, provider, claims, "the-jwt");
 
 	oidc_json_t *stored = oidc_session_get_userinfo_claims(r, session);
 	ck_assert_ptr_nonnull(stored);
@@ -297,7 +297,7 @@ START_TEST(test_handle_userinfo_store_and_clear_claims) {
 	ck_assert_str_eq(oidc_session_get_userinfo_jwt(r, session), "the-jwt");
 
 	/* passing NULL clears both */
-	oidc_userinfo_store_claims(r, c, session, provider, NULL, NULL);
+	oidc_userinfo_store_claims(r, cfg, session, provider, NULL, NULL);
 	ck_assert_ptr_null(oidc_session_get_userinfo_claims(r, session));
 	ck_assert_ptr_null(oidc_session_get_userinfo_jwt(r, session));
 
@@ -312,7 +312,7 @@ START_TEST(test_handle_userinfo_refresh_no_interval) {
 
 	apr_byte_t needs_save = FALSE;
 	/* default interval is -1 => no-op, returns TRUE, needs_save untouched */
-	ck_assert_int_eq(oidc_userinfo_refresh_claims(r, c, session, &needs_save), TRUE);
+	ck_assert_int_eq(oidc_userinfo_refresh_claims(r, cfg, session, &needs_save), TRUE);
 	ck_assert_int_eq(needs_save, FALSE);
 
 	oidc_session_free(r, session);
@@ -328,7 +328,7 @@ START_TEST(test_handle_userinfo_refresh_claims_short_circuits) {
 	/* 1: interval set but no issuer in the session => provider resolution fails */
 	oidc_session_load(r, &session);
 	oidc_session_set_userinfo_refresh_interval(r, session, 1);
-	ck_assert_int_eq(oidc_userinfo_refresh_claims(r, c, session, &needs_save), FALSE);
+	ck_assert_int_eq(oidc_userinfo_refresh_claims(r, cfg, session, &needs_save), FALSE);
 	ck_assert_int_eq(needs_save, TRUE);
 	oidc_session_free(r, session);
 
@@ -337,7 +337,7 @@ START_TEST(test_handle_userinfo_refresh_claims_short_circuits) {
 	oidc_session_load(r, &session);
 	oidc_session_set_userinfo_refresh_interval(r, session, 1);
 	oidc_session_set_issuer(r, session, oidc_cfg_provider_issuer_get(provider));
-	ck_assert_int_eq(oidc_userinfo_refresh_claims(r, c, session, &needs_save), TRUE);
+	ck_assert_int_eq(oidc_userinfo_refresh_claims(r, cfg, session, &needs_save), TRUE);
 	ck_assert_int_eq(needs_save, FALSE);
 	oidc_session_free(r, session);
 
@@ -348,7 +348,7 @@ START_TEST(test_handle_userinfo_refresh_claims_short_circuits) {
 	oidc_session_set_issuer(r, session, oidc_cfg_provider_issuer_get(provider));
 	oidc_cfg_provider_userinfo_endpoint_url_set(r->pool, provider, "https://idp.example.com/userinfo");
 	oidc_session_reset_userinfo_last_refresh(r, session);
-	ck_assert_int_eq(oidc_userinfo_refresh_claims(r, c, session, &needs_save), TRUE);
+	ck_assert_int_eq(oidc_userinfo_refresh_claims(r, cfg, session, &needs_save), TRUE);
 	ck_assert_int_eq(needs_save, FALSE);
 	oidc_session_free(r, session);
 }
@@ -369,14 +369,14 @@ START_TEST(test_handle_userinfo_pass_as_jwt_negatives) {
 	ck_assert_ptr_null(oidc_cmd_dir_pass_userinfo_as_set(cmd, dir_cfg, apr_pstrdup(r->pool, "jwt")));
 
 	/* 1: client-cookie sessions cannot store a userinfo JWT */
-	c->session_type = OIDC_SESSION_TYPE_CLIENT_COOKIE;
-	oidc_userinfo_pass_as(r, c, session, OIDC_APPINFO_PASS_HEADERS, OIDC_APPINFO_ENCODING_NONE);
+	cfg->session_type = OIDC_SESSION_TYPE_CLIENT_COOKIE;
+	oidc_userinfo_pass_as(r, cfg, session, OIDC_APPINFO_PASS_HEADERS, OIDC_APPINFO_ENCODING_NONE);
 	ck_assert_table_unset(r->headers_in, OIDC_DEFAULT_HEADER_PREFIX OIDC_APP_INFO_USERINFO_JWT);
-	c->session_type = OIDC_SESSION_TYPE_SERVER_CACHE;
+	cfg->session_type = OIDC_SESSION_TYPE_SERVER_CACHE;
 
 	/* 2: no JWT stored in the session */
 	oidc_session_set_userinfo_jwt(r, session, NULL);
-	oidc_userinfo_pass_as(r, c, session, OIDC_APPINFO_PASS_HEADERS, OIDC_APPINFO_ENCODING_NONE);
+	oidc_userinfo_pass_as(r, cfg, session, OIDC_APPINFO_PASS_HEADERS, OIDC_APPINFO_ENCODING_NONE);
 	ck_assert_table_unset(r->headers_in, OIDC_DEFAULT_HEADER_PREFIX OIDC_APP_INFO_USERINFO_JWT);
 
 	oidc_json_decref(claims);
@@ -396,7 +396,7 @@ START_TEST(test_handle_userinfo_pass_as_claims) {
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCPassUserInfoAs);
 	ck_assert_ptr_null(oidc_cmd_dir_pass_userinfo_as_set(cmd, dir_cfg, apr_pstrdup(r->pool, "claims")));
 
-	oidc_userinfo_pass_as(r, c, session, OIDC_APPINFO_PASS_HEADERS, OIDC_APPINFO_ENCODING_NONE);
+	oidc_userinfo_pass_as(r, cfg, session, OIDC_APPINFO_PASS_HEADERS, OIDC_APPINFO_ENCODING_NONE);
 	const char *hdr = apr_table_get(r->headers_in, "OIDC_CLAIM_tier");
 	ck_assert_ptr_nonnull(hdr);
 	ck_assert_str_eq(hdr, "gold");
@@ -421,7 +421,7 @@ START_TEST(test_handle_userinfo_pass_as_jq_filter) {
 	cmd = oidc_test_cmd_get(OIDCUserInfoClaimsExpr);
 	ck_assert_ptr_null(oidc_cmd_dir_userinfo_claims_expr_set(cmd, dir_cfg, "{sub: .sub}"));
 
-	oidc_userinfo_pass_as(r, c, session, OIDC_APPINFO_PASS_HEADERS, OIDC_APPINFO_ENCODING_NONE);
+	oidc_userinfo_pass_as(r, cfg, session, OIDC_APPINFO_PASS_HEADERS, OIDC_APPINFO_ENCODING_NONE);
 	ck_assert_ptr_nonnull(apr_table_get(r->headers_in, "OIDC_CLAIM_sub"));
 	ck_assert_table_unset(r->headers_in, "OIDC_CLAIM_secret");
 
@@ -444,7 +444,7 @@ START_TEST(test_handle_userinfo_pass_as_jq_filter_invalid_result) {
 	cmd = oidc_test_cmd_get(OIDCUserInfoClaimsExpr);
 	ck_assert_ptr_null(oidc_cmd_dir_userinfo_claims_expr_set(cmd, dir_cfg, ".sub"));
 
-	oidc_userinfo_pass_as(r, c, session, OIDC_APPINFO_PASS_HEADERS, OIDC_APPINFO_ENCODING_NONE);
+	oidc_userinfo_pass_as(r, cfg, session, OIDC_APPINFO_PASS_HEADERS, OIDC_APPINFO_ENCODING_NONE);
 	ck_assert_table_unset(r->headers_in, "OIDC_CLAIM_sub");
 
 	oidc_json_decref(claims);
@@ -471,7 +471,7 @@ START_TEST(test_handle_userinfo_pass_as_signed_jwt_fixed_ttl) {
 	ck_assert_ptr_null(oidc_cmd_dir_pass_userinfo_as_set(cmd, dir_cfg, apr_pstrdup(r->pool, "signed_jwt")));
 
 	apr_table_set(r->subprocess_env, "OIDC_USERINFO_SIGNED_JWT_CACHE_TTL", "60");
-	oidc_userinfo_pass_as(r, c, session, OIDC_APPINFO_PASS_HEADERS, OIDC_APPINFO_ENCODING_NONE);
+	oidc_userinfo_pass_as(r, cfg, session, OIDC_APPINFO_PASS_HEADERS, OIDC_APPINFO_ENCODING_NONE);
 	apr_table_unset(r->subprocess_env, "OIDC_USERINFO_SIGNED_JWT_CACHE_TTL");
 
 	ck_assert_ptr_nonnull(apr_table_get(r->headers_in, OIDC_DEFAULT_HEADER_PREFIX OIDC_APP_INFO_SIGNED_JWT));
@@ -498,7 +498,7 @@ START_TEST(test_handle_fault_userinfo_signed_jwt) {
 	ck_assert_ptr_null(oidc_cmd_dir_pass_userinfo_as_set(cmd, dir_cfg, apr_pstrdup(r->pool, "signed_jwt")));
 
 	oidc_test_fault_arm("RAND_bytes", 0, -1);
-	oidc_userinfo_pass_as(r, c, session, OIDC_APPINFO_PASS_HEADERS, OIDC_APPINFO_ENCODING_NONE);
+	oidc_userinfo_pass_as(r, cfg, session, OIDC_APPINFO_PASS_HEADERS, OIDC_APPINFO_ENCODING_NONE);
 	ck_assert_uint_eq(oidc_test_fault_fired("RAND_bytes"), 1);
 	oidc_test_fault_clear();
 	ck_assert_ptr_null(apr_table_get(r->headers_in, OIDC_DEFAULT_HEADER_PREFIX OIDC_APP_INFO_SIGNED_JWT));
@@ -511,14 +511,14 @@ START_TEST(test_handle_fault_userinfo_signed_jwt) {
 			       NULL};
 	for (int i = 0; names[i] != NULL; i++) {
 		oidc_test_fault_arm(names[i], 0, 1);
-		oidc_userinfo_pass_as(r, c, session, OIDC_APPINFO_PASS_HEADERS, OIDC_APPINFO_ENCODING_NONE);
+		oidc_userinfo_pass_as(r, cfg, session, OIDC_APPINFO_PASS_HEADERS, OIDC_APPINFO_ENCODING_NONE);
 		ck_assert_uint_eq(oidc_test_fault_fired(names[i]), 1);
 		oidc_test_fault_clear();
 		ck_assert_ptr_null(apr_table_get(r->headers_in, OIDC_DEFAULT_HEADER_PREFIX OIDC_APP_INFO_SIGNED_JWT));
 	}
 
 	/* with randomness it is passed on, with a jti */
-	oidc_userinfo_pass_as(r, c, session, OIDC_APPINFO_PASS_HEADERS, OIDC_APPINFO_ENCODING_NONE);
+	oidc_userinfo_pass_as(r, cfg, session, OIDC_APPINFO_PASS_HEADERS, OIDC_APPINFO_ENCODING_NONE);
 	const char *jwt = apr_table_get(r->headers_in, OIDC_DEFAULT_HEADER_PREFIX OIDC_APP_INFO_SIGNED_JWT);
 	ck_assert_ptr_nonnull(jwt);
 	ck_assert_ptr_nonnull(oidc_test_jwt_part_str_get(r->pool, jwt, 1, OIDC_CLAIM_JTI));
@@ -534,7 +534,7 @@ START_TEST(test_handle_userinfo_pass_as_no_claims) {
 	oidc_session_load(r, &session);
 
 	/* no claims in session: must not crash and must not set headers */
-	oidc_userinfo_pass_as(r, c, session, OIDC_APPINFO_PASS_HEADERS, OIDC_APPINFO_ENCODING_NONE);
+	oidc_userinfo_pass_as(r, cfg, session, OIDC_APPINFO_PASS_HEADERS, OIDC_APPINFO_ENCODING_NONE);
 
 	oidc_session_free(r, session);
 }
@@ -567,7 +567,7 @@ START_TEST(test_handle_userinfo_refresh_with_interval) {
 	/* last_refresh defaults to 0 => long enough ago to trigger a refresh */
 
 	apr_byte_t needs_save = FALSE;
-	ck_assert_int_eq(oidc_userinfo_refresh_claims(r, c, session, &needs_save), TRUE);
+	ck_assert_int_eq(oidc_userinfo_refresh_claims(r, cfg, session, &needs_save), TRUE);
 	ck_assert_int_eq(needs_save, TRUE);
 
 	oidc_json_t *stored = oidc_session_get_userinfo_claims(r, session);
@@ -593,7 +593,7 @@ START_TEST(test_handle_userinfo_pass_as_jwt) {
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCPassUserInfoAs);
 	ck_assert_ptr_null(oidc_cmd_dir_pass_userinfo_as_set(cmd, dir_cfg, apr_pstrdup(r->pool, "jwt")));
 
-	oidc_userinfo_pass_as(r, c, session, OIDC_APPINFO_PASS_HEADERS, OIDC_APPINFO_ENCODING_NONE);
+	oidc_userinfo_pass_as(r, cfg, session, OIDC_APPINFO_PASS_HEADERS, OIDC_APPINFO_ENCODING_NONE);
 
 	const char *hdr = apr_table_get(r->headers_in, OIDC_DEFAULT_HEADER_PREFIX OIDC_APP_INFO_USERINFO_JWT);
 	ck_assert_ptr_nonnull(hdr);
@@ -618,7 +618,7 @@ START_TEST(test_handle_userinfo_pass_as_signed_jwt_without_private_keys) {
 	/* the test fixture has an empty private_keys array, so signed-JWT creation
 	 * silently fails and no header is set (the function is a void, this is its
 	 * graceful-degradation path) */
-	oidc_userinfo_pass_as(r, c, session, OIDC_APPINFO_PASS_HEADERS, OIDC_APPINFO_ENCODING_NONE);
+	oidc_userinfo_pass_as(r, cfg, session, OIDC_APPINFO_PASS_HEADERS, OIDC_APPINFO_ENCODING_NONE);
 
 	ck_assert_table_unset(r->headers_in, OIDC_DEFAULT_HEADER_PREFIX OIDC_APP_INFO_SIGNED_JWT);
 
@@ -646,7 +646,7 @@ START_TEST(test_handle_userinfo_pass_as_signed_jwt_with_private_keys) {
 	ck_assert_ptr_null(oidc_cmd_dir_pass_userinfo_as_set(cmd, dir_cfg, apr_pstrdup(r->pool, "signed_jwt")));
 
 	/* with a private signing key configured, the claims are signed and passed as a compact JWT */
-	oidc_userinfo_pass_as(r, c, session, OIDC_APPINFO_PASS_HEADERS, OIDC_APPINFO_ENCODING_NONE);
+	oidc_userinfo_pass_as(r, cfg, session, OIDC_APPINFO_PASS_HEADERS, OIDC_APPINFO_ENCODING_NONE);
 
 	const char *hdr = apr_table_get(r->headers_in, OIDC_DEFAULT_HEADER_PREFIX OIDC_APP_INFO_SIGNED_JWT);
 	ck_assert_ptr_nonnull(hdr);
@@ -700,14 +700,14 @@ START_TEST(test_handle_userinfo_pass_as_signed_jwt_cached) {
 	apr_table_set(r->subprocess_env, "OIDC_USERINFO_SIGNED_JWT_CACHE_TTL", "0");
 
 	/* first pass: cache miss => sign + serialize + store in the cache */
-	oidc_userinfo_pass_as(r, c, session, OIDC_APPINFO_PASS_HEADERS, OIDC_APPINFO_ENCODING_NONE);
+	oidc_userinfo_pass_as(r, cfg, session, OIDC_APPINFO_PASS_HEADERS, OIDC_APPINFO_ENCODING_NONE);
 	const char *first = apr_table_get(r->headers_in, OIDC_DEFAULT_HEADER_PREFIX OIDC_APP_INFO_SIGNED_JWT);
 	ck_assert_ptr_nonnull(first);
 	first = apr_pstrdup(r->pool, first);
 
 	/* second pass with identical claims: cache hit => the exact same serialized JWT is returned */
 	apr_table_unset(r->headers_in, OIDC_DEFAULT_HEADER_PREFIX OIDC_APP_INFO_SIGNED_JWT);
-	oidc_userinfo_pass_as(r, c, session, OIDC_APPINFO_PASS_HEADERS, OIDC_APPINFO_ENCODING_NONE);
+	oidc_userinfo_pass_as(r, cfg, session, OIDC_APPINFO_PASS_HEADERS, OIDC_APPINFO_ENCODING_NONE);
 	const char *second = apr_table_get(r->headers_in, OIDC_DEFAULT_HEADER_PREFIX OIDC_APP_INFO_SIGNED_JWT);
 	ck_assert_ptr_nonnull(second);
 	ck_assert_str_eq(first, second);
@@ -730,7 +730,7 @@ START_TEST(test_handle_userinfo_pass_as_json) {
 	ck_assert_ptr_null(oidc_cmd_dir_pass_userinfo_as_set(cmd, dir_cfg, "json"));
 
 	/* must not crash and must populate the OIDC_userinfo_json header on r->headers_in */
-	oidc_userinfo_pass_as(r, c, session, OIDC_APPINFO_PASS_HEADERS, OIDC_APPINFO_ENCODING_NONE);
+	oidc_userinfo_pass_as(r, cfg, session, OIDC_APPINFO_PASS_HEADERS, OIDC_APPINFO_ENCODING_NONE);
 
 	const char *hdr = apr_table_get(r->headers_in, OIDC_DEFAULT_HEADER_PREFIX OIDC_APP_INFO_USERINFO_JSON);
 	ck_assert_ptr_nonnull(hdr);

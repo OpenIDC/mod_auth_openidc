@@ -94,10 +94,10 @@ START_TEST(test_proto_state_cookie_roundtrip) {
 	oidc_proto_state_set_issuer(ps, "https://idp.example.com");
 	oidc_proto_state_set_timestamp_now(ps);
 
-	char *cookie = oidc_proto_state_to_cookie(r, c, ps);
+	char *cookie = oidc_proto_state_to_cookie(r, cfg, ps);
 	ck_assert_ptr_nonnull(cookie);
 
-	oidc_proto_state_t *parsed = oidc_proto_state_from_cookie(r, c, cookie);
+	oidc_proto_state_t *parsed = oidc_proto_state_from_cookie(r, cfg, cookie);
 	ck_assert_ptr_nonnull(parsed);
 	ck_assert_str_eq(oidc_proto_state_get_nonce(parsed), "rndnonce");
 	ck_assert_str_eq(oidc_proto_state_get_state(parsed), "s1");
@@ -118,10 +118,10 @@ START_TEST(test_proto_state_timestamp_and_bad_cookie) {
 	oidc_proto_state_destroy(ps);
 
 	/* NULL cookie value must not crash and must return NULL */
-	ck_assert_ptr_null(oidc_proto_state_from_cookie(r, c, NULL));
+	ck_assert_ptr_null(oidc_proto_state_from_cookie(r, cfg, NULL));
 
 	/* garbage cookie value must return NULL */
-	ck_assert_ptr_null(oidc_proto_state_from_cookie(r, c, "not-a-jwt-cookie-value"));
+	ck_assert_ptr_null(oidc_proto_state_from_cookie(r, cfg, "not-a-jwt-cookie-value"));
 }
 END_TEST
 

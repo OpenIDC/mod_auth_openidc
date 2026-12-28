@@ -77,9 +77,9 @@ static apr_byte_t oidc_validate_redirect_url_allowed(request_rec *r, apr_hash_t 
 /*
  * verify the URL hostname matches the hostname of the current request
  */
-static apr_byte_t oidc_validate_redirect_url_host(request_rec *r, const oidc_cfg_t *c, apr_uri_t *uri, char **err_str,
+static apr_byte_t oidc_validate_redirect_url_host(request_rec *r, const oidc_cfg_t *cfg, apr_uri_t *uri, char **err_str,
 						  char **err_desc) {
-	const char *c_host = oidc_util_url_cur_host(r, oidc_cfg_x_forwarded_headers_get(c));
+	const char *c_host = oidc_util_url_cur_host(r, oidc_cfg_x_forwarded_headers_get(cfg));
 	/* IPv6 literals need to be wrapped in brackets to compare with the current hostname */
 	const char *url_ipv6_aware =
 	    strchr(uri->hostname, ':') ? apr_pstrcat(r->pool, "[", uri->hostname, "]", NULL) : uri->hostname;
@@ -135,7 +135,7 @@ static apr_byte_t oidc_validate_redirect_url_chars(request_rec *r, const char *u
 /*
  * avoid cross site request forgery on the redirect_to_url
  */
-apr_byte_t oidc_redirect_url_validate(request_rec *r, const oidc_cfg_t *c, const char *redirect_to_url,
+apr_byte_t oidc_redirect_url_validate(request_rec *r, const oidc_cfg_t *cfg, const char *redirect_to_url,
 				      oidc_redirect_url_scope_t scope, char **err_str, char **err_desc) {
 	apr_uri_t uri;
 	if (redirect_to_url == NULL)
@@ -163,12 +163,12 @@ apr_byte_t oidc_redirect_url_validate(request_rec *r, const oidc_cfg_t *c, const
 		    r, err_str, err_desc, "Invalid URL",
 		    apr_psprintf(r->pool, "URL value \"%s\" has a scheme other than \"http\" or \"https\"", url));
 
-	if (oidc_cfg_redirect_urls_allowed_get(c) != NULL) {
-		if (oidc_validate_redirect_url_allowed(r, oidc_cfg_redirect_urls_allowed_get(c), url, err_str,
+	if (oidc_cfg_redirect_urls_allowed_get(cfg) != NULL) {
+		if (oidc_validate_redirect_url_allowed(r, oidc_cfg_redirect_urls_allowed_get(cfg), url, err_str,
 						       err_desc) == FALSE)
 			return FALSE;
 	} else if ((uri.hostname != NULL) && (scope == OIDC_REDIRECT_URL_SAME_HOST) &&
-		   (oidc_validate_redirect_url_host(r, c, &uri, err_str, err_desc) == FALSE)) {
+		   (oidc_validate_redirect_url_host(r, cfg, &uri, err_str, err_desc) == FALSE)) {
 		return FALSE;
 	}
 

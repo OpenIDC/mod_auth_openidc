@@ -104,14 +104,14 @@ void oidc_session_cache_index_remove(request_rec *r, const char *section, const 
  * was in the cache, which leaves the marker that keeps a request that still has it from storing it again; the session
  * goes before its index entries, so that it is there for another request no longer than it has to be
  */
-apr_byte_t oidc_session_cache_remove(request_rec *r, const oidc_session_t *z, apr_byte_t mark) {
+apr_byte_t oidc_session_cache_remove(request_rec *r, const oidc_session_t *session, apr_byte_t mark) {
 	if (mark == TRUE)
-		oidc_session_cache_mark_removed(r, z->uuid);
-	const apr_byte_t rc = oidc_cache_set_session(r, z->uuid, NULL, 0);
-	if (z->sid != NULL)
-		oidc_session_cache_index_remove(r, OIDC_CACHE_SECTION_SID, z->sid, z->uuid);
-	if (z->sub != NULL)
-		oidc_session_cache_index_remove(r, OIDC_CACHE_SECTION_SUB, z->sub, z->uuid);
+		oidc_session_cache_mark_removed(r, session->uuid);
+	const apr_byte_t rc = oidc_cache_set_session(r, session->uuid, NULL, 0);
+	if (session->sid != NULL)
+		oidc_session_cache_index_remove(r, OIDC_CACHE_SECTION_SID, session->sid, session->uuid);
+	if (session->sub != NULL)
+		oidc_session_cache_index_remove(r, OIDC_CACHE_SECTION_SUB, session->sub, session->uuid);
 	return rc;
 }
 
@@ -122,21 +122,21 @@ apr_byte_t oidc_session_cache_remove(request_rec *r, const oidc_session_t *z, ap
  * written then, no cookie either: the browser may have the cookies of a new login by now, and a stale one finds
  * nothing on the next request.
  */
-static apr_byte_t oidc_session_cache_update_left_out(request_rec *r, const oidc_session_t *z) {
-	if ((z->loaded > 0) &&
-	    (apr_time_now() - z->loaded > apr_time_from_sec(OIDC_SESSION_REMOVED_TTL - OIDC_SESSION_REMOVED_MARGIN))) {
+static apr_byte_t oidc_session_cache_update_left_out(request_rec *r, const oidc_session_t *session) {
+	if ((session->loaded > 0) && (apr_time_now() - session->loaded >
+				      apr_time_from_sec(OIDC_SESSION_REMOVED_TTL - OIDC_SESSION_REMOVED_MARGIN))) {
 		oidc_warn(r,
 			  "session %s was loaded more than %d seconds ago: it is not stored, since it may have been "
 			  "removed in that time",
-			  oidc_session_id_fingerprint(r, z->uuid),
+			  oidc_session_id_fingerprint(r, session->uuid),
 			  OIDC_SESSION_REMOVED_TTL - OIDC_SESSION_REMOVED_MARGIN);
 		return TRUE;
 	}
-	if (oidc_session_cache_marked_removed(r, z->uuid) == TRUE) {
+	if (oidc_session_cache_marked_removed(r, session->uuid) == TRUE) {
 		oidc_info(r,
 			  "session %s was removed, e.g. by a logout, while this request was using it: it is not stored "
 			  "again",
-			  oidc_session_id_fingerprint(r, z->uuid));
+			  oidc_session_id_fingerprint(r, session->uuid));
 		return TRUE;
 	}
 	return FALSE;
@@ -145,21 +145,22 @@ static apr_byte_t oidc_session_cache_update_left_out(request_rec *r, const oidc_
 /*
  * the same for a removal that came while this request was writing: what it wrote is taken back
  */
-static apr_byte_t oidc_session_cache_update_taken_back(request_rec *r, const oidc_session_t *z) {
-	if (oidc_session_cache_marked_removed(r, z->uuid) == FALSE)
+static apr_byte_t oidc_session_cache_update_taken_back(request_rec *r, const oidc_session_t *session) {
+	if (oidc_session_cache_marked_removed(r, session->uuid) == FALSE)
 		return FALSE;
 	oidc_info(r, "session %s was removed, e.g. by a logout, while this request was storing it: it is removed again",
-		  oidc_session_id_fingerprint(r, z->uuid));
-	if (oidc_session_cache_remove(r, z, FALSE) == FALSE)
+		  oidc_session_id_fingerprint(r, session->uuid));
+	if (oidc_session_cache_remove(r, session, FALSE) == FALSE)
 		oidc_error(r, "session %s could not be removed again: it is in the cache until it expires",
-			   oidc_session_id_fingerprint(r, z->uuid));
+			   oidc_session_id_fingerprint(r, session->uuid));
 	return TRUE;
 }
 
 /*
  * load the session from the session cache, indexed by its uuid session id
  */
-apr_byte_t oidc_session_load_cache_by_uuid(request_rec *r, const oidc_cfg_t *c, const char *uuid, oidc_session_t *z) {
+apr_byte_t oidc_session_load_cache_by_uuid(request_rec *r, const oidc_cfg_t *cfg, const char *uuid,
+					   oidc_session_t *session) {
 	char *stored_uuid = NULL;
 	char *s_json = NULL;
 	apr_byte_t rc = FALSE;
@@ -167,13 +168,13 @@ apr_byte_t oidc_session_load_cache_by_uuid(request_rec *r, const oidc_cfg_t *c, 
 	rc = oidc_cache_get_session(r, uuid, &s_json);
 
 	if ((rc == TRUE) && (s_json != NULL)) {
-		rc = oidc_session_payload_decode(r, c, z, s_json, FALSE);
+		rc = oidc_session_payload_decode(r, cfg, session, s_json, FALSE);
 		if (rc == TRUE) {
-			z->uuid = apr_pstrdup(r->pool, uuid);
-			z->loaded = apr_time_now();
+			session->uuid = apr_pstrdup(r->pool, uuid);
+			session->loaded = apr_time_now();
 
 			/* compare the session id in the cache value so it allows  us to detect cache corruption */
-			oidc_session_get(r, z, OIDC_SESSION_SESSION_ID, &stored_uuid);
+			oidc_session_get(r, session, OIDC_SESSION_SESSION_ID, &stored_uuid);
 			if ((stored_uuid == NULL) || (_oidc_strcmp(stored_uuid, uuid) != 0)) {
 				oidc_error(r,
 					   "cache corruption detected: stored session id (%s) is not equal to "
@@ -182,9 +183,9 @@ apr_byte_t oidc_session_load_cache_by_uuid(request_rec *r, const oidc_cfg_t *c, 
 					   oidc_session_id_fingerprint(r, uuid));
 
 				/* delete the cache entry */
-				oidc_cache_set_session(r, z->uuid, NULL, 0);
+				oidc_cache_set_session(r, session->uuid, NULL, 0);
 				/* clear the session */
-				oidc_session_free(r, z);
+				oidc_session_free(r, session);
 
 				rc = FALSE;
 			}
@@ -197,8 +198,8 @@ apr_byte_t oidc_session_load_cache_by_uuid(request_rec *r, const oidc_cfg_t *c, 
 /*
  * load the session from the cache using the cookie as the index
  */
-apr_byte_t oidc_session_cache_load(request_rec *r, oidc_session_t *z) {
-	const oidc_cfg_t *c = ap_get_module_config(r->server->module_config, &auth_openidc_module);
+apr_byte_t oidc_session_cache_load(request_rec *r, oidc_session_t *session) {
+	const oidc_cfg_t *cfg = ap_get_module_config(r->server->module_config, &auth_openidc_module);
 
 	apr_byte_t rc = FALSE;
 
@@ -209,7 +210,7 @@ apr_byte_t oidc_session_cache_load(request_rec *r, oidc_session_t *z) {
 	 * config */
 	if (uuid != NULL) {
 
-		rc = oidc_session_load_cache_by_uuid(r, c, uuid, z);
+		rc = oidc_session_load_cache_by_uuid(r, cfg, uuid, session);
 
 		/* cache backend experienced an error while attempting lookup */
 		if (rc == FALSE) {
@@ -218,18 +219,18 @@ apr_byte_t oidc_session_cache_load(request_rec *r, oidc_session_t *z) {
 		}
 
 		/* cache backend does not contain an entry for the given key */
-		if (z->state == NULL) {
+		if (session->state == NULL) {
 
 			/*
 			 * With OIDCSessionCacheFallbackToCookie this may be a complete session, not a cache key.
 			 * Preserve it and report failure so oidc_session_load() can try the cookie fallback.
 			 */
-			if (oidc_cfg_session_cache_fallback_to_cookie_get(c))
+			if (oidc_cfg_session_cache_fallback_to_cookie_get(cfg))
 				return FALSE;
 
 			/* delete the session cookie */
 			oidc_http_cookie_set(r, oidc_cfg_dir_cookie_get(r), "", 0,
-					     OIDC_HTTP_COOKIE_SAMESITE_NONE(c, r));
+					     OIDC_HTTP_COOKIE_SAMESITE_NONE(cfg, r));
 		}
 	}
 
@@ -239,60 +240,62 @@ apr_byte_t oidc_session_cache_load(request_rec *r, oidc_session_t *z) {
 /*
  * save the session to the cache using a cookie for the index
  */
-apr_byte_t oidc_session_cache_save(request_rec *r, oidc_session_t *z, oidc_session_save_t first_time, apr_byte_t mark,
-				   apr_byte_t *left_out) {
-	const oidc_cfg_t *c = ap_get_module_config(r->server->module_config, &auth_openidc_module);
+apr_byte_t oidc_session_cache_save(request_rec *r, oidc_session_t *session, oidc_session_save_t first_time,
+				   apr_byte_t mark, apr_byte_t *left_out) {
+	const oidc_cfg_t *cfg = ap_get_module_config(r->server->module_config, &auth_openidc_module);
 
 	apr_byte_t rc = TRUE;
 
-	if (z->state != NULL) {
+	if (session->state != NULL) {
 
-		if (z->sid != NULL)
-			oidc_session_set(r, z, OIDC_SESSION_SID_KEY, z->sid);
-		if (z->sub != NULL)
-			oidc_session_set(r, z, OIDC_SESSION_SUB_KEY, z->sub);
+		if (session->sid != NULL)
+			oidc_session_set(r, session, OIDC_SESSION_SID_KEY, session->sid);
+		if (session->sub != NULL)
+			oidc_session_set(r, session, OIDC_SESSION_SUB_KEY, session->sub);
 
 		/* the string-encoded session; encryption depends on cache backend settings */
 		char *s_value = NULL;
-		if (oidc_session_payload_encode(r, c, z, &s_value, FALSE) == FALSE)
+		if (oidc_session_payload_encode(r, cfg, session, &s_value, FALSE) == FALSE)
 			return FALSE;
 
 		/* removed while this request was using it: nothing is written; see oidc_session_cache_mark_removed; the
 		 * session is encoded before this and not after, so that nothing stands between this look and the writes
 		 */
-		if ((first_time == OIDC_SESSION_SAVE_UPDATE) && (oidc_session_cache_update_left_out(r, z) == TRUE)) {
+		if ((first_time == OIDC_SESSION_SAVE_UPDATE) &&
+		    (oidc_session_cache_update_left_out(r, session) == TRUE)) {
 			*left_out = TRUE;
 			return TRUE;
 		}
 
 		/* the index entries for a back-channel logout, "sub"-based in a cache section of its own so that no sid
 		 * can address it */
-		if (z->sid != NULL)
-			oidc_cache_set_sid(r, z->sid, z->uuid, z->expiry);
-		if (z->sub != NULL)
-			oidc_cache_set_sub(r, z->sub, z->uuid, z->expiry);
+		if (session->sid != NULL)
+			oidc_cache_set_sid(r, session->sid, session->uuid, session->expiry);
+		if (session->sub != NULL)
+			oidc_cache_set_sub(r, session->sub, session->uuid, session->expiry);
 
-		rc = oidc_cache_set_session(r, z->uuid, s_value, z->expiry);
+		rc = oidc_cache_set_session(r, session->uuid, s_value, session->expiry);
 
 		/* removed while this request was writing: after the last write, so that none of them is left behind;
 		 * also when the session could not be stored, which must not put it in a cookie instead */
-		if ((first_time == OIDC_SESSION_SAVE_UPDATE) && (oidc_session_cache_update_taken_back(r, z) == TRUE)) {
+		if ((first_time == OIDC_SESSION_SAVE_UPDATE) &&
+		    (oidc_session_cache_update_taken_back(r, session) == TRUE)) {
 			*left_out = TRUE;
 			return TRUE;
 		}
 
 		if (rc == TRUE)
 			/* set the uuid in the cookie */
-			oidc_http_cookie_set(r, oidc_cfg_dir_cookie_get(r), z->uuid,
-					     oidc_cfg_persistent_session_cookie_get(c) ? z->expiry : -1,
-					     oidc_session_cookie_samesite(r, c, first_time));
+			oidc_http_cookie_set(r, oidc_cfg_dir_cookie_get(r), session->uuid,
+					     oidc_cfg_persistent_session_cookie_get(cfg) ? session->expiry : -1,
+					     oidc_session_cookie_samesite(r, cfg, first_time));
 
 	} else {
 
 		/* clear the cookie */
-		oidc_http_cookie_set(r, oidc_cfg_dir_cookie_get(r), "", 0, OIDC_HTTP_COOKIE_SAMESITE_NONE(c, r));
+		oidc_http_cookie_set(r, oidc_cfg_dir_cookie_get(r), "", 0, OIDC_HTTP_COOKIE_SAMESITE_NONE(cfg, r));
 
-		rc = oidc_session_cache_remove(r, z, mark);
+		rc = oidc_session_cache_remove(r, session, mark);
 	}
 
 	return rc;
@@ -306,14 +309,14 @@ apr_byte_t oidc_session_cache_save(request_rec *r, oidc_session_t *z, oidc_sessi
  * itself, i.e. from an index entry, so that there was such a session also when it can no longer be loaded, and FALSE
  * when a request names it, for which only a session that can be loaded leaves the marker of its removal
  */
-apr_byte_t oidc_session_kill_cached(request_rec *r, oidc_session_t *z, apr_byte_t known) {
-	if (z->state != NULL) {
-		if (z->sid == NULL)
-			oidc_session_get(r, z, OIDC_SESSION_SID_KEY, &z->sid);
-		if (z->sub == NULL)
-			oidc_session_get(r, z, OIDC_SESSION_SUB_KEY, &z->sub);
+apr_byte_t oidc_session_kill_cached(request_rec *r, oidc_session_t *session, apr_byte_t known) {
+	if (session->state != NULL) {
+		if (session->sid == NULL)
+			oidc_session_get(r, session, OIDC_SESSION_SID_KEY, &session->sid);
+		if (session->sub == NULL)
+			oidc_session_get(r, session, OIDC_SESSION_SUB_KEY, &session->sub);
 	}
-	const apr_byte_t rc = oidc_session_cache_remove(r, z, (known == TRUE) || (z->state != NULL));
-	oidc_session_free(r, z);
+	const apr_byte_t rc = oidc_session_cache_remove(r, session, (known == TRUE) || (session->state != NULL));
+	oidc_session_free(r, session);
 	return rc;
 }

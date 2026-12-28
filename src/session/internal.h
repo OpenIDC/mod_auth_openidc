@@ -47,23 +47,23 @@
 #include "session/session.h"
 #include "util/util.h"
 
-apr_byte_t oidc_session_cache_load(request_rec *r, oidc_session_t *z);
+apr_byte_t oidc_session_cache_load(request_rec *r, oidc_session_t *session);
 /* A skipped update succeeds with *left_out set so the caller leaves all cookies alone. */
-apr_byte_t oidc_session_cache_save(request_rec *r, oidc_session_t *z, oidc_session_save_t first_time, apr_byte_t mark,
-				   apr_byte_t *left_out);
-apr_byte_t oidc_session_cache_remove(request_rec *r, const oidc_session_t *z, apr_byte_t mark);
+apr_byte_t oidc_session_cache_save(request_rec *r, oidc_session_t *session, oidc_session_save_t first_time,
+				   apr_byte_t mark, apr_byte_t *left_out);
+apr_byte_t oidc_session_cache_remove(request_rec *r, const oidc_session_t *session, apr_byte_t mark);
 
-const char *oidc_session_cookie_samesite(const request_rec *r, const oidc_cfg_t *c, oidc_session_save_t first_time);
-apr_byte_t oidc_session_cookie_load(request_rec *r, const oidc_cfg_t *c, oidc_session_t *z);
-apr_byte_t oidc_session_cookie_save(request_rec *r, const oidc_session_t *z, oidc_session_save_t first_time);
+const char *oidc_session_cookie_samesite(const request_rec *r, const oidc_cfg_t *cfg, oidc_session_save_t first_time);
+apr_byte_t oidc_session_cookie_load(request_rec *r, const oidc_cfg_t *cfg, oidc_session_t *session);
+apr_byte_t oidc_session_cookie_save(request_rec *r, const oidc_session_t *session, oidc_session_save_t first_time);
 
-void oidc_session_payload_prepare(request_rec *r, oidc_session_t *z);
-apr_byte_t oidc_session_payload_extract(request_rec *r, oidc_session_t *z);
+void oidc_session_payload_prepare(request_rec *r, oidc_session_t *session);
+apr_byte_t oidc_session_payload_extract(request_rec *r, oidc_session_t *session);
 /* Client cookies carry encrypted JWTs. Cache backends handle their own encryption. */
-apr_byte_t oidc_session_payload_encode(request_rec *r, const oidc_cfg_t *c, const oidc_session_t *z, char **s_value,
-				       apr_byte_t encrypt);
-apr_byte_t oidc_session_payload_decode(request_rec *r, const oidc_cfg_t *c, oidc_session_t *z, const char *s_json,
-				       apr_byte_t encrypt);
+apr_byte_t oidc_session_payload_encode(request_rec *r, const oidc_cfg_t *cfg, const oidc_session_t *session,
+				       char **s_value, apr_byte_t encrypt);
+apr_byte_t oidc_session_payload_decode(request_rec *r, const oidc_cfg_t *cfg, oidc_session_t *session,
+				       const char *s_json, apr_byte_t encrypt);
 
 /* Payload keys also used by the cache to verify the ID and maintain logout indexes. */
 #define OIDC_SESSION_SESSION_ID "i"
@@ -71,31 +71,32 @@ apr_byte_t oidc_session_payload_decode(request_rec *r, const oidc_cfg_t *c, oidc
 #define OIDC_SESSION_SID_KEY "sid"
 
 /* Copy the string into the request pool so it survives changes to the session. */
-static inline void oidc_session_get(request_rec *r, const oidc_session_t *z, const char *key, char **value) {
-	oidc_json_object_get_string(r->pool, z->state, key, value, NULL);
+static inline void oidc_session_get(request_rec *r, const oidc_session_t *session, const char *key, char **value) {
+	oidc_json_object_get_string(r->pool, session->state, key, value, NULL);
 }
 
 /* Consume the reference to value. NULL removes the field without creating an empty session. */
-static inline void oidc_session_json_set(request_rec *r, oidc_session_t *z, const char *key, oidc_json_t *value) {
+static inline void oidc_session_json_set(request_rec *r, oidc_session_t *session, const char *key, oidc_json_t *value) {
 	if (value) {
-		if (z->state == NULL)
-			z->state = oidc_json_object();
-		oidc_json_object_set_new(z->state, key, value);
-	} else if (z->state != NULL) {
-		oidc_json_object_del(z->state, key);
+		if (session->state == NULL)
+			session->state = oidc_json_object();
+		oidc_json_object_set_new(session->state, key, value);
+	} else if (session->state != NULL) {
+		oidc_json_object_del(session->state, key);
 	}
 }
 
-static inline void oidc_session_set(request_rec *r, oidc_session_t *z, const char *key, const char *value) {
-	oidc_session_json_set(r, z, key, value ? oidc_json_string(value) : NULL);
+static inline void oidc_session_set(request_rec *r, oidc_session_t *session, const char *key, const char *value) {
+	oidc_session_json_set(r, session, key, value ? oidc_json_string(value) : NULL);
 }
 
 /*
  * retrieve a timestamp from the session state
  */
-static inline apr_time_t oidc_session_get_key2timestamp(request_rec *r, const oidc_session_t *z, const char *key) {
+static inline apr_time_t oidc_session_get_key2timestamp(request_rec *r, const oidc_session_t *session,
+							const char *key) {
 	oidc_json_int_t value = -1;
-	oidc_json_object_get_int64(z->state, key, &value, -1);
+	oidc_json_object_get_int64(session->state, key, &value, -1);
 	/* saturate rather than wrap, guarding a tampered client-cookie session with an oversized value */
 	return (value > -1) ? oidc_util_apr_time_from_sec((double)value) : -1;
 }
@@ -103,24 +104,24 @@ static inline apr_time_t oidc_session_get_key2timestamp(request_rec *r, const oi
 /*
  * store an integer value into the session state
  */
-static inline void oidc_session_set_int(request_rec *r, oidc_session_t *z, const char *key, int v) {
-	if (z->state == NULL)
-		z->state = oidc_json_object();
-	oidc_json_object_set_new(z->state, key, oidc_json_integer(v));
+static inline void oidc_session_set_int(request_rec *r, oidc_session_t *session, const char *key, int v) {
+	if (session->state == NULL)
+		session->state = oidc_json_object();
+	oidc_json_object_set_new(session->state, key, oidc_json_integer(v));
 }
 
 /*
  * store a timestamp value into the session state
  */
-static inline void oidc_session_set_timestamp(request_rec *r, oidc_session_t *z, const char *key,
+static inline void oidc_session_set_timestamp(request_rec *r, oidc_session_t *session, const char *key,
 					      const apr_time_t timestamp) {
 	if (timestamp <= -1)
 		return;
-	if (z->state == NULL)
-		z->state = oidc_json_object();
+	if (session->state == NULL)
+		session->state = oidc_json_object();
 	/* store the full seconds value as a 64-bit JSON integer: the previous (int) cast wrapped any
 	 * timestamp past January 2038 into a negative, i.e. already-expired, value */
-	oidc_json_object_set_new(z->state, key, oidc_json_integer(apr_time_sec(timestamp)));
+	oidc_json_object_set_new(session->state, key, oidc_json_integer(apr_time_sec(timestamp)));
 }
 
 #endif /* _MOD_AUTH_OPENIDC_SESSION_INTERNAL_H_ */

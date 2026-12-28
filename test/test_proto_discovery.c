@@ -48,7 +48,7 @@
 START_TEST(test_proto_discovery_account_no_at_sign) {
 	char *issuer = NULL;
 	/* missing '@' is rejected before any HTTP call */
-	ck_assert_int_eq(oidc_proto_discovery_account_based(r, c, "not-an-account", &issuer), FALSE);
+	ck_assert_int_eq(oidc_proto_discovery_account_based(r, cfg, "not-an-account", &issuer), FALSE);
 	ck_assert_ptr_null(issuer);
 }
 END_TEST
@@ -63,7 +63,7 @@ START_TEST(test_proto_discovery_account_unreachable_endpoint) {
 
 	char *issuer = NULL;
 	const char *acct = apr_psprintf(r->pool, "alice@127.0.0.1:%d", port);
-	ck_assert_int_eq(oidc_proto_discovery_account_based(r, c, acct, &issuer), FALSE);
+	ck_assert_int_eq(oidc_proto_discovery_account_based(r, cfg, acct, &issuer), FALSE);
 	ck_assert_ptr_null(issuer);
 }
 END_TEST
@@ -91,7 +91,8 @@ START_TEST(test_proto_discovery_webfinger) {
 	ck_assert_ptr_nonnull(srv);
 	port = oidc_test_http_server_port(srv);
 	ck_assert_int_eq(
-	    oidc_proto_discovery_account_based(r, c, apr_psprintf(r->pool, "alice@127.0.0.1:%d", port), &issuer), TRUE);
+	    oidc_proto_discovery_account_based(r, cfg, apr_psprintf(r->pool, "alice@127.0.0.1:%d", port), &issuer),
+	    TRUE);
 	ck_assert_str_eq(issuer, "https://op.example.com");
 	ck_assert_int_eq(oidc_test_http_server_request_count(srv), 1);
 	ck_assert_str_eq(oidc_test_http_server_wait(srv)->method, "GET");
@@ -106,7 +107,7 @@ START_TEST(test_proto_discovery_webfinger) {
 	port = oidc_test_http_server_port(srv);
 	issuer = NULL;
 	ck_assert_int_eq(
-	    oidc_proto_discovery_url_based(r, c, apr_psprintf(r->pool, "https://127.0.0.1:%d/joe", port), &issuer),
+	    oidc_proto_discovery_url_based(r, cfg, apr_psprintf(r->pool, "https://127.0.0.1:%d/joe", port), &issuer),
 	    TRUE);
 	ck_assert_str_eq(issuer, "https://op.example.com");
 	ck_assert_int_eq(oidc_test_http_server_request_count(srv), 1);
@@ -126,7 +127,7 @@ START_TEST(test_proto_discovery_webfinger) {
 	port = oidc_test_http_server_port(srv);
 	issuer = NULL;
 	ck_assert_int_eq(
-	    oidc_proto_discovery_account_based(r, c, apr_psprintf(r->pool, "alice@127.0.0.1:%d", port), &issuer),
+	    oidc_proto_discovery_account_based(r, cfg, apr_psprintf(r->pool, "alice@127.0.0.1:%d", port), &issuer),
 	    FALSE);
 	ck_assert_ptr_null(issuer);
 	ck_assert_int_eq(oidc_test_http_server_request_count(srv), 0);
@@ -199,7 +200,7 @@ START_TEST(test_proto_discovery_url_unreachable_endpoint) {
 
 	char *issuer = NULL;
 	const char *url = apr_psprintf(r->pool, "https://127.0.0.1:%d/alice", port);
-	ck_assert_int_eq(oidc_proto_discovery_url_based(r, c, url, &issuer), FALSE);
+	ck_assert_int_eq(oidc_proto_discovery_url_based(r, cfg, url, &issuer), FALSE);
 	ck_assert_ptr_null(issuer);
 }
 END_TEST

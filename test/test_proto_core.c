@@ -49,15 +49,15 @@ START_TEST(test_logout_request) {
 	oidc_session_t *session = NULL;
 
 	oidc_session_load(r, &session);
-	oidc_session_set_issuer(r, session, oidc_cfg_provider_issuer_get(oidc_cfg_provider_get(c)));
+	oidc_session_set_issuer(r, session, oidc_cfg_provider_issuer_get(oidc_cfg_provider_get(cfg)));
 
-	oidc_cfg_provider_end_session_endpoint_set(r->pool, oidc_cfg_provider_get(c),
+	oidc_cfg_provider_end_session_endpoint_set(r->pool, oidc_cfg_provider_get(cfg),
 						   "https://idp.example.com/endsession");
-	oidc_cfg_provider_logout_request_params_set(r->pool, oidc_cfg_provider_get(c), "client_id=myclient&foo=bar");
+	oidc_cfg_provider_logout_request_params_set(r->pool, oidc_cfg_provider_get(cfg), "client_id=myclient&foo=bar");
 
 	r->args = "logout=https%3A%2F%2Fwww.example.com%2Floggedout";
 
-	ck_assert_int_eq(oidc_logout(r, c, session), HTTP_MOVED_TEMPORARILY);
+	ck_assert_int_eq(oidc_logout(r, cfg, session), HTTP_MOVED_TEMPORARILY);
 	ck_assert_str_eq(
 	    apr_table_get(r->headers_out, "Location"),
 	    "https://idp.example.com/"

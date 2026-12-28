@@ -261,7 +261,7 @@ START_TEST(test_util_appinfo_env_encoding_none_userinfo_claims_expr) {
 	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
 	oidc_json_t *claims = NULL;
-	oidc_session_t *z = NULL;
+	oidc_session_t *session = NULL;
 
 	ck_assert_ptr_null(
 	    oidc_cmd_dir_pass_claims_as_set(oidc_test_cmd_get(OIDCPassClaimsAs), dir_cfg, "environment", "none"));
@@ -270,15 +270,16 @@ START_TEST(test_util_appinfo_env_encoding_none_userinfo_claims_expr) {
 	    oidc_cmd_dir_userinfo_claims_expr_set(oidc_test_cmd_get(OIDCUserInfoClaimsExpr), dir_cfg, "."));
 
 	/* there is no session cookie on the request: this creates an empty session */
-	oidc_session_load(r, &z);
-	ck_assert_ptr_nonnull(z);
+	oidc_session_load(r, &session);
+	ck_assert_ptr_nonnull(session);
 	ck_assert_int_eq(oidc_json_decode_object(
 			     r, apr_psprintf(r->pool, "{\"sub\":\"joe\",\"name\":\"%s\",\"anint\":5}", name), &claims),
 			 TRUE);
-	oidc_session_set_userinfo_claims(r, z, claims);
+	oidc_session_set_userinfo_claims(r, session, claims);
 	oidc_json_decref(claims);
 
-	oidc_userinfo_pass_as(r, cfg, z, oidc_cfg_dir_pass_info_in_get(r), oidc_cfg_dir_pass_info_encoding_get(r));
+	oidc_userinfo_pass_as(r, cfg, session, oidc_cfg_dir_pass_info_in_get(r),
+			      oidc_cfg_dir_pass_info_encoding_get(r));
 
 	/* the object that the filter produced is gone by now, the claims of the session are not */
 	ck_assert_table_str(r->subprocess_env, "OIDC_CLAIM_sub", "joe");
@@ -286,7 +287,7 @@ START_TEST(test_util_appinfo_env_encoding_none_userinfo_claims_expr) {
 	ck_assert_table_str(r->subprocess_env, "OIDC_CLAIM_anint", "5");
 	ck_assert_table_unset(r->headers_in, "OIDC_CLAIM_name");
 
-	oidc_session_free(r, z);
+	oidc_session_free(r, session);
 }
 END_TEST
 #endif
@@ -1589,7 +1590,7 @@ END_TEST
 
 START_TEST(test_util_url_matches) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
 	ck_assert_msg(oidc_util_url_cur_matches(r, NULL) == FALSE, "match");
 	ck_assert_msg(oidc_util_url_cur_matches(r, "sss//www.example.com/bla") == FALSE, "match");
@@ -1597,9 +1598,9 @@ START_TEST(test_util_url_matches) {
 	ck_assert_msg(oidc_util_url_cur_matches(r, "https://www.example.com/bla2") == FALSE, "match");
 	r->parsed_uri.path = NULL;
 	ck_assert_msg(oidc_util_url_cur_matches(r, "https://www.example.com/bla2") == FALSE, "match");
-	ck_assert_msg(oidc_util_url_matches_redirect_uri(r, c) == FALSE, "match");
+	ck_assert_msg(oidc_util_url_matches_redirect_uri(r, cfg) == FALSE, "match");
 	apr_uri_parse(r->pool, "https://www.example.com/protected/", &r->parsed_uri);
-	ck_assert_msg(oidc_util_url_matches_redirect_uri(r, c) == TRUE, "no match");
+	ck_assert_msg(oidc_util_url_matches_redirect_uri(r, cfg) == TRUE, "no match");
 }
 END_TEST
 
@@ -2002,7 +2003,7 @@ END_TEST
 
 START_TEST(test_util_url_parameter_helpers) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	char *value = NULL;
 
 	r->args = NULL;
@@ -2073,9 +2074,9 @@ START_TEST(test_util_url_parameter_helpers) {
 	ck_assert_ptr_null(value);
 
 	/* request scheme is "https" by default in oidc_test_request_init */
-	ck_assert_msg(oidc_util_url_cur_is_secure(r, c) == TRUE, "default scheme should be secure (https)");
+	ck_assert_msg(oidc_util_url_cur_is_secure(r, cfg) == TRUE, "default scheme should be secure (https)");
 
-	ck_assert_str_eq(oidc_util_url_redirect_uri(r, c), "https://www.example.com/protected/");
+	ck_assert_str_eq(oidc_util_url_redirect_uri(r, cfg), "https://www.example.com/protected/");
 }
 END_TEST
 
@@ -2304,13 +2305,13 @@ END_TEST
 
 START_TEST(test_util_set_trace_parent_flags) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
 	oidc_cmd_trace_parent_set(oidc_test_cmd_get(OIDCTraceParent), NULL, "generate");
 	oidc_cmd_metrics_hook_data_set(oidc_test_cmd_get(OIDCMetricsData), NULL, "authn");
 
 	oidc_util_request_state_set(r, OIDC_REQUEST_STATE_TRACE_ID, NULL);
-	oidc_http_hdr_set_trace_parent(r, c, NULL);
+	oidc_http_hdr_set_trace_parent(r, cfg, NULL);
 
 	const char *tp = apr_table_get(r->headers_in, OIDC_HTTP_HDR_TRACE_PARENT);
 	ck_assert_ptr_nonnull(tp);
@@ -2332,8 +2333,8 @@ START_TEST(test_util_set_trace_parent_flags) {
 END_TEST
 
 /* the traceparent set for a span: "00-<32 hex trace-id>-<16 hex parent-id>-<2 hex flags>" */
-static const char *test_util_trace_parent(request_rec *r, const oidc_cfg_t *c, const char *span) {
-	oidc_http_hdr_set_trace_parent(r, c, span);
+static const char *test_util_trace_parent(request_rec *r, const oidc_cfg_t *cfg, const char *span) {
+	oidc_http_hdr_set_trace_parent(r, cfg, span);
 	const char *tp = apr_table_get(r->headers_in, OIDC_HTTP_HDR_TRACE_PARENT);
 	ck_assert_ptr_nonnull(tp);
 	ck_assert_int_eq((int)_oidc_strlen(tp), 55);
@@ -2346,13 +2347,13 @@ static const char *test_util_trace_parent(request_rec *r, const oidc_cfg_t *c, c
  */
 START_TEST(test_util_set_trace_parent_span) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	oidc_cmd_trace_parent_set(oidc_test_cmd_get(OIDCTraceParent), NULL, "generate");
 
 	oidc_util_request_state_set(r, OIDC_REQUEST_STATE_TRACE_ID, NULL);
-	const char *request = test_util_trace_parent(r, c, NULL);
-	const char *span1 = test_util_trace_parent(r, c, "session-1");
-	const char *span2 = test_util_trace_parent(r, c, "session-2");
+	const char *request = test_util_trace_parent(r, cfg, NULL);
+	const char *span1 = test_util_trace_parent(r, cfg, "session-1");
+	const char *span2 = test_util_trace_parent(r, cfg, "session-2");
 
 	/* one trace-id throughout the request */
 	ck_assert_int_eq(_oidc_strncmp(request, span1, 35), 0);
@@ -2361,11 +2362,11 @@ START_TEST(test_util_set_trace_parent_span) {
 	/* a parent-id per span, the same one for the same span value */
 	ck_assert_str_ne(request + 36, span1 + 36);
 	ck_assert_str_ne(span1 + 36, span2 + 36);
-	ck_assert_str_eq(test_util_trace_parent(r, c, "session-1"), span1);
+	ck_assert_str_eq(test_util_trace_parent(r, cfg, "session-1"), span1);
 
 	/* a span on a request that has no trace-id yet still gets a traceparent, with a new trace-id */
 	oidc_util_request_state_set(r, OIDC_REQUEST_STATE_TRACE_ID, NULL);
-	const char *orphan = test_util_trace_parent(r, c, "session-1");
+	const char *orphan = test_util_trace_parent(r, cfg, "session-1");
 	ck_assert_int_ne(_oidc_strncmp(orphan, span1, 35), 0);
 	ck_assert_str_eq(orphan + 36, span1 + 36);
 }

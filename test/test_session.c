@@ -88,18 +88,18 @@ START_TEST(test_session_cache_roundtrip) {
 	/* default OIDCSessionType is server-cache: persist under a known uuid, then
 	 * inject the matching session cookie so the reload resolves it from the shm
 	 * cache */
-	oidc_session_t *z = NULL;
-	oidc_session_load(r, &z);
+	oidc_session_t *session = NULL;
+	oidc_session_load(r, &session);
 	const char *uuid = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-	z->uuid = apr_pstrdup(r->pool, uuid);
-	z->remote_user = apr_pstrdup(r->pool, "alice@idp.example.com");
-	z->expiry = apr_time_now() + apr_time_from_sec(3600);
-	oidc_session_set_issuer(r, z, "https://idp.example.com");
-	oidc_session_set_access_token(r, z, "AT-cache");
+	session->uuid = apr_pstrdup(r->pool, uuid);
+	session->remote_user = apr_pstrdup(r->pool, "alice@idp.example.com");
+	session->expiry = apr_time_now() + apr_time_from_sec(3600);
+	oidc_session_set_issuer(r, session, "https://idp.example.com");
+	oidc_session_set_access_token(r, session, "AT-cache");
 	/* a post-2038 expiry must round-trip intact (regression for the old 32-bit narrowing) */
 	apr_time_t after_2038 = apr_time_from_sec((apr_time_t)INT_MAX + 86400);
-	oidc_session_set_session_expires(r, z, after_2038);
-	ck_assert_int_eq(oidc_session_save(r, z, OIDC_SESSION_SAVE_NEW), TRUE);
+	oidc_session_set_session_expires(r, session, after_2038);
+	ck_assert_int_eq(oidc_session_save(r, session, OIDC_SESSION_SAVE_NEW), TRUE);
 
 	apr_table_set(r->headers_in, "Cookie", apr_psprintf(r->pool, "%s=%s", oidc_cfg_dir_cookie_get(r), uuid));
 
@@ -110,7 +110,7 @@ START_TEST(test_session_cache_roundtrip) {
 	ck_assert_str_eq(oidc_session_get_access_token(r, z2), "AT-cache");
 	ck_assert(oidc_session_get_session_expires(r, z2) == after_2038);
 
-	oidc_session_free(r, z);
+	oidc_session_free(r, session);
 	oidc_session_free(r, z2);
 }
 END_TEST
@@ -144,18 +144,18 @@ END_TEST
 START_TEST(test_session_id_exported_for_log_correlation) {
 	request_rec *r = oidc_test_request_get();
 
-	oidc_session_t *z = NULL;
-	oidc_session_load(r, &z);
+	oidc_session_t *session = NULL;
+	oidc_session_load(r, &session);
 	/* no session was loaded: nothing may be exported yet */
 	ck_assert_ptr_null(apr_table_get(r->notes, "OIDC_SESSION_ID"));
 
 	const char *uuid = "feedfacefeedfacefeedfacefeedfacefeedfacefeedfacefeedfacefeedface";
 	const char *fp = oidc_session_id_fingerprint(r, uuid);
-	z->uuid = apr_pstrdup(r->pool, uuid);
-	z->remote_user = apr_pstrdup(r->pool, "alice@idp.example.com");
-	z->expiry = apr_time_now() + apr_time_from_sec(3600);
-	oidc_session_set_issuer(r, z, "https://idp.example.com");
-	ck_assert_int_eq(oidc_session_save(r, z, OIDC_SESSION_SAVE_NEW), TRUE);
+	session->uuid = apr_pstrdup(r->pool, uuid);
+	session->remote_user = apr_pstrdup(r->pool, "alice@idp.example.com");
+	session->expiry = apr_time_now() + apr_time_from_sec(3600);
+	oidc_session_set_issuer(r, session, "https://idp.example.com");
+	ck_assert_int_eq(oidc_session_save(r, session, OIDC_SESSION_SAVE_NEW), TRUE);
 
 	/* the save exported the (new) session's fingerprint, not its identifier */
 	const char *s_notes = apr_table_get(r->notes, "OIDC_SESSION_ID");
@@ -179,27 +179,27 @@ START_TEST(test_session_id_exported_for_log_correlation) {
 	ck_assert_ptr_nonnull(s_env);
 	ck_assert_str_eq(s_env, fp);
 
-	oidc_session_free(r, z);
+	oidc_session_free(r, session);
 	oidc_session_free(r, z2);
 }
 END_TEST
 
 START_TEST(test_session_reset_starts_a_new_session) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
 	/* stand in for the session the browser's cookie pointed at: a known id, with contents
 	 * and the back-channel logout indexes belonging to whoever created it */
-	oidc_session_t *z = NULL;
-	oidc_session_load(r, &z);
+	oidc_session_t *session = NULL;
+	oidc_session_load(r, &session);
 	const char *planted = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
-	z->uuid = apr_pstrdup(r->pool, planted);
-	z->sid = apr_pstrdup(r->pool, "sid-of-previous-occupant");
-	z->sub = apr_pstrdup(r->pool, "sub-of-previous-occupant");
-	z->remote_user = apr_pstrdup(r->pool, "mallory@idp.example.com");
-	z->expiry = apr_time_now() + apr_time_from_sec(3600);
-	oidc_session_set_refresh_token(r, z, "RT-planted");
-	ck_assert_int_eq(oidc_session_save(r, z, OIDC_SESSION_SAVE_NEW), TRUE);
+	session->uuid = apr_pstrdup(r->pool, planted);
+	session->sid = apr_pstrdup(r->pool, "sid-of-previous-occupant");
+	session->sub = apr_pstrdup(r->pool, "sub-of-previous-occupant");
+	session->remote_user = apr_pstrdup(r->pool, "mallory@idp.example.com");
+	session->expiry = apr_time_now() + apr_time_from_sec(3600);
+	oidc_session_set_refresh_token(r, session, "RT-planted");
+	ck_assert_int_eq(oidc_session_save(r, session, OIDC_SESSION_SAVE_NEW), TRUE);
 
 	/* the cache entry exists under the planted id */
 	char *s_json = NULL;
@@ -209,15 +209,15 @@ START_TEST(test_session_reset_starts_a_new_session) {
 	oidc_cache_get_sid(r, "sid-of-previous-occupant", &index);
 	ck_assert_ptr_nonnull(index);
 
-	oidc_session_reset(r, c, z);
+	oidc_session_reset(r, cfg, session);
 
 	/* a login must not adopt the presented id, nor anything it was carrying */
-	ck_assert_ptr_nonnull(z->uuid);
-	ck_assert_msg(_oidc_strcmp(z->uuid, planted) != 0, "the session must be re-keyed on login");
-	ck_assert_ptr_null(z->sid);
-	ck_assert_ptr_null(z->sub);
-	ck_assert_ptr_null(z->remote_user);
-	ck_assert_ptr_null(oidc_session_get_refresh_token(r, z));
+	ck_assert_ptr_nonnull(session->uuid);
+	ck_assert_msg(_oidc_strcmp(session->uuid, planted) != 0, "the session must be re-keyed on login");
+	ck_assert_ptr_null(session->sid);
+	ck_assert_ptr_null(session->sub);
+	ck_assert_ptr_null(session->remote_user);
+	ck_assert_ptr_null(oidc_session_get_refresh_token(r, session));
 
 	/* and the entry the presented id pointed at is gone, so it is no longer a live handle */
 	s_json = NULL;
@@ -231,28 +231,28 @@ START_TEST(test_session_reset_starts_a_new_session) {
 	oidc_cache_get_sub(r, "sub-of-previous-occupant", &index);
 	ck_assert_ptr_null(index);
 
-	oidc_session_free(r, z);
+	oidc_session_free(r, session);
 }
 END_TEST
 
 START_TEST(test_session_cookie_roundtrip) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
 	/* switch to the self-contained client-cookie backend: the session contents
 	 * are encrypted into the cookie itself, exercising oidc_session_cookie_save
 	 * and oidc_session_cookie_load */
-	c->session_type = OIDC_SESSION_TYPE_CLIENT_COOKIE;
+	cfg->session_type = OIDC_SESSION_TYPE_CLIENT_COOKIE;
 
-	c->cookie_same_site_session = OIDC_SAMESITE_COOKIE_STRICT;
+	cfg->cookie_same_site_session = OIDC_SAMESITE_COOKIE_STRICT;
 
-	oidc_session_t *z = NULL;
-	oidc_session_load(r, &z);
-	z->remote_user = apr_pstrdup(r->pool, "bob@idp.example.com");
-	z->expiry = apr_time_now() + apr_time_from_sec(3600);
-	oidc_session_set_issuer(r, z, "https://idp.example.com");
-	oidc_session_set_access_token(r, z, "AT-cookie");
-	ck_assert_int_eq(oidc_session_save(r, z, OIDC_SESSION_SAVE_NEW), TRUE);
+	oidc_session_t *session = NULL;
+	oidc_session_load(r, &session);
+	session->remote_user = apr_pstrdup(r->pool, "bob@idp.example.com");
+	session->expiry = apr_time_now() + apr_time_from_sec(3600);
+	oidc_session_set_issuer(r, session, "https://idp.example.com");
+	oidc_session_set_access_token(r, session, "AT-cookie");
+	ck_assert_int_eq(oidc_session_save(r, session, OIDC_SESSION_SAVE_NEW), TRUE);
 
 	/* the cookie follows OIDCCookieSameSite as a server-cache session cookie does: Lax right after login */
 	const char *set_cookie = apr_table_get(r->err_headers_out, "Set-Cookie");
@@ -267,7 +267,7 @@ START_TEST(test_session_cookie_roundtrip) {
 	ck_assert_str_eq(oidc_session_get_issuer(r, z2), "https://idp.example.com");
 	ck_assert_str_eq(oidc_session_get_access_token(r, z2), "AT-cookie");
 
-	oidc_session_free(r, z);
+	oidc_session_free(r, session);
 	oidc_session_free(r, z2);
 }
 END_TEST
@@ -275,17 +275,17 @@ END_TEST
 /* A process-local parsed-session cache must not bypass per-vhost client-cookie authentication. */
 START_TEST(test_session_cookie_not_shared_across_vhosts) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
-	c->session_type = OIDC_SESSION_TYPE_CLIENT_COOKIE;
+	cfg->session_type = OIDC_SESSION_TYPE_CLIENT_COOKIE;
 
 	/* vhost A mints a session and hands out the cookie */
-	oidc_session_t *z = NULL;
-	oidc_session_load(r, &z);
-	z->remote_user = apr_pstrdup(r->pool, "carol@idp.example.com");
-	z->expiry = apr_time_now() + apr_time_from_sec(3600);
-	oidc_session_set_access_token(r, z, "AT-vhost-a");
-	ck_assert_int_eq(oidc_session_save(r, z, OIDC_SESSION_SAVE_NEW), TRUE);
+	oidc_session_t *session = NULL;
+	oidc_session_load(r, &session);
+	session->remote_user = apr_pstrdup(r->pool, "carol@idp.example.com");
+	session->expiry = apr_time_now() + apr_time_from_sec(3600);
+	oidc_session_set_access_token(r, session, "AT-vhost-a");
+	ck_assert_int_eq(oidc_session_save(r, session, OIDC_SESSION_SAVE_NEW), TRUE);
 	replay_set_cookies(r);
 
 	/* vhost A reads it back, which is what populates the process-local cache */
@@ -296,8 +296,8 @@ START_TEST(test_session_cookie_not_shared_across_vhosts) {
 	/* a second vhost in the same process, with its own OIDCCryptoPassphrase */
 	oidc_cfg_t *other = oidc_cfg_server_create(r->server->process->pconf, r->server);
 	other->session_type = OIDC_SESSION_TYPE_CLIENT_COOKIE;
-	other->cache.impl = c->cache.impl;
-	other->cache.cfg = c->cache.cfg;
+	other->cache.impl = cfg->cache.impl;
+	other->cache.cfg = cfg->cache.cfg;
 	other->crypto_passphrase.secret1 = "abcdefghijklmnopqrstuvwxyz012345";
 	oidc_test_crypto_passphrase_rederive(other);
 	ap_set_module_config(r->server->module_config, &auth_openidc_module, other);
@@ -311,12 +311,12 @@ START_TEST(test_session_cookie_not_shared_across_vhosts) {
 		      (z3 != NULL) && (z3->remote_user != NULL) ? z3->remote_user : "(null)");
 
 	/* and vhost A still resolves its own cookie afterwards */
-	ap_set_module_config(r->server->module_config, &auth_openidc_module, c);
+	ap_set_module_config(r->server->module_config, &auth_openidc_module, cfg);
 	oidc_session_t *z4 = NULL;
 	ck_assert_int_eq(oidc_session_load(r, &z4), TRUE);
 	ck_assert_str_eq(z4->remote_user, "carol@idp.example.com");
 
-	oidc_session_free(r, z);
+	oidc_session_free(r, session);
 	oidc_session_free(r, z2);
 	oidc_session_free(r, z3);
 	oidc_session_free(r, z4);
@@ -326,85 +326,86 @@ END_TEST
 START_TEST(test_session_last_refresh_timestamps) {
 	request_rec *r = oidc_test_request_get();
 
-	oidc_session_t *z = NULL;
-	oidc_session_load(r, &z);
+	oidc_session_t *session = NULL;
+	oidc_session_load(r, &session);
 
 	/* access-token last-refresh roundtrips at second granularity */
 	apr_time_t ts = apr_time_now();
-	oidc_session_set_access_token_last_refresh(r, z, ts);
-	ck_assert_int_eq((int)apr_time_sec(oidc_session_get_access_token_last_refresh(r, z)), (int)apr_time_sec(ts));
+	oidc_session_set_access_token_last_refresh(r, session, ts);
+	ck_assert_int_eq((int)apr_time_sec(oidc_session_get_access_token_last_refresh(r, session)),
+			 (int)apr_time_sec(ts));
 
 	/* reset_userinfo_last_refresh stamps "now"; assert via ck_assert() so the 64-bit apr_time_t
 	 * is compared natively. old libcheck (RHEL/Rocky 7, check < 0.10.0) truncates ck_assert_int_*
 	 * operands to 32-bit int, which mangles the microsecond timestamp into a (often negative) value */
-	oidc_session_reset_userinfo_last_refresh(r, z);
-	ck_assert(oidc_session_get_userinfo_last_refresh(r, z) > 0);
+	oidc_session_reset_userinfo_last_refresh(r, session);
+	ck_assert(oidc_session_get_userinfo_last_refresh(r, session) > 0);
 
 	/* an access token without an expiry has none to pass on; one with an expiry passes on when, in seconds */
-	ck_assert_ptr_null(oidc_session_get_access_token_expires2str(r, z));
-	oidc_session_set_access_token_expires(r, z, -1);
-	ck_assert_ptr_null(oidc_session_get_access_token_expires2str(r, z));
+	ck_assert_ptr_null(oidc_session_get_access_token_expires2str(r, session));
+	oidc_session_set_access_token_expires(r, session, -1);
+	ck_assert_ptr_null(oidc_session_get_access_token_expires2str(r, session));
 	const apr_time_t before = apr_time_sec(apr_time_now());
-	oidc_session_set_access_token_expires(r, z, 3600);
+	oidc_session_set_access_token_expires(r, session, 3600);
 	/* the clock is read again rather than given a second: a builder under load holds a test up for longer */
 	const apr_time_t after = apr_time_sec(apr_time_now());
-	const char *expires = oidc_session_get_access_token_expires2str(r, z);
+	const char *expires = oidc_session_get_access_token_expires2str(r, session);
 	ck_assert_ptr_nonnull(expires);
 	const apr_int64_t at = apr_atoi64(expires);
 	ck_assert_msg((at >= before + 3600) && (at <= after + 3600),
 		      "expires %s, set between %" APR_TIME_T_FMT " and %" APR_TIME_T_FMT, expires, before, after);
 
-	oidc_session_free(r, z);
+	oidc_session_free(r, session);
 }
 END_TEST
 
 START_TEST(test_session_getter_setter_roundtrip) {
 	request_rec *r = oidc_test_request_get();
 
-	oidc_session_t *z = NULL;
-	oidc_session_load(r, &z);
+	oidc_session_t *session = NULL;
+	oidc_session_load(r, &session);
 
-	oidc_session_set_issuer(r, z, "https://op.example.org");
-	oidc_session_set_access_token(r, z, "AT");
-	oidc_session_set_access_token_type(r, z, "Bearer");
-	oidc_session_set_refresh_token(r, z, "RT");
-	oidc_session_set_scope(r, z, "openid profile");
-	oidc_session_set_session_state(r, z, "sstate");
-	oidc_session_set_original_url(r, z, "https://www.example.com/protected/");
-	oidc_session_set_path_auth_request_params(r, z, "prompt=consent");
-	oidc_session_set_path_scope(r, z, "openid profile email");
+	oidc_session_set_issuer(r, session, "https://op.example.org");
+	oidc_session_set_access_token(r, session, "AT");
+	oidc_session_set_access_token_type(r, session, "Bearer");
+	oidc_session_set_refresh_token(r, session, "RT");
+	oidc_session_set_scope(r, session, "openid profile");
+	oidc_session_set_session_state(r, session, "sstate");
+	oidc_session_set_original_url(r, session, "https://www.example.com/protected/");
+	oidc_session_set_path_auth_request_params(r, session, "prompt=consent");
+	oidc_session_set_path_scope(r, session, "openid profile email");
 
-	ck_assert_str_eq(oidc_session_get_issuer(r, z), "https://op.example.org");
-	ck_assert_str_eq(oidc_session_get_access_token(r, z), "AT");
-	ck_assert_str_eq(oidc_session_get_access_token_type(r, z), "Bearer");
-	ck_assert_str_eq(oidc_session_get_refresh_token(r, z), "RT");
-	ck_assert_str_eq(oidc_session_get_scope(r, z), "openid profile");
-	ck_assert_str_eq(oidc_session_get_session_state(r, z), "sstate");
-	ck_assert_str_eq(oidc_session_get_original_url(r, z), "https://www.example.com/protected/");
-	ck_assert_str_eq(oidc_session_get_path_auth_request_params(r, z), "prompt=consent");
-	ck_assert_str_eq(oidc_session_get_path_scope(r, z), "openid profile email");
+	ck_assert_str_eq(oidc_session_get_issuer(r, session), "https://op.example.org");
+	ck_assert_str_eq(oidc_session_get_access_token(r, session), "AT");
+	ck_assert_str_eq(oidc_session_get_access_token_type(r, session), "Bearer");
+	ck_assert_str_eq(oidc_session_get_refresh_token(r, session), "RT");
+	ck_assert_str_eq(oidc_session_get_scope(r, session), "openid profile");
+	ck_assert_str_eq(oidc_session_get_session_state(r, session), "sstate");
+	ck_assert_str_eq(oidc_session_get_original_url(r, session), "https://www.example.com/protected/");
+	ck_assert_str_eq(oidc_session_get_path_auth_request_params(r, session), "prompt=consent");
+	ck_assert_str_eq(oidc_session_get_path_scope(r, session), "openid profile email");
 	/* an unset value reads back as NULL (drives the fallback in the session-management "check" handler) */
-	oidc_session_set_path_scope(r, z, NULL);
-	ck_assert_ptr_null(oidc_session_get_path_scope(r, z));
+	oidc_session_set_path_scope(r, session, NULL);
+	ck_assert_ptr_null(oidc_session_get_path_scope(r, session));
 
-	oidc_session_free(r, z);
+	oidc_session_free(r, session);
 }
 END_TEST
 
 /* client-cookie sessions cannot be encrypted or decrypted without a crypto passphrase */
 START_TEST(test_session_cookie_no_crypto_passphrase) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	c->session_type = OIDC_SESSION_TYPE_CLIENT_COOKIE;
-	c->crypto_passphrase.secret1 = NULL;
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	cfg->session_type = OIDC_SESSION_TYPE_CLIENT_COOKIE;
+	cfg->crypto_passphrase.secret1 = NULL;
 
-	oidc_session_t *z = NULL;
-	oidc_session_load(r, &z);
-	z->remote_user = apr_pstrdup(r->pool, "alice");
-	z->expiry = apr_time_now() + apr_time_from_sec(3600);
-	oidc_session_set_issuer(r, z, "https://idp.example.com");
-	ck_assert_int_eq(oidc_session_save(r, z, OIDC_SESSION_SAVE_NEW), FALSE);
-	oidc_session_free(r, z);
+	oidc_session_t *session = NULL;
+	oidc_session_load(r, &session);
+	session->remote_user = apr_pstrdup(r->pool, "alice");
+	session->expiry = apr_time_now() + apr_time_from_sec(3600);
+	oidc_session_set_issuer(r, session, "https://idp.example.com");
+	ck_assert_int_eq(oidc_session_save(r, session, OIDC_SESSION_SAVE_NEW), FALSE);
+	oidc_session_free(r, session);
 
 	/* an (opaque) session cookie cannot be decrypted either */
 	apr_table_set(r->headers_in, "Cookie",
@@ -418,22 +419,22 @@ END_TEST
 /* the session cookie SameSite attribute follows OIDCCookieSameSite */
 START_TEST(test_session_cookie_samesite_variants) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
 	/* Strict: a first-time save still uses Lax (post-redirect cookie delivery) */
-	c->cookie_same_site_session = OIDC_SAMESITE_COOKIE_STRICT;
-	oidc_session_t *z = NULL;
-	oidc_session_load(r, &z);
-	z->uuid = apr_pstrdup(r->pool, "aaaabbbbccccddddaaaabbbbccccddddaaaabbbbccccddddaaaabbbbccccdddd");
-	z->remote_user = apr_pstrdup(r->pool, "alice");
-	z->expiry = apr_time_now() + apr_time_from_sec(3600);
-	oidc_session_set_issuer(r, z, "https://idp.example.com");
-	ck_assert_int_eq(oidc_session_save(r, z, OIDC_SESSION_SAVE_NEW), TRUE);
+	cfg->cookie_same_site_session = OIDC_SAMESITE_COOKIE_STRICT;
+	oidc_session_t *session = NULL;
+	oidc_session_load(r, &session);
+	session->uuid = apr_pstrdup(r->pool, "aaaabbbbccccddddaaaabbbbccccddddaaaabbbbccccddddaaaabbbbccccdddd");
+	session->remote_user = apr_pstrdup(r->pool, "alice");
+	session->expiry = apr_time_now() + apr_time_from_sec(3600);
+	oidc_session_set_issuer(r, session, "https://idp.example.com");
+	ck_assert_int_eq(oidc_session_save(r, session, OIDC_SESSION_SAVE_NEW), TRUE);
 	const apr_array_header_t *arr = apr_table_elts(r->err_headers_out);
 	int found_lax = 0, found_strict = 0, found_none = 0;
 	for (int i = 0; i < arr->nelts; i++) {
 		const apr_table_entry_t *e = &((const apr_table_entry_t *)arr->elts)[i];
-		if ((e->val != NULL) && (_oidc_strstr(e->val, z->uuid) != NULL)) {
+		if ((e->val != NULL) && (_oidc_strstr(e->val, session->uuid) != NULL)) {
 			if (_oidc_strstr(e->val, "SameSite=Lax"))
 				found_lax = 1;
 			if (_oidc_strstr(e->val, "SameSite=Strict"))
@@ -444,30 +445,30 @@ START_TEST(test_session_cookie_samesite_variants) {
 
 	/* a non-first-time save uses Strict */
 	apr_table_unset(r->err_headers_out, "Set-Cookie");
-	ck_assert_int_eq(oidc_session_save(r, z, OIDC_SESSION_SAVE_UPDATE), TRUE);
+	ck_assert_int_eq(oidc_session_save(r, session, OIDC_SESSION_SAVE_UPDATE), TRUE);
 	arr = apr_table_elts(r->err_headers_out);
 	for (int i = 0; i < arr->nelts; i++) {
 		const apr_table_entry_t *e = &((const apr_table_entry_t *)arr->elts)[i];
-		if ((e->val != NULL) && (_oidc_strstr(e->val, z->uuid) != NULL) &&
+		if ((e->val != NULL) && (_oidc_strstr(e->val, session->uuid) != NULL) &&
 		    (_oidc_strstr(e->val, "SameSite=Strict")))
 			found_strict = 1;
 	}
 	ck_assert_msg(found_strict, "non-first-time save with Strict configured uses Strict");
 
 	/* None (on a secure request) */
-	c->cookie_same_site_session = OIDC_SAMESITE_COOKIE_NONE;
+	cfg->cookie_same_site_session = OIDC_SAMESITE_COOKIE_NONE;
 	apr_table_unset(r->err_headers_out, "Set-Cookie");
-	ck_assert_int_eq(oidc_session_save(r, z, OIDC_SESSION_SAVE_NEW), TRUE);
+	ck_assert_int_eq(oidc_session_save(r, session, OIDC_SESSION_SAVE_NEW), TRUE);
 	arr = apr_table_elts(r->err_headers_out);
 	for (int i = 0; i < arr->nelts; i++) {
 		const apr_table_entry_t *e = &((const apr_table_entry_t *)arr->elts)[i];
-		if ((e->val != NULL) && (_oidc_strstr(e->val, z->uuid) != NULL) &&
+		if ((e->val != NULL) && (_oidc_strstr(e->val, session->uuid) != NULL) &&
 		    (_oidc_strstr(e->val, "SameSite=None")))
 			found_none = 1;
 	}
 	ck_assert_msg(found_none, "save with None configured uses SameSite=None");
 
-	oidc_session_free(r, z);
+	oidc_session_free(r, session);
 }
 END_TEST
 
@@ -475,25 +476,25 @@ END_TEST
  * the cache but does not know the passphrase, is not accepted as a self-contained session cookie */
 START_TEST(test_session_load_cache_value_as_cookie) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	c->session_cache_fallback_to_cookie = 1;
-	c->cache.encrypt = 1;
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	cfg->session_cache_fallback_to_cookie = 1;
+	cfg->cache.encrypt = 1;
 
-	oidc_session_t *z = NULL;
-	oidc_session_load(r, &z);
-	z->remote_user = apr_pstrdup(r->pool, "victim");
-	z->expiry = apr_time_now() + apr_time_from_sec(3600);
-	oidc_session_set_issuer(r, z, "https://idp.example.com");
-	ck_assert_int_eq(oidc_session_save(r, z, OIDC_SESSION_SAVE_NEW), TRUE);
+	oidc_session_t *session = NULL;
+	oidc_session_load(r, &session);
+	session->remote_user = apr_pstrdup(r->pool, "victim");
+	session->expiry = apr_time_now() + apr_time_from_sec(3600);
+	oidc_session_set_issuer(r, session, "https://idp.example.com");
+	ck_assert_int_eq(oidc_session_save(r, session, OIDC_SESSION_SAVE_NEW), TRUE);
 
 	char *s_key = NULL;
 	ck_assert_int_eq(oidc_jose_hash_string_and_base64url_encode(
 			     r, OIDC_JOSE_ALG_SHA256,
-			     apr_psprintf(r->pool, "%s:%s", oidc_cfg_crypto_passphrase_secret1_get(c), z->uuid),
+			     apr_psprintf(r->pool, "%s:%s", oidc_cfg_crypto_passphrase_secret1_get(cfg), session->uuid),
 			     &s_key),
 			 TRUE);
 	char *value = NULL;
-	ck_assert_int_eq(c->cache.impl->get(r, OIDC_CACHE_SECTION_SESSION, s_key, &value), TRUE);
+	ck_assert_int_eq(cfg->cache.impl->get(r, OIDC_CACHE_SECTION_SESSION, s_key, &value), TRUE);
 	ck_assert_ptr_nonnull(value);
 
 	/* the value misses the cache as a key and is then tried as a self-contained session */
@@ -503,7 +504,7 @@ START_TEST(test_session_load_cache_value_as_cookie) {
 	ck_assert_int_eq(oidc_session_load(r, &z2), FALSE);
 	ck_assert_ptr_null(z2->remote_user);
 
-	oidc_session_free(r, z);
+	oidc_session_free(r, session);
 	oidc_session_free(r, z2);
 }
 END_TEST
@@ -512,19 +513,19 @@ END_TEST
  * treated as a (potential) self-contained session instead of being deleted */
 START_TEST(test_session_load_cache_fallback_to_cookie) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	c->session_cache_fallback_to_cookie = 1;
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	cfg->session_cache_fallback_to_cookie = 1;
 
 	apr_table_set(r->headers_in, "Cookie",
 		      apr_psprintf(r->pool, "%s=%s", oidc_cfg_dir_cookie_get(r), "not-in-the-cache"));
-	oidc_session_t *z = NULL;
+	oidc_session_t *session = NULL;
 	/* the cache misses, the fallback tries the cookie itself, which is not a valid session either */
-	ck_assert_int_eq(oidc_session_load(r, &z), FALSE);
-	oidc_session_free(r, z);
+	ck_assert_int_eq(oidc_session_load(r, &session), FALSE);
+	oidc_session_free(r, session);
 
 	/* a genuine cookie-fallback session: save one in client-cookie mode, replay it,
 	 * then load it back in server-cache mode with the fallback enabled */
-	c->session_type = OIDC_SESSION_TYPE_CLIENT_COOKIE;
+	cfg->session_type = OIDC_SESSION_TYPE_CLIENT_COOKIE;
 	oidc_session_t *z2 = NULL;
 	oidc_session_load(r, &z2);
 	z2->remote_user = apr_pstrdup(r->pool, "carol");
@@ -532,7 +533,7 @@ START_TEST(test_session_load_cache_fallback_to_cookie) {
 	oidc_session_set_issuer(r, z2, "https://idp.example.com");
 	ck_assert_int_eq(oidc_session_save(r, z2, OIDC_SESSION_SAVE_NEW), TRUE);
 	replay_set_cookies(r);
-	c->session_type = OIDC_SESSION_TYPE_SERVER_CACHE;
+	cfg->session_type = OIDC_SESSION_TYPE_SERVER_CACHE;
 	oidc_session_t *z3 = NULL;
 	ck_assert_int_eq(oidc_session_load(r, &z3), TRUE);
 	ck_assert_str_eq(z3->remote_user, "carol");
@@ -564,14 +565,14 @@ START_TEST(test_session_load_cache_miss_deletes_cookie) {
 
 	apr_table_set(r->headers_in, "Cookie", apr_psprintf(r->pool, "%s=%s", name, "not-in-the-cache"));
 	apr_table_unset(r->err_headers_out, "Set-Cookie");
-	oidc_session_t *z = NULL;
-	ck_assert_int_eq(oidc_session_load(r, &z), FALSE);
-	ck_assert_ptr_null(z->remote_user);
+	oidc_session_t *session = NULL;
+	ck_assert_int_eq(oidc_session_load(r, &session), FALSE);
+	ck_assert_ptr_null(session->remote_user);
 	const char *set_cookie = apr_table_get(r->err_headers_out, "Set-Cookie");
 	ck_assert_ptr_nonnull(set_cookie);
 	ck_assert_msg(_oidc_strstr(set_cookie, apr_psprintf(r->pool, "%s=;", name)) == set_cookie,
 		      "the session cookie is deleted: %s", set_cookie);
-	oidc_session_free(r, z);
+	oidc_session_free(r, session);
 }
 END_TEST
 
@@ -580,14 +581,14 @@ END_TEST
  * below exceeds the ~16 KB shm slot of the test fixture after compression, but fits in a chunked session cookie
  */
 static oidc_session_t *e2e_session_too_large_for_cache(request_rec *r) {
-	oidc_session_t *z = NULL;
-	oidc_session_load(r, &z);
-	z->remote_user = apr_pstrdup(r->pool, "dave");
-	z->expiry = apr_time_now() + apr_time_from_sec(3600);
+	oidc_session_t *session = NULL;
+	oidc_session_load(r, &session);
+	session->remote_user = apr_pstrdup(r->pool, "dave");
+	session->expiry = apr_time_now() + apr_time_from_sec(3600);
 	char *big = NULL;
 	ck_assert_int_eq(oidc_util_rand_str(r, &big, 24 * 1024), TRUE);
-	oidc_session_set_issuer(r, z, big);
-	return z;
+	oidc_session_set_issuer(r, session, big);
+	return session;
 }
 
 /* the value of the response's Set-Cookie for the named cookie, or NULL */
@@ -611,21 +612,21 @@ static const char *e2e_set_cookie_value(request_rec *r, const char *name) {
 /* with OIDCSessionCacheFallbackToCookie, a session that the cache cannot store is saved in a session cookie instead */
 START_TEST(test_session_save_cache_fallback_to_cookie) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	ck_assert_int_eq(oidc_cfg_session_type_get(c), OIDC_SESSION_TYPE_SERVER_CACHE);
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	ck_assert_int_eq(oidc_cfg_session_type_get(cfg), OIDC_SESSION_TYPE_SERVER_CACHE);
 
 	/* without the fallback the save fails */
-	c->session_cache_fallback_to_cookie = 0;
-	oidc_session_t *z = e2e_session_too_large_for_cache(r);
-	ck_assert_int_eq(oidc_session_save(r, z, OIDC_SESSION_SAVE_NEW), FALSE);
-	oidc_session_free(r, z);
+	cfg->session_cache_fallback_to_cookie = 0;
+	oidc_session_t *session = e2e_session_too_large_for_cache(r);
+	ck_assert_int_eq(oidc_session_save(r, session, OIDC_SESSION_SAVE_NEW), FALSE);
+	oidc_session_free(r, session);
 	apr_table_unset(r->err_headers_out, "Set-Cookie");
 
 	/* with the fallback it is saved as a chunked, self-contained session cookie */
-	c->session_cache_fallback_to_cookie = 1;
-	z = e2e_session_too_large_for_cache(r);
-	const char *issuer = oidc_session_get_issuer(r, z);
-	ck_assert_int_eq(oidc_session_save(r, z, OIDC_SESSION_SAVE_NEW), TRUE);
+	cfg->session_cache_fallback_to_cookie = 1;
+	session = e2e_session_too_large_for_cache(r);
+	const char *issuer = oidc_session_get_issuer(r, session);
+	ck_assert_int_eq(oidc_session_save(r, session, OIDC_SESSION_SAVE_NEW), TRUE);
 	const char *chunks = e2e_set_cookie_value(r, apr_psprintf(r->pool, "%s_chunks", oidc_cfg_dir_cookie_get(r)));
 	ck_assert_ptr_nonnull(chunks);
 	ck_assert_int_gt(_oidc_str_to_int(chunks, 0), 1);
@@ -637,7 +638,7 @@ START_TEST(test_session_save_cache_fallback_to_cookie) {
 	ck_assert_str_eq(z2->remote_user, "dave");
 	ck_assert_str_eq(oidc_session_get_issuer(r, z2), issuer);
 
-	oidc_session_free(r, z);
+	oidc_session_free(r, session);
 	oidc_session_free(r, z2);
 }
 END_TEST
@@ -711,26 +712,26 @@ static const char *e2e_browser_session_cookies(request_rec *r) {
  * cache has nothing to delete, which is no failure, so that nothing else is tried */
 START_TEST(test_session_kill_removes_cookie_fallback) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_session_t *z = NULL;
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	oidc_session_t *session = NULL;
 
-	c->session_cache_fallback_to_cookie = 1;
-	z = e2e_session_too_large_for_cache(r);
-	ck_assert_int_eq(oidc_session_save(r, z, OIDC_SESSION_SAVE_NEW), TRUE);
-	oidc_session_free(r, z);
+	cfg->session_cache_fallback_to_cookie = 1;
+	session = e2e_session_too_large_for_cache(r);
+	ck_assert_int_eq(oidc_session_save(r, session, OIDC_SESSION_SAVE_NEW), TRUE);
+	oidc_session_free(r, session);
 	e2e_browser_cookies(r);
 
-	ck_assert_int_eq(oidc_session_load(r, &z), TRUE);
-	ck_assert_str_eq(z->remote_user, "dave");
+	ck_assert_int_eq(oidc_session_load(r, &session), TRUE);
+	ck_assert_str_eq(session->remote_user, "dave");
 
 	/* a logout */
-	oidc_session_kill(r, z);
+	oidc_session_kill(r, session);
 	e2e_browser_cookies(r);
 	ck_assert_ptr_null(e2e_browser_session_cookies(r));
 
-	oidc_session_load(r, &z);
-	ck_assert_ptr_null(z->remote_user);
-	oidc_session_free(r, z);
+	oidc_session_load(r, &session);
+	ck_assert_ptr_null(session->remote_user);
+	oidc_session_free(r, session);
 }
 END_TEST
 
@@ -753,35 +754,35 @@ static oidc_cache_t e2e_refusing_cache = {"refusing", 1, NULL, NULL, e2e_refusin
  * removed without the browser, as a backchannel logout and a revoke_session request do */
 START_TEST(test_session_failback_removes_cookie_copy) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_cache_t *impl = c->cache.impl;
-	oidc_session_t *z = NULL;
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	oidc_cache_t *impl = cfg->cache.impl;
+	oidc_session_t *session = NULL;
 
-	c->session_cache_fallback_to_cookie = 1;
-	c->session_cookie_chunk_size = 256;
+	cfg->session_cache_fallback_to_cookie = 1;
+	cfg->session_cookie_chunk_size = 256;
 
 	/* the cache is down when the user logs in */
-	c->cache.impl = &e2e_refusing_cache;
-	oidc_session_load(r, &z);
-	z->remote_user = apr_pstrdup(r->pool, "dave");
-	z->expiry = apr_time_now() + apr_time_from_sec(3600);
-	oidc_session_set_issuer(r, z, "https://idp.example.com");
+	cfg->cache.impl = &e2e_refusing_cache;
+	oidc_session_load(r, &session);
+	session->remote_user = apr_pstrdup(r->pool, "dave");
+	session->expiry = apr_time_now() + apr_time_from_sec(3600);
+	oidc_session_set_issuer(r, session, "https://idp.example.com");
 	/* with a token that does not compress, so that the session takes a few cookies of the smallest size */
 	char *token = NULL;
 	ck_assert_int_eq(oidc_util_rand_str(r, &token, 1024), TRUE);
-	oidc_session_set_access_token(r, z, token);
-	ck_assert_int_eq(oidc_session_save(r, z, OIDC_SESSION_SAVE_NEW), TRUE);
+	oidc_session_set_access_token(r, session, token);
+	ck_assert_int_eq(oidc_session_save(r, session, OIDC_SESSION_SAVE_NEW), TRUE);
 	ck_assert_ptr_nonnull(e2e_set_cookie_value(r, apr_psprintf(r->pool, "%s_chunks", oidc_cfg_dir_cookie_get(r))));
-	oidc_session_free(r, z);
+	oidc_session_free(r, session);
 	e2e_browser_cookies(r);
 
 	/* and up again when the session is next saved */
-	c->cache.impl = impl;
-	ck_assert_int_eq(oidc_session_load(r, &z), TRUE);
-	ck_assert_str_eq(z->remote_user, "dave");
-	const char *uuid = apr_pstrdup(r->pool, z->uuid);
-	ck_assert_int_eq(oidc_session_save(r, z, OIDC_SESSION_SAVE_UPDATE), TRUE);
-	oidc_session_free(r, z);
+	cfg->cache.impl = impl;
+	ck_assert_int_eq(oidc_session_load(r, &session), TRUE);
+	ck_assert_str_eq(session->remote_user, "dave");
+	const char *uuid = apr_pstrdup(r->pool, session->uuid);
+	ck_assert_int_eq(oidc_session_save(r, session, OIDC_SESSION_SAVE_UPDATE), TRUE);
+	oidc_session_free(r, session);
 	e2e_browser_cookies(r);
 
 	/* the browser now has the key of the cache entry, and nothing else */
@@ -790,9 +791,9 @@ START_TEST(test_session_failback_removes_cookie_copy) {
 
 	/* so that the session is gone when the cache entry is */
 	ck_assert_int_eq(oidc_cache_set_session(r, uuid, NULL, 0), TRUE);
-	oidc_session_load(r, &z);
-	ck_assert_ptr_null(z->remote_user);
-	oidc_session_free(r, z);
+	oidc_session_load(r, &session);
+	ck_assert_ptr_null(session->remote_user);
+	oidc_session_free(r, session);
 }
 END_TEST
 
@@ -802,7 +803,7 @@ START_TEST(test_session_cache_corruption) {
 	request_rec *r = oidc_test_request_get();
 	const char *uuid = "cafebabecafebabecafebabecafebabecafebabecafebabecafebabecafebabe";
 	apr_time_t future = apr_time_now() + apr_time_from_sec(3600);
-	oidc_session_t *z = NULL;
+	oidc_session_t *session = NULL;
 
 	apr_table_set(r->headers_in, "Cookie", apr_psprintf(r->pool, "%s=%s", oidc_cfg_dir_cookie_get(r), uuid));
 
@@ -810,24 +811,24 @@ START_TEST(test_session_cache_corruption) {
 	char *s_json = apr_psprintf(r->pool, "{\"i\":\"%s\",\"e\":%d,\"r\":\"alice\",\"idc\":\"corrupt\"}", uuid,
 				    (int)apr_time_sec(future));
 	ck_assert_int_eq(oidc_cache_set_session(r, uuid, s_json, future), TRUE);
-	ck_assert_int_eq(oidc_session_load(r, &z), FALSE);
-	oidc_session_free(r, z);
+	ck_assert_int_eq(oidc_session_load(r, &session), FALSE);
+	oidc_session_free(r, session);
 
 	/* 2: the session has expired */
 	s_json = apr_psprintf(r->pool, "{\"i\":\"%s\",\"e\":%d,\"r\":\"alice\"}", uuid,
 			      (int)apr_time_sec(apr_time_now() - apr_time_from_sec(60)));
 	ck_assert_int_eq(oidc_cache_set_session(r, uuid, s_json, future), TRUE);
 	apr_table_set(r->headers_in, "Cookie", apr_psprintf(r->pool, "%s=%s", oidc_cfg_dir_cookie_get(r), uuid));
-	ck_assert_int_eq(oidc_session_load(r, &z), FALSE);
-	oidc_session_free(r, z);
+	ck_assert_int_eq(oidc_session_load(r, &session), FALSE);
+	oidc_session_free(r, session);
 
 	/* 3: the stored session id differs from the cache key */
 	s_json =
 	    apr_psprintf(r->pool, "{\"i\":\"some-other-uuid\",\"e\":%d,\"r\":\"alice\"}", (int)apr_time_sec(future));
 	ck_assert_int_eq(oidc_cache_set_session(r, uuid, s_json, future), TRUE);
 	apr_table_set(r->headers_in, "Cookie", apr_psprintf(r->pool, "%s=%s", oidc_cfg_dir_cookie_get(r), uuid));
-	ck_assert_int_eq(oidc_session_load(r, &z), FALSE);
-	oidc_session_free(r, z);
+	ck_assert_int_eq(oidc_session_load(r, &session), FALSE);
+	oidc_session_free(r, session);
 }
 END_TEST
 
@@ -840,24 +841,24 @@ START_TEST(test_session_format_version) {
 	request_rec *r = oidc_test_request_get();
 	const char *uuid = "beefbeefbeefbeefbeefbeefbeefbeefbeefbeefbeefbeefbeefbeefbeefbeef";
 	apr_time_t future = apr_time_now() + apr_time_from_sec(3600);
-	oidc_session_t *z = NULL;
+	oidc_session_t *session = NULL;
 	char *s_json = NULL;
 
 	/* 1: no version at all - the layout written before the field existed - still loads */
 	apr_table_set(r->headers_in, "Cookie", apr_psprintf(r->pool, "%s=%s", oidc_cfg_dir_cookie_get(r), uuid));
 	s_json = apr_psprintf(r->pool, "{\"i\":\"%s\",\"e\":%d,\"r\":\"alice\"}", uuid, (int)apr_time_sec(future));
 	ck_assert_int_eq(oidc_cache_set_session(r, uuid, s_json, future), TRUE);
-	ck_assert_int_eq(oidc_session_load(r, &z), TRUE);
-	ck_assert_str_eq(z->remote_user, "alice");
-	oidc_session_free(r, z);
+	ck_assert_int_eq(oidc_session_load(r, &session), TRUE);
+	ck_assert_str_eq(session->remote_user, "alice");
+	oidc_session_free(r, session);
 
 	/* 2: the version this module writes loads too */
 	apr_table_set(r->headers_in, "Cookie", apr_psprintf(r->pool, "%s=%s", oidc_cfg_dir_cookie_get(r), uuid));
 	s_json =
 	    apr_psprintf(r->pool, "{\"v\":1,\"i\":\"%s\",\"e\":%d,\"r\":\"alice\"}", uuid, (int)apr_time_sec(future));
 	ck_assert_int_eq(oidc_cache_set_session(r, uuid, s_json, future), TRUE);
-	ck_assert_int_eq(oidc_session_load(r, &z), TRUE);
-	oidc_session_free(r, z);
+	ck_assert_int_eq(oidc_session_load(r, &session), TRUE);
+	oidc_session_free(r, session);
 
 	/* 3: a version from the future is rejected, so the user re-authenticates here; the rejected
 	 * (refcounted) object must not be left on the struct, where a fallback cookie load would
@@ -866,25 +867,25 @@ START_TEST(test_session_format_version) {
 	s_json =
 	    apr_psprintf(r->pool, "{\"v\":99,\"i\":\"%s\",\"e\":%d,\"r\":\"alice\"}", uuid, (int)apr_time_sec(future));
 	ck_assert_int_eq(oidc_cache_set_session(r, uuid, s_json, future), TRUE);
-	ck_assert_int_eq(oidc_session_load(r, &z), FALSE);
-	ck_assert_ptr_null(z->state);
-	oidc_session_free(r, z);
+	ck_assert_int_eq(oidc_session_load(r, &session), FALSE);
+	ck_assert_ptr_null(session->state);
+	oidc_session_free(r, session);
 
 	/* 4: what save() writes carries the version, so another server can apply the checks above.
 	 * Drop the cookie first so this starts from a genuinely new session rather than depending on
 	 * the load above having rejected one. */
 	apr_table_unset(r->headers_in, "Cookie");
-	oidc_session_load(r, &z);
-	z->remote_user = apr_pstrdup(r->pool, "bob");
-	z->expiry = future;
-	oidc_session_set_issuer(r, z, "https://idp.example.com");
-	ck_assert_int_eq(oidc_session_save(r, z, OIDC_SESSION_SAVE_NEW), TRUE);
+	oidc_session_load(r, &session);
+	session->remote_user = apr_pstrdup(r->pool, "bob");
+	session->expiry = future;
+	oidc_session_set_issuer(r, session, "https://idp.example.com");
+	ck_assert_int_eq(oidc_session_save(r, session, OIDC_SESSION_SAVE_NEW), TRUE);
 	s_json = NULL;
-	oidc_cache_get_session(r, z->uuid, &s_json);
+	oidc_cache_get_session(r, session->uuid, &s_json);
 	ck_assert_ptr_nonnull(s_json);
 	ck_assert_msg(_oidc_strstr(s_json, "\"v\":1") != NULL, "the saved payload must carry the format version: %s",
 		      s_json);
-	oidc_session_free(r, z);
+	oidc_session_free(r, session);
 }
 END_TEST
 
@@ -894,14 +895,14 @@ START_TEST(test_session_load_mutate_reload) {
 	request_rec *r = oidc_test_request_get();
 	const char *uuid = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
-	oidc_session_t *z = NULL;
-	oidc_session_load(r, &z);
-	z->uuid = apr_pstrdup(r->pool, uuid);
-	z->remote_user = apr_pstrdup(r->pool, "alice");
-	z->expiry = apr_time_now() + apr_time_from_sec(3600);
-	oidc_session_set_issuer(r, z, "https://idp.example.com");
-	ck_assert_int_eq(oidc_session_save(r, z, OIDC_SESSION_SAVE_NEW), TRUE);
-	oidc_session_free(r, z);
+	oidc_session_t *session = NULL;
+	oidc_session_load(r, &session);
+	session->uuid = apr_pstrdup(r->pool, uuid);
+	session->remote_user = apr_pstrdup(r->pool, "alice");
+	session->expiry = apr_time_now() + apr_time_from_sec(3600);
+	oidc_session_set_issuer(r, session, "https://idp.example.com");
+	ck_assert_int_eq(oidc_session_save(r, session, OIDC_SESSION_SAVE_NEW), TRUE);
+	oidc_session_free(r, session);
 
 	apr_table_set(r->headers_in, "Cookie", apr_psprintf(r->pool, "%s=%s", oidc_cfg_dir_cookie_get(r), uuid));
 	oidc_session_t *z2 = NULL;
@@ -1012,16 +1013,16 @@ END_TEST
  * when it is made, so that nothing that an earlier run left in a cache that keeps its entries is found for it
  */
 static const char *e2e_stored_session(request_rec *r, const char *sid, const char *sub) {
-	oidc_session_t *z = NULL;
-	oidc_session_load(r, &z);
-	const char *uuid = apr_pstrdup(r->pool, z->uuid);
-	z->remote_user = apr_pstrdup(r->pool, "erin");
-	z->sid = apr_pstrdup(r->pool, sid);
-	z->sub = apr_pstrdup(r->pool, sub);
-	z->expiry = apr_time_now() + apr_time_from_sec(3600);
-	oidc_session_set_issuer(r, z, "https://idp.example.com");
-	ck_assert_int_eq(oidc_session_save(r, z, OIDC_SESSION_SAVE_NEW), TRUE);
-	oidc_session_free(r, z);
+	oidc_session_t *session = NULL;
+	oidc_session_load(r, &session);
+	const char *uuid = apr_pstrdup(r->pool, session->uuid);
+	session->remote_user = apr_pstrdup(r->pool, "erin");
+	session->sid = apr_pstrdup(r->pool, sid);
+	session->sub = apr_pstrdup(r->pool, sub);
+	session->expiry = apr_time_now() + apr_time_from_sec(3600);
+	oidc_session_set_issuer(r, session, "https://idp.example.com");
+	ck_assert_int_eq(oidc_session_save(r, session, OIDC_SESSION_SAVE_NEW), TRUE);
+	oidc_session_free(r, session);
 	apr_table_set(r->headers_in, "Cookie", apr_psprintf(r->pool, "%s=%s", oidc_cfg_dir_cookie_get(r), uuid));
 	apr_table_clear(r->err_headers_out);
 	return uuid;
@@ -1083,10 +1084,10 @@ static oidc_session_t *e2e_racing_cache_removes = NULL;
 static apr_byte_t e2e_racing_cache_get(request_rec *r, const char *section, const char *key, char **value) {
 	const apr_byte_t rc = e2e_racing_cache_impl->get(r, section, key, value);
 	if (e2e_racing_cache_removes != NULL) {
-		oidc_session_t *z = e2e_racing_cache_removes;
+		oidc_session_t *session = e2e_racing_cache_removes;
 		e2e_racing_cache_removes = NULL;
 		/* as a back-channel logout does, so that the cookies that the update sets are its own */
-		ck_assert_int_eq(oidc_session_kill_cached(r, z, FALSE), TRUE);
+		ck_assert_int_eq(oidc_session_kill_cached(r, session, FALSE), TRUE);
 	}
 	return rc;
 }
@@ -1114,8 +1115,8 @@ static apr_byte_t e2e_racing_cache_set(request_rec *r, const char *section, cons
 	return e2e_racing_cache_impl->set(r, section, key, value, expiry);
 }
 
-static oidc_cache_t *e2e_racing_cache_install(oidc_cfg_t *c, oidc_session_t *removes, apr_byte_t takes_sessions) {
-	oidc_cache_t *impl = c->cache.impl;
+static oidc_cache_t *e2e_racing_cache_install(oidc_cfg_t *cfg, oidc_session_t *removes, apr_byte_t takes_sessions) {
+	oidc_cache_t *impl = cfg->cache.impl;
 	e2e_racing_cache = *impl;
 	e2e_racing_cache.get = e2e_racing_cache_get;
 	e2e_racing_cache.set = e2e_racing_cache_set;
@@ -1123,7 +1124,7 @@ static oidc_cache_t *e2e_racing_cache_install(oidc_cfg_t *c, oidc_session_t *rem
 	e2e_racing_cache_removes = removes;
 	e2e_racing_cache_markers = 0;
 	e2e_racing_cache_takes_sessions = takes_sessions;
-	c->cache.impl = &e2e_racing_cache;
+	cfg->cache.impl = &e2e_racing_cache;
 	return impl;
 }
 
@@ -1134,7 +1135,7 @@ static oidc_cache_t *e2e_racing_cache_install(oidc_cfg_t *c, oidc_session_t *rem
  */
 START_TEST(test_session_update_during_removal_takes_back_what_it_wrote) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	const char *sid = "sid-removed-while-writing";
 	const char *sub = "erin-while-writing@https://idp.example.com";
 	const char *uuid = e2e_stored_session(r, sid, sub);
@@ -1145,10 +1146,10 @@ START_TEST(test_session_update_during_removal_takes_back_what_it_wrote) {
 	ck_assert_int_eq(oidc_session_load(r, &logout), TRUE);
 	apr_table_clear(r->err_headers_out);
 
-	oidc_cache_t *impl = e2e_racing_cache_install(c, logout, TRUE);
+	oidc_cache_t *impl = e2e_racing_cache_install(cfg, logout, TRUE);
 	oidc_session_set_access_token(r, in_flight, "AT-after");
 	const apr_byte_t rc = oidc_session_save(r, in_flight, OIDC_SESSION_SAVE_UPDATE);
-	c->cache.impl = impl;
+	cfg->cache.impl = impl;
 
 	ck_assert_int_eq(rc, TRUE);
 	ck_assert_msg(e2e_racing_cache_removes == NULL, "the update read nothing from the cache before it wrote");
@@ -1173,27 +1174,27 @@ START_TEST(test_session_update_of_old_copy_left_out) {
 	request_rec *r = oidc_test_request_get();
 	e2e_stored_session(r, "sid-old-copy", "erin-old-copy@https://idp.example.com");
 
-	oidc_session_t *z = NULL;
-	ck_assert_int_eq(oidc_session_load(r, &z), TRUE);
+	oidc_session_t *session = NULL;
+	ck_assert_int_eq(oidc_session_load(r, &session), TRUE);
 	/* not ck_assert_int_gt: check 0.9.9 compares as int, and half of all timestamps are negative as one */
-	ck_assert_msg(z->loaded > 0, "the session was loaded at %" APR_TIME_T_FMT, z->loaded);
-	z->loaded = apr_time_now() - apr_time_from_sec(550);
-	oidc_session_set_access_token(r, z, "AT-late");
-	ck_assert_int_eq(oidc_session_save(r, z, OIDC_SESSION_SAVE_UPDATE), TRUE);
+	ck_assert_msg(session->loaded > 0, "the session was loaded at %" APR_TIME_T_FMT, session->loaded);
+	session->loaded = apr_time_now() - apr_time_from_sec(550);
+	oidc_session_set_access_token(r, session, "AT-late");
+	ck_assert_int_eq(oidc_session_save(r, session, OIDC_SESSION_SAVE_UPDATE), TRUE);
 	ck_assert_ptr_null(apr_table_get(r->err_headers_out, "Set-Cookie"));
-	oidc_session_free(r, z);
+	oidc_session_free(r, session);
 
-	ck_assert_int_eq(oidc_session_load(r, &z), TRUE);
-	ck_assert_ptr_null(oidc_session_get_access_token(r, z));
+	ck_assert_int_eq(oidc_session_load(r, &session), TRUE);
+	ck_assert_ptr_null(oidc_session_get_access_token(r, session));
 
-	z->loaded = apr_time_now() - apr_time_from_sec(530);
-	oidc_session_set_access_token(r, z, "AT-in-time");
-	ck_assert_int_eq(oidc_session_save(r, z, OIDC_SESSION_SAVE_UPDATE), TRUE);
-	oidc_session_free(r, z);
-	ck_assert_int_eq(oidc_session_load(r, &z), TRUE);
-	ck_assert_str_eq(oidc_session_get_access_token(r, z), "AT-in-time");
+	session->loaded = apr_time_now() - apr_time_from_sec(530);
+	oidc_session_set_access_token(r, session, "AT-in-time");
+	ck_assert_int_eq(oidc_session_save(r, session, OIDC_SESSION_SAVE_UPDATE), TRUE);
+	oidc_session_free(r, session);
+	ck_assert_int_eq(oidc_session_load(r, &session), TRUE);
+	ck_assert_str_eq(oidc_session_get_access_token(r, session), "AT-in-time");
 
-	oidc_session_kill(r, z);
+	oidc_session_kill(r, session);
 }
 END_TEST
 
@@ -1203,25 +1204,25 @@ END_TEST
  */
 START_TEST(test_session_update_after_removal_not_stored_in_cookie) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_session_t *z = NULL;
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	oidc_session_t *session = NULL;
 
-	c->session_cache_fallback_to_cookie = 1;
-	c->session_cookie_chunk_size = 256;
-	oidc_cache_t *impl = e2e_racing_cache_install(c, NULL, FALSE);
+	cfg->session_cache_fallback_to_cookie = 1;
+	cfg->session_cookie_chunk_size = 256;
+	oidc_cache_t *impl = e2e_racing_cache_install(cfg, NULL, FALSE);
 
 	apr_table_unset(r->headers_in, "Cookie");
-	oidc_session_load(r, &z);
-	z->remote_user = apr_pstrdup(r->pool, "dave");
-	z->expiry = apr_time_now() + apr_time_from_sec(3600);
-	oidc_session_set_issuer(r, z, "https://idp.example.com");
+	oidc_session_load(r, &session);
+	session->remote_user = apr_pstrdup(r->pool, "dave");
+	session->expiry = apr_time_now() + apr_time_from_sec(3600);
+	oidc_session_set_issuer(r, session, "https://idp.example.com");
 	/* with a token that does not compress, so that the session takes a few cookies of the smallest size */
 	char *token = NULL;
 	ck_assert_int_eq(oidc_util_rand_str(r, &token, 1024), TRUE);
-	oidc_session_set_refresh_token(r, z, token);
-	ck_assert_int_eq(oidc_session_save(r, z, OIDC_SESSION_SAVE_NEW), TRUE);
+	oidc_session_set_refresh_token(r, session, token);
+	ck_assert_int_eq(oidc_session_save(r, session, OIDC_SESSION_SAVE_NEW), TRUE);
 	ck_assert_ptr_nonnull(e2e_set_cookie_value(r, apr_psprintf(r->pool, "%s_chunks", oidc_cfg_dir_cookie_get(r))));
-	oidc_session_free(r, z);
+	oidc_session_free(r, session);
 	e2e_browser_cookies(r);
 	ck_assert_ptr_nonnull(e2e_browser_session_cookies(r));
 
@@ -1240,7 +1241,7 @@ START_TEST(test_session_update_after_removal_not_stored_in_cookie) {
 	 * those of a new login by the time it arrives */
 	oidc_session_set_access_token(r, in_flight, "AT-after");
 	const apr_byte_t rc = oidc_session_save(r, in_flight, OIDC_SESSION_SAVE_UPDATE);
-	c->cache.impl = impl;
+	cfg->cache.impl = impl;
 	ck_assert_int_eq(rc, TRUE);
 	ck_assert_msg(apr_table_get(r->err_headers_out, "Set-Cookie") == NULL,
 		      "the request that was using the session set a cookie after the logout: %s",
@@ -1257,34 +1258,34 @@ END_TEST
  */
 START_TEST(test_session_expired_cookie_session_leaves_no_marker) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_cache_t *impl = c->cache.impl;
-	oidc_session_t *z = NULL;
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	oidc_cache_t *impl = cfg->cache.impl;
+	oidc_session_t *session = NULL;
 
-	c->session_cache_fallback_to_cookie = 1;
-	c->session_cookie_chunk_size = 256;
+	cfg->session_cache_fallback_to_cookie = 1;
+	cfg->session_cookie_chunk_size = 256;
 
 	/* the cache is down when the user logs in, so the session goes into the cookie; it has expired since */
-	c->cache.impl = &e2e_refusing_cache;
+	cfg->cache.impl = &e2e_refusing_cache;
 	apr_table_unset(r->headers_in, "Cookie");
-	oidc_session_load(r, &z);
-	z->remote_user = apr_pstrdup(r->pool, "dave");
-	z->expiry = apr_time_now() - apr_time_from_sec(60);
-	oidc_session_set_issuer(r, z, "https://idp.example.com");
-	ck_assert_int_eq(oidc_session_save(r, z, OIDC_SESSION_SAVE_NEW), TRUE);
-	oidc_session_free(r, z);
+	oidc_session_load(r, &session);
+	session->remote_user = apr_pstrdup(r->pool, "dave");
+	session->expiry = apr_time_now() - apr_time_from_sec(60);
+	oidc_session_set_issuer(r, session, "https://idp.example.com");
+	ck_assert_int_eq(oidc_session_save(r, session, OIDC_SESSION_SAVE_NEW), TRUE);
+	oidc_session_free(r, session);
 	e2e_browser_cookies(r);
 	ck_assert_ptr_nonnull(e2e_browser_session_cookies(r));
-	c->cache.impl = impl;
+	cfg->cache.impl = impl;
 
 	/* presented twice, by a client that keeps it whatever the response says */
-	impl = e2e_racing_cache_install(c, NULL, TRUE);
+	impl = e2e_racing_cache_install(cfg, NULL, TRUE);
 	for (int i = 0; i < 2; i++) {
-		ck_assert_int_eq(oidc_session_load(r, &z), FALSE);
-		oidc_session_free(r, z);
+		ck_assert_int_eq(oidc_session_load(r, &session), FALSE);
+		oidc_session_free(r, session);
 		apr_table_clear(r->err_headers_out);
 	}
-	c->cache.impl = impl;
+	cfg->cache.impl = impl;
 	ck_assert_int_eq(e2e_racing_cache_markers, 0);
 }
 END_TEST
@@ -1295,7 +1296,7 @@ END_TEST
  */
 START_TEST(test_session_update_after_new_login_not_stored) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	const char *sid = "sid-before-new-login";
 	const char *sub = "erin-new-login@https://idp.example.com";
 	const char *uuid = e2e_stored_session(r, sid, sub);
@@ -1305,7 +1306,7 @@ START_TEST(test_session_update_after_new_login_not_stored) {
 	oidc_session_t *login = NULL;
 	ck_assert_int_eq(oidc_session_load(r, &login), TRUE);
 
-	oidc_session_reset(r, c, login);
+	oidc_session_reset(r, cfg, login);
 	ck_assert_int_eq(e2e_session_stored(r, uuid), FALSE);
 
 	/* the new login is in the same session at the provider, so it has the same sid and sub */
@@ -1344,7 +1345,7 @@ END_TEST
  */
 START_TEST(test_session_removal_marks_only_a_stored_session) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	char *v = NULL;
 
 	apr_table_unset(r->headers_in, "Cookie");
@@ -1372,15 +1373,15 @@ START_TEST(test_session_removal_marks_only_a_stored_session) {
 	oidc_session_t *fresh = NULL;
 	oidc_session_load(r, &fresh);
 	const char *fresh_uuid = apr_pstrdup(r->pool, fresh->uuid);
-	oidc_session_reset(r, c, fresh);
+	oidc_session_reset(r, cfg, fresh);
 	oidc_cache_get_session_removed(r, fresh_uuid, &v);
 	ck_assert_ptr_null(v);
 	oidc_session_free(r, fresh);
 
 	const char *uuid = e2e_stored_session(r, "sid-marked", "erin-marked@https://idp.example.com");
-	oidc_session_t *z = NULL;
-	ck_assert_int_eq(oidc_session_load(r, &z), TRUE);
-	oidc_session_kill(r, z);
+	oidc_session_t *session = NULL;
+	ck_assert_int_eq(oidc_session_load(r, &session), TRUE);
+	oidc_session_kill(r, session);
 	oidc_cache_get_session_removed(r, uuid, &v);
 	ck_assert_ptr_nonnull(v);
 }
@@ -1389,42 +1390,42 @@ END_TEST
 /* claim black/whitelisting and the claim-size warning threshold */
 START_TEST(test_session_claim_filtering) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_session_t *z = NULL;
-	oidc_session_load(r, &z);
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	oidc_session_t *session = NULL;
+	oidc_session_load(r, &session);
 
 	/* blacklist filters out the named claim */
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCBlackListedClaims);
 	ck_assert_ptr_null(oidc_cmd_black_listed_claims_set(cmd, NULL, "secret"));
 	oidc_json_t *claims = json_pack("{s:s,s:s}", "sub", "alice", "secret", "hide-me");
-	oidc_session_set_userinfo_claims(r, z, claims);
-	oidc_json_t *stored = oidc_session_get_userinfo_claims(r, z);
+	oidc_session_set_userinfo_claims(r, session, claims);
+	oidc_json_t *stored = oidc_session_get_userinfo_claims(r, session);
 	ck_assert_ptr_nonnull(oidc_json_object_get(stored, "sub"));
 	ck_assert_ptr_null(oidc_json_object_get(stored, "secret"));
 	oidc_json_decref(claims);
-	c->black_listed_claims = NULL;
+	cfg->black_listed_claims = NULL;
 
 	/* whitelist keeps only the named claim */
 	cmd = oidc_test_cmd_get(OIDCWhiteListedClaims);
 	ck_assert_ptr_null(oidc_cmd_white_listed_claims_set(cmd, NULL, "sub"));
 	claims = json_pack("{s:s,s:s}", "sub", "alice", "extra", "drop-me");
-	oidc_session_set_userinfo_claims(r, z, claims);
-	stored = oidc_session_get_userinfo_claims(r, z);
+	oidc_session_set_userinfo_claims(r, session, claims);
+	stored = oidc_session_get_userinfo_claims(r, session);
 	ck_assert_ptr_nonnull(oidc_json_object_get(stored, "sub"));
 	ck_assert_ptr_null(oidc_json_object_get(stored, "extra"));
 	oidc_json_decref(claims);
-	c->white_listed_claims = NULL;
+	cfg->white_listed_claims = NULL;
 
 	/* a claim larger than the (env-var-lowered) threshold triggers the size warning */
 	apr_table_set(r->subprocess_env, "OIDC_SESSION_WARN_CLAIM_SIZE", "8");
 	claims = json_pack("{s:s}", "big", "a-claim-value-larger-than-eight-bytes");
-	oidc_session_set_userinfo_claims(r, z, claims);
-	stored = oidc_session_get_userinfo_claims(r, z);
+	oidc_session_set_userinfo_claims(r, session, claims);
+	stored = oidc_session_get_userinfo_claims(r, session);
 	ck_assert_ptr_nonnull(oidc_json_object_get(stored, "big"));
 	apr_table_unset(r->subprocess_env, "OIDC_SESSION_WARN_CLAIM_SIZE");
 	oidc_json_decref(claims);
 
-	oidc_session_free(r, z);
+	oidc_session_free(r, session);
 }
 END_TEST
 
@@ -1432,15 +1433,15 @@ END_TEST
 /* OIDCFilterClaimsExpr JQ-filters the claims before they are stored in the session */
 START_TEST(test_session_claim_jq_filter) {
 	request_rec *r = oidc_test_request_get();
-	oidc_session_t *z = NULL;
-	oidc_session_load(r, &z);
+	oidc_session_t *session = NULL;
+	oidc_session_load(r, &session);
 
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCFilterClaimsExpr);
 	ck_assert_ptr_null(oidc_cmd_filter_claims_expr_set(cmd, NULL, "{sub: .sub}"));
 
 	oidc_json_t *claims = json_pack("{s:s,s:s}", "sub", "alice", "secret", "hide-me");
-	oidc_session_set_userinfo_claims(r, z, claims);
-	oidc_json_t *stored = oidc_session_get_userinfo_claims(r, z);
+	oidc_session_set_userinfo_claims(r, session, claims);
+	oidc_json_t *stored = oidc_session_get_userinfo_claims(r, session);
 	ck_assert_ptr_nonnull(stored);
 	ck_assert_ptr_nonnull(oidc_json_object_get(stored, "sub"));
 	ck_assert_ptr_null(oidc_json_object_get(stored, "secret"));
@@ -1450,11 +1451,11 @@ START_TEST(test_session_claim_jq_filter) {
 	cmd = oidc_test_cmd_get(OIDCFilterClaimsExpr);
 	ck_assert_ptr_null(oidc_cmd_filter_claims_expr_set(cmd, NULL, ".sub"));
 	claims = json_pack("{s:s}", "sub", "alice");
-	oidc_session_set_userinfo_claims(r, z, claims);
-	ck_assert_ptr_null(oidc_session_get_userinfo_claims(r, z));
+	oidc_session_set_userinfo_claims(r, session, claims);
+	ck_assert_ptr_null(oidc_session_get_userinfo_claims(r, session));
 	oidc_json_decref(claims);
 
-	oidc_session_free(r, z);
+	oidc_session_free(r, session);
 }
 END_TEST
 #endif
@@ -1462,27 +1463,27 @@ END_TEST
 /* setting the session-new marker on a freshly cleared session allocates its state */
 START_TEST(test_session_set_new_on_empty_state) {
 	request_rec *r = oidc_test_request_get();
-	oidc_session_t *z = NULL;
-	oidc_session_load(r, &z);
-	ck_assert_ptr_null(z->state);
-	oidc_session_set_session_new(r, z, 1);
-	ck_assert_int_eq(oidc_session_get_session_new(r, z), 1);
-	oidc_session_set_session_new(r, z, 0);
-	ck_assert_int_eq(oidc_session_get_session_new(r, z), 0);
-	oidc_session_free(r, z);
+	oidc_session_t *session = NULL;
+	oidc_session_load(r, &session);
+	ck_assert_ptr_null(session->state);
+	oidc_session_set_session_new(r, session, 1);
+	ck_assert_int_eq(oidc_session_get_session_new(r, session), 1);
+	oidc_session_set_session_new(r, session, 0);
+	ck_assert_int_eq(oidc_session_get_session_new(r, session), 0);
+	oidc_session_free(r, session);
 }
 END_TEST
 
 #ifdef OIDC_TEST_FAULTS
 /* give the session something to store and save it: what a login does after it has the user; the cookies that the
  * load set (the fixture's request presents a session cookie that is in no cache, which the load deletes) go first */
-static apr_byte_t test_session_fault_save(request_rec *r, oidc_session_t *z) {
+static apr_byte_t test_session_fault_save(request_rec *r, oidc_session_t *session) {
 	apr_table_unset(r->err_headers_out, "Set-Cookie");
 	apr_table_unset(r->headers_out, "Set-Cookie");
-	z->remote_user = apr_pstrdup(r->pool, "eve");
-	z->expiry = apr_time_now() + apr_time_from_sec(3600);
-	oidc_session_set_issuer(r, z, "https://idp.example.com");
-	return oidc_session_save(r, z, OIDC_SESSION_SAVE_NEW);
+	session->remote_user = apr_pstrdup(r->pool, "eve");
+	session->expiry = apr_time_now() + apr_time_from_sec(3600);
+	oidc_session_set_issuer(r, session, "https://idp.example.com");
+	return oidc_session_save(r, session, OIDC_SESSION_SAVE_NEW);
 }
 
 /* nothing that a browser could present for a session that has none */
@@ -1498,33 +1499,33 @@ static void test_session_fault_assert_not_stored(request_rec *r) {
  * in a cookie, also not where the cache would otherwise fall back to the cookie */
 START_TEST(test_session_fault_save_without_an_id) {
 	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_session_t *z = NULL;
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	oidc_session_t *session = NULL;
 
 	for (int fallback = 0; fallback <= 1; fallback++) {
-		c->session_cache_fallback_to_cookie = fallback;
+		cfg->session_cache_fallback_to_cookie = fallback;
 
 		/* a request without a session: the one it starts with gets its identifier when it is loaded */
 		oidc_test_fault_arm("RAND_bytes", 0, -1);
-		oidc_session_load(r, &z);
+		oidc_session_load(r, &session);
 		ck_assert_uint_eq(oidc_test_fault_fired("RAND_bytes"), 1);
 		oidc_test_fault_clear();
-		ck_assert_ptr_null(z->uuid);
-		ck_assert_int_eq(test_session_fault_save(r, z), FALSE);
+		ck_assert_ptr_null(session->uuid);
+		ck_assert_int_eq(test_session_fault_save(r, session), FALSE);
 		test_session_fault_assert_not_stored(r);
-		oidc_session_free(r, z);
+		oidc_session_free(r, session);
 
 		/* a login replaces the session that the browser presented by a new one */
-		oidc_session_load(r, &z);
-		ck_assert_ptr_nonnull(z->uuid);
+		oidc_session_load(r, &session);
+		ck_assert_ptr_nonnull(session->uuid);
 		oidc_test_fault_arm("RAND_bytes", 0, -1);
-		oidc_session_reset(r, c, z);
+		oidc_session_reset(r, cfg, session);
 		ck_assert_uint_eq(oidc_test_fault_fired("RAND_bytes"), 1);
 		oidc_test_fault_clear();
-		ck_assert_ptr_null(z->uuid);
-		ck_assert_int_eq(test_session_fault_save(r, z), FALSE);
+		ck_assert_ptr_null(session->uuid);
+		ck_assert_int_eq(test_session_fault_save(r, session), FALSE);
 		test_session_fault_assert_not_stored(r);
-		oidc_session_free(r, z);
+		oidc_session_free(r, session);
 	}
 }
 END_TEST

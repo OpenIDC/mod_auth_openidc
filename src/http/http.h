@@ -159,7 +159,7 @@ apr_byte_t oidc_http_read_post_params_reject_dup(request_rec *r, apr_table_t *ta
 const char *oidc_http_log_mask_value(const request_rec *r, const char *value);
 /* whether secrets are to be masked in the log for this request's server */
 apr_byte_t oidc_http_log_mask_secrets(const request_rec *r);
-void oidc_http_hdr_set_trace_parent(request_rec *r, const oidc_cfg_t *c, const char *span);
+void oidc_http_hdr_set_trace_parent(request_rec *r, const oidc_cfg_t *cfg, const char *span);
 char *oidc_http_url_query_encoded(request_rec *r, const char *url, const apr_table_t *params);
 char *oidc_http_url_form_encoded(request_rec *r, const apr_table_t *params);
 

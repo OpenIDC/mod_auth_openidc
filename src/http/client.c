@@ -271,9 +271,9 @@ const char *oidc_http_interface(const request_rec *r) {
  * back to the system curl-ca-bundle.crt on Windows when no explicit bundle
  * was configured
  */
-static void oidc_http_request_setup_ca_bundle(request_rec *r, CURL *curl, const oidc_cfg_t *c) {
-	if (oidc_cfg_ca_bundle_path_get(c) != NULL) {
-		OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_CAINFO, oidc_cfg_ca_bundle_path_get(c));
+static void oidc_http_request_setup_ca_bundle(request_rec *r, CURL *curl, const oidc_cfg_t *cfg) {
+	if (oidc_cfg_ca_bundle_path_get(cfg) != NULL) {
+		OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_CAINFO, oidc_cfg_ca_bundle_path_get(cfg));
 		return;
 	}
 
@@ -314,7 +314,7 @@ static void oidc_http_request_setup_proxy(request_rec *r, CURL *curl,
  * build the list of custom request headers (authorization, content-type,
  * traceparent, DPoP) to pass on to curl
  */
-struct curl_slist *oidc_http_request_build_header_list(request_rec *r, const oidc_cfg_t *c, const char *content_type,
+struct curl_slist *oidc_http_request_build_header_list(request_rec *r, const oidc_cfg_t *cfg, const char *content_type,
 						       const char *access_token, const char *dpop) {
 	struct curl_slist *h_list = NULL;
 
@@ -328,7 +328,7 @@ struct curl_slist *oidc_http_request_build_header_list(request_rec *r, const oid
 					   apr_psprintf(r->pool, "%s: %s", OIDC_HTTP_HDR_CONTENT_TYPE, content_type));
 
 	const char *traceparent = oidc_http_hdr_in_traceparent_get(r);
-	if (traceparent && oidc_cfg_trace_parent_get(c) != OIDC_TRACE_PARENT_OFF) {
+	if (traceparent && oidc_cfg_trace_parent_get(cfg) != OIDC_TRACE_PARENT_OFF) {
 		oidc_debug(r, "propagating traceparent header: %s", traceparent);
 		h_list =
 		    curl_slist_append(h_list, apr_psprintf(r->pool, "%s: %s", OIDC_HTTP_HDR_TRACE_PARENT, traceparent));
@@ -380,7 +380,7 @@ static void oidc_http_request_pass_cookies(request_rec *r, CURL *curl, const apr
  * execute the curl request honoring the configured retry policy; retries
  * are skipped on a request/transfer timeout and short-circuited on success
  */
-static apr_byte_t oidc_http_request_perform_with_retries(request_rec *r, const oidc_cfg_t *c, CURL *curl,
+static apr_byte_t oidc_http_request_perform_with_retries(request_rec *r, const oidc_cfg_t *cfg, CURL *curl,
 							 const char *url, const char *curl_err,
 							 const oidc_http_timeout_t *http_timeout,
 							 oidc_curl_resp_data_ctx_t *d_buf) {
@@ -402,12 +402,12 @@ static apr_byte_t oidc_http_request_perform_with_retries(request_rec *r, const o
 			/* label with the generic error text: curl_err carries the host name, elapsed time and
 			 * byte counts, so it would record a new label value, and output line, for nearly every
 			 * failure, including for host names supplied in an unauthenticated request */
-			OIDC_METRICS_COUNTER_INC_VALUE(r, c, OM_PROVIDER_CONNECT_ERROR, curl_easy_strerror(res));
+			OIDC_METRICS_COUNTER_INC_VALUE(r, cfg, OM_PROVIDER_CONNECT_ERROR, curl_easy_strerror(res));
 			return FALSE;
 		}
 		oidc_error(r, "curl_easy_perform(%d/%d) failed for %s with: [%s]", i + 1, http_timeout->retries + 1,
 			   url, curl_err[0] ? curl_err : "<n/a>");
-		OIDC_METRICS_COUNTER_INC_VALUE(r, c, OM_PROVIDER_CONNECT_ERROR, curl_easy_strerror(res));
+		OIDC_METRICS_COUNTER_INC_VALUE(r, cfg, OM_PROVIDER_CONNECT_ERROR, curl_easy_strerror(res));
 		/* in case of a connectivity/network glitch we'll back off before retrying */
 		if (i < http_timeout->retries)
 			apr_sleep(apr_time_from_msec(http_timeout->retry_interval));
@@ -455,7 +455,7 @@ static void oidc_http_request_log(request_rec *r, const char *url, const char *d
 		   opts->ssl_cert, opts->ssl_key, opts->ssl_key_pwd ? "****" : "(null)");
 }
 
-static void oidc_http_request_setup_transport(request_rec *r, CURL *curl, const oidc_cfg_t *c,
+static void oidc_http_request_setup_transport(request_rec *r, CURL *curl, const oidc_cfg_t *cfg,
 					      const oidc_http_options_t *opts) {
 	OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_HEADER, 0L);
 	OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_NOPROGRESS, 1L);
@@ -483,7 +483,7 @@ static void oidc_http_request_setup_transport(request_rec *r, CURL *curl, const 
 
 	oidc_http_set_curl_ssl_options(r, curl);
 
-	oidc_http_request_setup_ca_bundle(r, curl, c);
+	oidc_http_request_setup_ca_bundle(r, curl, cfg);
 
 	/* identify this HTTP client */
 	const char *s_useragent = oidc_http_user_agent(r);
@@ -531,7 +531,7 @@ static apr_byte_t oidc_http_request(request_rec *r, const char *url, const char 
 	struct curl_slist *h_list = NULL;
 	long http_code = 0;
 	apr_byte_t rv = FALSE;
-	const oidc_cfg_t *c = ap_get_module_config(r->server->module_config, &auth_openidc_module);
+	const oidc_cfg_t *cfg = ap_get_module_config(r->server->module_config, &auth_openidc_module);
 
 	oidc_http_request_log(r, url, data, content_type, opts);
 
@@ -548,7 +548,7 @@ static apr_byte_t oidc_http_request(request_rec *r, const char *url, const char 
 		goto end;
 	}
 
-	oidc_http_request_setup_transport(r, curl, c, opts);
+	oidc_http_request_setup_transport(r, curl, cfg, opts);
 	OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_ERRORBUFFER, curl_err);
 	OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_WRITEFUNCTION, oidc_http_response_data);
 	/* coverity[bad_sizeof] */
@@ -563,7 +563,7 @@ static apr_byte_t oidc_http_request(request_rec *r, const char *url, const char 
 		OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_POST, 1L);
 	}
 
-	h_list = oidc_http_request_build_header_list(r, c, content_type, opts->access_token, opts->dpop);
+	h_list = oidc_http_request_build_header_list(r, cfg, content_type, opts->access_token, opts->dpop);
 	if (h_list != NULL) {
 		OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_HTTPHEADER, h_list);
 	}
@@ -572,14 +572,14 @@ static apr_byte_t oidc_http_request(request_rec *r, const char *url, const char 
 
 	OIDC_HTTP_CURL_SETOPT(r, curl, CURLOPT_URL, url);
 
-	rv = oidc_http_request_perform_with_retries(r, c, curl, url, curl_err, opts->timeout, &d_buf);
+	rv = oidc_http_request_perform_with_retries(r, cfg, curl, url, curl_err, opts->timeout, &d_buf);
 	if (rv == FALSE)
 		goto end;
 
 	curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &http_code);
 	oidc_debug(r, "HTTP response code=%ld", http_code);
 
-	OIDC_METRICS_COUNTER_INC_VALUE(r, c, OM_PROVIDER_HTTP_RESPONSE_CODE, apr_psprintf(r->pool, "%ld", http_code));
+	OIDC_METRICS_COUNTER_INC_VALUE(r, cfg, OM_PROVIDER_HTTP_RESPONSE_CODE, apr_psprintf(r->pool, "%ld", http_code));
 
 	*response = apr_pstrmemdup(r->pool, d_buf.memory, d_buf.size);
 	if (opts->response_code)

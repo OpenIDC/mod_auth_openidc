@@ -58,40 +58,40 @@
 #define OIDC_SESSION_FORMAT_VERSION 1
 
 /* Write the fields common to cache entries and self-contained cookies. */
-void oidc_session_payload_prepare(request_rec *r, oidc_session_t *z) {
-	oidc_session_set_int(r, z, OIDC_SESSION_FORMAT_VERSION_KEY, OIDC_SESSION_FORMAT_VERSION);
-	oidc_session_set(r, z, OIDC_SESSION_REMOTE_USER_KEY, z->remote_user);
-	oidc_session_set_timestamp(r, z, OIDC_SESSION_EXPIRY_KEY, z->expiry);
-	oidc_session_set(r, z, OIDC_SESSION_SESSION_ID, z->uuid);
+void oidc_session_payload_prepare(request_rec *r, oidc_session_t *session) {
+	oidc_session_set_int(r, session, OIDC_SESSION_FORMAT_VERSION_KEY, OIDC_SESSION_FORMAT_VERSION);
+	oidc_session_set(r, session, OIDC_SESSION_REMOTE_USER_KEY, session->remote_user);
+	oidc_session_set_timestamp(r, session, OIDC_SESSION_EXPIRY_KEY, session->expiry);
+	oidc_session_set(r, session, OIDC_SESSION_SESSION_ID, session->uuid);
 }
 
 /*
  * encode/serialize the session object/data into a string, possibly a serialized encrypted JWT when encryption is
  * requested
  */
-apr_byte_t oidc_session_payload_encode(request_rec *r, const oidc_cfg_t *c, const oidc_session_t *z, char **s_value,
-				       apr_byte_t encrypt) {
+apr_byte_t oidc_session_payload_encode(request_rec *r, const oidc_cfg_t *cfg, const oidc_session_t *session,
+				       char **s_value, apr_byte_t encrypt) {
 
 	if (encrypt == FALSE) {
-		*s_value = oidc_json_encode(r->pool, z->state, OIDC_JSON_COMPACT);
+		*s_value = oidc_json_encode(r->pool, session->state, OIDC_JSON_COMPACT);
 		return (*s_value != NULL);
-	} else if (oidc_cfg_crypto_passphrase_secret1_get(c) == NULL) {
+	} else if (oidc_cfg_crypto_passphrase_secret1_get(cfg) == NULL) {
 		oidc_error(r, "cannot encrypt session state because " OIDCCryptoPassphrase " is not set");
 		return FALSE;
 	}
 
-	if (oidc_util_jwt_create(r, oidc_cfg_crypto_passphrase_get(c),
-				 oidc_json_encode(r->pool, z->state, OIDC_JSON_COMPACT), s_value) == FALSE)
+	if (oidc_util_jwt_create(r, oidc_cfg_crypto_passphrase_get(cfg),
+				 oidc_json_encode(r->pool, session->state, OIDC_JSON_COMPACT), s_value) == FALSE)
 		return FALSE;
 
 	return TRUE;
 }
 
 /* Reject payloads from newer layouts so the caller re-authenticates instead of misreading them. */
-static apr_byte_t oidc_session_version_supported(request_rec *r, oidc_session_t *z) {
+static apr_byte_t oidc_session_version_supported(request_rec *r, oidc_session_t *session) {
 	int version = 0;
 	/* absent: written before the field existed, i.e. the original layout */
-	oidc_json_object_get_int(z->state, OIDC_SESSION_FORMAT_VERSION_KEY, &version, 1);
+	oidc_json_object_get_int(session->state, OIDC_SESSION_FORMAT_VERSION_KEY, &version, 1);
 	if (version > OIDC_SESSION_FORMAT_VERSION) {
 		oidc_warn(r,
 			  "discarding a session in payload format version %d: this module writes and understands "
@@ -100,8 +100,8 @@ static apr_byte_t oidc_session_version_supported(request_rec *r, oidc_session_t 
 		/* the rejected object is refcounted, not pool-owned: drop it here, because the
 		 * callers treat FALSE as "no session" and a fallback load
 		 * (OIDCSessionCacheFallbackToCookie) overwrites the pointer and leaks it */
-		oidc_json_decref(z->state);
-		z->state = NULL;
+		oidc_json_decref(session->state);
+		session->state = NULL;
 		return FALSE;
 	}
 	return TRUE;
@@ -110,52 +110,52 @@ static apr_byte_t oidc_session_version_supported(request_rec *r, oidc_session_t 
 /*
  * parse a session object from the provided string, which may be an encrypted JWT when encryption is on
  */
-apr_byte_t oidc_session_payload_decode(request_rec *r, const oidc_cfg_t *c, oidc_session_t *z, const char *s_json,
-				       apr_byte_t encrypt) {
+apr_byte_t oidc_session_payload_decode(request_rec *r, const oidc_cfg_t *cfg, oidc_session_t *session,
+				       const char *s_json, apr_byte_t encrypt) {
 	char *s_payload = NULL;
 
 	if (encrypt == FALSE) {
-		if (oidc_json_decode_object(r, s_json, &z->state) == FALSE)
+		if (oidc_json_decode_object(r, s_json, &session->state) == FALSE)
 			return FALSE;
-		return oidc_session_version_supported(r, z);
-	} else if (oidc_cfg_crypto_passphrase_secret1_get(c) == NULL) {
+		return oidc_session_version_supported(r, session);
+	} else if (oidc_cfg_crypto_passphrase_secret1_get(cfg) == NULL) {
 		oidc_error(r, "cannot decrypt session state because " OIDCCryptoPassphrase " is not set");
 		return FALSE;
 	}
 
-	if (oidc_util_jwt_verify(r, oidc_cfg_crypto_passphrase_get(c), s_json, &s_payload) == FALSE) {
+	if (oidc_util_jwt_verify(r, oidc_cfg_crypto_passphrase_get(cfg), s_json, &s_payload) == FALSE) {
 		oidc_error(r, "could not verify secure JWT: cache value possibly corrupted");
 		return FALSE;
 	}
 
-	if (oidc_json_decode_object(r, s_payload, &z->state) == FALSE)
+	if (oidc_json_decode_object(r, s_payload, &session->state) == FALSE)
 		return FALSE;
 
-	return oidc_session_version_supported(r, z);
+	return oidc_session_version_supported(r, session);
 }
 
 /*
  * parse data from the session state into the session struct members
  */
-apr_byte_t oidc_session_payload_extract(request_rec *r, oidc_session_t *z) {
+apr_byte_t oidc_session_payload_extract(request_rec *r, oidc_session_t *session) {
 	/* sanity check also taking into account OIDC_DONT_STORE_ID_TOKEN_CLAIMS_IN_SESSION=true */
-	const oidc_json_t *json = oidc_session_get_idtoken_claims(r, z);
+	const oidc_json_t *json = oidc_session_get_idtoken_claims(r, session);
 	if ((json != NULL) && (!oidc_json_is_object(json))) {
 		oidc_error(r, "session is corrupted/incompatible: id_token claims is not a JSON object");
 		return FALSE;
 	}
 
 	/* check whether it has expired */
-	z->expiry = oidc_session_get_key2timestamp(r, z, OIDC_SESSION_EXPIRY_KEY);
-	if (apr_time_now() > z->expiry) {
+	session->expiry = oidc_session_get_key2timestamp(r, session, OIDC_SESSION_EXPIRY_KEY);
+	if (apr_time_now() > session->expiry) {
 		oidc_warn(r, "session restored from cache has expired");
 		return FALSE;
 	}
 
-	oidc_session_get(r, z, OIDC_SESSION_REMOTE_USER_KEY, &z->remote_user);
-	oidc_session_get(r, z, OIDC_SESSION_SID_KEY, &z->sid);
-	oidc_session_get(r, z, OIDC_SESSION_SUB_KEY, &z->sub);
-	oidc_session_get(r, z, OIDC_SESSION_SESSION_ID, &z->uuid);
+	oidc_session_get(r, session, OIDC_SESSION_REMOTE_USER_KEY, &session->remote_user);
+	oidc_session_get(r, session, OIDC_SESSION_SID_KEY, &session->sid);
+	oidc_session_get(r, session, OIDC_SESSION_SUB_KEY, &session->sub);
+	oidc_session_get(r, session, OIDC_SESSION_SESSION_ID, &session->uuid);
 
 	return TRUE;
 }

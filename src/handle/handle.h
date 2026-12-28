@@ -83,20 +83,20 @@ int oidc_content_readiness(request_rec *r);
 // discovery.c
 int oidc_discovery_request(request_rec *r, oidc_cfg_t *cfg);
 apr_byte_t oidc_discovery_is_response(const request_rec *r);
-int oidc_discovery_response(request_rec *r, oidc_cfg_t *c);
+int oidc_discovery_response(request_rec *r, oidc_cfg_t *cfg);
 
 // dpop.c
-int oidc_dpop_request(request_rec *r, const oidc_cfg_t *c);
+int oidc_dpop_request(request_rec *r, const oidc_cfg_t *cfg);
 
 // info.c
-int oidc_info_request(request_rec *r, oidc_cfg_t *c, oidc_session_t *session, apr_byte_t needs_save);
+int oidc_info_request(request_rec *r, oidc_cfg_t *cfg, oidc_session_t *session, apr_byte_t needs_save);
 
 // jwks.c
-int oidc_jwks_request(request_rec *r, const oidc_cfg_t *c);
+int oidc_jwks_request(request_rec *r, const oidc_cfg_t *cfg);
 
 // logout.c
-int oidc_logout(request_rec *r, oidc_cfg_t *c, oidc_session_t *session);
-int oidc_logout_request(request_rec *r, oidc_cfg_t *c, oidc_session_t *session, const char *url,
+int oidc_logout(request_rec *r, oidc_cfg_t *cfg, oidc_session_t *session);
+int oidc_logout_request(request_rec *r, oidc_cfg_t *cfg, oidc_session_t *session, const char *url,
 			apr_byte_t revoke_tokens);
 
 // pass.c
@@ -110,10 +110,10 @@ apr_byte_t oidc_pass_remote_user(request_rec *r, const char *claim_name, const c
 				 const oidc_json_t *json, char **request_user);
 
 // provider.c
-apr_byte_t oidc_provider_static_config(request_rec *r, oidc_cfg_t *c, oidc_provider_t **provider);
-oidc_provider_t *oidc_provider_for_issuer(request_rec *r, oidc_cfg_t *c, const char *issuer,
+apr_byte_t oidc_provider_static_config(request_rec *r, oidc_cfg_t *cfg, oidc_provider_t **provider);
+oidc_provider_t *oidc_provider_for_issuer(request_rec *r, oidc_cfg_t *cfg, const char *issuer,
 					  apr_byte_t allow_discovery);
-apr_byte_t oidc_provider_from_session(request_rec *r, oidc_cfg_t *c, const oidc_session_t *session,
+apr_byte_t oidc_provider_from_session(request_rec *r, oidc_cfg_t *cfg, const oidc_session_t *session,
 				      oidc_provider_t **provider);
 
 // redirect_url.c
@@ -121,22 +121,22 @@ typedef enum {
 	OIDC_REDIRECT_URL_ANY_HOST = 0,	 /* allow redirects to other hosts */
 	OIDC_REDIRECT_URL_SAME_HOST = 1, /* restrict redirects to the current host */
 } oidc_redirect_url_scope_t;
-apr_byte_t oidc_redirect_url_validate(request_rec *r, const oidc_cfg_t *c, const char *redirect_to_url,
+apr_byte_t oidc_redirect_url_validate(request_rec *r, const oidc_cfg_t *cfg, const char *redirect_to_url,
 				      oidc_redirect_url_scope_t scope, char **err_str, char **err_desc);
 
 // refresh.c
 apr_byte_t oidc_refresh_mutex_post_config(server_rec *s);
 void oidc_refresh_mutex_child_init(apr_pool_t *pool, server_rec *s);
 void oidc_refresh_mutex_destroy(server_rec *s);
-apr_byte_t oidc_refresh_token_grant(request_rec *r, const oidc_cfg_t *c, oidc_session_t *session,
+apr_byte_t oidc_refresh_token_grant(request_rec *r, const oidc_cfg_t *cfg, oidc_session_t *session,
 				    const oidc_provider_t *provider, char **new_access_token,
 				    char **new_access_token_type, char **new_id_token);
-int oidc_refresh_token_request(request_rec *r, oidc_cfg_t *c, oidc_session_t *session);
+int oidc_refresh_token_request(request_rec *r, oidc_cfg_t *cfg, oidc_session_t *session);
 apr_byte_t oidc_refresh_access_token_when_due(request_rec *r, oidc_cfg_t *cfg, oidc_session_t *session, int ttl_minimum,
 					      int interval, apr_byte_t *needs_save);
 
 // request_uri.c
-int oidc_request_uri(request_rec *r, oidc_cfg_t *c);
+int oidc_request_uri(request_rec *r, oidc_cfg_t *cfg);
 
 // request.c
 /* Borrows request and consumes proto_state on every return path. */
@@ -153,8 +153,8 @@ typedef struct oidc_request_authn_t {
 	const char *path_scope;
 } oidc_request_authn_t;
 
-int oidc_request_authenticate_user(request_rec *r, oidc_cfg_t *c, const oidc_request_authn_t *authn);
-apr_byte_t oidc_request_check_cookie_domain(request_rec *r, const oidc_cfg_t *c, const char *original_url);
+int oidc_request_authenticate_user(request_rec *r, oidc_cfg_t *cfg, const oidc_request_authn_t *authn);
+apr_byte_t oidc_request_check_cookie_domain(request_rec *r, const oidc_cfg_t *cfg, const char *original_url);
 const char *oidc_request_original_method(request_rec *r, const oidc_cfg_t *cfg, apr_byte_t handle_discovery_response);
 apr_byte_t oidc_request_is_auth_capable(const request_rec *r);
 
@@ -162,8 +162,8 @@ apr_byte_t oidc_request_is_auth_capable(const request_rec *r);
 apr_byte_t oidc_response_post_preserve_javascript(request_rec *r, const char *location, char **javascript,
 						  char **javascript_method);
 char *oidc_response_make_sid_iss_unique(request_rec *r, const char *sid, const char *issuer);
-int oidc_response_authorization_redirect(request_rec *r, oidc_cfg_t *c, oidc_session_t *session);
-int oidc_response_authorization_post(request_rec *r, oidc_cfg_t *c, oidc_session_t *session);
+int oidc_response_authorization_redirect(request_rec *r, oidc_cfg_t *cfg, oidc_session_t *session);
+int oidc_response_authorization_post(request_rec *r, oidc_cfg_t *cfg, oidc_session_t *session);
 
 /* Resolved authentication data. Saving borrows all fields, including the parsed ID token and UserInfo claims. */
 typedef struct oidc_auth_response_t {
@@ -182,21 +182,21 @@ typedef struct oidc_auth_response_t {
 	const char *original_url;
 } oidc_auth_response_t;
 
-apr_byte_t oidc_response_save_in_session(request_rec *r, const oidc_cfg_t *c, oidc_session_t *session,
+apr_byte_t oidc_response_save_in_session(request_rec *r, const oidc_cfg_t *cfg, oidc_session_t *session,
 					 const oidc_provider_t *provider, const oidc_auth_response_t *response);
 
 // revoke.c
-int oidc_revoke_session(request_rec *r, const oidc_cfg_t *c);
-int oidc_revoke_at_cache_remove(request_rec *r, oidc_cfg_t *c);
+int oidc_revoke_session(request_rec *r, const oidc_cfg_t *cfg);
+int oidc_revoke_at_cache_remove(request_rec *r, oidc_cfg_t *cfg);
 
 // check_session.c
-int oidc_check_session_request(request_rec *r, oidc_cfg_t *c, oidc_session_t *session);
+int oidc_check_session_request(request_rec *r, oidc_cfg_t *cfg, oidc_session_t *session);
 
 // userinfo.c
-void oidc_userinfo_store_claims(request_rec *r, const oidc_cfg_t *c, oidc_session_t *session,
+void oidc_userinfo_store_claims(request_rec *r, const oidc_cfg_t *cfg, oidc_session_t *session,
 				const oidc_provider_t *provider, oidc_json_t *userinfo_claims,
 				const char *userinfo_jwt);
-const char *oidc_userinfo_retrieve_claims(request_rec *r, const oidc_cfg_t *c, const oidc_provider_t *provider,
+const char *oidc_userinfo_retrieve_claims(request_rec *r, const oidc_cfg_t *cfg, const oidc_provider_t *provider,
 					  const char *access_token, const char *access_token_type,
 					  oidc_session_t *session, char *id_token_sub, oidc_json_t **userinfo_claims,
 					  char **userinfo_jwt);

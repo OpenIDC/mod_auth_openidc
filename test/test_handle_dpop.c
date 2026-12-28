@@ -37,7 +37,7 @@
 
 START_TEST(test_handle_dpop_disabled_by_default) {
 	/* OIDCDPoPMode defaults to off => the DPoP API is disabled => rc stays at HTTP_BAD_REQUEST */
-	int rc = oidc_dpop_request(r, c);
+	int rc = oidc_dpop_request(r, cfg);
 	ck_assert_int_eq(rc, HTTP_BAD_REQUEST);
 }
 END_TEST
@@ -48,37 +48,37 @@ END_TEST
  * "remote_ip != local_ip" guard (both are NULL in the test fixture, and
  * _oidc_strnatcasecmp(NULL, NULL) deliberately returns -1).
  */
-static void e2e_dpop_enable(request_rec *r, oidc_cfg_t *c) {
-	c->dpop_api_enabled = 1;
+static void e2e_dpop_enable(request_rec *r, oidc_cfg_t *cfg) {
+	cfg->dpop_api_enabled = 1;
 	apr_table_set(r->subprocess_env, "OIDC_DPOP_API_INSECURE", "1");
 }
 
 START_TEST(test_handle_dpop_missing_access_token) {
-	e2e_dpop_enable(r, c);
+	e2e_dpop_enable(r, cfg);
 	r->args = "";
 
-	int rc = oidc_dpop_request(r, c);
+	int rc = oidc_dpop_request(r, cfg);
 	ck_assert_int_eq(rc, HTTP_BAD_REQUEST);
 }
 END_TEST
 
 START_TEST(test_handle_dpop_missing_url_parameter) {
-	e2e_dpop_enable(r, c);
+	e2e_dpop_enable(r, cfg);
 	/* access_token is supplied but the url is not */
 	r->args = "dpop=AT-xyz";
 
-	int rc = oidc_dpop_request(r, c);
+	int rc = oidc_dpop_request(r, cfg);
 	ck_assert_int_eq(rc, HTTP_BAD_REQUEST);
 }
 END_TEST
 
 START_TEST(test_handle_dpop_create_fails_without_private_keys) {
-	e2e_dpop_enable(r, c);
+	e2e_dpop_enable(r, cfg);
 	/* both required params are present, but the test fixture has an empty private_keys array
 	 * so oidc_proto_dpop_create cannot sign the proof and returns FALSE */
 	r->args = "dpop=AT-xyz&url=https%3A%2F%2Frs.example.com%2Fapi";
 
-	int rc = oidc_dpop_request(r, c);
+	int rc = oidc_dpop_request(r, cfg);
 	ck_assert_int_eq(rc, HTTP_INTERNAL_SERVER_ERROR);
 }
 END_TEST
@@ -88,13 +88,13 @@ END_TEST
  * that arrived locally; anything else has to be refused rather than proxied for
  */
 START_TEST(test_handle_dpop_rejects_non_local_request) {
-	c->dpop_api_enabled = 1;
+	cfg->dpop_api_enabled = 1;
 	/* without the escape hatch the fixture's request looks remote (remote_ip and local_ip are
 	 * both NULL, and _oidc_strnatcasecmp(NULL, NULL) deliberately reports "different") */
 	apr_table_unset(r->subprocess_env, "OIDC_DPOP_API_INSECURE");
 	r->args = "dpop=AT-xyz&url=https%3A%2F%2Frs.example.com%2Fapi";
 
-	int rc = oidc_dpop_request(r, c);
+	int rc = oidc_dpop_request(r, cfg);
 	ck_assert_int_eq(rc, HTTP_UNAUTHORIZED);
 }
 END_TEST
@@ -140,11 +140,11 @@ START_TEST(test_handle_dpop_returns_proof) {
 	const char *kerr = oidc_cmd_private_keys_set(cmd, NULL, apr_psprintf(r->pool, "rsa-1#%s/private.pem", dir));
 	ck_assert_msg(kerr == NULL, "could not load private key: %s", kerr);
 
-	e2e_dpop_enable(r, c);
+	e2e_dpop_enable(r, cfg);
 
 	/* the method defaults to GET when the parameter is absent */
 	r->args = "dpop=AT-xyz&url=https%3A%2F%2Frs.example.com%2Fapi";
-	ck_assert_int_eq(oidc_dpop_request(r, c), OK);
+	ck_assert_int_eq(oidc_dpop_request(r, cfg), OK);
 	const char *proof = e2e_dpop_response_proof(r);
 	char *alg = NULL;
 	ck_assert_ptr_nonnull(oidc_jose_jwt_header_peek(r, proof, &alg, NULL, NULL));
@@ -154,14 +154,14 @@ START_TEST(test_handle_dpop_returns_proof) {
 
 	/* an explicit method reaches the proof upper-cased, and a nonce is accepted alongside it */
 	r->args = "dpop=AT-xyz&url=https%3A%2F%2Frs.example.com%2Fapi&method=post&nonce=n-123";
-	ck_assert_int_eq(oidc_dpop_request(r, c), OK);
+	ck_assert_int_eq(oidc_dpop_request(r, cfg), OK);
 	ck_assert_str_eq(e2e_dpop_proof_htm(r, e2e_dpop_response_proof(r)), "POST");
 
 	/* any other method is passed through verbatim rather than defaulted, which is what makes
 	 * "method=PUT" work; note that only GET and POST are matched case-insensitively, so a
 	 * lower-case anything-else reaches the "htm" claim as it was given */
 	r->args = "dpop=AT-xyz&url=https%3A%2F%2Frs.example.com%2Fapi&method=PUT";
-	ck_assert_int_eq(oidc_dpop_request(r, c), OK);
+	ck_assert_int_eq(oidc_dpop_request(r, cfg), OK);
 	ck_assert_str_eq(e2e_dpop_proof_htm(r, e2e_dpop_response_proof(r)), "PUT");
 }
 END_TEST

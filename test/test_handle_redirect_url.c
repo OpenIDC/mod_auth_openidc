@@ -33,28 +33,28 @@ START_TEST(test_handle_legacy_open_redirect) {
 	char *err_str = NULL, *err_desc = NULL;
 
 	/* a same-host URL is allowed; a different-host URL is not */
-	ck_assert_int_eq(oidc_redirect_url_validate(r, c, "https://www.example.com/somewhere",
+	ck_assert_int_eq(oidc_redirect_url_validate(r, cfg, "https://www.example.com/somewhere",
 						    OIDC_REDIRECT_URL_SAME_HOST, &err_str, &err_desc),
 			 TRUE);
-	ck_assert_int_eq(oidc_redirect_url_validate(r, c, "https://evil.example.com/somewhere",
+	ck_assert_int_eq(oidc_redirect_url_validate(r, cfg, "https://evil.example.com/somewhere",
 						    OIDC_REDIRECT_URL_SAME_HOST, &err_str, &err_desc),
 			 FALSE);
 	/* a hostname that differs from the current one only by whitespace is a different host */
-	ck_assert_int_eq(oidc_redirect_url_validate(r, c, "https://www.exam ple.com/somewhere",
+	ck_assert_int_eq(oidc_redirect_url_validate(r, cfg, "https://www.exam ple.com/somewhere",
 						    OIDC_REDIRECT_URL_SAME_HOST, &err_str, &err_desc),
 			 FALSE);
 
 	/* a same-host URL with a scheme other than http(s) is not, in any case */
-	ck_assert_int_eq(oidc_redirect_url_validate(r, c, "HTTPS://www.example.com/somewhere",
+	ck_assert_int_eq(oidc_redirect_url_validate(r, cfg, "HTTPS://www.example.com/somewhere",
 						    OIDC_REDIRECT_URL_SAME_HOST, &err_str, &err_desc),
 			 TRUE);
-	ck_assert_int_eq(oidc_redirect_url_validate(r, c, "javascript://www.example.com/%0aalert(1)",
+	ck_assert_int_eq(oidc_redirect_url_validate(r, cfg, "javascript://www.example.com/%0aalert(1)",
 						    OIDC_REDIRECT_URL_SAME_HOST, &err_str, &err_desc),
 			 FALSE);
-	ck_assert_int_eq(oidc_redirect_url_validate(r, c, "JaVaScRiPt://www.example.com/%0aalert(1)",
+	ck_assert_int_eq(oidc_redirect_url_validate(r, cfg, "JaVaScRiPt://www.example.com/%0aalert(1)",
 						    OIDC_REDIRECT_URL_SAME_HOST, &err_str, &err_desc),
 			 FALSE);
-	ck_assert_int_eq(oidc_redirect_url_validate(r, c, "data://www.example.com/x", OIDC_REDIRECT_URL_SAME_HOST,
+	ck_assert_int_eq(oidc_redirect_url_validate(r, cfg, "data://www.example.com/x", OIDC_REDIRECT_URL_SAME_HOST,
 						    &err_str, &err_desc),
 			 FALSE);
 
@@ -72,7 +72,7 @@ START_TEST(test_handle_legacy_open_redirect) {
 			line_buf[line_s - 1] = '\0';
 		err_str = NULL;
 		err_desc = NULL;
-		ck_assert_msg(oidc_redirect_url_validate(r, c, line_buf, OIDC_REDIRECT_URL_SAME_HOST, &err_str,
+		ck_assert_msg(oidc_redirect_url_validate(r, cfg, line_buf, OIDC_REDIRECT_URL_SAME_HOST, &err_str,
 							 &err_desc) == FALSE,
 			      "open-redirect payload was accepted: %s", line_buf);
 	}
@@ -86,7 +86,7 @@ START_TEST(test_handle_mod_validate_redirect_url_backslash_relative) {
 	/* a hostname-less URL whose only path is the empty string can't be
 	 * relative-validated: the "starts with /" check fails and we get
 	 * "Malformed URL" */
-	ck_assert_int_eq(oidc_redirect_url_validate(r, c, "evil", OIDC_REDIRECT_URL_SAME_HOST, &err_str, &err_desc),
+	ck_assert_int_eq(oidc_redirect_url_validate(r, cfg, "evil", OIDC_REDIRECT_URL_SAME_HOST, &err_str, &err_desc),
 			 FALSE);
 	ck_assert_ptr_nonnull(err_str);
 	ck_assert_str_eq(err_str, "Malformed URL");
@@ -99,14 +99,14 @@ START_TEST(test_handle_mod_validate_redirect_url_allowed) {
 
 	char *err_str = NULL, *err_desc = NULL;
 	/* matching the configured regex bypasses the same-host check */
-	ck_assert_int_eq(oidc_redirect_url_validate(r, c, "https://other.example.com/return",
+	ck_assert_int_eq(oidc_redirect_url_validate(r, cfg, "https://other.example.com/return",
 						    OIDC_REDIRECT_URL_SAME_HOST, &err_str, &err_desc),
 			 TRUE);
 
 	/* a URL that does not match the regex is rejected with "URL not allowed" */
 	err_str = NULL;
 	err_desc = NULL;
-	ck_assert_int_eq(oidc_redirect_url_validate(r, c, "https://evil.test/return", OIDC_REDIRECT_URL_SAME_HOST,
+	ck_assert_int_eq(oidc_redirect_url_validate(r, cfg, "https://evil.test/return", OIDC_REDIRECT_URL_SAME_HOST,
 						    &err_str, &err_desc),
 			 FALSE);
 	ck_assert_ptr_nonnull(err_str);
@@ -118,7 +118,7 @@ START_TEST(test_handle_mod_validate_redirect_url_edge_cases) {
 	char *err_str = NULL, *err_desc = NULL;
 
 	/* a NULL URL is rejected up front */
-	ck_assert_int_eq(oidc_redirect_url_validate(r, c, NULL, OIDC_REDIRECT_URL_SAME_HOST, &err_str, &err_desc),
+	ck_assert_int_eq(oidc_redirect_url_validate(r, cfg, NULL, OIDC_REDIRECT_URL_SAME_HOST, &err_str, &err_desc),
 			 FALSE);
 	ck_assert_ptr_nonnull(err_str);
 	ck_assert_str_eq(err_str, "Invalid URL");
@@ -130,7 +130,7 @@ START_TEST(test_handle_mod_validate_redirect_url_edge_cases) {
 	too_long[0] = '/';
 	err_str = NULL;
 	err_desc = NULL;
-	ck_assert_int_eq(oidc_redirect_url_validate(r, c, too_long, OIDC_REDIRECT_URL_SAME_HOST, &err_str, &err_desc),
+	ck_assert_int_eq(oidc_redirect_url_validate(r, cfg, too_long, OIDC_REDIRECT_URL_SAME_HOST, &err_str, &err_desc),
 			 FALSE);
 	ck_assert_ptr_nonnull(err_str);
 	ck_assert_str_eq(err_str, "URL too long");
@@ -139,7 +139,7 @@ START_TEST(test_handle_mod_validate_redirect_url_edge_cases) {
 	err_str = NULL;
 	err_desc = NULL;
 	ck_assert_int_eq(
-	    oidc_redirect_url_validate(r, c, "/path\ninjected", OIDC_REDIRECT_URL_SAME_HOST, &err_str, &err_desc),
+	    oidc_redirect_url_validate(r, cfg, "/path\ninjected", OIDC_REDIRECT_URL_SAME_HOST, &err_str, &err_desc),
 	    FALSE);
 	ck_assert_ptr_nonnull(err_str);
 }
@@ -151,9 +151,9 @@ END_TEST
 START_TEST(test_handle_mod_validate_redirect_url_slash_backslash) {
 	char *err_str = NULL;
 	char *err_desc = NULL;
-	ck_assert_int_eq(
-	    oidc_redirect_url_validate(r, c, "/\\evil.example.org/", OIDC_REDIRECT_URL_SAME_HOST, &err_str, &err_desc),
-	    FALSE);
+	ck_assert_int_eq(oidc_redirect_url_validate(r, cfg, "/\\evil.example.org/", OIDC_REDIRECT_URL_SAME_HOST,
+						    &err_str, &err_desc),
+			 FALSE);
 	ck_assert_str_eq(err_str, "Invalid Request");
 	ck_assert_ptr_nonnull(_oidc_strstr(err_desc, "evil.example.org"));
 	ck_assert_ptr_nonnull(_oidc_strstr(err_desc, "does not match the hostname of the current request"));
@@ -176,7 +176,7 @@ START_TEST(test_handle_mod_validate_redirect_url_leading_whitespace) {
 		for (int i = 0; urls[i] != NULL; i++) {
 			char *err_str = NULL;
 			char *err_desc = NULL;
-			ck_assert_msg(oidc_redirect_url_validate(r, c, urls[i], OIDC_REDIRECT_URL_SAME_HOST, &err_str,
+			ck_assert_msg(oidc_redirect_url_validate(r, cfg, urls[i], OIDC_REDIRECT_URL_SAME_HOST, &err_str,
 								 &err_desc) == FALSE,
 				      "pass %d: \"%s\" was accepted", pass, urls[i]);
 			/* which check refuses it depends on how this version of APR parses it */

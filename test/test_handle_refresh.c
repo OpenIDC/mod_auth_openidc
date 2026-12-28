@@ -40,7 +40,7 @@ START_TEST(test_handle_refresh_grant_no_refresh_token) {
 	oidc_session_load(r, &session);
 
 	/* no refresh token stored => FALSE */
-	ck_assert_int_eq(oidc_refresh_token_grant(r, c, session, provider, NULL, NULL, NULL), FALSE);
+	ck_assert_int_eq(oidc_refresh_token_grant(r, cfg, session, provider, NULL, NULL, NULL), FALSE);
 
 	oidc_session_free(r, session);
 }
@@ -62,7 +62,7 @@ START_TEST(test_handle_refresh_grant_success) {
 	oidc_cfg_provider_scope_set(r->pool, provider, "openid");
 
 	char *new_at = NULL, *new_att = NULL, *new_idt = NULL;
-	ck_assert_int_eq(oidc_refresh_token_grant(r, c, session, provider, &new_at, &new_att, &new_idt), TRUE);
+	ck_assert_int_eq(oidc_refresh_token_grant(r, cfg, session, provider, &new_at, &new_att, &new_idt), TRUE);
 	ck_assert_str_eq(new_at, "AT-NEW");
 	ck_assert_str_eq(new_att, "Bearer");
 	ck_assert_str_eq(oidc_session_get_access_token(r, session), "AT-NEW");
@@ -90,7 +90,7 @@ START_TEST(test_handle_refresh_grant_failure) {
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 	oidc_cfg_provider_scope_set(r->pool, provider, "openid");
 
-	ck_assert_int_eq(oidc_refresh_token_grant(r, c, session, provider, NULL, NULL, NULL), FALSE);
+	ck_assert_int_eq(oidc_refresh_token_grant(r, cfg, session, provider, NULL, NULL, NULL), FALSE);
 
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
@@ -114,7 +114,7 @@ START_TEST(test_handle_refresh_grant_no_access_token) {
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 	oidc_cfg_provider_scope_set(r->pool, provider, "openid");
 
-	ck_assert_int_eq(oidc_refresh_token_grant(r, c, session, provider, NULL, NULL, NULL), FALSE);
+	ck_assert_int_eq(oidc_refresh_token_grant(r, cfg, session, provider, NULL, NULL, NULL), FALSE);
 	ck_assert_str_eq(oidc_session_get_access_token(r, session), "AT-KEEP");
 	ck_assert_str_eq(oidc_session_get_access_token_type(r, session), "Bearer");
 	ck_assert_str_eq(oidc_session_get_refresh_token(r, session), "RT-GATEWAY");
@@ -131,7 +131,7 @@ START_TEST(test_handle_refresh_before_expiry_ttl_negative) {
 
 	apr_byte_t needs_save = FALSE;
 	/* ttl_minimum < 0 => no-op, returns TRUE */
-	ck_assert_int_eq(oidc_refresh_access_token_when_due(r, c, session, -1, -1, &needs_save), TRUE);
+	ck_assert_int_eq(oidc_refresh_access_token_when_due(r, cfg, session, -1, -1, &needs_save), TRUE);
 
 	oidc_session_free(r, session);
 }
@@ -143,7 +143,7 @@ START_TEST(test_handle_refresh_before_expiry_no_expiry_stored) {
 
 	apr_byte_t needs_save = FALSE;
 	/* no access_token_expires stored => FALSE */
-	ck_assert_int_eq(oidc_refresh_access_token_when_due(r, c, session, 0, -1, &needs_save), FALSE);
+	ck_assert_int_eq(oidc_refresh_access_token_when_due(r, cfg, session, 0, -1, &needs_save), FALSE);
 
 	oidc_session_free(r, session);
 }
@@ -157,7 +157,7 @@ START_TEST(test_handle_refresh_before_expiry_no_refresh_token) {
 
 	apr_byte_t needs_save = FALSE;
 	/* no refresh_token in session => FALSE */
-	ck_assert_int_eq(oidc_refresh_access_token_when_due(r, c, session, 0, -1, &needs_save), FALSE);
+	ck_assert_int_eq(oidc_refresh_access_token_when_due(r, cfg, session, 0, -1, &needs_save), FALSE);
 
 	oidc_session_free(r, session);
 }
@@ -188,7 +188,7 @@ START_TEST(test_handle_refresh_grant_cached_results_clamps_and_id_token) {
 	oidc_cache_set_refresh_token(r, "RT-CACHED-1", s_json, apr_time_now() + apr_time_from_sec(30));
 
 	char *new_at = NULL;
-	ck_assert_int_eq(oidc_refresh_token_grant(r, c, session, provider, &new_at, NULL, NULL), TRUE);
+	ck_assert_int_eq(oidc_refresh_token_grant(r, cfg, session, provider, &new_at, NULL, NULL), TRUE);
 	ck_assert_str_eq(new_at, "AT-CACHED");
 	ck_assert_str_eq(oidc_session_get_refresh_token(r, session), "RT-CACHED-1b");
 	/* Avoid ck_assert_int_gt: check 0.9.x truncates apr_time_t operands to int. */
@@ -205,7 +205,7 @@ START_TEST(test_handle_refresh_grant_cached_results_clamps_and_id_token) {
 	oidc_session_set_refresh_token(r, session, "RT-CACHED-2");
 	oidc_cache_set_refresh_token(r, "RT-CACHED-2", s_json, apr_time_now() + apr_time_from_sec(30));
 	new_at = NULL;
-	ck_assert_int_eq(oidc_refresh_token_grant(r, c, session, provider, &new_at, NULL, NULL), TRUE);
+	ck_assert_int_eq(oidc_refresh_token_grant(r, cfg, session, provider, &new_at, NULL, NULL), TRUE);
 	ck_assert_str_eq(new_at, "AT-CACHED-2");
 
 	oidc_session_free(r, session);
@@ -236,7 +236,7 @@ START_TEST(test_handle_refresh_grant_id_token_validated) {
 	e2e_refresh_cache_seed(r, session, "RT-IDT-OK", id_token);
 
 	char *new_idt = NULL;
-	ck_assert_int_eq(oidc_refresh_token_grant(r, c, session, provider, NULL, NULL, &new_idt), TRUE);
+	ck_assert_int_eq(oidc_refresh_token_grant(r, cfg, session, provider, NULL, NULL, &new_idt), TRUE);
 	ck_assert_ptr_nonnull(new_idt);
 	ck_assert_str_eq(new_idt, id_token);
 
@@ -265,7 +265,7 @@ START_TEST(test_handle_refresh_grant_id_token_bad_signature) {
 	e2e_refresh_cache_seed(r, session, "RT-IDT-BADSIG", id_token);
 
 	char *new_at = NULL, *new_idt = NULL;
-	ck_assert_int_eq(oidc_refresh_token_grant(r, c, session, provider, &new_at, NULL, &new_idt), TRUE);
+	ck_assert_int_eq(oidc_refresh_token_grant(r, cfg, session, provider, &new_at, NULL, &new_idt), TRUE);
 	ck_assert_str_eq(new_at, "AT-RT-IDT-BADSIG");
 
 	ck_assert_ptr_null(new_idt);
@@ -296,7 +296,7 @@ START_TEST(test_handle_refresh_grant_id_token_sub_mismatch) {
 	e2e_refresh_cache_seed(r, session, "RT-IDT-SUB", id_token);
 
 	char *new_idt = NULL;
-	ck_assert_int_eq(oidc_refresh_token_grant(r, c, session, provider, NULL, NULL, &new_idt), TRUE);
+	ck_assert_int_eq(oidc_refresh_token_grant(r, cfg, session, provider, NULL, NULL, &new_idt), TRUE);
 	ck_assert_ptr_null(new_idt);
 
 	/* the claims established at authentication time are retained */
@@ -309,7 +309,7 @@ START_TEST(test_handle_refresh_grant_id_token_sub_mismatch) {
 	id_token = e2e_sign_idtoken_hs256(r, "https://idp.example.com", "client_id", "alice", "nonce-rs2", secret);
 	e2e_refresh_cache_seed(r, session, "RT-IDT-SUB-OK", id_token);
 	new_idt = NULL;
-	ck_assert_int_eq(oidc_refresh_token_grant(r, c, session, provider, NULL, NULL, &new_idt), TRUE);
+	ck_assert_int_eq(oidc_refresh_token_grant(r, cfg, session, provider, NULL, NULL, &new_idt), TRUE);
 	ck_assert_str_eq(new_idt, id_token);
 
 	oidc_session_free(r, session);
@@ -339,7 +339,7 @@ START_TEST(test_handle_refresh_grant_id_token_unsigned) {
 	e2e_refresh_cache_seed(r, session, "RT-IDT-NONE", id_token);
 
 	char *new_idt = NULL;
-	ck_assert_int_eq(oidc_refresh_token_grant(r, c, session, provider, NULL, NULL, &new_idt), TRUE);
+	ck_assert_int_eq(oidc_refresh_token_grant(r, cfg, session, provider, NULL, NULL, &new_idt), TRUE);
 	ck_assert_str_eq(new_idt, id_token);
 	const oidc_json_t *claims = oidc_session_get_idtoken_claims(r, session);
 	ck_assert_ptr_nonnull(claims);
@@ -349,7 +349,7 @@ START_TEST(test_handle_refresh_grant_id_token_unsigned) {
 	ck_assert_ptr_null(oidc_cfg_provider_id_token_signed_response_alg_set(r->pool, provider, "RS256"));
 	e2e_refresh_cache_seed(r, session, "RT-IDT-NONE-PINNED", id_token);
 	new_idt = NULL;
-	ck_assert_int_eq(oidc_refresh_token_grant(r, c, session, provider, NULL, NULL, &new_idt), TRUE);
+	ck_assert_int_eq(oidc_refresh_token_grant(r, cfg, session, provider, NULL, NULL, &new_idt), TRUE);
 	ck_assert_ptr_null(new_idt);
 
 	oidc_session_free(r, session);
@@ -400,7 +400,7 @@ START_TEST(test_handle_refresh_grant_recovers_concurrent_result) {
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 
 	char *new_at = NULL;
-	ck_assert_int_eq(oidc_refresh_token_grant(r, c, session, provider, &new_at, NULL, NULL), TRUE);
+	ck_assert_int_eq(oidc_refresh_token_grant(r, cfg, session, provider, &new_at, NULL, NULL), TRUE);
 	ck_assert_str_eq(new_at, "AT-OTHER");
 	ck_assert_str_eq(oidc_session_get_refresh_token(r, session), "RT-RACE-2");
 
@@ -424,7 +424,7 @@ START_TEST(test_handle_refresh_grant_cache_locks) {
 	oidc_session_set_refresh_token(r, session, "RT-ABORT");
 	oidc_cache_set_refresh_token(r, "RT-ABORT", TEST_REFRESH_FAILED_LOCK_VALUE,
 				     apr_time_now() + apr_time_from_sec(30));
-	ck_assert_int_eq(oidc_refresh_token_grant(r, c, session, provider, NULL, NULL, NULL), FALSE);
+	ck_assert_int_eq(oidc_refresh_token_grant(r, cfg, session, provider, NULL, NULL, NULL), FALSE);
 
 	/* an unparseable cached value falls through to a refresh attempt of our own; with an
 	 * unreachable token endpoint that attempt fails */
@@ -432,20 +432,20 @@ START_TEST(test_handle_refresh_grant_cache_locks) {
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 	oidc_session_set_refresh_token(r, session, "RT-BADJSON");
 	oidc_cache_set_refresh_token(r, "RT-BADJSON", "{not-valid-json", apr_time_now() + apr_time_from_sec(30));
-	ck_assert_int_eq(oidc_refresh_token_grant(r, c, session, provider, NULL, NULL, NULL), FALSE);
+	ck_assert_int_eq(oidc_refresh_token_grant(r, cfg, session, provider, NULL, NULL, NULL), FALSE);
 
 	/* an in-progress lock marker makes us back off; when it expires (without results having
 	 * been populated) we attempt our own refresh, which fails against the dead endpoint */
 	oidc_session_set_refresh_token(r, session, "RT-LOCKWAIT");
 	oidc_cache_set_refresh_token(r, "RT-LOCKWAIT", TEST_REFRESH_LOCK_VALUE,
 				     apr_time_now() + apr_time_from_msec(600));
-	ck_assert_int_eq(oidc_refresh_token_grant(r, c, session, provider, NULL, NULL, NULL), FALSE);
+	ck_assert_int_eq(oidc_refresh_token_grant(r, cfg, session, provider, NULL, NULL, NULL), FALSE);
 
 	/* An overlong lock marker exhausts the bounded wait, then the dead endpoint fails our refresh. */
 	oidc_session_set_refresh_token(r, session, "RT-LOCKSTUCK");
 	oidc_cache_set_refresh_token(r, "RT-LOCKSTUCK", TEST_REFRESH_LOCK_VALUE,
 				     apr_time_now() + apr_time_from_sec(30));
-	ck_assert_int_eq(oidc_refresh_token_grant(r, c, session, provider, NULL, NULL, NULL), FALSE);
+	ck_assert_int_eq(oidc_refresh_token_grant(r, cfg, session, provider, NULL, NULL, NULL), FALSE);
 
 	oidc_session_free(r, session);
 }
@@ -462,7 +462,7 @@ START_TEST(test_handle_refresh_before_expiry_due_paths) {
 	/* expiry is far enough out: no refresh needed */
 	oidc_session_set_refresh_token(r, session, "RT-NOTDUE");
 	oidc_session_set_access_token_expires(r, session, 3600);
-	ck_assert_int_eq(oidc_refresh_access_token_when_due(r, c, session, 60, -1, &needs_save), TRUE);
+	ck_assert_int_eq(oidc_refresh_access_token_when_due(r, cfg, session, 60, -1, &needs_save), TRUE);
 	ck_assert_int_eq(needs_save, FALSE);
 
 	/* within the TTL window and the refresh fails against a dead endpoint */
@@ -471,7 +471,7 @@ START_TEST(test_handle_refresh_before_expiry_due_paths) {
 	oidc_session_set_refresh_token(r, session, "RT-DUE-FAIL");
 	oidc_session_set_access_token_expires(r, session, 30);
 	needs_save = TRUE;
-	ck_assert_int_eq(oidc_refresh_access_token_when_due(r, c, session, 60, -1, &needs_save), FALSE);
+	ck_assert_int_eq(oidc_refresh_access_token_when_due(r, cfg, session, 60, -1, &needs_save), FALSE);
 	ck_assert_int_eq(needs_save, FALSE);
 
 	/* within the TTL window and the refresh succeeds; a scope returned from the token
@@ -488,7 +488,7 @@ START_TEST(test_handle_refresh_before_expiry_due_paths) {
 	oidc_session_set_refresh_token(r, session, "RT-DUE-OK");
 	oidc_session_set_access_token_expires(r, session, 30);
 	needs_save = FALSE;
-	ck_assert_int_eq(oidc_refresh_access_token_when_due(r, c, session, 60, -1, &needs_save), TRUE);
+	ck_assert_int_eq(oidc_refresh_access_token_when_due(r, cfg, session, 60, -1, &needs_save), TRUE);
 	ck_assert_int_eq(needs_save, TRUE);
 	ck_assert_str_eq(oidc_session_get_access_token(r, session), "AT-DUE");
 	ck_assert_str_eq(oidc_session_get_scope(r, session), "openid profile");
@@ -520,7 +520,7 @@ START_TEST(test_handle_refresh_grant_no_expires_in) {
 	oidc_session_set_refresh_token(r, session, "RT-NOEXP");
 	oidc_session_set_access_token_last_refresh(r, session, apr_time_now() - apr_time_from_sec(570));
 	oidc_session_set_access_token_expires(r, session, 30);
-	ck_assert_int_eq(oidc_refresh_access_token_when_due(r, c, session, 60, -1, &needs_save), TRUE);
+	ck_assert_int_eq(oidc_refresh_access_token_when_due(r, cfg, session, 60, -1, &needs_save), TRUE);
 	ck_assert_str_eq(oidc_session_get_access_token(r, session), "AT-NOEXP");
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
@@ -531,14 +531,14 @@ START_TEST(test_handle_refresh_grant_no_expires_in) {
 
 	/* so the next request does not refresh again: nothing listens on the token endpoint any more */
 	needs_save = FALSE;
-	ck_assert_int_eq(oidc_refresh_access_token_when_due(r, c, session, 60, -1, &needs_save), TRUE);
+	ck_assert_int_eq(oidc_refresh_access_token_when_due(r, cfg, session, 60, -1, &needs_save), TRUE);
 	ck_assert_int_eq(needs_save, FALSE);
 
 	/* without a known lifetime there is nothing to go by and no expiry is made up */
 	oidc_session_free(r, session);
 	oidc_session_load(r, &session);
 	oidc_session_set_refresh_token(r, session, "RT-NOEXP");
-	ck_assert_int_eq(oidc_refresh_token_grant(r, c, session, provider, NULL, NULL, NULL), TRUE);
+	ck_assert_int_eq(oidc_refresh_token_grant(r, cfg, session, provider, NULL, NULL, NULL), TRUE);
 	ck_assert_msg(oidc_session_get_access_token_expires(r, session) <= 0, "no expiry stored");
 
 	oidc_session_free(r, session);
@@ -555,19 +555,19 @@ START_TEST(test_handle_refresh_interval_due_paths) {
 
 	/* no refresh token: fails early, even when not due */
 	oidc_session_set_access_token_last_refresh(r, session, apr_time_now());
-	ck_assert_int_eq(oidc_refresh_access_token_when_due(r, c, session, -1, 300, &needs_save), FALSE);
+	ck_assert_int_eq(oidc_refresh_access_token_when_due(r, cfg, session, -1, 300, &needs_save), FALSE);
 
 	/* refreshed recently and no expiry stored: not due, and the missing expiry is not an error */
 	oidc_session_set_refresh_token(r, session, "RT-INTERVAL");
-	ck_assert_int_eq(oidc_refresh_access_token_when_due(r, c, session, -1, 300, &needs_save), TRUE);
+	ck_assert_int_eq(oidc_refresh_access_token_when_due(r, cfg, session, -1, 300, &needs_save), TRUE);
 	ck_assert_int_eq(needs_save, FALSE);
 
 	/* the same with a TTL requirement configured: the interval keeps an unknown expiry from failing */
-	ck_assert_int_eq(oidc_refresh_access_token_when_due(r, c, session, 60, 300, &needs_save), TRUE);
+	ck_assert_int_eq(oidc_refresh_access_token_when_due(r, cfg, session, 60, 300, &needs_save), TRUE);
 	ck_assert_int_eq(needs_save, FALSE);
 
 	/* ... whereas the TTL requirement alone still fails on an unknown expiry */
-	ck_assert_int_eq(oidc_refresh_access_token_when_due(r, c, session, 60, -1, &needs_save), FALSE);
+	ck_assert_int_eq(oidc_refresh_access_token_when_due(r, cfg, session, 60, -1, &needs_save), FALSE);
 
 	/* older than the interval: due, and the refresh fails against a dead endpoint */
 	oidc_cfg_provider_token_endpoint_url_set(r->pool, provider, "http://127.0.0.1:1/token");
@@ -575,23 +575,23 @@ START_TEST(test_handle_refresh_interval_due_paths) {
 	oidc_session_set_refresh_token(r, session, "RT-INTERVAL-FAIL");
 	oidc_session_set_access_token_last_refresh(r, session, apr_time_now() - apr_time_from_sec(301));
 	needs_save = TRUE;
-	ck_assert_int_eq(oidc_refresh_access_token_when_due(r, c, session, -1, 300, &needs_save), FALSE);
+	ck_assert_int_eq(oidc_refresh_access_token_when_due(r, cfg, session, -1, 300, &needs_save), FALSE);
 	ck_assert_int_eq(needs_save, FALSE);
 
 	/* whichever comes first: an expiry far out does not hold back a due interval ... */
 	oidc_session_set_refresh_token(r, session, "RT-INTERVAL-FIRST");
 	oidc_session_set_access_token_expires(r, session, 3600);
-	ck_assert_int_eq(oidc_refresh_access_token_when_due(r, c, session, 60, 300, &needs_save), FALSE);
+	ck_assert_int_eq(oidc_refresh_access_token_when_due(r, cfg, session, 60, 300, &needs_save), FALSE);
 
 	/* ... and a recent refresh does not hold back a due TTL */
 	oidc_session_set_refresh_token(r, session, "RT-TTL-FIRST");
 	oidc_session_set_access_token_last_refresh(r, session, apr_time_now());
 	oidc_session_set_access_token_expires(r, session, 30);
-	ck_assert_int_eq(oidc_refresh_access_token_when_due(r, c, session, 60, 300, &needs_save), FALSE);
+	ck_assert_int_eq(oidc_refresh_access_token_when_due(r, cfg, session, 60, 300, &needs_save), FALSE);
 
 	/* neither due */
 	oidc_session_set_access_token_expires(r, session, 3600);
-	ck_assert_int_eq(oidc_refresh_access_token_when_due(r, c, session, 60, 300, &needs_save), TRUE);
+	ck_assert_int_eq(oidc_refresh_access_token_when_due(r, cfg, session, 60, 300, &needs_save), TRUE);
 
 	/* due and the refresh succeeds: the new access token is stored and the refresh timestamp reset */
 	oidc_test_http_response_t resp = {.status_code = 200,
@@ -606,7 +606,7 @@ START_TEST(test_handle_refresh_interval_due_paths) {
 	apr_time_t t_old = apr_time_now() - apr_time_from_sec(301);
 	oidc_session_set_access_token_last_refresh(r, session, t_old);
 	needs_save = FALSE;
-	ck_assert_int_eq(oidc_refresh_access_token_when_due(r, c, session, 60, 300, &needs_save), TRUE);
+	ck_assert_int_eq(oidc_refresh_access_token_when_due(r, cfg, session, 60, 300, &needs_save), TRUE);
 	ck_assert_int_eq(needs_save, TRUE);
 	ck_assert_str_eq(oidc_session_get_access_token(r, session), "AT-INTERVAL");
 	ck_assert_str_eq(oidc_session_get_refresh_token(r, session), "RT-INTERVAL-OK2");
@@ -629,7 +629,7 @@ START_TEST(test_handle_refresh_interval_no_timestamp) {
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 	oidc_session_set_refresh_token(r, session, "RT-NO-TS");
 	ck_assert_int_eq(oidc_session_get_access_token_last_refresh(r, session), -1);
-	ck_assert_int_eq(oidc_refresh_access_token_when_due(r, c, session, -1, 300, &needs_save), FALSE);
+	ck_assert_int_eq(oidc_refresh_access_token_when_due(r, cfg, session, -1, 300, &needs_save), FALSE);
 
 	oidc_session_free(r, session);
 }
@@ -647,20 +647,20 @@ START_TEST(test_handle_refresh_request_error_arms) {
 
 	/* a return_to URL that fails redirect validation is a hard error */
 	r->args = "refresh=https%3A%2F%2Fevil.example.com%2F&access_token=AT-X";
-	ck_assert_int_eq(oidc_refresh_token_request(r, c, session), HTTP_INTERNAL_SERVER_ERROR);
+	ck_assert_int_eq(oidc_refresh_token_request(r, cfg, session), HTTP_INTERNAL_SERVER_ERROR);
 
 	/* matching access_token but no issuer in the session: the provider lookup fails */
 	oidc_session_set_access_token(r, session, "AT-1");
 	_session_set_valid_for_host(r, session);
 	r->args = "refresh=https%3A%2F%2Fwww.example.com%2Fprotected%2F&access_token=AT-1";
-	ck_assert_int_eq(oidc_refresh_token_request(r, c, session), HTTP_MOVED_TEMPORARILY);
+	ck_assert_int_eq(oidc_refresh_token_request(r, cfg, session), HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(loc);
 	ck_assert_msg(_oidc_strstr(loc, "error_code=session_corruption") != NULL, "session_corruption error reported");
 
 	/* with an issuer but no refresh_token in the session: the grant itself fails */
 	oidc_session_set_issuer(r, session, "https://idp.example.com");
-	ck_assert_int_eq(oidc_refresh_token_request(r, c, session), HTTP_MOVED_TEMPORARILY);
+	ck_assert_int_eq(oidc_refresh_token_request(r, cfg, session), HTTP_MOVED_TEMPORARILY);
 	loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(loc);
 	ck_assert_msg(_oidc_strstr(loc, "error_code=refresh_failed") != NULL, "refresh_failed error reported");
@@ -681,7 +681,7 @@ START_TEST(test_handle_refresh_request_no_return_to) {
 
 	r->args = "";
 	/* no ?refresh=... in args => HTTP_INTERNAL_SERVER_ERROR */
-	ck_assert_int_eq(oidc_refresh_token_request(r, c, session), HTTP_INTERNAL_SERVER_ERROR);
+	ck_assert_int_eq(oidc_refresh_token_request(r, cfg, session), HTTP_INTERNAL_SERVER_ERROR);
 
 	oidc_session_free(r, session);
 }
@@ -693,7 +693,7 @@ START_TEST(test_handle_refresh_request_no_access_token_param) {
 
 	/* valid return_to URL but no ?access_token= => 302 redirect with error_code=no_access_token */
 	r->args = "refresh=https%3A%2F%2Fwww.example.com%2Fprotected%2F";
-	ck_assert_int_eq(oidc_refresh_token_request(r, c, session), HTTP_MOVED_TEMPORARILY);
+	ck_assert_int_eq(oidc_refresh_token_request(r, cfg, session), HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(loc);
 	ck_assert_msg(_oidc_strstr(loc, "error_code=no_access_token") != NULL, "missing access_token error reported");
@@ -707,7 +707,7 @@ START_TEST(test_handle_refresh_request_session_has_no_access_token) {
 	oidc_session_load(r, &session);
 
 	r->args = "refresh=https%3A%2F%2Fwww.example.com%2Fprotected%2F&access_token=AT-CLIENT";
-	ck_assert_int_eq(oidc_refresh_token_request(r, c, session), HTTP_MOVED_TEMPORARILY);
+	ck_assert_int_eq(oidc_refresh_token_request(r, cfg, session), HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(loc);
 	ck_assert_msg(_oidc_strstr(loc, "error_code=no_access_token_exists") != NULL, "missing session AT reported");
@@ -722,7 +722,7 @@ START_TEST(test_handle_refresh_request_access_token_mismatch) {
 	oidc_session_set_access_token(r, session, "AT-SERVER");
 
 	r->args = "refresh=https%3A%2F%2Fwww.example.com%2Fprotected%2F&access_token=AT-OTHER";
-	ck_assert_int_eq(oidc_refresh_token_request(r, c, session), HTTP_MOVED_TEMPORARILY);
+	ck_assert_int_eq(oidc_refresh_token_request(r, cfg, session), HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(loc);
 	ck_assert_msg(_oidc_strstr(loc, "error_code=no_access_token_match") != NULL, "XSRF mismatch reported");
@@ -752,7 +752,7 @@ START_TEST(test_handle_refresh_request_happy_path) {
 	_session_set_valid_for_host(r, session);
 
 	r->args = "refresh=https%3A%2F%2Fwww.example.com%2Fprotected%2F&access_token=AT-MATCHING";
-	ck_assert_int_eq(oidc_refresh_token_request(r, c, session), HTTP_MOVED_TEMPORARILY);
+	ck_assert_int_eq(oidc_refresh_token_request(r, cfg, session), HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(loc);
 	/* on success the Location header is the return_to URL with no error_code appended */
@@ -790,7 +790,7 @@ START_TEST(test_handle_refresh_request_session_checks) {
 	/* a session that was created for another host */
 	oidc_session_set_cookie_domain(r, session, "other.example.com");
 	oidc_session_set_session_expires(r, session, apr_time_now() + apr_time_from_sec(3600));
-	ck_assert_int_eq(oidc_refresh_token_request(r, c, session), HTTP_MOVED_TEMPORARILY);
+	ck_assert_int_eq(oidc_refresh_token_request(r, cfg, session), HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(loc);
 	ck_assert_msg(_oidc_strstr(loc, "error_code=cookie_domain_mismatch") != NULL, "cookie domain reported");
@@ -799,14 +799,14 @@ START_TEST(test_handle_refresh_request_session_checks) {
 
 	/* a session without a host is refused in the same way */
 	oidc_session_set_cookie_domain(r, session, NULL);
-	ck_assert_int_eq(oidc_refresh_token_request(r, c, session), HTTP_MOVED_TEMPORARILY);
+	ck_assert_int_eq(oidc_refresh_token_request(r, cfg, session), HTTP_MOVED_TEMPORARILY);
 	loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_msg(_oidc_strstr(loc, "error_code=cookie_domain_mismatch") != NULL, "missing cookie domain reported");
 
 	/* a session that is past its maximum duration: it is refused and removed */
 	oidc_session_set_cookie_domain(r, session, "www.example.com");
 	oidc_session_set_session_expires(r, session, apr_time_now() - apr_time_from_sec(1));
-	ck_assert_int_eq(oidc_refresh_token_request(r, c, session), HTTP_MOVED_TEMPORARILY);
+	ck_assert_int_eq(oidc_refresh_token_request(r, cfg, session), HTTP_MOVED_TEMPORARILY);
 	loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_msg(_oidc_strstr(loc, "error_code=session_expired") != NULL, "expired session reported");
 	ck_assert_ptr_null(session->remote_user);
@@ -815,7 +815,7 @@ START_TEST(test_handle_refresh_request_session_checks) {
 	 * the session is told to, or done for, a caller that does not hold the token */
 	oidc_session_set_access_token(r, session, "AT-1");
 	r->args = "refresh=https%3A%2F%2Fwww.example.com%2Fprotected%2F&access_token=AT-OTHER";
-	ck_assert_int_eq(oidc_refresh_token_request(r, c, session), HTTP_MOVED_TEMPORARILY);
+	ck_assert_int_eq(oidc_refresh_token_request(r, cfg, session), HTTP_MOVED_TEMPORARILY);
 	loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_msg(_oidc_strstr(loc, "error_code=no_access_token_match") != NULL, "token mismatch comes first");
 
@@ -846,7 +846,7 @@ START_TEST(test_handle_refresh_grant_cache_hit) {
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 	oidc_cfg_provider_scope_set(r->pool, provider, "openid");
 
-	ck_assert_int_eq(oidc_refresh_token_grant(r, c, session, provider, NULL, NULL, NULL), TRUE);
+	ck_assert_int_eq(oidc_refresh_token_grant(r, cfg, session, provider, NULL, NULL, NULL), TRUE);
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
 
@@ -861,7 +861,7 @@ START_TEST(test_handle_refresh_grant_cache_hit) {
 	oidc_session_set_scope(r, session, "openid profile");
 
 	char *new_at = NULL, *new_att = NULL;
-	ck_assert_int_eq(oidc_refresh_token_grant(r, c, session, provider, &new_at, &new_att, NULL), TRUE);
+	ck_assert_int_eq(oidc_refresh_token_grant(r, cfg, session, provider, &new_at, &new_att, NULL), TRUE);
 	ck_assert_str_eq(new_at, "AT-FRESH");
 	ck_assert_str_eq(new_att, "Bearer");
 	ck_assert_str_eq(oidc_session_get_scope(r, session), "openid");
@@ -899,7 +899,7 @@ START_TEST(test_handle_refresh_grant_with_id_token) {
 	oidc_cfg_provider_scope_set(r->pool, provider, "openid");
 
 	char *new_id = NULL;
-	ck_assert_int_eq(oidc_refresh_token_grant(r, c, session, provider, NULL, NULL, &new_id), TRUE);
+	ck_assert_int_eq(oidc_refresh_token_grant(r, cfg, session, provider, NULL, NULL, &new_id), TRUE);
 	ck_assert_ptr_nonnull(new_id);
 	ck_assert_str_eq(new_id, id_token);
 

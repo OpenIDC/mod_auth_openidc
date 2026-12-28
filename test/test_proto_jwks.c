@@ -75,7 +75,7 @@ START_TEST(test_proto_jwks_uri_keys_kid_match) {
 	oidc_jwt_t *jwt = e2e_make_jwt_for_kid(r->pool, "HS256", "k1");
 	apr_hash_t *keys = apr_hash_make(r->pool);
 	apr_byte_t force_refresh = TRUE;
-	ck_assert_int_eq(oidc_proto_jwks_uri_keys(r, c, jwt, &uri, 0, keys, &force_refresh), TRUE);
+	ck_assert_int_eq(oidc_proto_jwks_uri_keys(r, cfg, jwt, &uri, 0, keys, &force_refresh), TRUE);
 	ck_assert_int_eq(apr_hash_count(keys), 1);
 	ck_assert_ptr_nonnull(apr_hash_get(keys, "k1", APR_HASH_KEY_STRING));
 
@@ -103,7 +103,7 @@ START_TEST(test_proto_jwks_uri_keys_selection_cached) {
 	apr_byte_t force_refresh = TRUE;
 
 	/* the forced first pass downloads, selects, and stores the selection */
-	ck_assert_int_eq(oidc_proto_jwks_uri_keys(r, c, jwt, &uri, 0, keys, &force_refresh), TRUE);
+	ck_assert_int_eq(oidc_proto_jwks_uri_keys(r, cfg, jwt, &uri, 0, keys, &force_refresh), TRUE);
 	ck_assert_int_eq(apr_hash_count(keys), 1);
 
 	(void)oidc_test_http_server_wait(srv);
@@ -112,7 +112,7 @@ START_TEST(test_proto_jwks_uri_keys_selection_cached) {
 	/* the second, unforced pass is answered from the selection cache */
 	apr_hash_t *cached = apr_hash_make(r->pool);
 	force_refresh = FALSE;
-	ck_assert_int_eq(oidc_proto_jwks_uri_keys(r, c, jwt, &uri, 0, cached, &force_refresh), TRUE);
+	ck_assert_int_eq(oidc_proto_jwks_uri_keys(r, cfg, jwt, &uri, 0, cached, &force_refresh), TRUE);
 	ck_assert_int_eq(apr_hash_count(cached), 1);
 	/* a key was found: no refresh was forced */
 	ck_assert_int_eq(force_refresh, FALSE);
@@ -144,7 +144,7 @@ START_TEST(test_proto_jwks_uri_keys_no_kid_include_matching_kty) {
 	oidc_jwt_t *jwt = e2e_make_jwt_for_kid(r->pool, "HS256", NULL);
 	apr_hash_t *keys = apr_hash_make(r->pool);
 	apr_byte_t force_refresh = TRUE;
-	ck_assert_int_eq(oidc_proto_jwks_uri_keys(r, c, jwt, &uri, 0, keys, &force_refresh), TRUE);
+	ck_assert_int_eq(oidc_proto_jwks_uri_keys(r, cfg, jwt, &uri, 0, keys, &force_refresh), TRUE);
 	/* only the sig-usable key is included */
 	ck_assert_int_eq(apr_hash_count(keys), 1);
 	ck_assert_ptr_nonnull(apr_hash_get(keys, "sigkey", APR_HASH_KEY_STRING));
@@ -171,7 +171,7 @@ START_TEST(test_proto_jwks_uri_keys_no_match_after_refresh) {
 	oidc_jwt_t *jwt = e2e_make_jwt_for_kid(r->pool, "HS256", "k2");
 	apr_hash_t *keys = apr_hash_make(r->pool);
 	apr_byte_t force_refresh = TRUE;
-	ck_assert_int_eq(oidc_proto_jwks_uri_keys(r, c, jwt, &uri, 0, keys, &force_refresh), TRUE);
+	ck_assert_int_eq(oidc_proto_jwks_uri_keys(r, cfg, jwt, &uri, 0, keys, &force_refresh), TRUE);
 	ck_assert_int_eq(apr_hash_count(keys), 0);
 
 	(void)oidc_test_http_server_wait(srv);
@@ -201,7 +201,7 @@ START_TEST(test_proto_jwks_uri_keys_rollover_refresh) {
 	oidc_jwt_t *jwt = e2e_make_jwt_for_kid(r->pool, "HS256", "k1");
 	apr_hash_t *keys = apr_hash_make(r->pool);
 	apr_byte_t force_refresh = FALSE;
-	ck_assert_int_eq(oidc_proto_jwks_uri_keys(r, c, jwt, &uri, 0, keys, &force_refresh), TRUE);
+	ck_assert_int_eq(oidc_proto_jwks_uri_keys(r, cfg, jwt, &uri, 0, keys, &force_refresh), TRUE);
 	ck_assert_ptr_nonnull(apr_hash_get(keys, "k1", APR_HASH_KEY_STRING));
 	/* a cold cache is a fresh download, reported as such */
 	ck_assert_int_eq(force_refresh, TRUE);
@@ -213,7 +213,7 @@ START_TEST(test_proto_jwks_uri_keys_rollover_refresh) {
 	jwt = e2e_make_jwt_for_kid(r->pool, "HS256", "k2");
 	keys = apr_hash_make(r->pool);
 	force_refresh = FALSE;
-	ck_assert_int_eq(oidc_proto_jwks_uri_keys(r, c, jwt, &uri, 0, keys, &force_refresh), TRUE);
+	ck_assert_int_eq(oidc_proto_jwks_uri_keys(r, cfg, jwt, &uri, 0, keys, &force_refresh), TRUE);
 	ck_assert_int_eq(force_refresh, TRUE);
 	ck_assert_int_eq(apr_hash_count(keys), 1);
 	ck_assert_ptr_nonnull(apr_hash_get(keys, "k2", APR_HASH_KEY_STRING));
@@ -236,7 +236,7 @@ START_TEST(test_proto_jwks_uri_keys_http_failure) {
 	apr_hash_t *keys = apr_hash_make(r->pool);
 	apr_byte_t force_refresh = TRUE;
 	/* nothing listening => oidc_metadata_jwks_get returns no JSON => FALSE */
-	ck_assert_int_eq(oidc_proto_jwks_uri_keys(r, c, jwt, &uri, 0, keys, &force_refresh), FALSE);
+	ck_assert_int_eq(oidc_proto_jwks_uri_keys(r, cfg, jwt, &uri, 0, keys, &force_refresh), FALSE);
 
 	oidc_jose_jwt_destroy(jwt);
 }
@@ -257,7 +257,7 @@ START_TEST(test_proto_jwks_uri_keys_no_kid_no_kid_field) {
 	oidc_jwt_t *jwt = e2e_make_jwt_for_kid(r->pool, "HS256", NULL);
 	apr_hash_t *keys = apr_hash_make(r->pool);
 	apr_byte_t force_refresh = TRUE;
-	ck_assert_int_eq(oidc_proto_jwks_uri_keys(r, c, jwt, &uri, 0, keys, &force_refresh), TRUE);
+	ck_assert_int_eq(oidc_proto_jwks_uri_keys(r, cfg, jwt, &uri, 0, keys, &force_refresh), TRUE);
 	ck_assert_int_eq(apr_hash_count(keys), 1);
 	/* indexed by ordinal "0" since neither the JWT nor the JWK entry carries a kid */
 	ck_assert_ptr_nonnull(apr_hash_get(keys, "0", APR_HASH_KEY_STRING));
@@ -290,7 +290,7 @@ START_TEST(test_proto_jwks_uri_keys_repeated_kid) {
 	oidc_jwt_t *jwt = e2e_make_jwt_for_kid(r->pool, "HS256", NULL);
 	apr_hash_t *keys = apr_hash_make(r->pool);
 	apr_byte_t force_refresh = TRUE;
-	ck_assert_int_eq(oidc_proto_jwks_uri_keys(r, c, jwt, &uri, 0, keys, &force_refresh), TRUE);
+	ck_assert_int_eq(oidc_proto_jwks_uri_keys(r, cfg, jwt, &uri, 0, keys, &force_refresh), TRUE);
 	ck_assert_int_eq(apr_hash_count(keys), 2);
 	ck_assert_ptr_nonnull(apr_hash_get(keys, "dup", APR_HASH_KEY_STRING));
 	ck_assert_ptr_nonnull(apr_hash_get(keys, "1", APR_HASH_KEY_STRING));
@@ -320,7 +320,7 @@ START_TEST(test_proto_jwks_uri_keys_malformed_entry_skipped) {
 	oidc_jwt_t *jwt = e2e_make_jwt_for_kid(r->pool, "HS256", "k1");
 	apr_hash_t *keys = apr_hash_make(r->pool);
 	apr_byte_t force_refresh = TRUE;
-	ck_assert_int_eq(oidc_proto_jwks_uri_keys(r, c, jwt, &uri, 0, keys, &force_refresh), TRUE);
+	ck_assert_int_eq(oidc_proto_jwks_uri_keys(r, cfg, jwt, &uri, 0, keys, &force_refresh), TRUE);
 	ck_assert_int_eq(apr_hash_count(keys), 1);
 	ck_assert_ptr_nonnull(apr_hash_get(keys, "k1", APR_HASH_KEY_STRING));
 
@@ -348,7 +348,7 @@ START_TEST(test_proto_jwks_uri_keys_kty_mismatch) {
 	oidc_jwt_t *jwt = e2e_make_jwt_for_kid(r->pool, "RS256", "k1");
 	apr_hash_t *keys = apr_hash_make(r->pool);
 	apr_byte_t force_refresh = TRUE;
-	ck_assert_int_eq(oidc_proto_jwks_uri_keys(r, c, jwt, &uri, 0, keys, &force_refresh), TRUE);
+	ck_assert_int_eq(oidc_proto_jwks_uri_keys(r, cfg, jwt, &uri, 0, keys, &force_refresh), TRUE);
 	ck_assert_int_eq(apr_hash_count(keys), 0);
 
 	(void)oidc_test_http_server_wait(srv);
@@ -385,7 +385,7 @@ START_TEST(test_proto_jwks_uri_keys_x5t_match) {
 
 	apr_hash_t *keys = apr_hash_make(r->pool);
 	apr_byte_t force_refresh = TRUE;
-	ck_assert_int_eq(oidc_proto_jwks_uri_keys(r, c, jwt, &uri, 0, keys, &force_refresh), TRUE);
+	ck_assert_int_eq(oidc_proto_jwks_uri_keys(r, cfg, jwt, &uri, 0, keys, &force_refresh), TRUE);
 	ck_assert_int_eq(apr_hash_count(keys), 1);
 	ck_assert_ptr_nonnull(apr_hash_get(keys, "thumb-1", APR_HASH_KEY_STRING));
 
@@ -400,7 +400,7 @@ START_TEST(test_proto_jwks_uri_keys_x5t_match) {
 END_TEST
 
 /* the keys that are selected from a JWKS for a JWT, served for one request */
-static apr_hash_t *_jwks_select(request_rec *r, oidc_cfg_t *c, const char *jwks, oidc_jwt_t *jwt) {
+static apr_hash_t *_jwks_select(request_rec *r, oidc_cfg_t *cfg, const char *jwks, oidc_jwt_t *jwt) {
 	oidc_test_http_response_t resp = {.status_code = 200, .content_type = "application/json", .body = jwks};
 	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
 	ck_assert_ptr_nonnull(srv);
@@ -409,7 +409,7 @@ static apr_hash_t *_jwks_select(request_rec *r, oidc_cfg_t *c, const char *jwks,
 	uri.refresh_interval = 60;
 	apr_hash_t *keys = apr_hash_make(r->pool);
 	apr_byte_t force_refresh = TRUE;
-	ck_assert_int_eq(oidc_proto_jwks_uri_keys(r, c, jwt, &uri, 0, keys, &force_refresh), TRUE);
+	ck_assert_int_eq(oidc_proto_jwks_uri_keys(r, cfg, jwt, &uri, 0, keys, &force_refresh), TRUE);
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
 	return keys;
@@ -427,7 +427,7 @@ START_TEST(test_proto_jwks_uri_keys_selects_the_named_key) {
 
 	/* by kid, after a key of another type */
 	oidc_jwt_t *jwt = e2e_make_jwt_for_kid(r->pool, "HS256", "k2");
-	apr_hash_t *keys = _jwks_select(r, c, jwks, jwt);
+	apr_hash_t *keys = _jwks_select(r, cfg, jwks, jwt);
 	ck_assert_int_eq(apr_hash_count(keys), 1);
 	ck_assert_ptr_nonnull(apr_hash_get(keys, "k2", APR_HASH_KEY_STRING));
 	oidc_jose_jwk_list_destroy_hash(keys);
@@ -435,7 +435,7 @@ START_TEST(test_proto_jwks_uri_keys_selects_the_named_key) {
 
 	/* a kid that is not there: the key with a thumbprint is not taken instead */
 	jwt = e2e_make_jwt_for_kid(r->pool, "HS256", "k3");
-	keys = _jwks_select(r, c, jwks, jwt);
+	keys = _jwks_select(r, cfg, jwks, jwt);
 	ck_assert_int_eq(apr_hash_count(keys), 0);
 	oidc_jose_jwt_destroy(jwt);
 
@@ -448,7 +448,7 @@ START_TEST(test_proto_jwks_uri_keys_selects_the_named_key) {
 	ck_assert_ptr_nonnull(sign_jwk);
 	ck_assert_int_eq(oidc_jose_jwt_sign(r->pool, jwt, sign_jwk, FALSE, &err), TRUE);
 	oidc_jose_jwk_destroy(sign_jwk);
-	keys = _jwks_select(r, c, jwks, jwt);
+	keys = _jwks_select(r, cfg, jwks, jwt);
 	ck_assert_int_eq(apr_hash_count(keys), 0);
 	oidc_jose_jwt_destroy(jwt);
 }

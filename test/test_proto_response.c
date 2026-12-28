@@ -84,7 +84,7 @@ START_TEST(test_proto_response_code_missing_access_token) {
 	apr_table_setn(params, OIDC_PROTO_STATE, "s-1");
 
 	oidc_jwt_t *jwt = NULL;
-	ck_assert_int_eq(oidc_proto_response_code(r, c, ps, provider, params, "query", &jwt), FALSE);
+	ck_assert_int_eq(oidc_proto_response_code(r, cfg, ps, provider, params, "query", &jwt), FALSE);
 
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
@@ -155,9 +155,9 @@ static char *e2e_sign_hybrid_idtoken(request_rec *r, const char *secret, const c
 }
 
 /* common setup for the hybrid tests: client secret, PKCE off, unique nonce */
-static oidc_proto_state_t *e2e_make_hybrid_proto_state(request_rec *r, oidc_cfg_t *c, const char *response_type,
+static oidc_proto_state_t *e2e_make_hybrid_proto_state(request_rec *r, oidc_cfg_t *cfg, const char *response_type,
 						       const char *nonce, const char *secret) {
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
+	oidc_provider_t *provider = oidc_cfg_provider_get(cfg);
 	oidc_cfg_provider_client_secret_set(r->pool, provider, secret);
 	ck_assert_ptr_null(oidc_cfg_provider_pkce_set(r->pool, provider, "none"));
 	oidc_proto_state_t *ps = e2e_make_proto_state(r);
@@ -171,7 +171,7 @@ static oidc_proto_state_t *e2e_make_hybrid_proto_state(request_rec *r, oidc_cfg_
 START_TEST(test_proto_response_code_idtoken_happy) {
 	const char *secret = "hybrid-flow-shared-secret-code-idtoken";
 
-	oidc_proto_state_t *ps = e2e_make_hybrid_proto_state(r, c, "code id_token", "nonce-hybrid-ci", secret);
+	oidc_proto_state_t *ps = e2e_make_hybrid_proto_state(r, cfg, "code id_token", "nonce-hybrid-ci", secret);
 
 	/* the token endpoint returns the access token; the id_token it also
 	 * returns is dropped with a warning since the flow carries its own */
@@ -191,7 +191,7 @@ START_TEST(test_proto_response_code_idtoken_happy) {
 	apr_table_setn(params, OIDC_PROTO_STATE, "s-1");
 
 	oidc_jwt_t *jwt = NULL;
-	ck_assert_int_eq(oidc_proto_response_code_idtoken(r, c, ps, provider, params, "fragment", &jwt), TRUE);
+	ck_assert_int_eq(oidc_proto_response_code_idtoken(r, cfg, ps, provider, params, "fragment", &jwt), TRUE);
 	ck_assert_ptr_nonnull(jwt);
 	ck_assert_str_eq(apr_table_get(params, OIDC_PROTO_ACCESS_TOKEN), "AT-HYBRID-1");
 
@@ -220,7 +220,7 @@ START_TEST(test_proto_response_code_iss_required) {
 	const char *secret = "code-flow-shared-secret-require-iss";
 	const char *nonce = "nonce-require-iss";
 
-	oidc_proto_state_t *ps = e2e_make_hybrid_proto_state(r, c, "code", nonce, secret);
+	oidc_proto_state_t *ps = e2e_make_hybrid_proto_state(r, cfg, "code", nonce, secret);
 	ck_assert_ptr_null(oidc_cfg_provider_response_require_iss_set(r->pool, provider, 1));
 	ck_assert_int_eq(oidc_proto_profile_response_require_iss_get(provider), 1);
 
@@ -238,7 +238,7 @@ START_TEST(test_proto_response_code_iss_required) {
 
 	/* no "iss": refused without contacting the token endpoint */
 	oidc_jwt_t *jwt = NULL;
-	ck_assert_int_eq(oidc_proto_response_code(r, c, ps, provider,
+	ck_assert_int_eq(oidc_proto_response_code(r, cfg, ps, provider,
 						  e2e_code_response_params(r, "code-without-iss", NULL), "query", &jwt),
 			 FALSE);
 	ck_assert_ptr_null(jwt);
@@ -246,7 +246,7 @@ START_TEST(test_proto_response_code_iss_required) {
 	/* with the configured issuer it is accepted, which also proves that the token request above was never made:
 	 * the server would otherwise have served its single response already */
 	ck_assert_int_eq(oidc_proto_response_code(
-			     r, c, ps, provider,
+			     r, cfg, ps, provider,
 			     e2e_code_response_params(r, "code-with-iss", "https://idp.example.com"), "query", &jwt),
 			 TRUE);
 	ck_assert_ptr_nonnull(jwt);
@@ -267,7 +267,7 @@ START_TEST(test_proto_response_code_mismatch_refused_before_redeeming) {
 	const char *secret = "code-flow-shared-secret-mismatch";
 	const char *nonce = "nonce-mismatch";
 
-	oidc_proto_state_t *ps = e2e_make_hybrid_proto_state(r, c, "code", nonce, secret);
+	oidc_proto_state_t *ps = e2e_make_hybrid_proto_state(r, cfg, "code", nonce, secret);
 	oidc_test_http_response_t resp = {
 	    .status_code = 200,
 	    .content_type = "application/json",
@@ -283,31 +283,31 @@ START_TEST(test_proto_response_code_mismatch_refused_before_redeeming) {
 
 	/* another issuer (RFC 9207) */
 	params = e2e_code_response_params(r, "code-iss", "https://wrong.example.com");
-	ck_assert_int_eq(oidc_proto_response_code(r, c, ps, provider, params, "query", &jwt), FALSE);
+	ck_assert_int_eq(oidc_proto_response_code(r, cfg, ps, provider, params, "query", &jwt), FALSE);
 	/* another client */
 	params = e2e_code_response_params(r, "code-client-id", NULL);
 	apr_table_setn(params, OIDC_PROTO_CLIENT_ID, "another-client");
-	ck_assert_int_eq(oidc_proto_response_code(r, c, ps, provider, params, "query", &jwt), FALSE);
+	ck_assert_int_eq(oidc_proto_response_code(r, cfg, ps, provider, params, "query", &jwt), FALSE);
 	/* another response mode */
 	params = e2e_code_response_params(r, "code-mode", NULL);
-	ck_assert_int_eq(oidc_proto_response_code(r, c, ps, provider, params, "fragment", &jwt), FALSE);
+	ck_assert_int_eq(oidc_proto_response_code(r, cfg, ps, provider, params, "fragment", &jwt), FALSE);
 	/* no code */
 	params = e2e_code_response_params(r, "code-none", NULL);
 	apr_table_unset(params, OIDC_PROTO_CODE);
-	ck_assert_int_eq(oidc_proto_response_code(r, c, ps, provider, params, "query", &jwt), FALSE);
+	ck_assert_int_eq(oidc_proto_response_code(r, cfg, ps, provider, params, "query", &jwt), FALSE);
 	/* tokens that the code flow does not return from the authorization endpoint */
 	params = e2e_code_response_params(r, "code-id-token", NULL);
 	apr_table_setn(params, OIDC_PROTO_ID_TOKEN, "an-id-token");
-	ck_assert_int_eq(oidc_proto_response_code(r, c, ps, provider, params, "query", &jwt), FALSE);
+	ck_assert_int_eq(oidc_proto_response_code(r, cfg, ps, provider, params, "query", &jwt), FALSE);
 	params = e2e_code_response_params(r, "code-access-token", NULL);
 	apr_table_setn(params, OIDC_PROTO_ACCESS_TOKEN, "an-access-token");
-	ck_assert_int_eq(oidc_proto_response_code(r, c, ps, provider, params, "query", &jwt), FALSE);
+	ck_assert_int_eq(oidc_proto_response_code(r, cfg, ps, provider, params, "query", &jwt), FALSE);
 	ck_assert_ptr_null(jwt);
 
 	/* the response that fits */
 	params = e2e_code_response_params(r, "code-fits", "https://idp.example.com");
 	apr_table_setn(params, OIDC_PROTO_CLIENT_ID, oidc_cfg_provider_client_id_get(provider));
-	ck_assert_int_eq(oidc_proto_response_code(r, c, ps, provider, params, "query", &jwt), TRUE);
+	ck_assert_int_eq(oidc_proto_response_code(r, cfg, ps, provider, params, "query", &jwt), TRUE);
 	ck_assert_ptr_nonnull(jwt);
 
 	ck_assert_int_eq(oidc_test_http_server_request_count(srv), 1);
@@ -325,7 +325,7 @@ START_TEST(test_proto_response_code_token_request) {
 	const char *nonce = "nonce-token-request";
 	const char *verifier = "the-code-verifier-0123456789-0123456789-0123";
 
-	oidc_proto_state_t *ps = e2e_make_hybrid_proto_state(r, c, "code", nonce, secret);
+	oidc_proto_state_t *ps = e2e_make_hybrid_proto_state(r, cfg, "code", nonce, secret);
 	ck_assert_ptr_null(oidc_cfg_provider_pkce_set(r->pool, provider, "S256"));
 	oidc_proto_state_set_pkce_state(ps, verifier);
 	oidc_test_http_response_t resp = {
@@ -341,7 +341,7 @@ START_TEST(test_proto_response_code_token_request) {
 
 	oidc_jwt_t *jwt = NULL;
 	ck_assert_int_eq(
-	    oidc_proto_response_code(r, c, ps, provider, e2e_code_response_params(r, "code-tr", NULL), "query", &jwt),
+	    oidc_proto_response_code(r, cfg, ps, provider, e2e_code_response_params(r, "code-tr", NULL), "query", &jwt),
 	    TRUE);
 
 	const char *body = oidc_test_http_server_wait(srv)->body;
@@ -409,7 +409,7 @@ START_TEST(test_proto_response_front_channel_flows) {
 		const char *nonce = apr_psprintf(r->pool, "nonce-front-%d", (int)i);
 		const char *code = flows[i].code ? "the-front-code" : NULL;
 		const char *at = flows[i].front_at ? "FRONT-AT" : NULL;
-		oidc_proto_state_t *ps = e2e_make_hybrid_proto_state(r, c, rt, nonce, secret);
+		oidc_proto_state_t *ps = e2e_make_hybrid_proto_state(r, cfg, rt, nonce, secret);
 		const char *id_token =
 		    flows[i].front_id_token ? e2e_sign_hybrid_idtoken(r, secret, nonce, code, at) : NULL;
 		oidc_test_http_server_t *srv = NULL;
@@ -434,12 +434,12 @@ START_TEST(test_proto_response_front_channel_flows) {
 		}
 
 		ck_assert_msg(
-		    flows[i].handler(r, c, ps, provider,
+		    flows[i].handler(r, cfg, ps, provider,
 				     e2e_front_channel_params(r, flows[i].code, id_token, flows[i].front_at, iss),
 				     "query", &jwt) == FALSE,
 		    "%s: accepted in the query", rt);
 		ck_assert_msg(
-		    flows[i].handler(r, c, ps, provider,
+		    flows[i].handler(r, cfg, ps, provider,
 				     e2e_front_channel_params(r, flows[i].code, id_token, flows[i].front_at, NULL),
 				     "fragment", &jwt) == FALSE,
 		    "%s: accepted without iss", rt);
@@ -448,8 +448,8 @@ START_TEST(test_proto_response_front_channel_flows) {
 		 * the code flow takes one only from the token endpoint */
 		if (flows[i].front_id_token) {
 			const char *other_nonce = apr_psprintf(r->pool, "nonce-front-unsigned-%d", (int)i);
-			oidc_proto_state_t *other = e2e_make_hybrid_proto_state(r, c, rt, other_nonce, secret);
-			ck_assert_msg(flows[i].handler(r, c, other, provider,
+			oidc_proto_state_t *other = e2e_make_hybrid_proto_state(r, cfg, rt, other_nonce, secret);
+			ck_assert_msg(flows[i].handler(r, cfg, other, provider,
 						       e2e_front_channel_params(
 							   r, flows[i].code,
 							   e2e_hybrid_idtoken(r, secret, other_nonce, code, at, FALSE),
@@ -464,9 +464,9 @@ START_TEST(test_proto_response_front_channel_flows) {
 		/* an id_token with the hash of another access token, under a nonce of its own: it is parsed */
 		if (flows[i].front_id_token && flows[i].front_at) {
 			const char *other_nonce = apr_psprintf(r->pool, "nonce-front-other-%d", (int)i);
-			oidc_proto_state_t *other = e2e_make_hybrid_proto_state(r, c, rt, other_nonce, secret);
+			oidc_proto_state_t *other = e2e_make_hybrid_proto_state(r, cfg, rt, other_nonce, secret);
 			ck_assert_msg(
-			    flows[i].handler(r, c, other, provider,
+			    flows[i].handler(r, cfg, other, provider,
 					     e2e_front_channel_params(
 						 r, flows[i].code,
 						 e2e_sign_hybrid_idtoken(r, secret, other_nonce, code, "ANOTHER-AT"),
@@ -480,7 +480,7 @@ START_TEST(test_proto_response_front_channel_flows) {
 		}
 
 		apr_table_t *params = e2e_front_channel_params(r, flows[i].code, id_token, flows[i].front_at, iss);
-		ck_assert_msg(flows[i].handler(r, c, ps, provider, params, "fragment", &jwt) == TRUE, "%s: refused",
+		ck_assert_msg(flows[i].handler(r, cfg, ps, provider, params, "fragment", &jwt) == TRUE, "%s: refused",
 			      rt);
 		ck_assert_ptr_nonnull(jwt);
 		ck_assert_msg(apr_table_get(params, OIDC_PROTO_REFRESH_TOKEN) == NULL,
@@ -533,14 +533,15 @@ START_TEST(test_proto_response_code_token_response_checked) {
 	ck_assert_ptr_nonnull(srv);
 	oidc_proto_state_t *ps[4];
 	for (int i = 0; i < 4; i++)
-		ps[i] = e2e_make_hybrid_proto_state(r, c, "code", apr_psprintf(r->pool, "nonce-tr-%d", i + 1), secret);
+		ps[i] =
+		    e2e_make_hybrid_proto_state(r, cfg, "code", apr_psprintf(r->pool, "nonce-tr-%d", i + 1), secret);
 	oidc_cfg_provider_token_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 	oidc_jwt_t *jwt = NULL;
 
 	for (int i = 0; i < 3; i++) {
 		ck_assert_msg(
-		    oidc_proto_response_code(r, c, ps[i], provider,
+		    oidc_proto_response_code(r, cfg, ps[i], provider,
 					     e2e_code_response_params(r, apr_psprintf(r->pool, "code-%d", i + 1), NULL),
 					     "query", &jwt) == FALSE,
 		    "token response %d was accepted", i + 1);
@@ -552,7 +553,7 @@ START_TEST(test_proto_response_code_token_response_checked) {
 	apr_table_setn(params, OIDC_PROTO_REFRESH_TOKEN, "injected");
 	apr_table_setn(params, OIDC_PROTO_SCOPE, "admin");
 	apr_table_setn(params, OIDC_PROTO_EXPIRES_IN, "999999");
-	ck_assert_int_eq(oidc_proto_response_code(r, c, ps[3], provider, params, "query", &jwt), TRUE);
+	ck_assert_int_eq(oidc_proto_response_code(r, cfg, ps[3], provider, params, "query", &jwt), TRUE);
 	ck_assert_ptr_nonnull(jwt);
 	ck_assert_str_eq(apr_table_get(params, OIDC_PROTO_ACCESS_TOKEN), "AT-4");
 	ck_assert_str_eq(apr_table_get(params, OIDC_PROTO_TOKEN_TYPE), "Bearer");
@@ -577,8 +578,8 @@ START_TEST(test_proto_response_code_idtoken_c_hash_checked) {
 					  .body = "{\"access_token\":\"AT-CH\",\"token_type\":\"Bearer\"}"};
 	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
 	ck_assert_ptr_nonnull(srv);
-	oidc_proto_state_t *ps1 = e2e_make_hybrid_proto_state(r, c, "code id_token", "nonce-ch-1", secret);
-	oidc_proto_state_t *ps2 = e2e_make_hybrid_proto_state(r, c, "code id_token", "nonce-ch-2", secret);
+	oidc_proto_state_t *ps1 = e2e_make_hybrid_proto_state(r, cfg, "code id_token", "nonce-ch-1", secret);
+	oidc_proto_state_t *ps2 = e2e_make_hybrid_proto_state(r, cfg, "code id_token", "nonce-ch-2", secret);
 	oidc_cfg_provider_token_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 	oidc_jwt_t *jwt = NULL;
@@ -586,12 +587,12 @@ START_TEST(test_proto_response_code_idtoken_c_hash_checked) {
 	apr_table_t *params = e2e_code_response_params(r, "the-code", NULL);
 	apr_table_setn(params, OIDC_PROTO_ID_TOKEN,
 		       e2e_sign_hybrid_idtoken(r, secret, "nonce-ch-1", "another-code", NULL));
-	ck_assert_int_eq(oidc_proto_response_code_idtoken(r, c, ps1, provider, params, "fragment", &jwt), FALSE);
+	ck_assert_int_eq(oidc_proto_response_code_idtoken(r, cfg, ps1, provider, params, "fragment", &jwt), FALSE);
 	ck_assert_ptr_null(jwt);
 
 	params = e2e_code_response_params(r, "the-code", NULL);
 	apr_table_setn(params, OIDC_PROTO_ID_TOKEN, e2e_sign_hybrid_idtoken(r, secret, "nonce-ch-2", "the-code", NULL));
-	ck_assert_int_eq(oidc_proto_response_code_idtoken(r, c, ps2, provider, params, "fragment", &jwt), TRUE);
+	ck_assert_int_eq(oidc_proto_response_code_idtoken(r, cfg, ps2, provider, params, "fragment", &jwt), TRUE);
 	ck_assert_ptr_nonnull(jwt);
 
 	ck_assert_int_eq(oidc_test_http_server_request_count(srv), 1);
@@ -637,18 +638,18 @@ START_TEST(test_proto_response_unsigned_idtoken_code_flow_only) {
 				 e2e_unsigned_idtoken(r, "nonce-un-code", NULL))};
 	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
 	ck_assert_ptr_nonnull(srv);
-	oidc_proto_state_t *hybrid = e2e_make_hybrid_proto_state(r, c, "code id_token", "nonce-un-hybrid", secret);
-	oidc_proto_state_t *code = e2e_make_hybrid_proto_state(r, c, "code", "nonce-un-code", secret);
+	oidc_proto_state_t *hybrid = e2e_make_hybrid_proto_state(r, cfg, "code id_token", "nonce-un-hybrid", secret);
+	oidc_proto_state_t *code = e2e_make_hybrid_proto_state(r, cfg, "code", "nonce-un-code", secret);
 	oidc_cfg_provider_token_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 	oidc_jwt_t *jwt = NULL;
 
 	apr_table_t *params = e2e_code_response_params(r, "the-code", NULL);
 	apr_table_setn(params, OIDC_PROTO_ID_TOKEN, e2e_unsigned_idtoken(r, "nonce-un-hybrid", "the-code"));
-	ck_assert_int_eq(oidc_proto_response_code_idtoken(r, c, hybrid, provider, params, "fragment", &jwt), FALSE);
+	ck_assert_int_eq(oidc_proto_response_code_idtoken(r, cfg, hybrid, provider, params, "fragment", &jwt), FALSE);
 	ck_assert_ptr_null(jwt);
 
-	ck_assert_int_eq(oidc_proto_response_code(r, c, code, provider, e2e_code_response_params(r, "the-code", NULL),
+	ck_assert_int_eq(oidc_proto_response_code(r, cfg, code, provider, e2e_code_response_params(r, "the-code", NULL),
 						  "query", &jwt),
 			 TRUE);
 	ck_assert_ptr_nonnull(jwt);
@@ -666,7 +667,7 @@ START_TEST(test_proto_response_code_missing_token_type) {
 	const char *secret = "code-flow-shared-secret-token-type";
 	const char *nonce = "nonce-token-type";
 
-	oidc_proto_state_t *ps = e2e_make_hybrid_proto_state(r, c, "code", nonce, secret);
+	oidc_proto_state_t *ps = e2e_make_hybrid_proto_state(r, cfg, "code", nonce, secret);
 	const char *id_token = e2e_sign_hybrid_idtoken(r, secret, nonce, NULL, "AT-TT-1");
 	oidc_test_http_response_t resp[2] = {
 	    {.status_code = 200,
@@ -683,13 +684,13 @@ START_TEST(test_proto_response_code_missing_token_type) {
 
 	oidc_jwt_t *jwt = NULL;
 	ck_assert_int_eq(
-	    oidc_proto_response_code(r, c, ps, provider, e2e_code_response_params(r, "code-1", NULL), "query", &jwt),
+	    oidc_proto_response_code(r, cfg, ps, provider, e2e_code_response_params(r, "code-1", NULL), "query", &jwt),
 	    FALSE);
 	ck_assert_ptr_null(jwt);
 
 	/* the same response with a token_type is accepted */
 	ck_assert_int_eq(
-	    oidc_proto_response_code(r, c, ps, provider, e2e_code_response_params(r, "code-2", NULL), "query", &jwt),
+	    oidc_proto_response_code(r, cfg, ps, provider, e2e_code_response_params(r, "code-2", NULL), "query", &jwt),
 	    TRUE);
 	ck_assert_ptr_nonnull(jwt);
 
@@ -705,7 +706,7 @@ START_TEST(test_proto_response_idtoken_unexpected_code) {
 	const char *secret = "implicit-flow-shared-secret-code";
 	const char *nonce = "nonce-implicit-code";
 
-	oidc_proto_state_t *ps = e2e_make_hybrid_proto_state(r, c, "id_token", nonce, secret);
+	oidc_proto_state_t *ps = e2e_make_hybrid_proto_state(r, cfg, "id_token", nonce, secret);
 	const char *id_token = e2e_sign_hybrid_idtoken(r, secret, nonce, NULL, NULL);
 
 	apr_table_t *params = apr_table_make(r->pool, 3);
@@ -714,12 +715,12 @@ START_TEST(test_proto_response_idtoken_unexpected_code) {
 	apr_table_setn(params, OIDC_PROTO_CODE, "an-unexpected-code");
 
 	oidc_jwt_t *jwt = NULL;
-	ck_assert_int_eq(oidc_proto_response_idtoken(r, c, ps, provider, params, "fragment", &jwt), FALSE);
+	ck_assert_int_eq(oidc_proto_response_idtoken(r, cfg, ps, provider, params, "fragment", &jwt), FALSE);
 	ck_assert_ptr_null(jwt);
 
 	/* the same response without the code is accepted */
 	apr_table_unset(params, OIDC_PROTO_CODE);
-	ck_assert_int_eq(oidc_proto_response_idtoken(r, c, ps, provider, params, "fragment", &jwt), TRUE);
+	ck_assert_int_eq(oidc_proto_response_idtoken(r, cfg, ps, provider, params, "fragment", &jwt), TRUE);
 	ck_assert_ptr_nonnull(jwt);
 
 	oidc_jose_jwt_destroy(jwt);
@@ -733,7 +734,7 @@ END_TEST
 START_TEST(test_proto_response_code_token_happy) {
 	const char *secret = "hybrid-flow-shared-secret-code-token1";
 
-	oidc_proto_state_t *ps = e2e_make_hybrid_proto_state(r, c, "code token", "nonce-hybrid-ct", secret);
+	oidc_proto_state_t *ps = e2e_make_hybrid_proto_state(r, cfg, "code token", "nonce-hybrid-ct", secret);
 
 	const char *body =
 	    apr_psprintf(r->pool, "{\"id_token\":\"%s\",\"access_token\":\"AT-BACKCHANNEL\",\"token_type\":\"Bearer\"}",
@@ -751,7 +752,7 @@ START_TEST(test_proto_response_code_token_happy) {
 	apr_table_setn(params, OIDC_PROTO_STATE, "s-1");
 
 	oidc_jwt_t *jwt = NULL;
-	ck_assert_int_eq(oidc_proto_response_code_token(r, c, ps, provider, params, "fragment", &jwt), TRUE);
+	ck_assert_int_eq(oidc_proto_response_code_token(r, cfg, ps, provider, params, "fragment", &jwt), TRUE);
 	ck_assert_ptr_nonnull(jwt);
 	/* the access token from the token endpoint overrides the fragment one
 	 * (see oidc_proto_resolve_code_and_validate_response) */
@@ -769,7 +770,7 @@ END_TEST
 START_TEST(test_proto_response_code_token_missing_id_token) {
 	const char *secret = "hybrid-flow-shared-secret-code-token2";
 
-	oidc_proto_state_t *ps = e2e_make_hybrid_proto_state(r, c, "code token", "nonce-hybrid-ct2", secret);
+	oidc_proto_state_t *ps = e2e_make_hybrid_proto_state(r, cfg, "code token", "nonce-hybrid-ct2", secret);
 
 	oidc_test_http_response_t resp = {
 	    .status_code = 200, .content_type = "application/json", .body = "{\"scope\":\"openid\"}"};
@@ -785,7 +786,7 @@ START_TEST(test_proto_response_code_token_missing_id_token) {
 	apr_table_setn(params, OIDC_PROTO_STATE, "s-1");
 
 	oidc_jwt_t *jwt = NULL;
-	ck_assert_int_eq(oidc_proto_response_code_token(r, c, ps, provider, params, "fragment", &jwt), FALSE);
+	ck_assert_int_eq(oidc_proto_response_code_token(r, cfg, ps, provider, params, "fragment", &jwt), FALSE);
 
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
@@ -799,7 +800,7 @@ END_TEST
 START_TEST(test_proto_response_code_idtoken_token_happy) {
 	const char *secret = "hybrid-flow-shared-secret-code-it-tok";
 
-	oidc_proto_state_t *ps = e2e_make_hybrid_proto_state(r, c, "code id_token token", "nonce-hybrid-cit", secret);
+	oidc_proto_state_t *ps = e2e_make_hybrid_proto_state(r, cfg, "code id_token token", "nonce-hybrid-cit", secret);
 
 	oidc_test_http_response_t resp = {.status_code = 200, .content_type = "application/json", .body = "{}"};
 	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
@@ -816,7 +817,7 @@ START_TEST(test_proto_response_code_idtoken_token_happy) {
 	apr_table_setn(params, OIDC_PROTO_STATE, "s-1");
 
 	oidc_jwt_t *jwt = NULL;
-	ck_assert_int_eq(oidc_proto_response_code_idtoken_token(r, c, ps, provider, params, "fragment", &jwt), TRUE);
+	ck_assert_int_eq(oidc_proto_response_code_idtoken_token(r, cfg, ps, provider, params, "fragment", &jwt), TRUE);
 	ck_assert_ptr_nonnull(jwt);
 
 	(void)oidc_test_http_server_wait(srv);
@@ -831,7 +832,7 @@ END_TEST
 START_TEST(test_proto_response_idtoken_token_happy) {
 	const char *secret = "hybrid-flow-shared-secret-idtok-token";
 
-	oidc_proto_state_t *ps = e2e_make_hybrid_proto_state(r, c, "id_token token", "nonce-hybrid-it", secret);
+	oidc_proto_state_t *ps = e2e_make_hybrid_proto_state(r, cfg, "id_token token", "nonce-hybrid-it", secret);
 
 	apr_table_t *params = apr_table_make(r->pool, 4);
 	apr_table_setn(params, OIDC_PROTO_ACCESS_TOKEN, "AT-IMPLICIT");
@@ -841,7 +842,7 @@ START_TEST(test_proto_response_idtoken_token_happy) {
 	apr_table_setn(params, OIDC_PROTO_STATE, "s-1");
 
 	oidc_jwt_t *jwt = NULL;
-	ck_assert_int_eq(oidc_proto_response_idtoken_token(r, c, ps, provider, params, "fragment", &jwt), TRUE);
+	ck_assert_int_eq(oidc_proto_response_idtoken_token(r, cfg, ps, provider, params, "fragment", &jwt), TRUE);
 	ck_assert_ptr_nonnull(jwt);
 
 	oidc_jose_jwt_destroy(jwt);
@@ -857,20 +858,20 @@ START_TEST(test_proto_response_type_mismatch) {
 	oidc_jwt_t *jwt = NULL;
 
 	/* "code token" requested but no access_token in the response */
-	oidc_proto_state_t *ps = e2e_make_hybrid_proto_state(r, c, "code token", "nonce-hybrid-mm1", secret);
+	oidc_proto_state_t *ps = e2e_make_hybrid_proto_state(r, cfg, "code token", "nonce-hybrid-mm1", secret);
 	apr_table_t *params = apr_table_make(r->pool, 4);
 	apr_table_setn(params, OIDC_PROTO_CODE, "the-mm-code");
 	apr_table_setn(params, OIDC_PROTO_STATE, "s-1");
-	ck_assert_int_eq(oidc_proto_response_code_token(r, c, ps, provider, params, "fragment", &jwt), FALSE);
+	ck_assert_int_eq(oidc_proto_response_code_token(r, cfg, ps, provider, params, "fragment", &jwt), FALSE);
 	oidc_proto_state_destroy(ps);
 
 	/* "code" requested but the response carries an access_token */
-	ps = e2e_make_hybrid_proto_state(r, c, "code", "nonce-hybrid-mm2", secret);
+	ps = e2e_make_hybrid_proto_state(r, cfg, "code", "nonce-hybrid-mm2", secret);
 	params = apr_table_make(r->pool, 4);
 	apr_table_setn(params, OIDC_PROTO_CODE, "the-mm2-code");
 	apr_table_setn(params, OIDC_PROTO_ACCESS_TOKEN, "AT-UNEXPECTED");
 	apr_table_setn(params, OIDC_PROTO_STATE, "s-1");
-	ck_assert_int_eq(oidc_proto_response_code(r, c, ps, provider, params, "query", &jwt), FALSE);
+	ck_assert_int_eq(oidc_proto_response_code(r, cfg, ps, provider, params, "query", &jwt), FALSE);
 	oidc_proto_state_destroy(ps);
 }
 END_TEST
@@ -883,7 +884,7 @@ START_TEST(test_proto_response_code_idtoken_missing_code) {
 	/* "code id_token" handler requires both code and id_token in params; empty
 	 * params trigger validate_response_type's "missing code" branch => FALSE */
 	ck_assert_int_eq(
-	    oidc_proto_response_code_idtoken(r, c, ps, provider, params, OIDC_PROTO_RESPONSE_MODE_FRAGMENT, &jwt),
+	    oidc_proto_response_code_idtoken(r, cfg, ps, provider, params, OIDC_PROTO_RESPONSE_MODE_FRAGMENT, &jwt),
 	    FALSE);
 	oidc_proto_state_destroy(ps);
 }
@@ -895,7 +896,8 @@ START_TEST(test_proto_response_code_token_missing_code) {
 	apr_table_t *params = apr_table_make(r->pool, 0);
 
 	ck_assert_int_eq(
-	    oidc_proto_response_code_token(r, c, ps, provider, params, OIDC_PROTO_RESPONSE_MODE_FRAGMENT, &jwt), FALSE);
+	    oidc_proto_response_code_token(r, cfg, ps, provider, params, OIDC_PROTO_RESPONSE_MODE_FRAGMENT, &jwt),
+	    FALSE);
 	oidc_proto_state_destroy(ps);
 }
 END_TEST
@@ -905,9 +907,9 @@ START_TEST(test_proto_response_code_idtoken_token_missing_params) {
 	oidc_jwt_t *jwt = NULL;
 	apr_table_t *params = apr_table_make(r->pool, 0);
 
-	ck_assert_int_eq(
-	    oidc_proto_response_code_idtoken_token(r, c, ps, provider, params, OIDC_PROTO_RESPONSE_MODE_FRAGMENT, &jwt),
-	    FALSE);
+	ck_assert_int_eq(oidc_proto_response_code_idtoken_token(r, cfg, ps, provider, params,
+								OIDC_PROTO_RESPONSE_MODE_FRAGMENT, &jwt),
+			 FALSE);
 	oidc_proto_state_destroy(ps);
 }
 END_TEST
@@ -918,7 +920,7 @@ START_TEST(test_proto_response_idtoken_token_missing_params) {
 	apr_table_t *params = apr_table_make(r->pool, 0);
 
 	ck_assert_int_eq(
-	    oidc_proto_response_idtoken_token(r, c, ps, provider, params, OIDC_PROTO_RESPONSE_MODE_FRAGMENT, &jwt),
+	    oidc_proto_response_idtoken_token(r, cfg, ps, provider, params, OIDC_PROTO_RESPONSE_MODE_FRAGMENT, &jwt),
 	    FALSE);
 	oidc_proto_state_destroy(ps);
 }
@@ -934,7 +936,7 @@ START_TEST(test_proto_response_code_iss_mismatch) {
 	apr_table_set(params, OIDC_PROTO_CODE, "the-code");
 	apr_table_set(params, OIDC_PROTO_ISS, "https://wrong.example.com");
 
-	ck_assert_int_eq(oidc_proto_response_code(r, c, ps, provider, params, OIDC_PROTO_RESPONSE_MODE_QUERY, &jwt),
+	ck_assert_int_eq(oidc_proto_response_code(r, cfg, ps, provider, params, OIDC_PROTO_RESPONSE_MODE_QUERY, &jwt),
 			 FALSE);
 	oidc_proto_state_destroy(ps);
 }
@@ -948,7 +950,7 @@ START_TEST(test_proto_response_code_client_id_mismatch) {
 	apr_table_set(params, OIDC_PROTO_CODE, "the-code");
 	apr_table_set(params, OIDC_PROTO_CLIENT_ID, "wrong-client");
 
-	ck_assert_int_eq(oidc_proto_response_code(r, c, ps, provider, params, OIDC_PROTO_RESPONSE_MODE_QUERY, &jwt),
+	ck_assert_int_eq(oidc_proto_response_code(r, cfg, ps, provider, params, OIDC_PROTO_RESPONSE_MODE_QUERY, &jwt),
 			 FALSE);
 	oidc_proto_state_destroy(ps);
 }
@@ -964,8 +966,8 @@ START_TEST(test_proto_response_code_response_mode_mismatch) {
 	apr_table_t *params = apr_table_make(r->pool, 1);
 	apr_table_set(params, OIDC_PROTO_CODE, "the-code");
 
-	ck_assert_int_eq(oidc_proto_response_code(r, c, ps, provider, params, OIDC_PROTO_RESPONSE_MODE_FRAGMENT, &jwt),
-			 FALSE);
+	ck_assert_int_eq(
+	    oidc_proto_response_code(r, cfg, ps, provider, params, OIDC_PROTO_RESPONSE_MODE_FRAGMENT, &jwt), FALSE);
 	oidc_proto_state_destroy(ps);
 }
 END_TEST
@@ -980,7 +982,7 @@ START_TEST(test_proto_response_code_unexpected_id_token) {
 	apr_table_set(params, OIDC_PROTO_CODE, "the-code");
 	apr_table_set(params, OIDC_PROTO_ID_TOKEN, "unexpected");
 
-	ck_assert_int_eq(oidc_proto_response_code(r, c, ps, provider, params, OIDC_PROTO_RESPONSE_MODE_QUERY, &jwt),
+	ck_assert_int_eq(oidc_proto_response_code(r, cfg, ps, provider, params, OIDC_PROTO_RESPONSE_MODE_QUERY, &jwt),
 			 FALSE);
 	oidc_proto_state_destroy(ps);
 }

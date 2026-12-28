@@ -268,7 +268,7 @@ end:
  * remote refresh failure the refresh_token is locked out of future refresh
  * attempts for OIDC_REFRESH_CACHE_TTL seconds
  */
-static apr_byte_t oidc_refresh_token_grant_obtain_tokens(request_rec *r, const oidc_cfg_t *c,
+static apr_byte_t oidc_refresh_token_grant_obtain_tokens(request_rec *r, const oidc_cfg_t *cfg,
 							 const oidc_provider_t *provider, const char *refresh_token,
 							 oidc_proto_token_response_t *tokens, apr_time_t *ts) {
 
@@ -282,11 +282,11 @@ static apr_byte_t oidc_refresh_token_grant_obtain_tokens(request_rec *r, const o
 
 	oidc_debug(r, "refreshing refresh_token: %s", oidc_http_log_mask_value(r, refresh_token));
 
-	OIDC_METRICS_TIMING_START(r, c);
+	OIDC_METRICS_TIMING_START(r, cfg);
 
 	/* refresh the tokens by calling the token endpoint */
-	if (oidc_proto_token_refresh_request(r, c, provider, refresh_token, tokens) == FALSE) {
-		OIDC_METRICS_COUNTER_INC(r, c, OM_PROVIDER_REFRESH_ERROR);
+	if (oidc_proto_token_refresh_request(r, cfg, provider, refresh_token, tokens) == FALSE) {
+		OIDC_METRICS_COUNTER_INC(r, cfg, OM_PROVIDER_REFRESH_ERROR);
 		oidc_error(r, "access_token could not be refreshed");
 		/* Another caller may have rotated the token; recheck its cached result before locking it out. */
 		char *s_recovered = NULL;
@@ -305,7 +305,7 @@ static apr_byte_t oidc_refresh_token_grant_obtain_tokens(request_rec *r, const o
 		return FALSE;
 	}
 
-	OIDC_METRICS_TIMING_ADD(r, c, OM_PROVIDER_REFRESH);
+	OIDC_METRICS_TIMING_ADD(r, cfg, OM_PROVIDER_REFRESH);
 
 	/* cache the results for other callers */
 	oidc_refresh_token_cache_set(r, refresh_token, tokens, ts);
@@ -343,7 +343,7 @@ static apr_byte_t oidc_refresh_token_grant_id_token_sub_match(request_rec *r, co
  * optionally its serialized form, update the session expiry when no fixed
  * max-duration is configured and return it to the caller
  */
-static void oidc_refresh_token_grant_apply_id_token(request_rec *r, const oidc_cfg_t *c, oidc_session_t *session,
+static void oidc_refresh_token_grant_apply_id_token(request_rec *r, const oidc_cfg_t *cfg, oidc_session_t *session,
 						    const oidc_provider_t *provider, char *s_id_token,
 						    char **new_id_token) {
 
@@ -353,7 +353,7 @@ static void oidc_refresh_token_grant_apply_id_token(request_rec *r, const oidc_c
 	 * Validate as a TLS-protected back-channel ID token. Refreshes have no nonce because the nonce
 	 * belongs to the original authentication request.
 	 */
-	if (oidc_proto_idtoken_parse(r, c, provider, s_id_token, NULL, &id_token_jwt, TRUE) == FALSE) {
+	if (oidc_proto_idtoken_parse(r, cfg, provider, s_id_token, NULL, &id_token_jwt, TRUE) == FALSE) {
 		oidc_warn(r, "refreshed id_token could not be validated, retaining the claims obtained earlier");
 		return;
 	}
@@ -364,7 +364,7 @@ static void oidc_refresh_token_grant_apply_id_token(request_rec *r, const oidc_c
 	}
 
 	/* only store the serialized representation when configured so */
-	if (oidc_cfg_store_id_token_get(c))
+	if (oidc_cfg_store_id_token_get(cfg))
 		oidc_session_set_idtoken(r, session, s_id_token);
 
 	/* store the claims payload in the id_token for later reference */
@@ -410,7 +410,7 @@ static void oidc_refresh_token_grant_set_expires(request_rec *r, oidc_session_t 
 /*
  * execute refresh token grant to refresh the existing access token
  */
-apr_byte_t oidc_refresh_token_grant(request_rec *r, const oidc_cfg_t *c, oidc_session_t *session,
+apr_byte_t oidc_refresh_token_grant(request_rec *r, const oidc_cfg_t *cfg, oidc_session_t *session,
 				    const oidc_provider_t *provider, char **new_access_token,
 				    char **new_access_token_type, char **new_id_token) {
 
@@ -426,7 +426,7 @@ apr_byte_t oidc_refresh_token_grant(request_rec *r, const oidc_cfg_t *c, oidc_se
 		return FALSE;
 	}
 
-	if (oidc_refresh_token_grant_obtain_tokens(r, c, provider, refresh_token, &tokens, &ts) == FALSE)
+	if (oidc_refresh_token_grant_obtain_tokens(r, cfg, provider, refresh_token, &tokens, &ts) == FALSE)
 		return FALSE;
 
 	/* store the new access_token in the session and discard the old one */
@@ -453,7 +453,7 @@ apr_byte_t oidc_refresh_token_grant(request_rec *r, const oidc_cfg_t *c, oidc_se
 
 	/* if we have a new id_token, store it in the session and update the session max lifetime if required */
 	if (tokens.id_token != NULL)
-		oidc_refresh_token_grant_apply_id_token(r, c, session, provider, tokens.id_token, new_id_token);
+		oidc_refresh_token_grant_apply_id_token(r, cfg, session, provider, tokens.id_token, new_id_token);
 
 	oidc_debug(r, "replaced refresh_token: %s with %s", oidc_http_log_mask_value(r, refresh_token),
 		   oidc_http_log_mask_value(r, tokens.refresh_token));
@@ -464,7 +464,7 @@ apr_byte_t oidc_refresh_token_grant(request_rec *r, const oidc_cfg_t *c, oidc_se
 /*
  * handle refresh token request
  */
-int oidc_refresh_token_request(request_rec *r, oidc_cfg_t *c, oidc_session_t *session) {
+int oidc_refresh_token_request(request_rec *r, oidc_cfg_t *cfg, oidc_session_t *session) {
 
 	char *return_to = NULL;
 	char *r_access_token = NULL;
@@ -485,8 +485,8 @@ int oidc_refresh_token_request(request_rec *r, oidc_cfg_t *c, oidc_session_t *se
 	}
 
 	/* do input validation on the return to parameter value */
-	if (oidc_redirect_url_validate(r, c, return_to, OIDC_REDIRECT_URL_SAME_HOST, &error_str, &error_description) ==
-	    FALSE) {
+	if (oidc_redirect_url_validate(r, cfg, return_to, OIDC_REDIRECT_URL_SAME_HOST, &error_str,
+				       &error_description) == FALSE) {
 		oidc_error(r, "return_to URL validation failed: %s: %s", error_str, error_description);
 		return HTTP_INTERNAL_SERVER_ERROR;
 	}
@@ -515,7 +515,7 @@ int oidc_refresh_token_request(request_rec *r, oidc_cfg_t *c, oidc_session_t *se
 	 * this handler is passed the session as it was loaded from the cookie, so apply what a request to the
 	 * application is checked for: the session was created for this host and has not reached its maximum duration
 	 */
-	if (oidc_session_check_cookie_domain(r, c, session) == FALSE) {
+	if (oidc_session_check_cookie_domain(r, cfg, session) == FALSE) {
 		error_code = "cookie_domain_mismatch";
 		goto end;
 	}
@@ -528,20 +528,20 @@ int oidc_refresh_token_request(request_rec *r, oidc_cfg_t *c, oidc_session_t *se
 	}
 
 	/* get a handle to the provider configuration */
-	if (oidc_provider_from_session(r, c, session, &provider) == FALSE) {
+	if (oidc_provider_from_session(r, cfg, session, &provider) == FALSE) {
 		error_code = "session_corruption";
 		goto end;
 	}
 
 	/* execute the actual refresh grant */
-	if (oidc_refresh_token_grant(r, c, session, provider, NULL, NULL, NULL) == FALSE) {
+	if (oidc_refresh_token_grant(r, cfg, session, provider, NULL, NULL, NULL) == FALSE) {
 		oidc_error(r, "access_token could not be refreshed");
 		error_code = "refresh_failed";
 		goto end;
 	}
 
 	/* pass the tokens to the application, possibly updating the expiry */
-	oidc_pass_session_tokens(r, c, session, TRUE, &needs_save);
+	oidc_pass_session_tokens(r, cfg, session, TRUE, &needs_save);
 
 	if (oidc_session_save(r, session, OIDC_SESSION_SAVE_UPDATE) == FALSE) {
 		error_code = "error saving session";

@@ -31,7 +31,7 @@
 
 START_TEST(test_handle_jwks_request_empty_keys) {
 	/* the fixture has an empty public_keys array => return "{ keys: [] }" with OK */
-	int rc = oidc_jwks_request(r, c);
+	int rc = oidc_jwks_request(r, cfg);
 	ck_assert_int_eq(rc, OK);
 }
 END_TEST
@@ -43,9 +43,9 @@ START_TEST(test_handle_jwks_request_with_public_key) {
 	    oidc_cmd_public_keys_set(oidc_test_cmd_get(OIDCPublicKeyFiles), NULL,
 				     apr_pstrdup(r->pool, apr_psprintf(r->pool, "rsa-1#%s/public.pem", dir)));
 	ck_assert_msg(err == NULL, "could not load public key: %s", err);
-	ck_assert_int_gt(oidc_cfg_public_keys_get(c)->nelts, 0);
+	ck_assert_int_gt(oidc_cfg_public_keys_get(cfg)->nelts, 0);
 
-	int rc = oidc_jwks_request(r, c);
+	int rc = oidc_jwks_request(r, cfg);
 	ck_assert_int_eq(rc, OK);
 }
 END_TEST
@@ -61,9 +61,9 @@ START_TEST(test_handle_jwks_request_never_publishes_private_key) {
 	    oidc_jose_jwk_parse_pem_private_key(
 		r->pool, "rsa-priv", apr_psprintf(r->pool, "%s/private.pem", oidc_test_srcdir()), &jwk, &err),
 	    TRUE);
-	APR_ARRAY_PUSH(c->public_keys, const oidc_jwk_t *) = jwk;
+	APR_ARRAY_PUSH(cfg->public_keys, const oidc_jwk_t *) = jwk;
 
-	ck_assert_int_eq(oidc_jwks_request(r, c), OK);
+	ck_assert_int_eq(oidc_jwks_request(r, cfg), OK);
 	ck_assert_int_eq(oidc_json_decode_object(r, oidc_util_request_state_get(r, "sent_body"), &json), TRUE);
 	const oidc_json_t *key = oidc_json_array_get(oidc_json_object_get(json, "keys"), 0);
 	ck_assert_ptr_nonnull(key);
@@ -81,7 +81,7 @@ START_TEST(test_handle_jwks_request_never_publishes_private_key) {
 			      priv[i]);
 
 	oidc_json_decref(json);
-	apr_array_pop(c->public_keys);
+	apr_array_pop(cfg->public_keys);
 	oidc_jose_jwk_destroy(jwk);
 }
 END_TEST

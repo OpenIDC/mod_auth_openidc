@@ -107,7 +107,7 @@ static const char *oidc_http_cookie_append_value_get(request_rec *r) {
 void oidc_http_cookie_set(request_rec *r, const char *cookieName, const char *cookieValue, apr_time_t expires,
 			  const char *ext) {
 
-	const oidc_cfg_t *c = ap_get_module_config(r->server->module_config, &auth_openidc_module);
+	const oidc_cfg_t *cfg = ap_get_module_config(r->server->module_config, &auth_openidc_module);
 	char *headerString = NULL;
 	char *expiresString = NULL;
 	const char *appendString = NULL;
@@ -134,14 +134,14 @@ void oidc_http_cookie_set(request_rec *r, const char *cookieName, const char *co
 		headerString =
 		    apr_psprintf(r->pool, "%s; %s=%s", headerString, OIDC_HTTP_COOKIE_FLAG_EXPIRES, expiresString);
 
-	if (oidc_cfg_cookie_domain_get(c) != NULL)
+	if (oidc_cfg_cookie_domain_get(cfg) != NULL)
 		headerString = apr_psprintf(r->pool, "%s; %s=%s", headerString, OIDC_HTTP_COOKIE_FLAG_DOMAIN,
-					    oidc_cfg_cookie_domain_get(c));
+					    oidc_cfg_cookie_domain_get(cfg));
 
-	if (oidc_util_url_cur_is_secure(r, c))
+	if (oidc_util_url_cur_is_secure(r, cfg))
 		headerString = apr_psprintf(r->pool, "%s; %s", headerString, OIDC_HTTP_COOKIE_FLAG_SECURE);
 
-	if (oidc_cfg_cookie_http_only_get(c) != FALSE)
+	if (oidc_cfg_cookie_http_only_get(cfg) != FALSE)
 		headerString = apr_psprintf(r->pool, "%s; %s", headerString, OIDC_HTTP_COOKIE_FLAG_HTTP_ONLY);
 
 	appendString = oidc_http_cookie_append_value_get(r);

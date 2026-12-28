@@ -49,7 +49,7 @@
 /*
  * handle request object by reference request
  */
-int oidc_request_uri(request_rec *r, oidc_cfg_t *c) {
+int oidc_request_uri(request_rec *r, oidc_cfg_t *cfg) {
 
 	char *request_ref = NULL;
 	oidc_util_url_parameter_get(r, OIDC_REDIRECT_URI_REQUEST_REQUEST_URI, &request_ref);

@@ -50,7 +50,7 @@ START_TEST(test_proto_dpop_create_without_private_keys) {
 
 	/* the test fixture configures an empty private_keys array, so DPoP proof creation must fail */
 	ck_assert_int_eq(
-	    oidc_proto_dpop_create(r, c, "https://idp.example.com/token", "POST", "some-access-token", NULL, &dpop),
+	    oidc_proto_dpop_create(r, cfg, "https://idp.example.com/token", "POST", "some-access-token", NULL, &dpop),
 	    FALSE);
 	ck_assert_ptr_null(dpop);
 }
@@ -67,7 +67,7 @@ START_TEST(test_proto_dpop_create_embeds_public_key_only) {
 	ck_assert_msg(kerr == NULL, "could not load private key: %s", kerr);
 
 	ck_assert_int_eq(
-	    oidc_proto_dpop_create(r, c, "https://idp.example.com/token", "POST", "some-access-token", NULL, &dpop),
+	    oidc_proto_dpop_create(r, cfg, "https://idp.example.com/token", "POST", "some-access-token", NULL, &dpop),
 	    TRUE);
 	ck_assert_ptr_nonnull(dpop);
 	/* an RSA key signs DPoP proofs with PS256 */
@@ -110,7 +110,7 @@ START_TEST(test_proto_dpop_create_ec_key_alg) {
 	ck_assert_msg(kerr == NULL, "could not load private key: %s", kerr);
 
 	ck_assert_int_eq(
-	    oidc_proto_dpop_create(r, c, "https://idp.example.com/token", "POST", "some-access-token", NULL, &dpop),
+	    oidc_proto_dpop_create(r, cfg, "https://idp.example.com/token", "POST", "some-access-token", NULL, &dpop),
 	    TRUE);
 	ck_assert_ptr_nonnull(dpop);
 	ck_assert_str_eq(oidc_test_jwt_part_str_get(r->pool, dpop, 0, "alg"), "ES512");
@@ -118,7 +118,7 @@ START_TEST(test_proto_dpop_create_ec_key_alg) {
 	oidc_jwt_t *jwt = NULL;
 	ck_assert_msg(oidc_jose_jwt_parse(r->pool, dpop, &jwt, NULL, FALSE, &err) == TRUE,
 		      "oidc_jose_jwt_parse failed: %s", oidc_jose_e2s(r->pool, err));
-	oidc_jwk_t *ec = APR_ARRAY_IDX(oidc_cfg_private_keys_get(c), 0, oidc_jwk_t *);
+	oidc_jwk_t *ec = APR_ARRAY_IDX(oidc_cfg_private_keys_get(cfg), 0, oidc_jwk_t *);
 	apr_hash_t *keys = apr_hash_make(r->pool);
 	apr_hash_set(keys, ec->kid, APR_HASH_KEY_STRING, ec);
 	ck_assert_msg(oidc_jose_jwt_verify(r->pool, jwt, keys, &err) == TRUE, "oidc_jose_jwt_verify failed: %s",
@@ -126,14 +126,14 @@ START_TEST(test_proto_dpop_create_ec_key_alg) {
 	oidc_jose_jwt_destroy(jwt);
 
 	/* the startup check derives the same algorithm */
-	ck_assert_str_eq(oidc_proto_dpop_signing_alg(c), "ES512");
+	ck_assert_str_eq(oidc_proto_dpop_signing_alg(cfg), "ES512");
 }
 END_TEST
 
 START_TEST(test_proto_dpop_use_nonce_no_error_claim) {
 	oidc_json_t *result = json_pack("{s:s}", "active", "true");
 	char *dpop = NULL;
-	ck_assert_int_eq(oidc_proto_dpop_use_nonce(r, c, result, NULL, "https://idp.example.com/token", "POST",
+	ck_assert_int_eq(oidc_proto_dpop_use_nonce(r, cfg, result, NULL, "https://idp.example.com/token", "POST",
 						   "access-token", &dpop),
 			 FALSE);
 	ck_assert_ptr_null(dpop);
@@ -144,7 +144,7 @@ END_TEST
 START_TEST(test_proto_dpop_use_nonce_wrong_error_value) {
 	oidc_json_t *result = json_pack("{s:s}", "error", "invalid_request");
 	char *dpop = NULL;
-	ck_assert_int_eq(oidc_proto_dpop_use_nonce(r, c, result, NULL, "https://idp.example.com/token", "POST",
+	ck_assert_int_eq(oidc_proto_dpop_use_nonce(r, cfg, result, NULL, "https://idp.example.com/token", "POST",
 						   "access-token", &dpop),
 			 FALSE);
 	ck_assert_ptr_null(dpop);
@@ -156,14 +156,14 @@ START_TEST(test_proto_dpop_use_nonce_missing_header) {
 	oidc_json_t *result = json_pack("{s:s}", "error", "use_dpop_nonce");
 	apr_hash_t *hdrs = apr_hash_make(r->pool); /* no DPoP-Nonce entry */
 	char *dpop = NULL;
-	ck_assert_int_eq(oidc_proto_dpop_use_nonce(r, c, result, hdrs, "https://idp.example.com/token", "POST",
+	ck_assert_int_eq(oidc_proto_dpop_use_nonce(r, cfg, result, hdrs, "https://idp.example.com/token", "POST",
 						   "access-token", &dpop),
 			 FALSE);
 	ck_assert_ptr_null(dpop);
 
 	/* with the nonce, but no key to sign a proof with: no retry */
 	apr_hash_set(hdrs, OIDC_HTTP_HDR_DPOP_NONCE, APR_HASH_KEY_STRING, "the-nonce");
-	ck_assert_int_eq(oidc_proto_dpop_use_nonce(r, c, result, hdrs, "https://idp.example.com/token", "POST",
+	ck_assert_int_eq(oidc_proto_dpop_use_nonce(r, cfg, result, hdrs, "https://idp.example.com/token", "POST",
 						   "access-token", &dpop),
 			 FALSE);
 	ck_assert_ptr_null(dpop);
@@ -182,7 +182,7 @@ START_TEST(test_proto_dpop_create_with_rsa_private_key) {
 	/* DPoP proof with access_token + nonce => exercises both optional branches
 	 * (ath claim and nonce claim) on top of the happy-path JWT sign+serialize */
 	char *dpop = NULL;
-	ck_assert_int_eq(oidc_proto_dpop_create(r, c, "https://idp.example.com/token", "POST", "the-access-token",
+	ck_assert_int_eq(oidc_proto_dpop_create(r, cfg, "https://idp.example.com/token", "POST", "the-access-token",
 						"the-dpop-nonce", &dpop),
 			 TRUE);
 	ck_assert_ptr_nonnull(dpop);
@@ -229,7 +229,7 @@ START_TEST(test_proto_dpop_create_no_access_token_no_nonce) {
 
 	/* no access_token, no nonce => skips both optional claims */
 	char *dpop = NULL;
-	ck_assert_int_eq(oidc_proto_dpop_create(r, c, "https://idp.example.com/token", "POST", NULL, NULL, &dpop),
+	ck_assert_int_eq(oidc_proto_dpop_create(r, cfg, "https://idp.example.com/token", "POST", NULL, NULL, &dpop),
 			 TRUE);
 	ck_assert_ptr_nonnull(dpop);
 	oidc_json_t *payload = _dpop_payload(r, dpop);

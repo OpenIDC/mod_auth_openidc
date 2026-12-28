@@ -75,7 +75,7 @@ START_TEST(test_proto_request_auth_with_request_object_none) {
 	    .redirect_uri = "https://www.example.com/protected/",
 	    .state = "state-ro-1",
 	};
-	int rc = oidc_request_auth(r, c, provider, &request, ps);
+	int rc = oidc_request_auth(r, cfg, provider, &request, ps);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(loc);
@@ -100,7 +100,7 @@ START_TEST(test_proto_request_auth_with_request_object_rs256) {
 	    .redirect_uri = "https://www.example.com/protected/",
 	    .state = "state-ro-2",
 	};
-	int rc = oidc_request_auth(r, c, provider, &request, ps);
+	int rc = oidc_request_auth(r, cfg, provider, &request, ps);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(loc);
@@ -110,7 +110,7 @@ END_TEST
 
 /* drive one authorization request with the given OIDCRequestObject config and hand back the
  * Location header it redirected to */
-static const char *e2e_request_object_location(request_rec *r, oidc_cfg_t *c, oidc_provider_t *provider,
+static const char *e2e_request_object_location(request_rec *r, oidc_cfg_t *cfg, oidc_provider_t *provider,
 					       const char *request_object_config, const char *state) {
 	oidc_cfg_provider_request_object_set(r->pool, provider, request_object_config);
 	oidc_proto_state_t *ps = e2e_make_proto_state(r);
@@ -118,7 +118,7 @@ static const char *e2e_request_object_location(request_rec *r, oidc_cfg_t *c, oi
 	    .redirect_uri = "https://www.example.com/protected/",
 	    .state = state,
 	};
-	int rc = oidc_request_auth(r, c, provider, &request, ps);
+	int rc = oidc_request_auth(r, cfg, provider, &request, ps);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(loc);
@@ -127,7 +127,7 @@ static const char *e2e_request_object_location(request_rec *r, oidc_cfg_t *c, oi
 
 /* drive one authorization request with the given OIDCRequestObject config, which must be refused: no request is
  * sent, rather than one without its request object and without the parameters that were moved into it */
-static void e2e_request_object_refused(request_rec *r, oidc_cfg_t *c, oidc_provider_t *provider,
+static void e2e_request_object_refused(request_rec *r, oidc_cfg_t *cfg, oidc_provider_t *provider,
 				       const char *request_object_config, const char *state) {
 	oidc_cfg_provider_request_object_set(r->pool, provider, request_object_config);
 	oidc_proto_state_t *ps = e2e_make_proto_state(r);
@@ -138,7 +138,7 @@ static void e2e_request_object_refused(request_rec *r, oidc_cfg_t *c, oidc_provi
 	    .state = state,
 	    .auth_request_params = "acr_values=urn:mfa",
 	};
-	int rc = oidc_request_auth(r, c, provider, &request, ps);
+	int rc = oidc_request_auth(r, cfg, provider, &request, ps);
 	ck_assert_msg(rc == HTTP_INTERNAL_SERVER_ERROR, "%s: the request must be refused, got %d", state, rc);
 	ck_assert_msg(apr_table_get(r->headers_out, "Location") == NULL, "%s: no request may be sent: %s", state,
 		      apr_table_get(r->headers_out, "Location"));
@@ -152,23 +152,24 @@ static void e2e_request_object_refused(request_rec *r, oidc_cfg_t *c, oidc_provi
 START_TEST(test_proto_request_auth_request_object_type) {
 	const char *loc = NULL;
 
-	loc = e2e_request_object_location(
-	    r, c, provider, "{\"request_object_type\":\"request\",\"crypto\":{\"sign_alg\":\"none\"}}", "state-rot-1");
+	loc = e2e_request_object_location(r, cfg, provider,
+					  "{\"request_object_type\":\"request\",\"crypto\":{\"sign_alg\":\"none\"}}",
+					  "state-rot-1");
 	ck_assert_msg(_oidc_strstr(loc, "request=") != NULL, "the request object must be embedded: %s", loc);
 	ck_assert_msg(_oidc_strstr(loc, "request_uri=") == NULL, "it must not also be passed by reference: %s", loc);
 
 	/* explicitly asking for the default is accepted rather than treated as unknown */
 	loc = e2e_request_object_location(
-	    r, c, provider, "{\"request_object_type\":\"request_uri\",\"crypto\":{\"sign_alg\":\"none\"}}",
+	    r, cfg, provider, "{\"request_object_type\":\"request_uri\",\"crypto\":{\"sign_alg\":\"none\"}}",
 	    "state-rot-2");
 	ck_assert_msg(_oidc_strstr(loc, "request_uri=") != NULL, "request_uri= must appear: %s", loc);
 
 	/* not a string */
-	e2e_request_object_refused(r, c, provider, "{\"request_object_type\":42,\"crypto\":{\"sign_alg\":\"none\"}}",
+	e2e_request_object_refused(r, cfg, provider, "{\"request_object_type\":42,\"crypto\":{\"sign_alg\":\"none\"}}",
 				   "state-rot-3");
 
 	/* a string, but not one of the two accepted values */
-	e2e_request_object_refused(r, c, provider,
+	e2e_request_object_refused(r, cfg, provider,
 				   "{\"request_object_type\":\"telepathy\",\"crypto\":{\"sign_alg\":\"none\"}}",
 				   "state-rot-4");
 }
@@ -184,39 +185,39 @@ START_TEST(test_proto_request_auth_request_object_signing_keys) {
 
 	/* HS256: signed with a key derived from the client secret, no private key needed */
 	oidc_cfg_provider_client_secret_set(r->pool, provider, "jar-signing-shared-secret-0123456789");
-	loc = e2e_request_object_location(r, c, provider, "{\"crypto\":{\"sign_alg\":\"HS256\"}}", "state-rosk-1");
+	loc = e2e_request_object_location(r, cfg, provider, "{\"crypto\":{\"sign_alg\":\"HS256\"}}", "state-rosk-1");
 	ck_assert_msg(_oidc_strstr(loc, "request_uri=") != NULL, "an HS256 request object must be produced: %s", loc);
 
 	/* RS256 with a key list that is present but holds no usable signing key; with the acr_values that were to
 	 * go in the request object only, which used to be sent neither in it nor in the request */
 	e2e_request_object_refused(
-	    r, c, provider, "{\"crypto\":{\"sign_alg\":\"RS256\"},\"copy_and_remove_from_request\":[\"acr_values\"]}",
+	    r, cfg, provider, "{\"crypto\":{\"sign_alg\":\"RS256\"},\"copy_and_remove_from_request\":[\"acr_values\"]}",
 	    "state-rosk-2");
 
 	/* an algorithm with no key type behind it at all */
-	e2e_request_object_refused(r, c, provider, "{\"crypto\":{\"sign_alg\":\"XY123\"}}", "state-rosk-3");
+	e2e_request_object_refused(r, cfg, provider, "{\"crypto\":{\"sign_alg\":\"XY123\"}}", "state-rosk-3");
 
 	/* with neither key list configured at all, which is a refusal of its own */
-	apr_array_header_t *fixture_keys = (apr_array_header_t *)oidc_cfg_private_keys_get(c);
-	c->private_keys = NULL;
-	e2e_request_object_refused(r, c, provider, "{\"crypto\":{\"sign_alg\":\"RS256\"}}", "state-rosk-4");
-	c->private_keys = fixture_keys;
+	apr_array_header_t *fixture_keys = (apr_array_header_t *)oidc_cfg_private_keys_get(cfg);
+	cfg->private_keys = NULL;
+	e2e_request_object_refused(r, cfg, provider, "{\"crypto\":{\"sign_alg\":\"RS256\"}}", "state-rosk-4");
+	cfg->private_keys = fixture_keys;
 
 	/* per-provider client keys are preferred over the global list */
 	const char *dir = oidc_test_srcdir();
 	ck_assert_ptr_null(oidc_cmd_private_keys_set(oidc_test_cmd_get(OIDCPrivateKeyFiles), NULL,
 						     apr_psprintf(r->pool, "rsa-client#%s/private.pem", dir)));
-	apr_array_header_t *keys = (apr_array_header_t *)oidc_cfg_private_keys_get(c);
+	apr_array_header_t *keys = (apr_array_header_t *)oidc_cfg_private_keys_get(cfg);
 	oidc_cfg_provider_client_keys_set_keys(provider, keys);
-	c->private_keys = NULL;
-	loc = e2e_request_object_location(r, c, provider, "{\"crypto\":{\"sign_alg\":\"RS256\"}}", "state-rosk-5");
+	cfg->private_keys = NULL;
+	loc = e2e_request_object_location(r, cfg, provider, "{\"crypto\":{\"sign_alg\":\"RS256\"}}", "state-rosk-5");
 	ck_assert_msg(_oidc_strstr(loc, "request_uri=") != NULL,
 		      "a per-provider client key must be usable for signing: %s", loc);
 
 	/* hand the list back to the config: cfg and the provider each destroy the list they hold, so
 	 * exactly one of them may point at it when the fixture tears down */
 	oidc_cfg_provider_client_keys_set_keys(provider, NULL);
-	c->private_keys = keys;
+	cfg->private_keys = keys;
 }
 END_TEST
 
@@ -226,7 +227,7 @@ END_TEST
  */
 START_TEST(test_proto_request_auth_request_object_url_override) {
 	const char *loc = e2e_request_object_location(
-	    r, c, provider, "{\"url\":\"https://jar.example.com/resolve\",\"crypto\":{\"sign_alg\":\"none\"}}",
+	    r, cfg, provider, "{\"url\":\"https://jar.example.com/resolve\",\"crypto\":{\"sign_alg\":\"none\"}}",
 	    "state-rourl-1");
 	ck_assert_msg(_oidc_strstr(loc, "jar.example.com%2Fresolve") != NULL,
 		      "the configured resolver URL must be used instead of the redirect URI: %s", loc);
@@ -246,7 +247,7 @@ START_TEST(test_proto_request_auth_with_request_object_encrypted_symmetric) {
 	    .redirect_uri = "https://www.example.com/protected/",
 	    .state = "state-ro-enc-1",
 	};
-	int rc = oidc_request_auth(r, c, provider, &request, ps);
+	int rc = oidc_request_auth(r, cfg, provider, &request, ps);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(loc);
@@ -265,7 +266,7 @@ START_TEST(test_proto_request_auth_with_request_object_encrypted_rsa) {
 	const char *dir = oidc_test_srcdir();
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCPrivateKeyFiles);
 	ck_assert_ptr_null(oidc_cmd_private_keys_set(cmd, NULL, apr_psprintf(r->pool, "rsa-enc#%s/private.pem", dir)));
-	oidc_jwk_t *priv = APR_ARRAY_IDX(oidc_cfg_private_keys_get(c), 0, oidc_jwk_t *);
+	oidc_jwk_t *priv = APR_ARRAY_IDX(oidc_cfg_private_keys_get(cfg), 0, oidc_jwk_t *);
 	char *s_pub = NULL;
 	ck_assert_int_eq(oidc_jose_jwk_to_public_json(r->pool, priv, &s_pub, &err), TRUE);
 	oidc_json_t *j_pub = NULL;
@@ -294,7 +295,7 @@ START_TEST(test_proto_request_auth_with_request_object_encrypted_rsa) {
 	    .redirect_uri = "https://www.example.com/protected/",
 	    .state = "state-ro-enc-2",
 	};
-	int rc = oidc_request_auth(r, c, provider, &request, ps);
+	int rc = oidc_request_auth(r, cfg, provider, &request, ps);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(loc);
@@ -336,7 +337,7 @@ static oidc_json_t *e2e_request_object_payload(request_rec *r, const char *jws) 
 START_TEST(test_proto_request_object_copies_the_named_parameters) {
 	oidc_cfg_provider_client_secret_set(r->pool, provider, "jar-signing-shared-secret-0123456789");
 
-	const char *loc = e2e_request_object_location(r, c, provider,
+	const char *loc = e2e_request_object_location(r, cfg, provider,
 						      "{\"request_object_type\":\"request\",\"copy_from_request\":["
 						      "\"scope\"],\"crypto\":{\"sign_alg\":\"HS256\"}}",
 						      "state-ro-copy");
@@ -376,7 +377,7 @@ START_TEST(test_proto_request_object_claims) {
 		    .state = apr_psprintf(r->pool, "state-ro-claims-%d", (int)i),
 		    .auth_request_params = "acr_values=urn:mfa",
 		};
-		ck_assert_int_eq(oidc_request_auth(r, c, provider, &request, e2e_make_proto_state(r)),
+		ck_assert_int_eq(oidc_request_auth(r, cfg, provider, &request, e2e_make_proto_state(r)),
 				 HTTP_MOVED_TEMPORARILY);
 		const char *loc = apr_table_get(r->headers_out, "Location");
 		ck_assert_ptr_nonnull(loc);
@@ -429,7 +430,7 @@ START_TEST(test_proto_request_object_encrypted_symmetric_decrypts) {
 
 	for (size_t i = 0; i < sizeof(algs) / sizeof(algs[0]); i++) {
 		const char *loc = e2e_request_object_location(
-		    r, c, provider,
+		    r, cfg, provider,
 		    apr_psprintf(r->pool,
 				 "{\"request_object_type\":\"request\",\"crypto\":{\"sign_alg\":\"HS256\","
 				 "\"crypt_alg\":\"%s\"}}",
@@ -470,7 +471,7 @@ START_TEST(test_proto_request_object_encrypted_to_the_encryption_key) {
 	const char *dir = oidc_test_srcdir();
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCPrivateKeyFiles);
 	ck_assert_ptr_null(oidc_cmd_private_keys_set(cmd, NULL, apr_psprintf(r->pool, "rsa-enc#%s/private.pem", dir)));
-	oidc_jwk_t *priv = APR_ARRAY_IDX(oidc_cfg_private_keys_get(c), 0, oidc_jwk_t *);
+	oidc_jwk_t *priv = APR_ARRAY_IDX(oidc_cfg_private_keys_get(cfg), 0, oidc_jwk_t *);
 	char *s_pub = NULL;
 	ck_assert_int_eq(oidc_jose_jwk_to_public_json(r->pool, priv, &s_pub, &err), TRUE);
 	oidc_json_t *j_sig = NULL;
@@ -492,7 +493,7 @@ START_TEST(test_proto_request_object_encrypted_to_the_encryption_key) {
 	ck_assert_ptr_null(oidc_cfg_provider_jwks_uri_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool)));
 
 	const char *loc =
-	    e2e_request_object_location(r, c, provider,
+	    e2e_request_object_location(r, cfg, provider,
 					"{\"request_object_type\":\"request\",\"crypto\":{\"sign_alg\":\"none\","
 					"\"crypt_alg\":\"RSA-OAEP\",\"crypt_enc\":\"A128CBC-HS256\"}}",
 					"state-ro-enc-kid");
@@ -507,14 +508,14 @@ START_TEST(test_proto_request_object_encrypted_to_the_encryption_key) {
 END_TEST
 
 /* the public JWK of the test RSA key, for encryption, as the provider's JWKS lists it */
-static const char *e2e_rsa_enc_jwk(request_rec *r, oidc_cfg_t *c) {
+static const char *e2e_rsa_enc_jwk(request_rec *r, oidc_cfg_t *cfg) {
 	oidc_jose_error_t err;
 	const char *dir = oidc_test_srcdir();
 	ck_assert_ptr_null(oidc_cmd_private_keys_set(oidc_test_cmd_get(OIDCPrivateKeyFiles), NULL,
 						     apr_psprintf(r->pool, "rsa-enc#%s/private.pem", dir)));
 	char *s_pub = NULL;
 	ck_assert_int_eq(oidc_jose_jwk_to_public_json(
-			     r->pool, APR_ARRAY_IDX(oidc_cfg_private_keys_get(c), 0, oidc_jwk_t *), &s_pub, &err),
+			     r->pool, APR_ARRAY_IDX(oidc_cfg_private_keys_get(cfg), 0, oidc_jwk_t *), &s_pub, &err),
 			 TRUE);
 	oidc_json_t *j_enc = NULL;
 	ck_assert_int_eq(oidc_json_decode_object(r, s_pub, &j_enc), TRUE);
@@ -535,13 +536,13 @@ START_TEST(test_proto_request_object_encryption_jwks) {
 
 	oidc_test_http_response_t resp = {.status_code = 200,
 					  .content_type = "application/json",
-					  .body = apr_psprintf(r->pool, "{\"keys\":[%s]}", e2e_rsa_enc_jwk(r, c))};
+					  .body = apr_psprintf(r->pool, "{\"keys\":[%s]}", e2e_rsa_enc_jwk(r, cfg))};
 	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
 	ck_assert_ptr_nonnull(srv);
 	ck_assert_ptr_null(oidc_cfg_provider_jwks_uri_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool)));
 	char *kid = NULL;
 	ck_assert_ptr_nonnull(oidc_jose_jwt_header_peek(
-	    r, e2e_request_object_by_value(r, e2e_request_object_location(r, c, provider, config, "state-ro-jwks-1")),
+	    r, e2e_request_object_by_value(r, e2e_request_object_location(r, cfg, provider, config, "state-ro-jwks-1")),
 	    NULL, NULL, &kid));
 	ck_assert_str_eq(kid, "enc-only");
 	(void)oidc_test_http_server_wait(srv);
@@ -554,7 +555,7 @@ START_TEST(test_proto_request_object_encryption_jwks) {
 	const char *url = oidc_test_http_server_url(srv, r->pool);
 	ck_assert_ptr_null(oidc_cfg_provider_jwks_uri_set(r->pool, provider, url));
 	ck_assert_int_eq(oidc_cache_set_jwks(r, url, "{\"keys\":{}}", apr_time_now() + apr_time_from_sec(60)), TRUE);
-	e2e_request_object_refused(r, c, provider, config, "state-ro-jwks-2");
+	e2e_request_object_refused(r, cfg, provider, config, "state-ro-jwks-2");
 	oidc_test_http_server_stop(srv);
 }
 END_TEST
@@ -562,7 +563,7 @@ END_TEST
 /* an unsupported crypt_alg maps to no key type: request object creation fails
  * and the authorization request is refused */
 START_TEST(test_proto_request_auth_with_request_object_encrypt_bad_alg) {
-	e2e_request_object_refused(r, c, provider, "{\"crypto\":{\"sign_alg\":\"none\",\"crypt_alg\":\"BOGUS\"}}",
+	e2e_request_object_refused(r, cfg, provider, "{\"crypto\":{\"sign_alg\":\"none\",\"crypt_alg\":\"BOGUS\"}}",
 				   "state-ro-enc-3");
 }
 END_TEST
@@ -579,7 +580,7 @@ START_TEST(test_proto_fault_request_object) {
 
 	/* no random bytes for the reference under which it is published */
 	oidc_test_fault_arm("RAND_bytes", 0, 1);
-	e2e_request_object_refused(r, c, provider, by_reference, "state-rof-1");
+	e2e_request_object_refused(r, cfg, provider, by_reference, "state-rof-1");
 	ck_assert_uint_eq(oidc_test_fault_fired("RAND_bytes"), 1);
 	oidc_test_fault_clear();
 
@@ -587,7 +588,7 @@ START_TEST(test_proto_fault_request_object) {
 	 * fail through the lock of the shm cache, which another cache backend does not take */
 	if (oidc_test_cache_is_shm() == TRUE) {
 		oidc_test_fault_arm("apr_global_mutex_lock", 0, 1);
-		e2e_request_object_refused(r, c, provider, by_reference, "state-rof-2");
+		e2e_request_object_refused(r, cfg, provider, by_reference, "state-rof-2");
 		ck_assert_uint_eq(oidc_test_fault_fired("apr_global_mutex_lock"), 1);
 		oidc_test_fault_clear();
 	}
@@ -595,26 +596,26 @@ START_TEST(test_proto_fault_request_object) {
 	/* it cannot be serialized, unsigned or signed; nor encrypted then, which used to go on with nothing to
 	 * encrypt */
 	oidc_test_fault_arm("cjose_base64url_encode", 0, -1);
-	e2e_request_object_refused(r, c, provider, by_value_unsigned, "state-rof-3");
+	e2e_request_object_refused(r, cfg, provider, by_value_unsigned, "state-rof-3");
 	ck_assert_uint_gt(oidc_test_fault_fired("cjose_base64url_encode"), 0);
 	oidc_test_fault_clear();
 	oidc_test_fault_arm("cjose_base64url_encode", 0, 1);
-	e2e_request_object_refused(r, c, provider, by_value_encrypted, "state-rof-3e");
+	e2e_request_object_refused(r, cfg, provider, by_value_encrypted, "state-rof-3e");
 	ck_assert_uint_eq(oidc_test_fault_fired("cjose_base64url_encode"), 1);
 	oidc_test_fault_clear();
 	oidc_test_fault_arm("cjose_jws_export", 0, 1);
-	e2e_request_object_refused(r, c, provider, by_value_signed, "state-rof-4");
+	e2e_request_object_refused(r, cfg, provider, by_value_signed, "state-rof-4");
 	ck_assert_uint_eq(oidc_test_fault_fired("cjose_jws_export"), 1);
 	oidc_test_fault_clear();
 
 	/* and each of them is sent when nothing fails */
-	const char *loc = e2e_request_object_location(r, c, provider, by_reference, "state-rof-5");
+	const char *loc = e2e_request_object_location(r, cfg, provider, by_reference, "state-rof-5");
 	ck_assert_msg(_oidc_strstr(loc, "request_uri=") != NULL, "request_uri= must appear: %s", loc);
-	loc = e2e_request_object_location(r, c, provider, by_value_unsigned, "state-rof-6");
+	loc = e2e_request_object_location(r, cfg, provider, by_value_unsigned, "state-rof-6");
 	ck_assert_msg(_oidc_strstr(loc, "&request=") != NULL, "request= must appear: %s", loc);
-	loc = e2e_request_object_location(r, c, provider, by_value_signed, "state-rof-7");
+	loc = e2e_request_object_location(r, cfg, provider, by_value_signed, "state-rof-7");
 	ck_assert_msg(_oidc_strstr(loc, "&request=") != NULL, "request= must appear: %s", loc);
-	loc = e2e_request_object_location(r, c, provider, by_value_encrypted, "state-rof-8");
+	loc = e2e_request_object_location(r, cfg, provider, by_value_encrypted, "state-rof-8");
 	ck_assert_msg(_oidc_strstr(loc, "&request=") != NULL, "request= must appear: %s", loc);
 }
 END_TEST
@@ -636,7 +637,7 @@ START_TEST(test_proto_request_auth_with_copy_and_remove_from_request) {
 	    .redirect_uri = "https://www.example.com/protected/",
 	    .state = "state-to-strip",
 	};
-	int rc = oidc_request_auth(r, c, provider, &request, ps);
+	int rc = oidc_request_auth(r, cfg, provider, &request, ps);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(loc);
@@ -651,8 +652,8 @@ END_TEST
  * parameter via copy_from_request, then extract the request object from the authorization URL
  * and return its decoded JSON payload */
 static oidc_json_t *e2e_request_object_copy_params_payload(request_rec *r) {
-	oidc_cfg_t *c = oidc_test_cfg_get();
-	oidc_provider_t *provider = oidc_cfg_provider_get(c);
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	oidc_provider_t *provider = oidc_cfg_provider_get(cfg);
 
 	oidc_cfg_provider_request_object_set(r->pool, provider,
 					     "{\"crypto\":{\"sign_alg\":\"none\"},\"request_object_type\":\"request\","
@@ -664,7 +665,7 @@ static oidc_json_t *e2e_request_object_copy_params_payload(request_rec *r) {
 	    .state = "98765",
 	    .auth_request_params = "client_ref=1234",
 	};
-	int rc = oidc_request_auth(r, c, provider, &request, ps);
+	int rc = oidc_request_auth(r, cfg, provider, &request, ps);
 	ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(loc);

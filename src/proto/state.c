@@ -192,17 +192,17 @@ void oidc_proto_state_set_timestamp_now(oidc_proto_state_t *proto_state) {
 				 oidc_json_integer(apr_time_sec(apr_time_now())));
 }
 
-oidc_proto_state_t *oidc_proto_state_from_cookie(request_rec *r, const oidc_cfg_t *c, const char *cookieValue) {
+oidc_proto_state_t *oidc_proto_state_from_cookie(request_rec *r, const oidc_cfg_t *cfg, const char *cookieValue) {
 	char *s_payload = NULL;
 	oidc_json_t *result = NULL;
-	oidc_util_jwt_verify(r, oidc_cfg_crypto_passphrase_get(c), cookieValue, &s_payload);
+	oidc_util_jwt_verify(r, oidc_cfg_crypto_passphrase_get(cfg), cookieValue, &s_payload);
 	oidc_json_decode_object(r, s_payload, &result);
 	return result;
 }
 
-char *oidc_proto_state_to_cookie(request_rec *r, const oidc_cfg_t *c, const oidc_proto_state_t *proto_state) {
+char *oidc_proto_state_to_cookie(request_rec *r, const oidc_cfg_t *cfg, const oidc_proto_state_t *proto_state) {
 	char *cookieValue = NULL;
-	oidc_util_jwt_create(r, oidc_cfg_crypto_passphrase_get(c),
+	oidc_util_jwt_create(r, oidc_cfg_crypto_passphrase_get(cfg),
 			     oidc_json_encode(r->pool, proto_state, OIDC_JSON_COMPACT), &cookieValue);
 	return cookieValue;
 }

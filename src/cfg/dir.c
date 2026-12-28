@@ -334,25 +334,25 @@ const char *oidc_cmd_dir_unauth_action_set(cmd_parms *cmd, void *m, const char *
 	return OIDC_CONFIG_DIR_RV(cmd, rv);
 }
 
-#define OIDC_UNAUTZ_RETURN403_STR "403"
-#define OIDC_UNAUTZ_RETURN401_STR "401"
-#define OIDC_UNAUTZ_AUTHENTICATE_STR "auth"
-#define OIDC_UNAUTZ_RETURN302_STR "302"
+#define OIDC_UNAUTHZ_RETURN403_STR "403"
+#define OIDC_UNAUTHZ_RETURN401_STR "401"
+#define OIDC_UNAUTHZ_AUTHENTICATE_STR "auth"
+#define OIDC_UNAUTHZ_RETURN302_STR "302"
 
 /*
  * define how to act on unauthorized requests
  */
-const char *oidc_cmd_dir_unautz_action_set(cmd_parms *cmd, void *m, const char *arg1, const char *arg2) {
+const char *oidc_cmd_dir_unauthz_action_set(cmd_parms *cmd, void *m, const char *arg1, const char *arg2) {
 	oidc_dir_cfg_t *dir_cfg = (oidc_dir_cfg_t *)m;
-	static const oidc_cfg_option_t options[] = {{OIDC_UNAUTZ_RETURN403, OIDC_UNAUTZ_RETURN403_STR},
-						    {OIDC_UNAUTZ_RETURN401, OIDC_UNAUTZ_RETURN401_STR},
-						    {OIDC_UNAUTZ_AUTHENTICATE, OIDC_UNAUTZ_AUTHENTICATE_STR},
-						    {OIDC_UNAUTZ_RETURN302, OIDC_UNAUTZ_RETURN302_STR}};
+	static const oidc_cfg_option_t options[] = {{OIDC_UNAUTHZ_RETURN403, OIDC_UNAUTHZ_RETURN403_STR},
+						    {OIDC_UNAUTHZ_RETURN401, OIDC_UNAUTHZ_RETURN401_STR},
+						    {OIDC_UNAUTHZ_AUTHENTICATE, OIDC_UNAUTHZ_AUTHENTICATE_STR},
+						    {OIDC_UNAUTHZ_RETURN302, OIDC_UNAUTHZ_RETURN302_STR}};
 	const char *rv =
-	    oidc_cfg_parse_option(cmd->pool, options, OIDC_CFG_OPTIONS_SIZE(options), arg1, &dir_cfg->unautz_action);
+	    oidc_cfg_parse_option(cmd->pool, options, OIDC_CFG_OPTIONS_SIZE(options), arg1, &dir_cfg->unauthz_action);
 	if ((rv == NULL) && (arg2 != NULL)) {
 		dir_cfg->unauthz_arg = apr_pstrdup(cmd->pool, arg2);
-	} else if (dir_cfg->unautz_action == OIDC_UNAUTZ_RETURN302) {
+	} else if (dir_cfg->unauthz_action == OIDC_UNAUTHZ_RETURN302) {
 		rv =
 		    apr_psprintf(cmd->temp_pool, "the (2nd) URL argument to %s must be set", cmd->directive->directive);
 		return rv;
@@ -582,8 +582,8 @@ apr_byte_t oidc_cfg_dir_unauth_expr_is_set(request_rec *r) {
 }
 
 /* default action to take on an incoming authorized request */
-#define OIDC_DEFAULT_UNAUTZ_ACTION OIDC_UNAUTZ_RETURN403
-OIDC_CFG_DIR_MEMBER_FUNC_INT_GET(unautz_action, oidc_unautz_action_t, OIDC_DEFAULT_UNAUTZ_ACTION)
+#define OIDC_DEFAULT_UNAUTHZ_ACTION OIDC_UNAUTHZ_RETURN403
+OIDC_CFG_DIR_MEMBER_FUNC_INT_GET(unauthz_action, oidc_unauthz_action_t, OIDC_DEFAULT_UNAUTHZ_ACTION)
 
 const char *oidc_cfg_dir_unauthz_arg_get(request_rec *r) {
 	const oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);

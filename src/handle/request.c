@@ -50,7 +50,7 @@
 #include "util/url.h"
 #include "util/util.h"
 
-apr_byte_t oidc_request_check_cookie_domain(request_rec *r, const oidc_cfg_t *c, const char *original_url) {
+apr_byte_t oidc_request_check_cookie_domain(request_rec *r, const oidc_cfg_t *cfg, const char *original_url) {
 	/*
 	 * printout errors if Cookie settings are not going to work
 	 */
@@ -59,7 +59,7 @@ apr_byte_t oidc_request_check_cookie_domain(request_rec *r, const oidc_cfg_t *c,
 	apr_uri_t r_uri;
 	_oidc_memset(&r_uri, 0, sizeof(apr_uri_t));
 	apr_uri_parse(r->pool, original_url, &o_uri);
-	apr_uri_parse(r->pool, oidc_util_url_redirect_uri(r, c), &r_uri);
+	apr_uri_parse(r->pool, oidc_util_url_redirect_uri(r, cfg), &r_uri);
 	if ((_oidc_strnatcasecmp(o_uri.scheme, r_uri.scheme) != 0) &&
 	    (_oidc_strnatcasecmp(r_uri.scheme, "https") == 0)) {
 		oidc_error(r,
@@ -70,7 +70,7 @@ apr_byte_t oidc_request_check_cookie_domain(request_rec *r, const oidc_cfg_t *c,
 		return FALSE;
 	}
 
-	const char *cookie_domain = oidc_cfg_cookie_domain_get(c);
+	const char *cookie_domain = oidc_cfg_cookie_domain_get(cfg);
 	if (cookie_domain == NULL) {
 		if (oidc_util_hostname_endswith(o_uri.hostname, r_uri.hostname) == FALSE) {
 			oidc_error(r,
@@ -78,7 +78,7 @@ apr_byte_t oidc_request_check_cookie_domain(request_rec *r, const oidc_cfg_t *c,
 				   " does not match the URL hostname of the URL being accessed (%s): the "
 				   "\"state\" and \"session\" cookies will not be shared between the two!",
 				   r_uri.hostname, o_uri.hostname);
-			OIDC_METRICS_COUNTER_INC(r, c, OM_AUTHN_REQUEST_ERROR_URL);
+			OIDC_METRICS_COUNTER_INC(r, cfg, OM_AUTHN_REQUEST_ERROR_URL);
 			return FALSE;
 		}
 	} else {
@@ -88,7 +88,7 @@ apr_byte_t oidc_request_check_cookie_domain(request_rec *r, const oidc_cfg_t *c,
 				   " does not match the URL hostname (%s) of the URL being accessed (%s): setting "
 				   "\"state\" and \"session\" cookies will not work!!",
 				   cookie_domain, o_uri.hostname, original_url);
-			OIDC_METRICS_COUNTER_INC(r, c, OM_AUTHN_REQUEST_ERROR_URL);
+			OIDC_METRICS_COUNTER_INC(r, cfg, OM_AUTHN_REQUEST_ERROR_URL);
 			return FALSE;
 		}
 	}
@@ -96,15 +96,15 @@ apr_byte_t oidc_request_check_cookie_domain(request_rec *r, const oidc_cfg_t *c,
 	return TRUE;
 }
 
-static const char *oidc_request_samesite_state_cookie(const request_rec *r, const struct oidc_cfg_t *c) {
+static const char *oidc_request_samesite_state_cookie(const request_rec *r, const struct oidc_cfg_t *cfg) {
 	const char *rv = NULL;
-	switch (oidc_cfg_cookie_same_site_state_get(c)) {
+	switch (oidc_cfg_cookie_same_site_state_get(cfg)) {
 	case OIDC_SAMESITE_COOKIE_STRICT:
 	case OIDC_SAMESITE_COOKIE_LAX:
 		rv = OIDC_HTTP_COOKIE_SAMESITE_LAX;
 		break;
 	case OIDC_SAMESITE_COOKIE_NONE:
-		rv = OIDC_HTTP_COOKIE_SAMESITE_NONE(c, r);
+		rv = OIDC_HTTP_COOKIE_SAMESITE_NONE(cfg, r);
 		break;
 	case OIDC_SAMESITE_COOKIE_DISABLED:
 	default:
@@ -117,9 +117,9 @@ static const char *oidc_request_samesite_state_cookie(const request_rec *r, cons
  * set the state that is maintained between an authorization request and an authorization response
  * in a cookie in the browser that is cryptographically bound to that state
  */
-static int oidc_request_authorization_set_cookie(request_rec *r, const oidc_cfg_t *c, const char *state,
+static int oidc_request_authorization_set_cookie(request_rec *r, const oidc_cfg_t *cfg, const char *state,
 						 const oidc_proto_state_t *proto_state) {
-	const char *cookie_value = oidc_proto_state_to_cookie(r, c, proto_state);
+	const char *cookie_value = oidc_proto_state_to_cookie(r, cfg, proto_state);
 	if (cookie_value == NULL)
 		return HTTP_INTERNAL_SERVER_ERROR;
 
@@ -128,8 +128,8 @@ static int oidc_request_authorization_set_cookie(request_rec *r, const oidc_cfg_
 	 * try to avoid the number of state cookies exceeding a max
 	 */
 	int number_of_cookies =
-	    oidc_state_cookies_clean_expired(r, c, NULL, oidc_cfg_delete_oldest_state_cookies_get(c));
-	int max_number_of_cookies = oidc_cfg_max_number_of_state_cookies_get(c);
+	    oidc_state_cookies_clean_expired(r, cfg, NULL, oidc_cfg_delete_oldest_state_cookies_get(cfg));
+	int max_number_of_cookies = oidc_cfg_max_number_of_state_cookies_get(cfg);
 	if ((max_number_of_cookies > 0) && (number_of_cookies >= max_number_of_cookies)) {
 		oidc_warn(r,
 			  "the number of existing, valid state cookies (%d) has exceeded the limit (%d), no additional "
@@ -139,7 +139,7 @@ static int oidc_request_authorization_set_cookie(request_rec *r, const oidc_cfg_
 	}
 
 	const char *cookie_name = oidc_state_cookie_name(r, state);
-	oidc_http_cookie_set(r, cookie_name, cookie_value, -1, oidc_request_samesite_state_cookie(r, c));
+	oidc_http_cookie_set(r, cookie_name, cookie_value, -1, oidc_request_samesite_state_cookie(r, cfg));
 
 	return OK;
 }
@@ -300,12 +300,12 @@ static apr_byte_t oidc_request_prepare_pkce(request_rec *r, const oidc_provider_
 /*
  * authenticate the user to the selected OP, if the OP is not selected yet perform discovery first
  */
-int oidc_request_authenticate_user(request_rec *r, oidc_cfg_t *c, const oidc_request_authn_t *authn) {
+int oidc_request_authenticate_user(request_rec *r, oidc_cfg_t *cfg, const oidc_request_authn_t *authn) {
 
 	oidc_provider_t *provider = authn->provider;
 	int rc;
 
-	OIDC_METRICS_TIMING_START(r, c);
+	OIDC_METRICS_TIMING_START(r, cfg);
 
 	oidc_debug(r, "enter");
 
@@ -313,7 +313,7 @@ int oidc_request_authenticate_user(request_rec *r, oidc_cfg_t *c, const oidc_req
 
 		// NB: discovery is deferred to the content handler below rather than via an explicit redirect to a
 		// discovery endpoint
-		if (oidc_cfg_metadata_dir_get(c) != NULL) {
+		if (oidc_cfg_metadata_dir_get(cfg) != NULL) {
 			/*
 			 * No authentication done but request not allowed without authentication
 			 * by setting r->user
@@ -327,8 +327,8 @@ int oidc_request_authenticate_user(request_rec *r, oidc_cfg_t *c, const oidc_req
 
 		/* we're not using multiple OP's configured in a metadata directory, pick the statically configured OP
 		 */
-		if (oidc_provider_static_config(r, c, &provider) == FALSE) {
-			OIDC_METRICS_COUNTER_INC(r, c, OM_AUTHN_RESPONSE_ERROR_PROVIDER);
+		if (oidc_provider_static_config(r, cfg, &provider) == FALSE) {
+			OIDC_METRICS_COUNTER_INC(r, cfg, OM_AUTHN_RESPONSE_ERROR_PROVIDER);
 			return HTTP_INTERNAL_SERVER_ERROR;
 		}
 	}
@@ -355,7 +355,7 @@ int oidc_request_authenticate_user(request_rec *r, oidc_cfg_t *c, const oidc_req
 		return HTTP_INTERNAL_SERVER_ERROR;
 	}
 
-	oidc_proto_state_set_original_method(proto_state, oidc_request_original_method(r, c, TRUE));
+	oidc_proto_state_set_original_method(proto_state, oidc_request_original_method(r, cfg, TRUE));
 	oidc_proto_state_set_issuer(proto_state, oidc_cfg_provider_issuer_get(provider));
 	oidc_proto_state_set_response_type(proto_state, oidc_cfg_provider_response_type_get(provider));
 	oidc_proto_state_set_nonce(proto_state, nonce);
@@ -376,25 +376,25 @@ int oidc_request_authenticate_user(request_rec *r, oidc_cfg_t *c, const oidc_req
 	}
 
 	/* get a hash value that fingerprints the browser concatenated with the random input */
-	const char *state = oidc_state_browser_fingerprint(r, c, nonce);
+	const char *state = oidc_state_browser_fingerprint(r, cfg, nonce);
 
 	/*
 	 * create state that restores the context when the authorization response comes in
 	 * and cryptographically bind it to the browser
 	 */
-	rc = oidc_request_authorization_set_cookie(r, c, state, proto_state);
+	rc = oidc_request_authorization_set_cookie(r, cfg, state, proto_state);
 	if (rc != OK) {
 		oidc_proto_state_destroy(proto_state);
 		return rc;
 	}
 
-	if (oidc_request_check_cookie_domain(r, c, authn->original_url) == FALSE) {
+	if (oidc_request_check_cookie_domain(r, cfg, authn->original_url) == FALSE) {
 		oidc_proto_state_destroy(proto_state);
 		return HTTP_INTERNAL_SERVER_ERROR;
 	}
 
 	const oidc_proto_auth_request_t request = {
-	    .redirect_uri = oidc_util_url_redirect_uri(r, c),
+	    .redirect_uri = oidc_util_url_redirect_uri(r, cfg),
 	    .state = state,
 	    .login_hint = authn->login_hint,
 	    .id_token_hint = authn->id_token_hint,
@@ -402,9 +402,9 @@ int oidc_request_authenticate_user(request_rec *r, oidc_cfg_t *c, const oidc_req
 	    .auth_request_params = authn->auth_request_params,
 	    .path_scope = authn->path_scope,
 	};
-	rc = oidc_request_auth(r, c, provider, &request, proto_state);
+	rc = oidc_request_auth(r, cfg, provider, &request, proto_state);
 
-	OIDC_METRICS_TIMING_ADD(r, c, OM_AUTHN_REQUEST);
+	OIDC_METRICS_TIMING_ADD(r, cfg, OM_AUTHN_REQUEST);
 
 	return rc;
 }

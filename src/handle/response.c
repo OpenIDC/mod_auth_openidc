@@ -53,7 +53,7 @@
 /*
  * redirect the browser to the session logout endpoint
  */
-static int oidc_response_redirect_parent_window_to_logout(request_rec *r, const oidc_cfg_t *c) {
+static int oidc_response_redirect_parent_window_to_logout(request_rec *r, const oidc_cfg_t *cfg) {
 
 	oidc_debug(r, "enter");
 
@@ -62,7 +62,7 @@ static int oidc_response_redirect_parent_window_to_logout(request_rec *r, const 
 			 "    <script type=\"text/javascript\">\n"
 			 "      window.top.location.href = '%s?session=logout';\n"
 			 "    </script>\n",
-			 oidc_util_html_javascript_escape(r->pool, oidc_util_url_redirect_uri(r, c)));
+			 oidc_util_html_javascript_escape(r->pool, oidc_util_url_redirect_uri(r, cfg)));
 
 	return oidc_util_html_content_prep(r, OIDC_REQUEST_STATE_KEY_HTML, "Redirecting...", java_script, NULL, NULL);
 }
@@ -70,13 +70,14 @@ static int oidc_response_redirect_parent_window_to_logout(request_rec *r, const 
 /*
  * handle an error returned by the OP
  */
-static int oidc_response_authorization_error(request_rec *r, const oidc_cfg_t *c, const oidc_proto_state_t *proto_state,
-					     const char *error, const char *error_description) {
+static int oidc_response_authorization_error(request_rec *r, const oidc_cfg_t *cfg,
+					     const oidc_proto_state_t *proto_state, const char *error,
+					     const char *error_description) {
 	const char *prompt = oidc_proto_state_get_prompt(proto_state);
 	if (prompt != NULL)
 		prompt = apr_pstrdup(r->pool, prompt);
 	if ((prompt != NULL) && (_oidc_strcmp(prompt, OIDC_PROTO_PROMPT_NONE) == 0)) {
-		return oidc_response_redirect_parent_window_to_logout(r, c);
+		return oidc_response_redirect_parent_window_to_logout(r, cfg);
 	}
 	return oidc_util_html_send_error(r, apr_psprintf(r->pool, "OpenID Connect Provider error: %s", error),
 					 error_description, HTTP_BAD_REQUEST);
@@ -275,13 +276,13 @@ static void oidc_response_set_logout_indexes(request_rec *r, oidc_session_t *ses
 		session->sub = oidc_response_make_sid_iss_unique(r, sub, issuer);
 }
 
-apr_byte_t oidc_response_save_in_session(request_rec *r, const oidc_cfg_t *c, oidc_session_t *session,
+apr_byte_t oidc_response_save_in_session(request_rec *r, const oidc_cfg_t *cfg, oidc_session_t *session,
 					 const oidc_provider_t *provider, const oidc_auth_response_t *response) {
 	session->remote_user = apr_pstrdup(r->pool, response->remote_user);
-	session->expiry = apr_time_now() + apr_time_from_sec(oidc_cfg_session_inactivity_timeout_get(c));
+	session->expiry = apr_time_now() + apr_time_from_sec(oidc_cfg_session_inactivity_timeout_get(cfg));
 
 	oidc_session_set_idtoken_claims(r, session, response->id_token_jwt->payload.value.json);
-	if (oidc_cfg_store_id_token_get(c))
+	if (oidc_cfg_store_id_token_get(cfg))
 		oidc_session_set_idtoken(r, session, response->id_token);
 	oidc_session_set_issuer(r, session, oidc_cfg_provider_issuer_get(provider));
 
@@ -292,7 +293,7 @@ apr_byte_t oidc_response_save_in_session(request_rec *r, const oidc_cfg_t *c, oi
 
 	oidc_session_set_userinfo_refresh_interval(r, session,
 						   oidc_cfg_provider_userinfo_refresh_interval_get(provider));
-	oidc_userinfo_store_claims(r, c, session, provider, response->userinfo_claims, response->userinfo_jwt);
+	oidc_userinfo_store_claims(r, cfg, session, provider, response->userinfo_claims, response->userinfo_jwt);
 	oidc_response_set_tokens(r, session, response);
 
 	/* The absolute lifetime is independent of the inactivity timeout. Zero follows the ID token expiry. */
@@ -305,9 +306,9 @@ apr_byte_t oidc_response_save_in_session(request_rec *r, const oidc_cfg_t *c, oi
 		   max_duration, session_expires);
 	oidc_session_log_expires(r, "session max lifetime", session_expires);
 
-	const char *domain = oidc_cfg_cookie_domain_get(c);
+	const char *domain = oidc_cfg_cookie_domain_get(cfg);
 	if (domain == NULL)
-		domain = oidc_util_url_cur_host(r, oidc_cfg_x_forwarded_headers_get(c));
+		domain = oidc_util_url_cur_host(r, oidc_cfg_x_forwarded_headers_get(cfg));
 	oidc_session_set_cookie_domain(r, session, domain);
 	oidc_response_set_logout_indexes(r, session, provider, response->id_token_jwt);
 	oidc_session_set_session_new(r, session, 1);
@@ -317,7 +318,7 @@ apr_byte_t oidc_response_save_in_session(request_rec *r, const oidc_cfg_t *c, oi
 /*
  * restore the state that was maintained between authorization request and response in an encrypted cookie
  */
-static apr_byte_t oidc_response_proto_state_restore(request_rec *r, const oidc_cfg_t *c, const char *state,
+static apr_byte_t oidc_response_proto_state_restore(request_rec *r, const oidc_cfg_t *cfg, const char *state,
 						    oidc_proto_state_t **proto_state) {
 
 	oidc_debug(r, "enter");
@@ -325,7 +326,7 @@ static apr_byte_t oidc_response_proto_state_restore(request_rec *r, const oidc_c
 	const char *cookie_name = oidc_state_cookie_name(r, state);
 
 	/* clean expired state cookies to avoid pollution */
-	oidc_state_cookies_clean_expired(r, c, cookie_name, FALSE);
+	oidc_state_cookies_clean_expired(r, cfg, cookie_name, FALSE);
 
 	const char *cookie_value = oidc_http_cookie_get(r, cookie_name);
 	if (cookie_value == NULL) {
@@ -334,16 +335,16 @@ static apr_byte_t oidc_response_proto_state_restore(request_rec *r, const oidc_c
 	}
 
 	/* clear state cookie because we don't need it anymore */
-	oidc_http_cookie_set(r, cookie_name, "", 0, OIDC_HTTP_COOKIE_SAMESITE_NONE(c, r));
+	oidc_http_cookie_set(r, cookie_name, "", 0, OIDC_HTTP_COOKIE_SAMESITE_NONE(cfg, r));
 
-	*proto_state = oidc_proto_state_from_cookie(r, c, cookie_value);
+	*proto_state = oidc_proto_state_from_cookie(r, cfg, cookie_value);
 	if (*proto_state == NULL)
 		return FALSE;
 
 	const char *nonce = oidc_proto_state_get_nonce(*proto_state);
 
 	/* calculate the hash of the browser fingerprint concatenated with the nonce */
-	char *calc = oidc_state_browser_fingerprint(r, c, nonce);
+	char *calc = oidc_state_browser_fingerprint(r, cfg, nonce);
 	/* compare the calculated hash with the value provided in the authorization response */
 	if (oidc_util_strcmp_const_time(calc, state) == FALSE) {
 		oidc_error(
@@ -356,9 +357,9 @@ static apr_byte_t oidc_response_proto_state_restore(request_rec *r, const oidc_c
 	apr_time_t ts = oidc_proto_state_get_timestamp(*proto_state);
 
 	/* check that the timestamp is not beyond the valid interval */
-	if (apr_time_now() > ts + apr_time_from_sec(oidc_cfg_state_timeout_get(c))) {
+	if (apr_time_now() > ts + apr_time_from_sec(oidc_cfg_state_timeout_get(cfg))) {
 		oidc_error(r, "state has expired");
-		if ((oidc_cfg_default_sso_url_get(c) == NULL) ||
+		if ((oidc_cfg_default_sso_url_get(cfg) == NULL) ||
 		    (apr_table_get(r->subprocess_env, "OIDC_NO_DEFAULT_URL_ON_STATE_TIMEOUT") != NULL)) {
 			oidc_util_html_send_error(
 			    r, "Invalid Authentication Response",
@@ -384,7 +385,7 @@ static apr_byte_t oidc_response_proto_state_restore(request_rec *r, const oidc_c
  * check that it matches the state stored in the browser and return the variables associated
  * with the state, such as original_url and OP oidc_provider_t pointer.
  */
-static apr_byte_t oidc_response_match_state(request_rec *r, oidc_cfg_t *c, const char *state,
+static apr_byte_t oidc_response_match_state(request_rec *r, oidc_cfg_t *cfg, const char *state,
 					    struct oidc_provider_t **provider, oidc_proto_state_t **proto_state) {
 
 	oidc_debug(r, "enter (state=%s)", state);
@@ -395,24 +396,24 @@ static apr_byte_t oidc_response_match_state(request_rec *r, oidc_cfg_t *c, const
 	}
 
 	/* check the state parameter against what we stored in a cookie */
-	if (oidc_response_proto_state_restore(r, c, state, proto_state) == FALSE) {
+	if (oidc_response_proto_state_restore(r, cfg, state, proto_state) == FALSE) {
 		oidc_error(r, "unable to restore state");
 		return FALSE;
 	}
 
-	*provider = oidc_provider_for_issuer(r, c, oidc_proto_state_get_issuer(*proto_state), FALSE);
+	*provider = oidc_provider_for_issuer(r, cfg, oidc_proto_state_get_issuer(*proto_state), FALSE);
 
 	return (*provider != NULL);
 }
 
-typedef apr_byte_t (*oidc_response_flow_fn_t)(request_rec *r, const oidc_cfg_t *c,
+typedef apr_byte_t (*oidc_response_flow_fn_t)(request_rec *r, const oidc_cfg_t *cfg,
 					      const oidc_proto_state_t *proto_state, const oidc_provider_t *provider,
 					      apr_table_t *params, const char *response_mode, oidc_jwt_t **jwt);
 
 /*
  * handle the different flows (hybrid, implicit, Authorization Code)
  */
-static apr_byte_t oidc_response_flows(request_rec *r, const oidc_cfg_t *c, const oidc_proto_state_t *proto_state,
+static apr_byte_t oidc_response_flows(request_rec *r, const oidc_cfg_t *cfg, const oidc_proto_state_t *proto_state,
 				      const oidc_provider_t *provider, apr_table_t *params, const char *response_mode,
 				      oidc_jwt_t **jwt) {
 
@@ -437,7 +438,7 @@ static apr_byte_t oidc_response_flows(request_rec *r, const oidc_cfg_t *c, const
 		if (oidc_util_spaced_string_equals(r->pool, requested_response_type, flows[i].response_type) == FALSE)
 			continue;
 		matched = TRUE;
-		rc = flows[i].handle(r, c, proto_state, provider, params, response_mode, jwt);
+		rc = flows[i].handle(r, cfg, proto_state, provider, params, response_mode, jwt);
 		break;
 	}
 
@@ -455,11 +456,11 @@ static apr_byte_t oidc_response_flows(request_rec *r, const oidc_cfg_t *c, const
 /*
  * set the unique user identifier that will be propagated in the Apache r->user and REMOTE_USER variables
  */
-static apr_byte_t oidc_response_set_request_user(request_rec *r, const oidc_cfg_t *c, const oidc_provider_t *provider,
+static apr_byte_t oidc_response_set_request_user(request_rec *r, const oidc_cfg_t *cfg, const oidc_provider_t *provider,
 						 const oidc_jwt_t *jwt, const oidc_json_t *userinfo_claims) {
 
 	const char *issuer = oidc_cfg_provider_issuer_get(provider);
-	char *claim_name = apr_pstrdup(r->pool, oidc_cfg_remote_user_claim_name_get(c));
+	char *claim_name = apr_pstrdup(r->pool, oidc_cfg_remote_user_claim_name_get(cfg));
 	int n = (int)_oidc_strlen(claim_name);
 	apr_byte_t post_fix_with_issuer = (n > 0) && (claim_name[n - 1] == '@');
 	if (post_fix_with_issuer == TRUE) {
@@ -470,8 +471,8 @@ static apr_byte_t oidc_response_set_request_user(request_rec *r, const oidc_cfg_
 	}
 
 	/* extract the username claim (default: "sub") from the id_token payload or user claims */
-	const oidc_remote_user_claim_t *remote_user_claim = oidc_cfg_remote_user_claim_get(c);
-	const char *remote_user_claim_name = oidc_cfg_remote_user_claim_name_get(c);
+	const oidc_remote_user_claim_t *remote_user_claim = oidc_cfg_remote_user_claim_get(cfg);
+	const char *remote_user_claim_name = oidc_cfg_remote_user_claim_name_get(cfg);
 	apr_byte_t rc = FALSE;
 	char *remote_user = NULL;
 	if (userinfo_claims == NULL) {
@@ -512,14 +513,14 @@ static char *_oidc_response_post_restore_template_contents = NULL;
 /*
  * handle the case where the state parameter from the authorization response could not be matched
  */
-static int oidc_response_handle_state_mismatch(request_rec *r, const oidc_cfg_t *c) {
-	const char *default_sso_url = oidc_cfg_default_sso_url_get(c);
+static int oidc_response_handle_state_mismatch(request_rec *r, const oidc_cfg_t *cfg) {
+	const char *default_sso_url = oidc_cfg_default_sso_url_get(cfg);
 	if (default_sso_url != NULL) {
 		oidc_warn(r,
 			  "invalid authorization response state; a default SSO URL is set, sending the user there: %s",
 			  default_sso_url);
-		oidc_http_hdr_out_location_set(r, oidc_util_url_abs(r, c, default_sso_url));
-		OIDC_METRICS_COUNTER_INC(r, c, OM_AUTHN_RESPONSE_ERROR_STATE_MISMATCH);
+		oidc_http_hdr_out_location_set(r, oidc_util_url_abs(r, cfg, default_sso_url));
+		OIDC_METRICS_COUNTER_INC(r, cfg, OM_AUTHN_RESPONSE_ERROR_STATE_MISMATCH);
 		return HTTP_MOVED_TEMPORARILY;
 	}
 
@@ -527,11 +528,11 @@ static int oidc_response_handle_state_mismatch(request_rec *r, const oidc_cfg_t 
 
 	// if error text was already produced (e.g. state timeout) then just return with a 400
 	if (apr_table_get(r->subprocess_env, OIDC_ERROR_ENVVAR) != NULL) {
-		OIDC_METRICS_COUNTER_INC(r, c, OM_AUTHN_RESPONSE_ERROR_STATE_EXPIRED);
+		OIDC_METRICS_COUNTER_INC(r, cfg, OM_AUTHN_RESPONSE_ERROR_STATE_EXPIRED);
 		return HTTP_BAD_REQUEST;
 	}
 
-	OIDC_METRICS_COUNTER_INC(r, c, OM_AUTHN_RESPONSE_ERROR_STATE_MISMATCH);
+	OIDC_METRICS_COUNTER_INC(r, cfg, OM_AUTHN_RESPONSE_ERROR_STATE_MISMATCH);
 
 	return oidc_util_html_send_error(r, "Invalid Authorization Response",
 					 "Could not match the authorization response to an earlier request via "
@@ -542,13 +543,13 @@ static int oidc_response_handle_state_mismatch(request_rec *r, const oidc_cfg_t 
 /*
  * finalize a successful authorization response: restore preserved form-post data or redirect to the original URL
  */
-static int oidc_response_finish_success(request_rec *r, const oidc_cfg_t *c, const char *original_url,
+static int oidc_response_finish_success(request_rec *r, const oidc_cfg_t *cfg, const char *original_url,
 					const char *original_method) {
 	oidc_debug(r, "session created and stored, returning to original URL: %s, original method: %s", original_url,
 		   original_method);
 
 	if (_oidc_strcmp(original_method, OIDC_METHOD_FORM_POST) == 0) {
-		const char *restore_tmpl = oidc_cfg_post_restore_template_get(c);
+		const char *restore_tmpl = oidc_cfg_post_restore_template_get(cfg);
 		if (restore_tmpl != NULL)
 			return oidc_util_html_send_in_template(
 			    r, restore_tmpl, &_oidc_response_post_restore_template_contents, original_url,
@@ -561,7 +562,7 @@ static int oidc_response_finish_success(request_rec *r, const oidc_cfg_t *c, con
 	return HTTP_MOVED_TEMPORARILY;
 }
 
-static int oidc_response_start_session(request_rec *r, const oidc_cfg_t *c, oidc_session_t *session,
+static int oidc_response_start_session(request_rec *r, const oidc_cfg_t *cfg, oidc_session_t *session,
 				       const oidc_provider_t *provider, const oidc_proto_state_t *proto_state,
 				       oidc_auth_response_t *response) {
 	/* restore the original protected URL that the user was trying to access */
@@ -573,12 +574,12 @@ static int oidc_response_start_session(request_rec *r, const oidc_cfg_t *c, oidc
 		original_method = apr_pstrdup(r->pool, original_method);
 	const char *prompt = oidc_proto_state_get_prompt(proto_state);
 
-	if (oidc_response_set_request_user(r, c, provider, response->id_token_jwt, response->userinfo_claims) ==
+	if (oidc_response_set_request_user(r, cfg, provider, response->id_token_jwt, response->userinfo_claims) ==
 	    FALSE) {
 		oidc_error(r, "remote user could not be set");
-		OIDC_METRICS_COUNTER_INC(r, c, OM_AUTHN_RESPONSE_ERROR_REMOTE_USER);
+		OIDC_METRICS_COUNTER_INC(r, cfg, OM_AUTHN_RESPONSE_ERROR_REMOTE_USER);
 		return oidc_response_authorization_error(
-		    r, c, proto_state, "Remote user could not be set: contact the website administrator", NULL);
+		    r, cfg, proto_state, "Remote user could not be set: contact the website administrator", NULL);
 	}
 
 	oidc_debug(r, "set remote_user to \"%s\" in new session \"%s\"", r->user,
@@ -588,11 +589,11 @@ static int oidc_response_start_session(request_rec *r, const oidc_cfg_t *c, oidc
 	if ((prompt != NULL) && (_oidc_strcmp(prompt, OIDC_PROTO_PROMPT_NONE) == 0) && (session->remote_user != NULL) &&
 	    (_oidc_strcmp(session->remote_user, r->user) != 0)) {
 		oidc_warn(r, "user set from new id_token is different from current one");
-		return oidc_response_authorization_error(r, c, proto_state, "User changed!", NULL);
+		return oidc_response_authorization_error(r, cfg, proto_state, "User changed!", NULL);
 	}
 
 	/* Reset after checks that need the old session and before storing the new authentication. */
-	oidc_session_reset(r, c, session);
+	oidc_session_reset(r, cfg, session);
 
 	/* Persist per-path settings only when session management may reuse them for silent reauthentication. */
 	if (oidc_cfg_provider_check_session_iframe_get(provider) != NULL) {
@@ -603,17 +604,17 @@ static int oidc_response_start_session(request_rec *r, const oidc_cfg_t *c, oidc
 
 	response->remote_user = r->user;
 	response->original_url = original_url;
-	if (oidc_response_save_in_session(r, c, session, provider, response) == FALSE)
+	if (oidc_response_save_in_session(r, cfg, session, provider, response) == FALSE)
 		return HTTP_INTERNAL_SERVER_ERROR;
 
 	if (r->user == NULL) {
-		OIDC_METRICS_COUNTER_INC(r, c, OM_AUTHN_RESPONSE_ERROR_REMOTE_USER);
+		OIDC_METRICS_COUNTER_INC(r, cfg, OM_AUTHN_RESPONSE_ERROR_REMOTE_USER);
 		return HTTP_UNAUTHORIZED;
 	}
-	return oidc_response_finish_success(r, c, original_url, original_method);
+	return oidc_response_finish_success(r, cfg, original_url, original_method);
 }
 
-static int oidc_response_process(request_rec *r, oidc_cfg_t *c, oidc_session_t *session, apr_table_t *params,
+static int oidc_response_process(request_rec *r, oidc_cfg_t *cfg, oidc_session_t *session, apr_table_t *params,
 				 const char *response_mode) {
 	int rc = -1;
 	oidc_provider_t *provider = NULL;
@@ -628,31 +629,31 @@ static int oidc_response_process(request_rec *r, oidc_cfg_t *c, oidc_session_t *
 		goto end;
 	}
 
-	if (oidc_response_match_state(r, c, apr_table_get(params, OIDC_PROTO_STATE), &provider, &proto_state) ==
+	if (oidc_response_match_state(r, cfg, apr_table_get(params, OIDC_PROTO_STATE), &provider, &proto_state) ==
 	    FALSE) {
-		rc = oidc_response_handle_state_mismatch(r, c);
+		rc = oidc_response_handle_state_mismatch(r, cfg);
 		goto end;
 	}
 
 	if (apr_table_get(params, OIDC_PROTO_ERROR) != NULL) {
-		OIDC_METRICS_COUNTER_INC(r, c, OM_AUTHN_RESPONSE_ERROR_PROVIDER);
-		rc = oidc_response_authorization_error(r, c, proto_state, apr_table_get(params, OIDC_PROTO_ERROR),
+		OIDC_METRICS_COUNTER_INC(r, cfg, OM_AUTHN_RESPONSE_ERROR_PROVIDER);
+		rc = oidc_response_authorization_error(r, cfg, proto_state, apr_table_get(params, OIDC_PROTO_ERROR),
 						       apr_table_get(params, OIDC_PROTO_ERROR_DESCRIPTION));
 		goto end;
 	}
 
-	if (oidc_response_flows(r, c, proto_state, provider, params, response_mode, &id_token) == FALSE) {
+	if (oidc_response_flows(r, cfg, proto_state, provider, params, response_mode, &id_token) == FALSE) {
 		/* labeled with the specific validation failure ("signature", "nonce", "exp", ...) when
 		 * the failing check recorded one */
-		OIDC_METRICS_COUNTER_INC_VALUE(r, c, OM_AUTHN_RESPONSE_ERROR_PROTOCOL,
+		OIDC_METRICS_COUNTER_INC_VALUE(r, cfg, OM_AUTHN_RESPONSE_ERROR_PROTOCOL,
 					       oidc_metrics_error_reason_consume(r));
-		rc = oidc_response_authorization_error(r, c, proto_state, "Error in handling response type.", NULL);
+		rc = oidc_response_authorization_error(r, cfg, proto_state, "Error in handling response type.", NULL);
 		goto end;
 	}
 
 	if (id_token == NULL) {
 		oidc_error(r, "no id_token was provided");
-		rc = oidc_response_authorization_error(r, c, proto_state, "No id_token was provided.", NULL);
+		rc = oidc_response_authorization_error(r, cfg, proto_state, "No id_token was provided.", NULL);
 		goto end;
 	}
 
@@ -669,11 +670,11 @@ static int oidc_response_process(request_rec *r, oidc_cfg_t *c, oidc_session_t *
 	};
 
 	char *userinfo_jwt = NULL;
-	(void)oidc_userinfo_retrieve_claims(r, c, provider, response.access_token, response.access_token_type, NULL,
+	(void)oidc_userinfo_retrieve_claims(r, cfg, provider, response.access_token, response.access_token_type, NULL,
 					    id_token->payload.sub, &userinfo_claims, &userinfo_jwt);
 	response.userinfo_claims = userinfo_claims;
 	response.userinfo_jwt = userinfo_jwt;
-	rc = oidc_response_start_session(r, c, session, provider, proto_state, &response);
+	rc = oidc_response_start_session(r, cfg, session, provider, proto_state, &response);
 
 end:
 
@@ -694,7 +695,7 @@ static const char *const OIDC_RESPONSE_NO_REPEAT[] = {OIDC_PROTO_STATE, OIDC_PRO
 /*
  * handle an OpenID Connect Authorization Response using the POST (+fragment->POST) response_mode
  */
-int oidc_response_authorization_post(request_rec *r, oidc_cfg_t *c, oidc_session_t *session) {
+int oidc_response_authorization_post(request_rec *r, oidc_cfg_t *cfg, oidc_session_t *session) {
 
 	oidc_debug(r, "enter");
 
@@ -723,14 +724,14 @@ int oidc_response_authorization_post(request_rec *r, oidc_cfg_t *c, oidc_session
 	response_mode = apr_table_get(params, OIDC_PROTO_RESPONSE_MODE);
 
 	/* do the actual implicit work */
-	return oidc_response_process(r, c, session, params,
+	return oidc_response_process(r, cfg, session, params,
 				     response_mode ? response_mode : OIDC_PROTO_RESPONSE_MODE_FORM_POST);
 }
 
 /*
  * handle an OpenID Connect Authorization Response using the redirect response_mode
  */
-int oidc_response_authorization_redirect(request_rec *r, oidc_cfg_t *c, oidc_session_t *session) {
+int oidc_response_authorization_redirect(request_rec *r, oidc_cfg_t *cfg, oidc_session_t *session) {
 
 	oidc_debug(r, "enter");
 
@@ -740,5 +741,5 @@ int oidc_response_authorization_redirect(request_rec *r, oidc_cfg_t *c, oidc_ses
 		return HTTP_BAD_REQUEST;
 
 	/* do the actual work */
-	return oidc_response_process(r, c, session, params, OIDC_PROTO_RESPONSE_MODE_QUERY);
+	return oidc_response_process(r, cfg, session, params, OIDC_PROTO_RESPONSE_MODE_QUERY);
 }

@@ -46,8 +46,8 @@
 /*
  * handle request for JWKs
  */
-int oidc_jwks_request(request_rec *r, const oidc_cfg_t *c) {
-	const apr_array_header_t *keys = oidc_cfg_public_keys_get(c);
+int oidc_jwks_request(request_rec *r, const oidc_cfg_t *cfg) {
+	const apr_array_header_t *keys = oidc_cfg_public_keys_get(cfg);
 	apr_array_header_t *elems = apr_array_make(r->pool, keys ? keys->nelts : 0, sizeof(const char *));
 	const oidc_jwk_t *jwk = NULL;
 	oidc_jose_error_t err;

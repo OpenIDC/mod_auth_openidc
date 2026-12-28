@@ -273,21 +273,21 @@ OIDC_CFG_MEMBER_FUNCS_CACHE_INT(redis_timeout, OIDC_REDIS_TIMEOUT_MIN, OIDC_REDI
 /*
  * generic
  */
-#define OIDC_CACHE_M_CREATE_PTR(type, name) c->cache.name = NULL;
-#define OIDC_CACHE_M_CREATE_INT(type, name) c->cache.name = OIDC_CONFIG_POS_INT_UNSET;
-#define OIDC_CACHE_M_CREATE_TIMEOUT(name) c->cache.name = OIDC_CONFIG_POS_TIMEOUT_UNSET;
-#define OIDC_CACHE_M_MERGE_PTR(type, name) c->cache.name = _oidc_cfg_merge_ptr(add->cache.name, base->cache.name);
-#define OIDC_CACHE_M_MERGE_INT(type, name) c->cache.name = _oidc_cfg_merge_pos_int(add->cache.name, base->cache.name);
-#define OIDC_CACHE_M_MERGE_TIMEOUT(name) c->cache.name = _oidc_cfg_merge_timeout(add->cache.name, base->cache.name);
+#define OIDC_CACHE_M_CREATE_PTR(type, name) cfg->cache.name = NULL;
+#define OIDC_CACHE_M_CREATE_INT(type, name) cfg->cache.name = OIDC_CONFIG_POS_INT_UNSET;
+#define OIDC_CACHE_M_CREATE_TIMEOUT(name) cfg->cache.name = OIDC_CONFIG_POS_TIMEOUT_UNSET;
+#define OIDC_CACHE_M_MERGE_PTR(type, name) cfg->cache.name = _oidc_cfg_merge_ptr(add->cache.name, base->cache.name);
+#define OIDC_CACHE_M_MERGE_INT(type, name) cfg->cache.name = _oidc_cfg_merge_pos_int(add->cache.name, base->cache.name);
+#define OIDC_CACHE_M_MERGE_TIMEOUT(name) cfg->cache.name = _oidc_cfg_merge_timeout(add->cache.name, base->cache.name);
 
-void oidc_cfg_cache_create_server_config(oidc_cfg_t *c) {
-	c->cache.impl = NULL;
-	c->cache.cfg = NULL;
+void oidc_cfg_cache_create_server_config(oidc_cfg_t *cfg) {
+	cfg->cache.impl = NULL;
+	cfg->cache.cfg = NULL;
 	OIDC_CACHE_CFG_SIMPLE_MEMBERS(OIDC_CACHE_M_CREATE_PTR, OIDC_CACHE_M_CREATE_INT, OIDC_CACHE_M_CREATE_TIMEOUT)
 }
 
-void oidc_cfg_cache_merge_server_config(oidc_cfg_t *c, const oidc_cfg_t *base, const oidc_cfg_t *add) {
-	c->cache.impl = _oidc_cfg_merge_ptr(add->cache.impl, base->cache.impl);
-	c->cache.cfg = NULL;
+void oidc_cfg_cache_merge_server_config(oidc_cfg_t *cfg, const oidc_cfg_t *base, const oidc_cfg_t *add) {
+	cfg->cache.impl = _oidc_cfg_merge_ptr(add->cache.impl, base->cache.impl);
+	cfg->cache.cfg = NULL;
 	OIDC_CACHE_CFG_SIMPLE_MEMBERS(OIDC_CACHE_M_MERGE_PTR, OIDC_CACHE_M_MERGE_INT, OIDC_CACHE_M_MERGE_TIMEOUT)
 }

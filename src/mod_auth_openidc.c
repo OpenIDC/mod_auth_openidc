@@ -77,7 +77,7 @@
 /*
  * find out which action we need to take when encountering an unauthenticated request
  */
-static int oidc_handle_unauthenticated_user(request_rec *r, oidc_cfg_t *c) {
+static int oidc_handle_unauthenticated_user(request_rec *r, oidc_cfg_t *cfg) {
 
 	/* see if we've configured OIDCUnAuthAction for this path */
 	switch (oidc_cfg_dir_unauth_action_get(r)) {
@@ -114,11 +114,11 @@ static int oidc_handle_unauthenticated_user(request_rec *r, oidc_cfg_t *c) {
 	 * and we need to authenticate the user
 	 */
 	const oidc_request_authn_t authn = {
-	    .original_url = oidc_util_url_cur(r, oidc_cfg_x_forwarded_headers_get(c)),
+	    .original_url = oidc_util_url_cur(r, oidc_cfg_x_forwarded_headers_get(cfg)),
 	    .auth_request_params = oidc_cfg_dir_path_auth_request_params_get(r),
 	    .path_scope = oidc_cfg_dir_path_scope_get(r),
 	};
-	return oidc_request_authenticate_user(r, c, &authn);
+	return oidc_request_authenticate_user(r, cfg, &authn);
 }
 
 /*
@@ -300,7 +300,7 @@ static int oidc_handle_existing_session(request_rec *r, oidc_cfg_t *cfg, oidc_se
  * return the Javascript code used to handle an Implicit grant type
  * i.e. that posts the data returned by the OP in the URL fragment to the OIDCRedirectURI
  */
-static int oidc_javascript_implicit(request_rec *r, oidc_cfg_t *c) {
+static int oidc_javascript_implicit(request_rec *r, oidc_cfg_t *cfg) {
 
 	static const char implicit_js[] =
 	    "    <script type=\"text/javascript\">\n"
@@ -340,7 +340,7 @@ static int oidc_javascript_implicit(request_rec *r, oidc_cfg_t *c) {
  * "No authentication done but request not allowed without authentication"
  * by setting r->user
  */
-static int oidc_redirect_uri_handle_in_content_handler(request_rec *r, oidc_cfg_t *c) {
+static int oidc_redirect_uri_handle_in_content_handler(request_rec *r, oidc_cfg_t *cfg) {
 	/* no authentication happened, so any OIDC_* headers on this request are the
 	 * client's own and must not be passed on */
 	oidc_pass_scrub_headers(r);
@@ -351,8 +351,8 @@ static int oidc_redirect_uri_handle_in_content_handler(request_rec *r, oidc_cfg_
 /*
  * handle a request to revoke a user session
  */
-static int oidc_redirect_uri_handle_revoke_session(request_rec *r, oidc_cfg_t *c) {
-	return oidc_revoke_session(r, c);
+static int oidc_redirect_uri_handle_revoke_session(request_rec *r, oidc_cfg_t *cfg) {
+	return oidc_revoke_session(r, cfg);
 }
 
 /*
@@ -370,7 +370,7 @@ static apr_status_t oidc_session_retained_cleanup(void *data) {
 /*
  * handle a request to the info hook
  */
-static int oidc_redirect_uri_handle_info(request_rec *r, oidc_cfg_t *c, oidc_session_t *session) {
+static int oidc_redirect_uri_handle_info(request_rec *r, oidc_cfg_t *cfg, oidc_session_t *session) {
 	apr_byte_t needs_save = FALSE;
 	char *s_extend_session = NULL;
 	int rc = OK;
@@ -379,7 +379,7 @@ static int oidc_redirect_uri_handle_info(request_rec *r, oidc_cfg_t *c, oidc_ses
 
 	// need to establish user/claims for authorization purposes
 	rc = oidc_handle_existing_session(
-	    r, c, session, (s_extend_session == NULL) || (_oidc_strcmp(s_extend_session, "false") != 0), &needs_save);
+	    r, cfg, session, (s_extend_session == NULL) || (_oidc_strcmp(s_extend_session, "false") != 0), &needs_save);
 
 	// retain this session across the authentication and content handler phases
 	// by storing it in the request state; the content handler frees it, but it does not run when
@@ -409,8 +409,8 @@ typedef struct oidc_redirect_uri_dispatch_t {
 	/* require an authenticated session, returning HTTP_UNAUTHORIZED (before counting) when there is none */
 	apr_byte_t requires_auth;
 	/* handles the matched request (set either handle for session-aware handlers or handle_no_session) */
-	int (*handle)(request_rec *r, oidc_cfg_t *c, oidc_session_t *session);
-	int (*handle_no_session)(request_rec *r, oidc_cfg_t *c);
+	int (*handle)(request_rec *r, oidc_cfg_t *cfg, oidc_session_t *session);
+	int (*handle_no_session)(request_rec *r, oidc_cfg_t *cfg);
 	/* metrics counter identifying this sub-feature */
 	oidc_metrics_counter_type_t metric;
 	/* add the authentication-response timing metric after handling */
@@ -469,12 +469,12 @@ static const oidc_redirect_uri_dispatch_t _oidc_redirect_uri_dispatch[] = {
 /*
  * handle all requests to the redirect_uri
  */
-int oidc_redirect_uri_request(request_rec *r, oidc_cfg_t *c, oidc_session_t *session) {
+int oidc_redirect_uri_request(request_rec *r, oidc_cfg_t *cfg, oidc_session_t *session) {
 
 	const oidc_redirect_uri_dispatch_t *entry = NULL;
 	int rc = OK;
 
-	OIDC_METRICS_TIMING_START(r, c);
+	OIDC_METRICS_TIMING_START(r, cfg);
 
 	for (int i = 0; i < (int)(sizeof(_oidc_redirect_uri_dispatch) / sizeof(oidc_redirect_uri_dispatch_t)); i++) {
 
@@ -487,12 +487,12 @@ int oidc_redirect_uri_request(request_rec *r, oidc_cfg_t *c, oidc_session_t *ses
 		if ((entry->requires_auth) && (session->remote_user == NULL))
 			return HTTP_UNAUTHORIZED;
 
-		OIDC_METRICS_COUNTER_INC(r, c, entry->metric);
+		OIDC_METRICS_COUNTER_INC(r, cfg, entry->metric);
 
-		rc = entry->handle ? entry->handle(r, c, session) : entry->handle_no_session(r, c);
+		rc = entry->handle ? entry->handle(r, cfg, session) : entry->handle_no_session(r, cfg);
 
 		if (entry->timing) {
-			OIDC_METRICS_TIMING_ADD(r, c, OM_AUTHN_RESPONSE);
+			OIDC_METRICS_TIMING_ADD(r, cfg, OM_AUTHN_RESPONSE);
 		}
 
 		return rc;
@@ -503,14 +503,14 @@ int oidc_redirect_uri_request(request_rec *r, oidc_cfg_t *c, oidc_session_t *ses
 	/* check for "error" response */
 	if (oidc_util_url_has_parameter(r, OIDC_PROTO_ERROR)) {
 
-		OIDC_METRICS_COUNTER_INC(r, c, OM_REDIRECT_URI_ERROR_PROVIDER);
+		OIDC_METRICS_COUNTER_INC(r, cfg, OM_REDIRECT_URI_ERROR_PROVIDER);
 
-		rc = oidc_response_authorization_redirect(r, c, session);
+		rc = oidc_response_authorization_redirect(r, cfg, session);
 
 		return rc;
 	}
 
-	OIDC_METRICS_COUNTER_INC(r, c, OM_REDIRECT_URI_ERROR_INVALID);
+	OIDC_METRICS_COUNTER_INC(r, cfg, OM_REDIRECT_URI_ERROR_INVALID);
 
 	oidc_error(
 	    r, "The OpenID Connect callback URL received an invalid request: %s; returning HTTP_INTERNAL_SERVER_ERROR",
@@ -525,8 +525,8 @@ int oidc_redirect_uri_request(request_rec *r, oidc_cfg_t *c, oidc_session_t *ses
 /*
  * handle a request to the redirect URI: dispatch, optionally retain the session and free, then return rc
  */
-static int oidc_check_userid_openidc_redirect_uri(request_rec *r, oidc_cfg_t *c, oidc_session_t *session) {
-	int rc = oidc_redirect_uri_request(r, c, session);
+static int oidc_check_userid_openidc_redirect_uri(request_rec *r, oidc_cfg_t *cfg, oidc_session_t *session) {
+	int rc = oidc_redirect_uri_request(r, cfg, session);
 
 	/* see if the session needs to be retained for the content handler phase */
 	oidc_session_t *retain = NULL;
@@ -540,9 +540,9 @@ static int oidc_check_userid_openidc_redirect_uri(request_rec *r, oidc_cfg_t *c,
 /*
  * handle an existing authenticated session: validate, persist if updated, free and strip cookies
  */
-static int oidc_check_userid_openidc_existing_session(request_rec *r, oidc_cfg_t *c, oidc_session_t *session) {
+static int oidc_check_userid_openidc_existing_session(request_rec *r, oidc_cfg_t *cfg, oidc_session_t *session) {
 	apr_byte_t needs_save = FALSE;
-	int rc = oidc_handle_existing_session(r, c, session, TRUE, &needs_save);
+	int rc = oidc_handle_existing_session(r, cfg, session, TRUE, &needs_save);
 	if ((rc == OK) && needs_save && (oidc_session_save(r, session, OIDC_SESSION_SAVE_UPDATE) == FALSE)) {
 		oidc_warn(r, "error saving session");
 		rc = HTTP_INTERNAL_SERVER_ERROR;
@@ -557,11 +557,11 @@ static int oidc_check_userid_openidc_existing_session(request_rec *r, oidc_cfg_t
 /*
  * main routine: handle OpenID Connect authentication
  */
-static int oidc_check_userid_openidc(request_rec *r, oidc_cfg_t *c) {
+static int oidc_check_userid_openidc(request_rec *r, oidc_cfg_t *cfg) {
 
-	OIDC_METRICS_TIMING_START(r, c);
+	OIDC_METRICS_TIMING_START(r, cfg);
 
-	if (oidc_util_url_redirect_uri(r, c) == NULL) {
+	if (oidc_util_url_redirect_uri(r, cfg) == NULL) {
 		oidc_error(r, "configuration error: the authentication type is set to \"" OIDC_AUTH_TYPE_OPENID_CONNECT
 			      "\" but " OIDCRedirectURI " has not been set");
 		return HTTP_INTERNAL_SERVER_ERROR;
@@ -578,16 +578,16 @@ static int oidc_check_userid_openidc(request_rec *r, oidc_cfg_t *c) {
 	oidc_session_load(r, &session);
 
 	/* see if the initial request is to the redirect URI; this handles potential logout too */
-	if (oidc_util_url_matches_redirect_uri(r, c) == TRUE)
-		return oidc_check_userid_openidc_redirect_uri(r, c, session);
+	if (oidc_util_url_matches_redirect_uri(r, cfg) == TRUE)
+		return oidc_check_userid_openidc_redirect_uri(r, cfg, session);
 
 	/* initial request to non-redirect URI with an existing session */
 	if (session->remote_user != NULL) {
-		int rc = oidc_check_userid_openidc_existing_session(r, c, session);
+		int rc = oidc_check_userid_openidc_existing_session(r, cfg, session);
 		if (rc == OK) {
-			OIDC_METRICS_TIMING_ADD(r, c, OM_SESSION_VALID);
+			OIDC_METRICS_TIMING_ADD(r, cfg, OM_SESSION_VALID);
 		} else {
-			OIDC_METRICS_COUNTER_INC(r, c, OM_SESSION_ERROR_GENERAL);
+			OIDC_METRICS_COUNTER_INC(r, cfg, OM_SESSION_ERROR_GENERAL);
 		}
 		return rc;
 	}
@@ -595,20 +595,20 @@ static int oidc_check_userid_openidc(request_rec *r, oidc_cfg_t *c) {
 	oidc_session_free(r, session);
 
 	/* no session and not an authorization or discovery response: default flow for unauthenticated users */
-	return oidc_handle_unauthenticated_user(r, c);
+	return oidc_handle_unauthenticated_user(r, cfg);
 }
 
 /*
  * main routine: handle "mixed" OIDC/OAuth authentication
  */
-static int oidc_check_mixed_userid_oauth(request_rec *r, oidc_cfg_t *c) {
+static int oidc_check_mixed_userid_oauth(request_rec *r, oidc_cfg_t *cfg) {
 
 	/* get the bearer access token from the Authorization header */
 	const char *access_token = NULL;
 	if (oidc_oauth_get_bearer_token(r, &access_token) == TRUE) {
 
 		r->ap_auth_type = apr_pstrdup(r->pool, OIDC_AUTH_TYPE_OPENID_OAUTH20);
-		return oidc_oauth_check_userid(r, c, access_token);
+		return oidc_oauth_check_userid(r, cfg, access_token);
 	}
 
 	if (r->method_number == M_OPTIONS) {
@@ -621,13 +621,13 @@ static int oidc_check_mixed_userid_oauth(request_rec *r, oidc_cfg_t *c) {
 
 	/* no bearer token found: then treat this as a regular OIDC browser request */
 	r->ap_auth_type = apr_pstrdup(r->pool, OIDC_AUTH_TYPE_OPENID_CONNECT);
-	return oidc_check_userid_openidc(r, c);
+	return oidc_check_userid_openidc(r, cfg);
 }
 
 int oidc_fixups(request_rec *r) {
-	const oidc_cfg_t *c = ap_get_module_config(r->server->module_config, &auth_openidc_module);
+	const oidc_cfg_t *cfg = ap_get_module_config(r->server->module_config, &auth_openidc_module);
 	if (oidc_content_enabled(r) == TRUE) {
-		OIDC_METRICS_TIMING_REQUEST_ADD(r, c, OM_MOD_AUTH_OPENIDC);
+		OIDC_METRICS_TIMING_REQUEST_ADD(r, cfg, OM_MOD_AUTH_OPENIDC);
 		return OK;
 	}
 	return DECLINED;
@@ -638,37 +638,37 @@ int oidc_fixups(request_rec *r) {
  */
 int oidc_check_user_id(request_rec *r) {
 
-	oidc_cfg_t *c = ap_get_module_config(r->server->module_config, &auth_openidc_module);
+	oidc_cfg_t *cfg = ap_get_module_config(r->server->module_config, &auth_openidc_module);
 	int rv = DECLINED;
 
-	OIDC_METRICS_TIMING_REQUEST_START(r, c);
+	OIDC_METRICS_TIMING_REQUEST_START(r, cfg);
 
 	oidc_debug(r, "incoming request: \"%s?%s\", ap_is_initial_req(r)=%d", r->parsed_uri.path,
 		   oidc_http_log_redact_body(r, r->args), ap_is_initial_req(r));
 
 	if (oidc_content_enabled(r) == FALSE) {
-		OIDC_METRICS_COUNTER_INC(r, c, OM_AUTHTYPE_DECLINED);
+		OIDC_METRICS_COUNTER_INC(r, cfg, OM_AUTHTYPE_DECLINED);
 		return DECLINED;
 	}
 
-	oidc_http_hdr_set_trace_parent(r, c, NULL);
+	oidc_http_hdr_set_trace_parent(r, cfg, NULL);
 
-	OIDC_METRICS_COUNTER_INC(r, c, OM_AUTHTYPE_MOD_AUTH_OPENIDC);
+	OIDC_METRICS_COUNTER_INC(r, cfg, OM_AUTHTYPE_MOD_AUTH_OPENIDC);
 
 	if (_oidc_strnatcasecmp(ap_auth_type(r), OIDC_AUTH_TYPE_OPENID_CONNECT) == 0) {
 
-		OIDC_METRICS_COUNTER_INC(r, c, OM_AUTHTYPE_OPENID_CONNECT);
+		OIDC_METRICS_COUNTER_INC(r, cfg, OM_AUTHTYPE_OPENID_CONNECT);
 		r->ap_auth_type = apr_pstrdup(r->pool, ap_auth_type(r));
-		rv = oidc_check_userid_openidc(r, c);
+		rv = oidc_check_userid_openidc(r, cfg);
 	} else if (_oidc_strnatcasecmp(ap_auth_type(r), OIDC_AUTH_TYPE_OPENID_OAUTH20) == 0) {
 
-		OIDC_METRICS_COUNTER_INC(r, c, OM_AUTHTYPE_OAUTH20);
+		OIDC_METRICS_COUNTER_INC(r, cfg, OM_AUTHTYPE_OAUTH20);
 		r->ap_auth_type = apr_pstrdup(r->pool, ap_auth_type(r));
-		rv = oidc_oauth_check_userid(r, c, NULL);
+		rv = oidc_oauth_check_userid(r, cfg, NULL);
 	} else if (_oidc_strnatcasecmp(ap_auth_type(r), OIDC_AUTH_TYPE_OPENID_BOTH) == 0) {
 
-		OIDC_METRICS_COUNTER_INC(r, c, OM_AUTHTYPE_AUTH_OPENIDC);
-		rv = oidc_check_mixed_userid_oauth(r, c);
+		OIDC_METRICS_COUNTER_INC(r, cfg, OM_AUTHTYPE_AUTH_OPENIDC);
+		rv = oidc_check_mixed_userid_oauth(r, cfg);
 	}
 
 	return rv;
