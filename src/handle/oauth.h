@@ -44,10 +44,39 @@
 #define _MOD_AUTH_OPENIDC_OAUTH_H_
 
 #include "cfg/cfg.h"
+#include "cfg/oauth.h"
+#include "json.h"
 
+// oauth.c
 int oidc_oauth_check_userid(request_rec *r, oidc_cfg_t *cfg, const char *access_token);
 apr_byte_t oidc_oauth_get_bearer_token(request_rec *r, const char **access_token);
+apr_byte_t oidc_oauth_metadata_provider_retrieve(request_rec *r, const oidc_cfg_t *cfg, const char *url,
+						 oidc_json_t **j_metadata, char **response);
+/* the configuration with the endpoints of the authorization server's metadata in it, for this request only */
+oidc_cfg_t *oidc_oauth_provider_config(request_rec *r, oidc_cfg_t *cfg);
+
+// oauth_cache.c
+/* number of seconds a validated token is cached for when its expiry claim cannot bound the entry */
+#define OIDC_OAUTH_CACHE_DEFAULT_EXPIRY_SECONDS 60
 const char *oidc_oauth_cache_key(request_rec *r, const oidc_cfg_t *cfg, const char *access_token);
 const char *oidc_oauth_cache_key_resolved(request_rec *r, oidc_cfg_t *cfg, const char *access_token);
+/* until when the claims of a token may be cached, from its expiry claim; FALSE when that is required and missing */
+apr_byte_t oidc_oauth_cache_expiry(request_rec *r, const oidc_json_t *introspection_response,
+				   const char *expiry_claim_name,
+				   oidc_oauth_introspection_token_expiry_claim_format_t expiry_format,
+				   oidc_oauth_introspection_token_expiry_claim_required_t expiry_required,
+				   apr_time_t *cache_until);
+apr_byte_t oidc_oauth_cache_set(request_rec *r, const oidc_cfg_t *cfg, apr_time_t cache_until, const char *access_token,
+				oidc_json_t *json);
+/* the cached claims of a token, when they are fresh enough for this location; release them with oidc_json_decref */
+apr_byte_t oidc_oauth_cache_get(request_rec *r, const oidc_cfg_t *cfg, const char *access_token, oidc_json_t **json);
+
+// oauth_introspect.c and oauth_jwt.c
+/* the two ways to validate an access token: its claims in token, to be released with oidc_json_decref, and the
+ * same as a JSON string from r->pool in response */
+apr_byte_t oidc_oauth_introspect_access_token(request_rec *r, const oidc_cfg_t *cfg, const char *access_token,
+					      oidc_json_t **token, char **response);
+apr_byte_t oidc_oauth_jwt_validate_access_token(request_rec *r, oidc_cfg_t *cfg, const char *access_token,
+						oidc_json_t **token, char **response);
 
 #endif /* _MOD_AUTH_OPENIDC_OAUTH_H_ */

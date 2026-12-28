@@ -57,7 +57,10 @@ In [handle/](src/handle/), a large handler is more than one file.
 `authz.c` has the authorization providers behind `Require claim` and
 `Require claims_expr`: `authz_spec.c` tells the specifications of such a
 line apart when the configuration is read, and `authz_match.c` matches one
-against the claims.
+against the claims. `oauth.c` finds the access token of a request and sets
+the user that it stands for: `oauth_introspect.c` and `oauth_jwt.c` are the
+two ways to validate the token, and `oauth_cache.c` keeps the result of
+either.
 
 In [jose/](src/jose/), `jwk.c` parses, copies and serializes keys, and
 `jwk_pem.c` makes one from a key or certificate in PEM or from the `x5c` of

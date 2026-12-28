@@ -100,6 +100,9 @@ libauth_openidc_la_SOURCES = \
 	metrics/prometheus.c \
 	metrics/status.c \
 	handle/oauth.c \
+	handle/oauth_cache.c \
+	handle/oauth_introspect.c \
+	handle/oauth_jwt.c \
 	http/body.c \
 	http/client.c \
 	http/cookie.c \
