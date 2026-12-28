@@ -74,9 +74,10 @@ the algorithms, hashing, compression and errors.
 
 What the OpenSSL library itself needs from the module is in
 [util/openssl.c](src/util/openssl.c): its setup when the module is loaded,
-and what a version before 1.1 cannot do by itself (locks, the reseeding of
-a child process, releasing its tables when the module is unloaded). Put a
-new workaround for an old OpenSSL there, not in the hook that needs it.
+what a version before 1.1 cannot do by itself (locks, releasing its tables
+when the module is unloaded), and the reseeding of a child process, which
+a version before 1.1.1 does not do by itself either. Put a new workaround
+for an old OpenSSL there, not in the hook that needs it.
 
 In [metrics/](src/metrics/), `metrics.c` collects process-local samples.
 `thread.c` schedules a flush, which takes the process mutex before

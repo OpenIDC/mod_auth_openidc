@@ -55,7 +55,7 @@
 char *oidc_util_openssl_version(apr_pool_t *pool);
 
 /*
- * The four moments at which the module has something to do for the library. All of it is for OpenSSL before 1.1,
+ * The five moments at which the module has something to do for the library. All of it is for OpenSSL before 1.1,
  * which sets up, locks and releases nothing by itself, and for the reseeding that came with 1.1.1: with a newer
  * OpenSSL these do next to nothing.
  */
