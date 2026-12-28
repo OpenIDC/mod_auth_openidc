@@ -4,6 +4,10 @@
 - http: apply all of the options in the environment variable CURLOPT_SSL_OPTIONS; only the last TLS version and the
   last CURLSSLOPT_* flag had effect, so that "CURL_SSLVERSION_TLSv1_3 CURL_SSLVERSION_MAX_TLSv1_3" set the maximum
   but not the minimum and TLS 1.2 could still be negotiated
+- refactor for readability, without a change in behavior: replace macros that use variables of the caller, group long
+  parameter lists, return early instead of using goto where there is nothing to clean up, and combine repeated
+  validation code; the error about a missing or unexpected id_token or access_token in an authentication response now
+  says "a" instead of "an"
 
 12/27/2026
 - log a warning at startup for an OIDCRedirectURLsAllowed expression that looks like it allows redirects to other
