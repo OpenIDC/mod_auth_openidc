@@ -37,7 +37,8 @@
  * NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
  * SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  *
- * The input filter that gives the application the POST parameters that were kept over an authentication
+ * The input filter that gives the application the rest of a form post after the module has read it for the access
+ * token in it (OIDCOAuthAcceptTokenAs post)
  *
  * @Author: Hans Zandbelt - hans.zandbelt@openidc.com
  */

@@ -62,8 +62,9 @@ line apart when the configuration is read, and `authz_match.c` matches one
 against the claims. `oauth.c` finds the access token of a request and sets
 the user that it stands for: `oauth_introspect.c` and `oauth_jwt.c` are the
 two ways to validate the token, and `oauth_cache.c` keeps the result of
-either. `filter.c` is the input filter that gives the application the POST
-parameters that were kept over an authentication.
+either. `filter.c` is the input filter that gives the application the rest
+of a form post after the module has read it for the access token in it
+(`OIDCOAuthAcceptTokenAs post`).
 
 In [jose/](src/jose/), `jwk.c` parses, copies and serializes keys, and
 `jwk_pem.c` makes one from a key or certificate in PEM or from the `x5c` of
