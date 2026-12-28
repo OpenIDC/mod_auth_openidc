@@ -205,9 +205,11 @@ apr_byte_t oidc_redirect_url_validate(request_rec *r, const oidc_cfg_t *cfg, con
 apr_byte_t oidc_refresh_mutex_post_config(server_rec *s);
 void oidc_refresh_mutex_child_init(apr_pool_t *pool, server_rec *s);
 void oidc_refresh_mutex_destroy(server_rec *s);
-/* get new tokens with the refresh token of the session and put them in the session. TRUE with, in the outputs that
- * are not NULL, the new access token, its type and the new ID token (r->pool). FALSE, logged, without a refresh
- * token or when the provider gives none: the session then has the tokens that it had */
+/* get new tokens with the refresh token of the session and put them in the session. TRUE with the new access token
+ * and its type in the outputs that are not NULL (r->pool). *new_id_token is set only when the provider also sent
+ * an ID token that is valid and is for the user of the session, which is when the session takes its claims:
+ * otherwise it is left as it was, so start it at NULL. FALSE, logged, without a refresh token or when the
+ * provider gives no tokens: the session then has the tokens that it had */
 apr_byte_t oidc_refresh_token_grant(request_rec *r, const oidc_cfg_t *cfg, oidc_session_t *session,
 				    const oidc_provider_t *provider, char **new_access_token,
 				    char **new_access_token_type, char **new_id_token);
