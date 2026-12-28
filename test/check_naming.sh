@@ -34,7 +34,7 @@
 #  - an internal helper may put an underscore in front: _oidc_jose_error_set
 #  - main, in a debug build of a single file, and functions named after the
 #    API of another library (an uppercase first letter, like OpenSSL's
-#    EVP_MD_CTX_free, which jose/jose.c defines for old OpenSSL versions) are
+#    EVP_MD_CTX_free, which util/openssl.c defines for old OpenSSL versions) are
 #    not checked
 #
 # And two things have the same name in every function that has them in hand, so

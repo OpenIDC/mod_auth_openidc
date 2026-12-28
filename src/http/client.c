@@ -57,6 +57,7 @@
 #include "http/internal.h"
 #include "metrics/metrics.h"
 #include "names.h"
+#include "util/openssl.h"
 #include "util/util.h"
 
 /* the reusable-handle pool lives at the bottom of this file */

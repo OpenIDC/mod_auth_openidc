@@ -51,6 +51,7 @@
 #include "http/http.h"
 #include "mod_auth_openidc.h"
 #include "util/key.h"
+#include "util/openssl.h"
 #include "util/util.h"
 #include <apr_env.h>
 #include <apr_file_info.h>
@@ -216,7 +217,7 @@ static request_rec *oidc_test_request_init(apr_pool_t *pool) {
 
 void oidc_test_setup(void) {
 	apr_initialize();
-	oidc_cfg_pre_config_init();
+	oidc_util_openssl_init();
 	oidc_vocabulary_register();
 	/* reset the stubbed AuthType and AuthName so a test that changed them does not leak into
 	 * the next one under CK_FORK=no */

@@ -51,25 +51,6 @@
 #include "util/key.h"
 #include "util/util.h"
 
-#include <errno.h>
-#include <openssl/opensslv.h>
-
-#if OPENSSL_API_COMPAT < 0x10100000L
-#include <openssl/err.h>
-#include <openssl/ssl.h>
-#endif
-
-/* for oidc_cfg_pre_config_cleanup */
-#if OPENSSL_VERSION_NUMBER < 0x10100000L
-#include <openssl/conf.h>
-#include <openssl/crypto.h>
-#include <openssl/err.h>
-#include <openssl/evp.h>
-#ifndef OPENSSL_NO_ENGINE
-#include <openssl/engine.h>
-#endif
-#endif
-
 const char *oidc_cfg_string_list_add(apr_pool_t *pool, apr_array_header_t **list, const char *arg) {
 	if (*list == NULL)
 		*list = apr_array_make(pool, 1, sizeof(const char *));
@@ -996,55 +977,6 @@ oidc_cfg_t *oidc_cfg_request_view(apr_pool_t *pool, const oidc_cfg_t *cfg) {
 	oidc_cfg_t *rc = apr_pmemdup(pool, cfg, sizeof(*cfg));
 	rc->oauth = oidc_cfg_oauth_shallow_copy(pool, cfg->oauth);
 	return rc;
-}
-
-/*
- * initialize before the post config handler runs
- */
-void oidc_cfg_pre_config_init(void) {
-#if OPENSSL_API_COMPAT < 0x10100000L
-	ERR_load_crypto_strings();
-	OpenSSL_add_all_algorithms();
-	OpenSSL_add_all_digests();
-#else
-	OPENSSL_init_crypto(0, NULL);
-#endif
-}
-
-/*
- * undo oidc_cfg_pre_config_init when the module is unloaded, which the server does with all of its modules each
- * time it reads its configuration: twice at startup and once in every restart
- *
- * OpenSSL before 1.1 frees none of its tables by itself, and it is unloaded together with the modules when no
- * other part of the server uses it. What the pass before had set up was then lost: the error strings, the
- * algorithms by name and the error state of the thread, about 88 KB at startup and about 72 KB in every restart,
- * and the engines as well with a libcrypto that reads its configuration file when it is asked for all algorithms.
- * mod_ssl does the same when it is loaded, and each of these calls can be repeated. The table of the ex_data
- * classes is left alone, as mod_ssl leaves it: OpenSSL keeps indices into it in static variables.
- *
- * The error state of this thread is there under two ids: the one that the id callback gives it, which
- * post_config sets and which cannot be taken back, and the address of errno, which is what OpenSSL goes by
- * without a callback, as when the directives were read. The table of the states is freed with its last one.
- *
- * OpenSSL 1.1 and later is not unloaded, and cleans up by itself when the process exits.
- */
-void oidc_cfg_pre_config_cleanup(void) {
-#if OPENSSL_VERSION_NUMBER < 0x10100000L
-#ifndef OPENSSL_NO_THREADID
-	CRYPTO_THREADID tid;
-#endif
-	CONF_modules_free();
-	EVP_cleanup();
-#ifndef OPENSSL_NO_ENGINE
-	ENGINE_cleanup();
-#endif
-	ERR_remove_thread_state(NULL);
-#ifndef OPENSSL_NO_THREADID
-	CRYPTO_THREADID_set_pointer(&tid, (void *)&errno);
-	ERR_remove_thread_state(&tid);
-#endif
-	ERR_free_strings();
-#endif
 }
 
 int oidc_cfg_merged_get(const oidc_cfg_t *cfg) {

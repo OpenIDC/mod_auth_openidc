@@ -36,7 +36,7 @@ to a layer. Keep direct includes within the same layer or a lower one.
 | Layer | Responsibility | Paths under `src/` |
 | --- | --- | --- |
 | 0 | Shared definitions | `const.h`, `config.h`, `names.h`, `types.h` |
-| 1 | Core utilities | `json`, `util/{base64,file,pcre,rand,request_state,util}` |
+| 1 | Core utilities | `json`, `util/{base64,file,openssl,pcre,rand,request_state,util}` |
 | 2 | JOSE and keys | `jose/`, `util/key` |
 | 3 | Configuration | `cfg/` except `cfg/check`, `util/expr` |
 | 4 | Services | `http/`, `cache/`, `metrics/`, `util/{appinfo,html,jq,jwt,url}` |
@@ -70,6 +70,12 @@ In [jose/](src/jose/), `jwk.c` parses, copies and serializes keys, and
 a JWK: that is where OpenSSL reads key material. `jwt.c` parses, signs and
 verifies, `jwe.c` encrypts and decrypts, and `jose.c` has what they share:
 the algorithms, hashing, compression and errors.
+
+What the OpenSSL library itself needs from the module is in
+[util/openssl.c](src/util/openssl.c): its setup when the module is loaded,
+and what a version before 1.1 cannot do by itself (locks, the reseeding of
+a child process, releasing its tables when the module is unloaded). Put a
+new workaround for an old OpenSSL there, not in the hook that needs it.
 
 In [metrics/](src/metrics/), `metrics.c` collects process-local samples.
 `thread.c` schedules a flush, which takes the process mutex before

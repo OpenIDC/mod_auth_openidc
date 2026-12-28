@@ -56,19 +56,9 @@
 #include "http/http.h"
 #include "metrics/metrics.h"
 #include "util/key.h"
+#include "util/openssl.h"
 #include "util/url.h"
 #include "util/util.h"
-
-#define OPENSSL_THREAD_DEFINES
-#include <openssl/evp.h>
-#include <openssl/opensslconf.h>
-#include <openssl/opensslv.h>
-#include <openssl/rand.h>
-#if (OPENSSL_VERSION_NUMBER < 0x01000000)
-#define OPENSSL_NO_THREADID
-#endif
-
-#include <apr_portable.h>
 
 /*
  * handle a request to the redirect URI: dispatch, optionally retain the session and free, then return rc
@@ -223,35 +213,6 @@ int oidc_check_user_id(request_rec *r) {
 }
 
 /*
- * SSL initialization magic copied from mod_auth_cas
- */
-#if ((OPENSSL_VERSION_NUMBER < 0x10100000) && defined(OPENSSL_THREADS) && APR_HAS_THREADS)
-
-static apr_thread_mutex_t **ssl_locks;
-static int ssl_num_locks;
-
-static void oidc_ssl_locking_callback(int mode, int type, const char *file, int line) {
-	if (type < ssl_num_locks) {
-		if (mode & CRYPTO_LOCK)
-			apr_thread_mutex_lock(ssl_locks[type]);
-		else
-			apr_thread_mutex_unlock(ssl_locks[type]);
-	}
-}
-
-#ifdef OPENSSL_NO_THREADID
-static unsigned long oidc_ssl_id_callback(void) {
-	return (unsigned long)apr_os_thread_current();
-}
-#else
-static void oidc_ssl_id_callback(CRYPTO_THREADID *id) {
-	CRYPTO_THREADID_set_numeric(id, (unsigned long)apr_os_thread_current());
-}
-#endif /* OPENSSL_NO_THREADID */
-
-#endif /* defined(OPENSSL_THREADS) && APR_HAS_THREADS */
-
-/*
  * set up what the configuration of a virtual host needs at run time: the cache backend, which defaults to shm, the
  * mutex for refreshing tokens and the metrics
  */
@@ -307,18 +268,7 @@ static apr_status_t oidc_process_cleanup(void *data) {
 		sp = sp->next;
 	}
 
-#if ((OPENSSL_VERSION_NUMBER < 0x10100000) && defined(OPENSSL_THREADS) && APR_HAS_THREADS)
-	if (CRYPTO_get_locking_callback() == oidc_ssl_locking_callback)
-		CRYPTO_set_locking_callback(NULL);
-#ifdef OPENSSL_NO_THREADID
-	if (CRYPTO_get_id_callback() == oidc_ssl_id_callback)
-		CRYPTO_set_id_callback(NULL);
-#else
-	if (CRYPTO_THREADID_get_callback() == oidc_ssl_id_callback)
-		CRYPTO_THREADID_set_callback(NULL);
-#endif /* OPENSSL_NO_THREADID */
-
-#endif /* (OPENSSL_VERSION_NUMBER < 0x10100000) && defined (OPENSSL_THREADS) && APR_HAS_THREADS */
+	oidc_util_openssl_threads_cleanup();
 
 	oidc_http_cleanup();
 
@@ -369,27 +319,7 @@ static int oidc_post_config(apr_pool_t *pool, apr_pool_t *p1, apr_pool_t *p2, se
 
 	oidc_http_init();
 
-#if ((OPENSSL_VERSION_NUMBER < 0x10100000) && defined(OPENSSL_THREADS) && APR_HAS_THREADS)
-	ssl_num_locks = CRYPTO_num_locks();
-	ssl_locks = apr_pcalloc(s->process->pool, ssl_num_locks * sizeof(*ssl_locks));
-
-	int i;
-	for (i = 0; i < ssl_num_locks; i++)
-		apr_thread_mutex_create(&(ssl_locks[i]), APR_THREAD_MUTEX_DEFAULT, s->process->pool);
-
-#ifdef OPENSSL_NO_THREADID
-	if (CRYPTO_get_locking_callback() == NULL && CRYPTO_get_id_callback() == NULL) {
-		CRYPTO_set_locking_callback(oidc_ssl_locking_callback);
-		CRYPTO_set_id_callback(oidc_ssl_id_callback);
-	}
-#else
-	if (CRYPTO_get_locking_callback() == NULL && CRYPTO_THREADID_get_callback() == NULL) {
-		CRYPTO_set_locking_callback(oidc_ssl_locking_callback);
-		CRYPTO_THREADID_set_callback(oidc_ssl_id_callback);
-	}
-#endif /* OPENSSL_NO_THREADID */
-
-#endif /* (OPENSSL_VERSION_NUMBER < 0x10100000) && defined (OPENSSL_THREADS) && APR_HAS_THREADS */
+	oidc_util_openssl_threads_init(s->process->pool);
 
 	apr_pool_cleanup_register(pool, s, oidc_process_cleanup, apr_pool_cleanup_null);
 
@@ -431,13 +361,8 @@ static void oidc_child_init(apr_pool_t *p, server_rec *s) {
 	/* drop any curl handles inherited over fork(): their connections share descriptors and
 	 * TLS state with the parent process */
 	oidc_http_curl_pool_child_init();
-#if (OPENSSL_VERSION_NUMBER < 0x10101000L)
-	/* OpenSSL 1.1.1 and later reseed their random number generator after a fork by themselves; before that the
-	 * processes that inherited one state differ only in what is mixed into each output, the process id above
-	 * all, and a later child can be given the process id of an earlier one */
-	if (RAND_poll() != 1)
+	if (oidc_util_openssl_child_init() == FALSE)
 		oidc_swarn(s, "RAND_poll failed: the random number generator of this process was not reseeded");
-#endif
 	while (sp != NULL) {
 		const oidc_cfg_t *cfg = (oidc_cfg_t *)ap_get_module_config(sp->module_config, &auth_openidc_module);
 		oidc_server_child_init(p, cfg, sp);
@@ -465,7 +390,7 @@ void oidc_vocabulary_register(void) {
  */
 static apr_status_t oidc_unload_cleanup(void *data) {
 	(void)data;
-	oidc_cfg_pre_config_cleanup();
+	oidc_util_openssl_cleanup();
 	return APR_SUCCESS;
 }
 
@@ -473,7 +398,7 @@ static apr_status_t oidc_unload_cleanup(void *data) {
  * register our authentication and authorization hooks
  */
 static void oidc_register_hooks(apr_pool_t *pool) {
-	oidc_cfg_pre_config_init();
+	oidc_util_openssl_init();
 	/* registered here and not in post_config, which does nothing in the pass at startup that only checks the
 	 * configuration: the module is unloaded after that pass as well */
 	apr_pool_cleanup_register(pool, NULL, oidc_unload_cleanup, apr_pool_cleanup_null);

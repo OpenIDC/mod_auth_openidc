@@ -91,6 +91,7 @@ libauth_openidc_la_SOURCES = \
 	util/jq.c \
 	util/jwt.c \
 	util/key.c \
+	util/openssl.c \
 	util/pcre.c \
 	util/request_state.c \
 	util/rand.c \
@@ -164,6 +165,7 @@ noinst_HEADERS = \
 	util/jq.h \
 	util/jwt.h \
 	util/key.h \
+	util/openssl.h \
 	util/url.h \
 	util/request_state.h \
 	util/pcre.h \

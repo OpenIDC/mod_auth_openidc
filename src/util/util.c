@@ -46,8 +46,7 @@
 
 #include <apr_lib.h>
 
-#include <openssl/crypto.h>   /* CRYPTO_memcmp() in oidc_util_strcmp_const_time() */
-#include <openssl/opensslv.h> /* OPENSSL_VERSION_STR / OPENSSL_VERSION_TEXT in oidc_util_openssl_version() */
+#include <openssl/crypto.h> /* CRYPTO_memcmp() in oidc_util_strcmp_const_time() */
 
 /*
  * convert a character to an ENVIRONMENT-variable-safe variant
@@ -314,19 +313,6 @@ apr_time_t oidc_util_apr_time_add(apr_time_t a, apr_time_t b) {
 	if (a > APR_INT64_MAX - b)
 		return APR_INT64_MAX;
 	return a + b;
-}
-
-/*
- * return the OpenSSL version we compiled against
- */
-char *oidc_util_openssl_version(apr_pool_t *pool) {
-	char *s_version = NULL;
-#ifdef OPENSSL_VERSION_STR
-	s_version = apr_psprintf(pool, "openssl-%s", OPENSSL_VERSION_STR);
-#else
-	s_version = OPENSSL_VERSION_TEXT;
-#endif
-	return s_version;
 }
 
 /*

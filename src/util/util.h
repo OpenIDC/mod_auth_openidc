@@ -86,7 +86,6 @@ apr_byte_t oidc_util_regexp_first_match(apr_pool_t *pool, const char *input, con
 char *oidc_util_hex_encode(apr_pool_t *pool, const unsigned char *bytes, unsigned int len);
 apr_byte_t oidc_util_strcmp_const_time(const char *a, const char *b);
 int oidc_util_strnenvcmp(const char *a, const char *b, int len);
-char *oidc_util_openssl_version(apr_pool_t *pool);
 apr_byte_t oidc_util_issuer_match(const char *a, const char *b);
 apr_hash_t *oidc_util_spaced_string_to_hashtable(apr_pool_t *pool, const char *str);
 apr_byte_t oidc_util_spaced_string_equals(apr_pool_t *pool, const char *a, const char *b);

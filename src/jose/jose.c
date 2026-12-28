@@ -63,8 +63,8 @@
 
 #include <openssl/err.h>
 #include <openssl/evp.h>
-#include <openssl/opensslv.h>
 
+#include "util/openssl.h"
 #include "util/util.h"
 
 #include "jose/internal.h"
@@ -518,16 +518,6 @@ apr_byte_t oidc_jose_uncompress(apr_pool_t *pool, const char *input, int input_l
 	*output_len = input_len;
 	return TRUE;
 }
-
-#if (OPENSSL_VERSION_NUMBER < 0x10100000) || defined(LIBRESSL_VERSION_NUMBER)
-EVP_MD_CTX *EVP_MD_CTX_new() {
-	return malloc(sizeof(EVP_MD_CTX));
-}
-void EVP_MD_CTX_free(EVP_MD_CTX *ctx) {
-	if (ctx)
-		free(ctx);
-}
-#endif
 
 #define OIDC_JOSE_CJOSE_VERSION_DEPRECATED "0.4."
 

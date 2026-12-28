@@ -55,12 +55,14 @@
 #include "util/jq.h"
 #include "util/jwt.h"
 #include "util/key.h"
+#include "util/openssl.h"
 #include "util/pcre.h"
 #include "util/request_state.h"
 #include "util/url.h"
 #include "util/util.h"
 #include <jansson.h> /* this test builds JSON fixtures with the backend API directly (no longer pulled in via jose/jose.h) */
-#include <limits.h> /* INT_MAX for the length that the random number generator refuses */
+#include <limits.h>	 /* INT_MAX for the length that the random number generator refuses */
+#include <openssl/evp.h> /* EVP_get_digestbyname for what the library knows after its setup */
 #ifndef _WIN32
 /* the symlink, EMFILE and RLIMIT_FSIZE tests below are POSIX-only */
 #include <fcntl.h>	  /* open()/close() for the EMFILE fd-exhaustion trick below */
@@ -1679,7 +1681,7 @@ START_TEST(test_util_cookie_domain_and_issuer) {
 }
 END_TEST
 
-START_TEST(test_util_table_and_hash_clear_and_openssl) {
+START_TEST(test_util_table_and_hash_clear) {
 	apr_pool_t *pool = oidc_test_pool_get();
 	apr_table_t *t = apr_table_make(pool, 4);
 	apr_hash_t *ht = apr_hash_make(pool);
@@ -1695,10 +1697,33 @@ START_TEST(test_util_table_and_hash_clear_and_openssl) {
 	ck_assert_int_eq(apr_hash_count(ht), 2);
 	oidc_util_apr_hash_clear(ht);
 	ck_assert_int_eq(apr_hash_count(ht), 0);
+}
+END_TEST
 
-	char *v = oidc_util_openssl_version(pool);
+/* util/openssl.c: the version of the library that the module was built with */
+START_TEST(test_util_openssl_version) {
+	const char *v = oidc_util_openssl_version(oidc_test_pool_get());
 	ck_assert_ptr_nonnull(v);
 	ck_assert_int_gt(_oidc_strlen(v), 0);
+}
+END_TEST
+
+/* the server loads and unloads the module with every pass over its configuration, so what the module does for the
+ * library at each of those moments can be done and undone any number of times, and leaves a library that knows its
+ * algorithms by name */
+START_TEST(test_util_openssl_lifecycle) {
+	apr_pool_t *pool = oidc_test_pool_get();
+	for (int pass = 0; pass < 3; pass++) {
+		oidc_util_openssl_init();
+		oidc_util_openssl_threads_init(pool);
+		ck_assert_int_eq(oidc_util_openssl_child_init(), TRUE);
+		ck_assert_ptr_nonnull(EVP_get_digestbyname("sha256"));
+		oidc_util_openssl_threads_cleanup();
+		oidc_util_openssl_cleanup();
+	}
+	/* as the fixture left it */
+	oidc_util_openssl_init();
+	ck_assert_ptr_nonnull(EVP_get_digestbyname("sha256"));
 }
 END_TEST
 
@@ -2588,6 +2613,12 @@ int main(void) {
 	tcase_add_test(c, test_util_key_sets_hash_merge_precedence);
 	suite_add_tcase(s, c);
 
+	c = tcase_create("openssl");
+	tcase_add_checked_fixture(c, oidc_test_setup, oidc_test_teardown);
+	tcase_add_test(c, test_util_openssl_version);
+	tcase_add_test(c, test_util_openssl_lifecycle);
+	suite_add_tcase(s, c);
+
 	c = tcase_create("random");
 	tcase_add_checked_fixture(c, oidc_test_setup, oidc_test_teardown);
 	tcase_add_test(c, test_util_random);
@@ -2623,7 +2654,7 @@ int main(void) {
 	tcase_add_test(c, test_util_issuer_match_empty_and_null);
 	tcase_add_test(c, test_util_set_trace_parent_flags);
 	tcase_add_test(c, test_util_set_trace_parent_span);
-	tcase_add_test(c, test_util_table_and_hash_clear_and_openssl);
+	tcase_add_test(c, test_util_table_and_hash_clear);
 	tcase_add_test(c, test_util_mask_value);
 	tcase_add_test(c, test_util_apr_time_saturating);
 #ifdef HAVE_LIBPCRE2
