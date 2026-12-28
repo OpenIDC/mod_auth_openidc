@@ -11,6 +11,8 @@
   missing or unexpected id_token or access_token in an authentication response now says "a" instead of "an", and a
   userinfo request that is repeated after a refresh of the access token checks for an error response also when the
   first response was a signed JWT
+- userinfo: when the provider asks for a DPoP nonce with a 401 and the request that is repeated with the nonce gets no
+  response, no longer take that 401 for a refused access token and refresh the access token
 
 12/27/2026
 - log a warning at startup for an OIDCRedirectURLsAllowed expression that looks like it allows redirects to other
