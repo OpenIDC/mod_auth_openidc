@@ -271,6 +271,83 @@ START_TEST(test_handle_userinfo_retrieve_retry_fails) {
 }
 END_TEST
 
+/* a JWT with the given claims, signed with HS256 and the key that the module derives from the client secret */
+static char *test_handle_userinfo_sign_hs256(const char *secret, oidc_json_t *payload) {
+	oidc_jose_error_t err;
+	oidc_jwk_t *jwk = NULL;
+	ck_assert_int_eq(oidc_util_key_symmetric_create(r, secret, 0, NULL, TRUE, &jwk), TRUE);
+	oidc_jwt_t *jwt = oidc_jose_jwt_new(r->pool, TRUE, TRUE);
+	jwt->header.alg = apr_pstrdup(r->pool, "HS256");
+	json_object_update(jwt->payload.value.json, payload);
+	ck_assert_int_eq(oidc_jose_jwt_sign(r->pool, jwt, jwk, FALSE, &err), TRUE);
+	char *cser = oidc_jose_jwt_serialize(r->pool, jwt, &err);
+	oidc_jose_jwk_destroy(jwk);
+	oidc_jose_jwt_destroy(jwt);
+	return cser;
+}
+
+/*
+ * the request that is repeated after a refresh of the access token is judged by its own answer: the first answer
+ * here is a signed JWT (refused with a 401, and for another user), the second one an error in plain JSON. With
+ * OIDC_NO_USERINFO_SUB set nothing but the check for an error response stands between that error and the session,
+ * and that check is for an answer that is not a JWT: it has to see that the second answer is not one.
+ */
+START_TEST(test_handle_userinfo_retrieve_retry_after_signed_jwt) {
+	const char *secret = "userinfo-signed-response-secret-long";
+	oidc_session_t *session = NULL;
+	oidc_session_load(r, &session);
+	oidc_session_set_refresh_token(r, session, "RT-RETRY-JWT");
+	oidc_json_t *idt_claims = json_pack("{s:s}", "sub", "alice");
+	oidc_session_set_idtoken_claims(r, session, idt_claims);
+	apr_table_set(r->subprocess_env, "OIDC_NO_USERINFO_SUB", "true");
+
+	oidc_cfg_provider_client_secret_set(r->pool, provider, secret);
+	ck_assert_ptr_null(oidc_cfg_provider_userinfo_signed_response_alg_set(r->pool, provider, "HS256"));
+	oidc_json_t *payload = json_pack("{s:s}", "sub", "bob");
+	const char *jwt = test_handle_userinfo_sign_hs256(secret, payload);
+	oidc_json_decref(payload);
+	ck_assert_ptr_nonnull(jwt);
+
+	oidc_test_http_response_t ui_responses[2] = {
+	    {.status_code = 401, .content_type = "application/jwt", .body = jwt},
+	    {.status_code = 200, .content_type = "application/json", .body = "{\"error\":\"invalid_token\"}"},
+	};
+	oidc_test_http_server_t *ui_srv = oidc_test_http_server_start_seq(r->pool, ui_responses, 2);
+	ck_assert_ptr_nonnull(ui_srv);
+	oidc_cfg_provider_userinfo_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(ui_srv, r->pool));
+
+	oidc_test_http_response_t tok_resp = {.status_code = 200,
+					      .content_type = "application/json",
+					      .body = "{\"access_token\":\"AT-AFTER-JWT\",\"token_type\":\"Bearer\","
+						      "\"expires_in\":3600}"};
+	oidc_test_http_server_t *tok_srv = oidc_test_http_server_start(r->pool, &tok_resp);
+	ck_assert_ptr_nonnull(tok_srv);
+	oidc_cfg_provider_token_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(tok_srv, r->pool));
+	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
+	oidc_cfg_provider_scope_set(r->pool, provider, "openid");
+
+	oidc_proto_userinfo_response_t userinfo = {0};
+	apr_byte_t result =
+	    oidc_userinfo_retrieve_claims(r, cfg, provider, "AT-STALE", "Bearer", session, NULL, &userinfo);
+	/* both requests were made, the second one with the refreshed access token */
+	ck_assert_int_eq(oidc_test_http_server_request_count(ui_srv), 2);
+	const oidc_test_http_captured_t *cap = oidc_test_http_server_captured(ui_srv, 1);
+	ck_assert_ptr_nonnull(cap);
+	ck_assert_ptr_nonnull(_oidc_strstr(apr_table_get(cap->headers, "Authorization"), "AT-AFTER-JWT"));
+	/* and the error of the second answer is not taken for the claims of the user */
+	ck_assert_int_eq(result, FALSE);
+	ck_assert_ptr_null(userinfo.claims);
+	ck_assert_ptr_null(userinfo.s_claims);
+	ck_assert_ptr_null(userinfo.jwt);
+	ck_assert_int_eq(userinfo.response_code, 200);
+
+	oidc_test_http_server_stop(ui_srv);
+	oidc_test_http_server_stop(tok_srv);
+	oidc_json_decref(idt_claims);
+	oidc_session_free(r, session);
+}
+END_TEST
+
 START_TEST(test_handle_userinfo_store_and_clear_claims) {
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
@@ -749,6 +826,7 @@ void oidc_test_handle_userinfo(Suite *s) {
 	tcase_add_test(tc, test_handle_userinfo_retrieve_refresh_and_retry);
 	tcase_add_test(tc, test_handle_userinfo_retrieve_refresh_fails);
 	tcase_add_test(tc, test_handle_userinfo_retrieve_retry_fails);
+	tcase_add_test(tc, test_handle_userinfo_retrieve_retry_after_signed_jwt);
 	tcase_add_test(tc, test_handle_userinfo_refresh_claims_short_circuits);
 	tcase_add_test(tc, test_handle_userinfo_pass_as_jwt_negatives);
 	tcase_add_test(tc, test_handle_userinfo_pass_as_claims);

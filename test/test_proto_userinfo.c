@@ -178,6 +178,44 @@ START_TEST(test_proto_userinfo_request_sub_mismatch) {
 }
 END_TEST
 
+/* the status is the one of the last request, also when a result is used again and that request gets no answer */
+START_TEST(test_proto_userinfo_request_status_is_of_last_request) {
+	oidc_test_http_response_t responses[2] = {
+	    {.status_code = 401, .content_type = "application/json", .body = "{\"error\":\"invalid_token\"}"},
+	    {.status_code = 401, .content_type = "application/json", .body = "{\"error\":\"invalid_token\"}"},
+	};
+	oidc_test_http_server_t *srv = oidc_test_http_server_start_seq(r->pool, responses, 2);
+	ck_assert_ptr_nonnull(srv);
+	oidc_cfg_provider_userinfo_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
+	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
+
+	oidc_proto_userinfo_response_t userinfo = {0};
+	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT", "Bearer", &userinfo), FALSE);
+	ck_assert_int_eq(userinfo.response_code, 401);
+
+	/* a request that is not sent: there is no key to sign a DPoP proof with */
+	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT", "DPoP", &userinfo), FALSE);
+	ck_assert_int_eq(userinfo.response_code, 0);
+
+	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT", "Bearer", &userinfo), FALSE);
+	ck_assert_int_eq(userinfo.response_code, 401);
+	/* the server saw the first and the third request only (asked now: the count waits for the last answer) */
+	ck_assert_int_eq(oidc_test_http_server_request_count(srv), 2);
+	oidc_test_http_server_stop(srv);
+
+	/* a request that gets no answer: nothing listens on the port */
+	int free_port = oidc_test_http_free_port(r->pool);
+	ck_assert_int_ne(free_port, 0);
+	oidc_cfg_provider_userinfo_endpoint_url_set(r->pool, provider,
+						    apr_psprintf(r->pool, "http://127.0.0.1:%d/userinfo", free_port));
+	ck_assert_int_eq(oidc_proto_userinfo_request(r, cfg, provider, "alice", "AT", "Bearer", &userinfo), FALSE);
+	ck_assert_int_eq(userinfo.response_code, 0);
+	ck_assert_ptr_null(userinfo.claims);
+	ck_assert_ptr_null(userinfo.s_claims);
+	ck_assert_ptr_null(userinfo.jwt);
+}
+END_TEST
+
 START_TEST(test_proto_userinfo_request_error) {
 	oidc_test_http_response_t resp = {.status_code = 401,
 					  .content_type = "application/json",
@@ -679,6 +717,7 @@ void oidc_test_proto_userinfo(Suite *s) {
 	tcase_add_test(tc, test_proto_userinfo_request_dpop);
 	tcase_add_test(tc, test_proto_userinfo_request_success);
 	tcase_add_test(tc, test_proto_userinfo_request_sub_mismatch);
+	tcase_add_test(tc, test_proto_userinfo_request_status_is_of_last_request);
 	tcase_add_test(tc, test_proto_userinfo_request_error);
 	tcase_add_test(tc, test_proto_userinfo_request_post_method);
 	tcase_add_test(tc, test_proto_userinfo_request_missing_sub_required);

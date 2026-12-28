@@ -270,6 +270,11 @@ apr_byte_t oidc_proto_userinfo_request(request_rec *r, const oidc_cfg_t *cfg, co
 	const char *method =
 	    oidc_cfg_provider_userinfo_token_method_get(provider) == OIDC_USER_INFO_TOKEN_METHOD_POST ? "POST" : "GET";
 
+	/* the status is the one of this request: a result that was used for a request before, as for the one that is
+	 * repeated after a refresh of the access token, must not keep the status of that one when this one gets no
+	 * answer, or is not sent at all */
+	userinfo->response_code = 0;
+
 	oidc_debug(r, "enter, endpoint=%s, access_token=%s, token_type=%s",
 		   oidc_cfg_provider_userinfo_endpoint_url_get(provider), oidc_http_log_mask_value(r, access_token),
 		   access_token_type);

@@ -394,8 +394,9 @@ apr_byte_t oidc_proto_token_refresh_request(request_rec *r, const oidc_cfg_t *cf
 
 // userinfo.c
 /*
- * What the userinfo endpoint returned. Start with an empty one. The strings belong to r->pool and the caller
- * releases the claims with oidc_json_decref. After a request that failed only response_code says anything.
+ * What the userinfo endpoint returned. Start with an empty one, or with the one of a request that failed. The
+ * strings belong to r->pool and the caller releases the claims with oidc_json_decref. After a request that failed
+ * only response_code says anything, and it is the status of that request.
  */
 typedef struct oidc_proto_userinfo_response_t {
 	oidc_json_t *claims; /* the claims */
