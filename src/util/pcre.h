@@ -57,11 +57,19 @@ struct oidc_pcre;
  * is allocated from `pool` unless the compile succeeds, so failing is free for a caller that hands
  * in a long-lived pool */
 struct oidc_pcre *oidc_util_pcre_compile(apr_pool_t *pool, const char *regexp, char **error_str);
-char *oidc_util_pcre_subst(apr_pool_t *pool, const struct oidc_pcre *, const char *, int, const char *);
-int oidc_util_pcre_exec(apr_pool_t *, struct oidc_pcre *, const char *, int, char **);
-void oidc_util_pcre_free(struct oidc_pcre *);
-void oidc_util_pcre_free_match(struct oidc_pcre *);
-int oidc_util_pcre_get_substring(apr_pool_t *pool, const struct oidc_pcre *, const char *input, int rc, char **sub_str,
-				 char **error_str);
+/* the first len bytes of str with what matches the expression replaced by rep (every match with PCRE2, the first
+ * one with PCRE), in pool; NULL when nothing matches */
+char *oidc_util_pcre_subst(apr_pool_t *pool, const struct oidc_pcre *pcre, const char *str, int len, const char *rep);
+/* match the first len bytes of input: what the library returns, which is negative without a match and on an
+ * error, with a message in *error_str (pool). pcre keeps the match: release it with oidc_util_pcre_free_match */
+int oidc_util_pcre_exec(apr_pool_t *pool, struct oidc_pcre *pcre, const char *input, int len, char **error_str);
+/* release a compiled expression, which is not memory of the pool, and the match that it keeps */
+void oidc_util_pcre_free(struct oidc_pcre *pcre);
+/* release the match only */
+void oidc_util_pcre_free_match(struct oidc_pcre *pcre);
+/* the first group of the match that oidc_util_pcre_exec found in input and returned rc for: greater than 0 with the
+ * group in *sub_str (pool), otherwise with a message in *error_str (pool) */
+int oidc_util_pcre_get_substring(apr_pool_t *pool, const struct oidc_pcre *pcre, const char *input, int rc,
+				 char **sub_str, char **error_str);
 
 #endif /* _MOD_AUTH_OPENIDC_PCRE_SUBST_H_ */

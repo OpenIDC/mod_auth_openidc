@@ -46,25 +46,53 @@
 #include "cfg/provider.h"
 #include "json.h"
 
+/*
+ * The metadata of a provider in OIDCMetadataDir: three files by the name of its issuer, with its discovery document
+ * (.provider), the client that is registered with it (.client) and the settings for it (.conf). JSON that a
+ * function hands out in an output parameter is the caller's to release with oidc_json_decref.
+ */
+
+/* the discovery document of an issuer: from its file, or fetched from the issuer and written to the file when
+ * there is none (only with allow_discovery) or it is older than OIDCProviderMetadataRefreshInterval; a file that
+ * could not be refreshed is used for another interval. FALSE, logged, when there is no valid document: release
+ * *j_provider all the same when it is not NULL */
 apr_byte_t oidc_metadata_provider_get(request_rec *r, oidc_cfg_t *cfg, const char *issuer, oidc_json_t **j_provider,
 				      apr_byte_t allow_discovery);
+/* fetch a discovery document from url: TRUE with the JSON in *j_metadata and its text in *response (r->pool).
+ * FALSE, logged, when it cannot be fetched, is not JSON or is an error, or is not valid for issuer (see below) */
 apr_byte_t oidc_metadata_provider_retrieve(request_rec *r, oidc_cfg_t *cfg, const char *issuer, const char *url,
 					   oidc_json_t **j_metadata, char **response);
+/* apply a discovery document to provider, in which a value that is set already is kept. FALSE, logged, when it
+ * lists no method of authentication to the token endpoint that the client can use */
 apr_byte_t oidc_metadata_provider_parse(request_rec *r, oidc_cfg_t *cfg, const oidc_json_t *j_provider,
 					oidc_provider_t *provider);
+/* whether a discovery document can be used: it has an "issuer", which is issuer when that is not NULL, an
+ * authorization endpoint, URLs for the other endpoints that it names, and a response type, a response mode and a
+ * method of authentication to the token endpoint that the module has; FALSE is logged */
 apr_byte_t oidc_metadata_provider_is_valid(request_rec *r, const oidc_cfg_t *cfg, const oidc_json_t *j_provider,
 					   const char *issuer);
+/* apply the settings of a .conf file and the client of a .client file to provider; TRUE */
 apr_byte_t oidc_metadata_conf_parse(request_rec *r, oidc_cfg_t *cfg, const oidc_json_t *j_conf,
 				    oidc_provider_t *provider);
 apr_byte_t oidc_metadata_client_parse(request_rec *r, oidc_cfg_t *cfg, const oidc_json_t *j_client,
 				      oidc_provider_t *provider);
-apr_byte_t oidc_metadata_list(request_rec *r, oidc_cfg_t *cfg, apr_array_header_t **arr);
-apr_byte_t oidc_metadata_get(request_rec *r, oidc_cfg_t *cfg, const char *selected, oidc_provider_t **provider,
+/* the issuers of the providers in the metadata directory that can be used, as an array of const char * in r->pool;
+ * FALSE, logged, without a directory that can be read */
+apr_byte_t oidc_metadata_list(request_rec *r, oidc_cfg_t *cfg, apr_array_header_t **list);
+/* the provider of an issuer, made in r->pool from its discovery document, its settings and its client. FALSE when
+ * one of them cannot be had or is not valid: *provider is then not to be used */
+apr_byte_t oidc_metadata_get(request_rec *r, oidc_cfg_t *cfg, const char *issuer, oidc_provider_t **provider,
 			     apr_byte_t allow_discovery);
+/* the keys of a jwks_uri as a JWKS: from the cache, or fetched when they are not there, which sets *refresh. A
+ * *refresh that is set on entry asks for a fetch first, which is done once in an interval at most (see below) and
+ * falls back on the cache. FALSE when there are no keys to be had */
 apr_byte_t oidc_metadata_jwks_get(request_rec *r, const oidc_cfg_t *cfg, const oidc_jwks_uri_t *jwks_uri,
 				  int ssl_validate_server, oidc_json_t **j_jwks, apr_byte_t *refresh);
 /* TRUE when a forced refresh of this jwks_uri is currently rate-limited; see metadata/jwks.c */
 apr_byte_t oidc_metadata_jwks_forced_refresh_throttled(request_rec *r, const oidc_jwks_uri_t *jwks_uri);
+/* apply the metadata of an authorization server to the settings of the resource server (OIDCOAuth*): its
+ * introspection endpoint, its jwks_uri and how to authenticate to it. FALSE, logged, when it lists no method of
+ * authentication to the introspection endpoint that the client can use */
 apr_byte_t oidc_metadata_oauth_provider_parse(request_rec *r, oidc_cfg_t *cfg, const oidc_json_t *j_provider);
 
 #endif /* _MOD_AUTH_OPENIDC_METADATA_H_ */

@@ -99,6 +99,21 @@ Copy any [protocol state strings](src/proto/proto.h) you still need before
 calling [`oidc_request_auth`](src/handle/handle.h). It consumes the state even
 on error.
 
+## Read the header for what a function promises
+
+The comment at a prototype is the contract of the function, written for its
+caller: what the return value means, what an output parameter receives and
+who releases it, and what is left behind when the function fails. The comment
+at the definition says how the function does it, and does not repeat the
+contract. One comment above consecutive prototypes describes all of them
+when they share a contract.
+
+[`proto/proto.h`](src/proto/proto.h), [`handle/handle.h`](src/handle/handle.h)
+and [`metadata/metadata.h`](src/metadata/metadata.h) describe every prototype
+this way. The other headers do not yet: describe a prototype there when you
+add or change it, from what the code does and not from its name. Name the
+parameters of a prototype as the definition names them.
+
 ## Build and test
 
 Install the dependencies in [INSTALL](INSTALL) and the Check development

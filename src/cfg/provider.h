@@ -432,11 +432,16 @@ const char *oidc_cfg_provider_token_endpoint_auth_alg_get(const oidc_provider_t 
 const char *oidc_cmd_provider_metadata_refresh_interval_set(cmd_parms *cmd, void *ptr, const char *arg);
 int oidc_cfg_provider_metadata_refresh_interval_get(const oidc_cfg_t *cfg);
 
-oidc_provider_t *oidc_cfg_provider_get(oidc_cfg_t *);
+/* the provider that the configuration of a server holds: the configuration's, not the caller's to release */
+oidc_provider_t *oidc_cfg_provider_get(oidc_cfg_t *cfg);
+/* a provider in pool with nothing set, and a copy in pool of one that there is: its keys are copies too, which
+ * oidc_cfg_provider_destroy releases */
 oidc_provider_t *oidc_cfg_provider_create(apr_pool_t *pool);
+oidc_provider_t *oidc_cfg_provider_copy(apr_pool_t *pool, const oidc_provider_t *src);
+/* set dst to the settings of add where it has them and of base where it does not; dst gets copies of the keys */
 void oidc_cfg_provider_merge(apr_pool_t *pool, oidc_provider_t *dst, const oidc_provider_t *base,
 			     const oidc_provider_t *add);
-oidc_provider_t *oidc_cfg_provider_copy(apr_pool_t *pool, const oidc_provider_t *src);
+/* release the keys of a provider, which are not memory of its pool; NULL is fine */
 void oidc_cfg_provider_destroy(oidc_provider_t *provider);
 
 #endif // _MOD_AUTH_OPENIDC_CFG_PROVIDER_H_

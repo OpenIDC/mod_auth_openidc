@@ -207,8 +207,12 @@ const char *oidc_cfg_dir_userinfo_claims_expr_get(request_rec *r);
 
 typedef struct oidc_dir_cfg_t oidc_dir_cfg_t;
 
-void *oidc_cfg_dir_config_create(apr_pool_t *, char *);
-void *oidc_cfg_dir_config_merge(apr_pool_t *, void *, void *);
+/* the create_dir_config and merge_dir_config of the module: an oidc_dir_cfg_t in pool, the second one with the
+ * settings of add where it has them and of base where it does not */
+void *oidc_cfg_dir_config_create(apr_pool_t *pool, char *path);
+void *oidc_cfg_dir_config_merge(apr_pool_t *pool, void *base, void *add);
+/* make the default of OIDCPassUserInfoAs, once in every pass over the configuration: OK, or
+ * HTTP_INTERNAL_SERVER_ERROR when it cannot be parsed */
 int oidc_cfg_dir_post_config(server_rec *s);
 
 #endif // _MOD_AUTH_OPENIDC_CFG_DIR_H_

@@ -130,8 +130,7 @@ static apr_byte_t oidc_proto_webfinger_discovery(request_rec *r, oidc_cfg_t *cfg
 }
 
 /*
- * based on an account name, perform OpenID Connect Provider Issuer Discovery to find out the issuer and obtain and
- * store its metadata
+ * based on an account name, perform OpenID Connect Provider Issuer Discovery to find out the issuer
  */
 apr_byte_t oidc_proto_discovery_account_based(request_rec *r, oidc_cfg_t *cfg, const char *acct, char **issuer) {
 
@@ -149,8 +148,7 @@ apr_byte_t oidc_proto_discovery_account_based(request_rec *r, oidc_cfg_t *cfg, c
 }
 
 /*
- * based on user identifier URL, perform OpenID Connect Provider Issuer Discovery to find out the issuer and obtain and
- * store its metadata
+ * based on user identifier URL, perform OpenID Connect Provider Issuer Discovery to find out the issuer
  */
 apr_byte_t oidc_proto_discovery_url_based(request_rec *r, oidc_cfg_t *cfg, const char *url, char **issuer) {
 

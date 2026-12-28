@@ -246,7 +246,7 @@ const char *oidc_jose_jwk_default_jws_alg(const oidc_jwk_t *jwk);
 /* destroy resources allocated for a JWK struct */
 void oidc_jose_jwk_destroy(oidc_jwk_t *jwk);
 /* destroy a list of JWKs structs */
-void oidc_jose_jwk_list_destroy_hash(apr_hash_t *key);
+void oidc_jose_jwk_list_destroy_hash(apr_hash_t *keys);
 apr_array_header_t *oidc_jose_jwk_list_copy(apr_pool_t *pool, apr_array_header_t *src);
 void oidc_jose_jwk_list_destroy(apr_array_header_t *keys_list);
 /* create an "oct" symmetric JWK */
@@ -331,7 +331,7 @@ apr_byte_t oidc_jose_jwe_encrypt(apr_pool_t *pool, oidc_jwt_t *jwe, const oidc_j
 /* create a new JWT */
 oidc_jwt_t *oidc_jose_jwt_new(apr_pool_t *pool, int create_header, int create_payload);
 /* destroy resources allocated for JWT */
-void oidc_jose_jwt_destroy(oidc_jwt_t *);
+void oidc_jose_jwt_destroy(oidc_jwt_t *jwt);
 
 /* get a header value from a JWT */
 const char *oidc_jose_jwt_hdr_get(oidc_jwt_t *jwt, const char *key);
