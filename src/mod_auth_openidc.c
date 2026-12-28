@@ -113,9 +113,12 @@ static int oidc_handle_unauthenticated_user(request_rec *r, oidc_cfg_t *c) {
 	 * else: no session (regardless of whether it is main or sub-request),
 	 * and we need to authenticate the user
 	 */
-	return oidc_request_authenticate_user(r, c, NULL, oidc_util_url_cur(r, oidc_cfg_x_forwarded_headers_get(c)),
-					      NULL, NULL, NULL, oidc_cfg_dir_path_auth_request_params_get(r),
-					      oidc_cfg_dir_path_scope_get(r));
+	const oidc_request_authn_t authn = {
+	    .original_url = oidc_util_url_cur(r, oidc_cfg_x_forwarded_headers_get(c)),
+	    .auth_request_params = oidc_cfg_dir_path_auth_request_params_get(r),
+	    .path_scope = oidc_cfg_dir_path_scope_get(r),
+	};
+	return oidc_request_authenticate_user(r, c, &authn);
 }
 
 /*

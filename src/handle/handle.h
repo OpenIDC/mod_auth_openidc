@@ -142,9 +142,18 @@ int oidc_request_uri(request_rec *r, oidc_cfg_t *c);
 /* Borrows request and consumes proto_state on every return path. */
 int oidc_request_auth(request_rec *r, oidc_cfg_t *cfg, const oidc_provider_t *provider,
 		      const oidc_proto_auth_request_t *request, oidc_proto_state_t *proto_state);
-int oidc_request_authenticate_user(request_rec *r, oidc_cfg_t *c, oidc_provider_t *provider, const char *original_url,
-				   const char *login_hint, const char *id_token_hint, const char *prompt,
-				   const char *auth_request_params, const char *path_scope);
+/* Borrowed parameters for starting an OpenID Connect authentication request. */
+typedef struct oidc_request_authn_t {
+	oidc_provider_t *provider;
+	const char *original_url;
+	const char *login_hint;
+	const char *id_token_hint;
+	const char *prompt;
+	const char *auth_request_params;
+	const char *path_scope;
+} oidc_request_authn_t;
+
+int oidc_request_authenticate_user(request_rec *r, oidc_cfg_t *c, const oidc_request_authn_t *authn);
 apr_byte_t oidc_request_check_cookie_domain(request_rec *r, const oidc_cfg_t *c, const char *original_url);
 const char *oidc_request_original_method(request_rec *r, oidc_cfg_t *cfg, apr_byte_t handle_discovery_response);
 apr_byte_t oidc_request_is_auth_capable(const request_rec *r);

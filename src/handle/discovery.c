@@ -424,8 +424,13 @@ static int oidc_discovery_response_static(request_rec *r, oidc_cfg_t *c, const c
 		    HTTP_INTERNAL_SERVER_ERROR);
 	}
 
-	return oidc_request_authenticate_user(r, c, NULL, target_link_uri, login_hint, NULL, NULL, auth_request_params,
-					      path_scopes);
+	const oidc_request_authn_t authn = {
+	    .original_url = target_link_uri,
+	    .login_hint = login_hint,
+	    .auth_request_params = auth_request_params,
+	    .path_scope = path_scopes,
+	};
+	return oidc_request_authenticate_user(r, c, &authn);
 }
 
 /*
@@ -571,8 +576,14 @@ static int oidc_discovery_response_authenticate(request_rec *r, oidc_cfg_t *c, c
 	}
 
 	/* now we've got a selected OP, send the user there to authenticate */
-	return oidc_request_authenticate_user(r, c, provider, target_link_uri, login_hint, NULL, NULL,
-					      auth_request_params, path_scopes);
+	const oidc_request_authn_t authn = {
+	    .provider = provider,
+	    .original_url = target_link_uri,
+	    .login_hint = login_hint,
+	    .auth_request_params = auth_request_params,
+	    .path_scope = path_scopes,
+	};
+	return oidc_request_authenticate_user(r, c, &authn);
 }
 
 /*

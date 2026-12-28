@@ -212,9 +212,15 @@ int oidc_check_session_request(request_rec *r, oidc_cfg_t *c, oidc_session_t *se
 		const char *path_scope = oidc_session_get_path_scope(r, session);
 		if (path_scope == NULL)
 			path_scope = oidc_cfg_dir_path_scope_get(r);
-		return oidc_request_authenticate_user(
-		    r, c, provider, apr_psprintf(r->pool, "%s?session=iframe_rp", oidc_util_url_redirect_uri(r, c)),
-		    NULL, id_token_hint, "none", auth_request_params, path_scope);
+		const oidc_request_authn_t authn = {
+		    .provider = provider,
+		    .original_url = apr_psprintf(r->pool, "%s?session=iframe_rp", oidc_util_url_redirect_uri(r, c)),
+		    .id_token_hint = id_token_hint,
+		    .prompt = "none",
+		    .auth_request_params = auth_request_params,
+		    .path_scope = path_scope,
+		};
+		return oidc_request_authenticate_user(r, c, &authn);
 	}
 
 	/* handle failure in fallthrough */

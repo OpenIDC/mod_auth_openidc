@@ -233,12 +233,9 @@ static apr_byte_t oidc_proto_validate_issuer_client_id(request_rec *r, const cha
 /*
  * helper function to validate both the response type and the response mode in a single function call
  */
-static apr_byte_t oidc_proto_validate_response_type_mode_issuer(request_rec *r, const char *requested_response_type,
-								const apr_table_t *params,
-								const oidc_proto_state_t *proto_state,
-								const char *response_mode,
-								const char *default_response_mode, const char *issuer,
-								int require_issuer, const char *c_client_id) {
+static apr_byte_t oidc_proto_validate_response_type_mode_issuer(
+    request_rec *r, const oidc_provider_t *provider, const char *requested_response_type, const apr_table_t *params,
+    const oidc_proto_state_t *proto_state, const char *response_mode, const char *default_response_mode) {
 
 	const char *code = apr_table_get(params, OIDC_PROTO_CODE);
 	const char *id_token = apr_table_get(params, OIDC_PROTO_ID_TOKEN);
@@ -246,7 +243,9 @@ static apr_byte_t oidc_proto_validate_response_type_mode_issuer(request_rec *r, 
 	const char *iss = apr_table_get(params, OIDC_PROTO_ISS);
 	const char *client_id = apr_table_get(params, OIDC_PROTO_CLIENT_ID);
 
-	if (oidc_proto_validate_issuer_client_id(r, issuer, iss, require_issuer, c_client_id, client_id) == FALSE)
+	if (oidc_proto_validate_issuer_client_id(r, oidc_cfg_provider_issuer_get(provider), iss,
+						 oidc_proto_profile_response_require_iss_get(provider),
+						 oidc_cfg_provider_client_id_get(provider), client_id) == FALSE)
 		return FALSE;
 
 	if (oidc_proto_validate_response_type(r, requested_response_type, code, id_token, access_token) == FALSE)
@@ -410,10 +409,8 @@ apr_byte_t oidc_proto_response_code_idtoken(request_rec *r, oidc_cfg_t *c, const
 
 	static const char *response_type = OIDC_PROTO_RESPONSE_TYPE_CODE_IDTOKEN;
 
-	if (oidc_proto_validate_response_type_mode_issuer(
-		r, response_type, params, proto_state, response_mode, OIDC_PROTO_RESPONSE_MODE_FRAGMENT,
-		oidc_cfg_provider_issuer_get(provider), oidc_proto_profile_response_require_iss_get(provider),
-		oidc_cfg_provider_client_id_get(provider)) == FALSE)
+	if (oidc_proto_validate_response_type_mode_issuer(r, provider, response_type, params, proto_state,
+							  response_mode, OIDC_PROTO_RESPONSE_MODE_FRAGMENT) == FALSE)
 		return FALSE;
 
 	if (oidc_proto_parse_idtoken_and_validate_code(r, c, proto_state, provider, response_type, params, jwt, TRUE) ==
@@ -440,10 +437,8 @@ apr_byte_t oidc_proto_response_code_token(request_rec *r, oidc_cfg_t *c, const o
 
 	static const char *response_type = OIDC_PROTO_RESPONSE_TYPE_CODE_TOKEN;
 
-	if (oidc_proto_validate_response_type_mode_issuer(
-		r, response_type, params, proto_state, response_mode, OIDC_PROTO_RESPONSE_MODE_FRAGMENT,
-		oidc_cfg_provider_issuer_get(provider), oidc_proto_profile_response_require_iss_get(provider),
-		oidc_cfg_provider_client_id_get(provider)) == FALSE)
+	if (oidc_proto_validate_response_type_mode_issuer(r, provider, response_type, params, proto_state,
+							  response_mode, OIDC_PROTO_RESPONSE_MODE_FRAGMENT) == FALSE)
 		return FALSE;
 
 	/* clear parameters that should only be set from the token endpoint */
@@ -470,10 +465,8 @@ apr_byte_t oidc_proto_response_code(request_rec *r, oidc_cfg_t *c, const oidc_pr
 
 	static const char *response_type = OIDC_PROTO_RESPONSE_TYPE_CODE;
 
-	if (oidc_proto_validate_response_type_mode_issuer(
-		r, response_type, params, proto_state, response_mode, OIDC_PROTO_RESPONSE_MODE_QUERY,
-		oidc_cfg_provider_issuer_get(provider), oidc_proto_profile_response_require_iss_get(provider),
-		oidc_cfg_provider_client_id_get(provider)) == FALSE)
+	if (oidc_proto_validate_response_type_mode_issuer(r, provider, response_type, params, proto_state,
+							  response_mode, OIDC_PROTO_RESPONSE_MODE_QUERY) == FALSE)
 		return FALSE;
 
 	/* clear parameters that should only be set from the token endpoint */
@@ -511,10 +504,8 @@ static apr_byte_t oidc_proto_handle_implicit_flow(request_rec *r, oidc_cfg_t *c,
 						  const apr_table_t *params, const char *response_mode,
 						  oidc_jwt_t **jwt) {
 
-	if (oidc_proto_validate_response_type_mode_issuer(
-		r, response_type, params, proto_state, response_mode, OIDC_PROTO_RESPONSE_MODE_FRAGMENT,
-		oidc_cfg_provider_issuer_get(provider), oidc_proto_profile_response_require_iss_get(provider),
-		oidc_cfg_provider_client_id_get(provider)) == FALSE)
+	if (oidc_proto_validate_response_type_mode_issuer(r, provider, response_type, params, proto_state,
+							  response_mode, OIDC_PROTO_RESPONSE_MODE_FRAGMENT) == FALSE)
 		return FALSE;
 
 	if (oidc_proto_parse_idtoken_and_validate_code(r, c, proto_state, provider, response_type, params, jwt, TRUE) ==

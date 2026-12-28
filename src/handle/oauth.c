@@ -320,13 +320,15 @@ apr_byte_t oidc_oauth_get_bearer_token(request_rec *r, const char **access_token
  * Bound the cache entry by the configured expiry claim. Missing or nonnumeric mandatory claims
  * fail; optional unusable claims and nonpositive numeric claims leave the default unchanged.
  */
-static apr_byte_t oidc_oauth_parse_and_cache_token_expiry(request_rec *r, oidc_cfg_t *c,
-							  const oidc_json_t *introspection_response,
-							  const char *expiry_claim_name, int expiry_format_absolute,
-							  int expiry_claim_is_mandatory, apr_time_t *cache_until) {
+static apr_byte_t oidc_oauth_parse_and_cache_token_expiry(
+    request_rec *r, const oidc_json_t *introspection_response, const char *expiry_claim_name,
+    oidc_oauth_introspection_token_expiry_claim_format_t expiry_format,
+    oidc_oauth_introspection_token_expiry_claim_required_t expiry_required, apr_time_t *cache_until) {
 
-	oidc_debug(r, "expiry_claim_name=%s, expiry_format_absolute=%d, expiry_claim_is_mandatory=%d",
-		   expiry_claim_name, expiry_format_absolute, expiry_claim_is_mandatory);
+	apr_byte_t expiry_claim_is_mandatory = (expiry_required == OIDC_TOKEN_EXPIRY_CLAIM_REQUIRED_MANDATORY);
+
+	oidc_debug(r, "expiry_claim_name=%s, expiry_format=%d, expiry_claim_is_mandatory=%d", expiry_claim_name,
+		   expiry_format, expiry_claim_is_mandatory);
 
 	const oidc_json_t *expiry = oidc_json_object_get(introspection_response, expiry_claim_name);
 
@@ -371,7 +373,7 @@ static apr_byte_t oidc_oauth_parse_and_cache_token_expiry(request_rec *r, oidc_c
 	}
 
 	*cache_until = oidc_util_apr_time_from_sec(value);
-	if (expiry_format_absolute == FALSE)
+	if (expiry_format == OIDC_TOKEN_EXPIRY_CLAIM_FORMAT_RELATIVE)
 		*cache_until = oidc_util_apr_time_add(*cache_until, apr_time_now());
 
 	return TRUE;
@@ -588,8 +590,9 @@ static apr_byte_t oidc_oauth_introspection_validate_and_cache(request_rec *r, oi
 			OIDC_METRICS_ERROR_REASON(r, "inactive");
 			return FALSE;
 		}
-		if (oidc_oauth_parse_and_cache_token_expiry(r, c, result, OIDC_CLAIM_EXP, TRUE, FALSE, &cache_until) ==
-		    FALSE) {
+		if (oidc_oauth_parse_and_cache_token_expiry(
+			r, result, OIDC_CLAIM_EXP, OIDC_TOKEN_EXPIRY_CLAIM_FORMAT_ABSOLUTE,
+			OIDC_TOKEN_EXPIRY_CLAIM_REQUIRED_OPTIONAL, &cache_until) == FALSE) {
 			OIDC_METRICS_ERROR_REASON(r, "exp");
 			return FALSE;
 		}
@@ -602,12 +605,8 @@ static apr_byte_t oidc_oauth_introspection_validate_and_cache(request_rec *r, oi
 			  "determined solely from the \"%s\" expiry claim",
 			  OIDC_PROTO_ACTIVE, expiry_claim_name);
 		if (oidc_oauth_parse_and_cache_token_expiry(
-			r, c, result, expiry_claim_name,
-			oidc_cfg_oauth_introspection_token_expiry_claim_format_get(c) ==
-			    OIDC_TOKEN_EXPIRY_CLAIM_FORMAT_ABSOLUTE,
-			oidc_cfg_oauth_introspection_token_expiry_claim_required_get(c) ==
-			    OIDC_TOKEN_EXPIRY_CLAIM_REQUIRED_MANDATORY,
-			&cache_until) == FALSE) {
+			r, result, expiry_claim_name, oidc_cfg_oauth_introspection_token_expiry_claim_format_get(c),
+			oidc_cfg_oauth_introspection_token_expiry_claim_required_get(c), &cache_until) == FALSE) {
 			OIDC_METRICS_ERROR_REASON(r, "exp");
 			return FALSE;
 		}
@@ -889,8 +888,9 @@ static apr_byte_t oidc_oauth_validate_jwt_access_token(request_rec *r, oidc_cfg_
 	 * bearer token skip re-verification; "exp" is mandatory and was verified above, so it always bounds
 	 * the entry here and the default below is not reached */
 	apr_time_t cache_until = apr_time_now() + apr_time_from_sec(OIDC_OAUTH_CACHE_DEFAULT_EXPIRY_SECONDS);
-	if (oidc_oauth_parse_and_cache_token_expiry(r, c, jwt->payload.value.json, OIDC_CLAIM_EXP, TRUE, FALSE,
-						    &cache_until) == TRUE)
+	if (oidc_oauth_parse_and_cache_token_expiry(r, jwt->payload.value.json, OIDC_CLAIM_EXP,
+						    OIDC_TOKEN_EXPIRY_CLAIM_FORMAT_ABSOLUTE,
+						    OIDC_TOKEN_EXPIRY_CLAIM_REQUIRED_OPTIONAL, &cache_until) == TRUE)
 		oidc_oauth_cache_access_token(r, c, cache_until, access_token, jwt->payload.value.json);
 
 	*token = oidc_json_copy(jwt->payload.value.json);

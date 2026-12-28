@@ -8066,12 +8066,13 @@ START_TEST(test_handle_request_authenticate_user_branches) {
 	oidc_provider_t *provider = oidc_cfg_provider_get(c);
 
 	/* a NULL original URL cannot be stored in the state */
-	ck_assert_int_eq(oidc_request_authenticate_user(r, c, provider, NULL, NULL, NULL, NULL, NULL, NULL),
+	ck_assert_int_eq(oidc_request_authenticate_user(r, c, &(oidc_request_authn_t){.provider = provider}),
 			 HTTP_INTERNAL_SERVER_ERROR);
 
 	/* an original URL on a different host fails the cookie-domain sanity check */
 	ck_assert_int_eq(
-	    oidc_request_authenticate_user(r, c, provider, "https://other.example.org/x", NULL, NULL, NULL, NULL, NULL),
+	    oidc_request_authenticate_user(
+		r, c, &(oidc_request_authn_t){.provider = provider, .original_url = "https://other.example.org/x"}),
 	    HTTP_INTERNAL_SERVER_ERROR);
 
 	/* happy path with a configured response_mode, a check_session_iframe (so the per-path
@@ -8080,8 +8081,12 @@ START_TEST(test_handle_request_authenticate_user_branches) {
 	ck_assert_ptr_null(oidc_cfg_provider_response_mode_set(r->pool, provider, "query"));
 	ck_assert_ptr_null(
 	    oidc_cfg_provider_check_session_iframe_set(r->pool, provider, "https://idp.example.com/check"));
-	ck_assert_int_eq(oidc_request_authenticate_user(r, c, provider, "https://www.example.com/protected/x", NULL,
-							NULL, NULL, "acr_values=urn:level:1", "extra_scope"),
+	ck_assert_int_eq(oidc_request_authenticate_user(
+			     r, c,
+			     &(oidc_request_authn_t){.provider = provider,
+						     .original_url = "https://www.example.com/protected/x",
+						     .auth_request_params = "acr_values=urn:level:1",
+						     .path_scope = "extra_scope"}),
 			 HTTP_MOVED_TEMPORARILY);
 	const char *loc = apr_table_get(r->headers_out, "Location");
 	ck_assert_ptr_nonnull(loc);
@@ -8113,9 +8118,11 @@ START_TEST(test_handle_request_authenticate_user_too_many_state_cookies) {
 	ck_assert_ptr_null(oidc_cmd_max_number_of_state_cookies_set(oidc_test_cmd_get(OIDCStateMaxNumberOfCookies),
 								    NULL, "1", "false"));
 
-	ck_assert_int_eq(oidc_request_authenticate_user(r, c, provider, "https://www.example.com/protected/x", NULL,
-							NULL, NULL, NULL, NULL),
-			 HTTP_SERVICE_UNAVAILABLE);
+	ck_assert_int_eq(
+	    oidc_request_authenticate_user(
+		r, c,
+		&(oidc_request_authn_t){.provider = provider, .original_url = "https://www.example.com/protected/x"}),
+	    HTTP_SERVICE_UNAVAILABLE);
 }
 END_TEST
 
@@ -8128,8 +8135,8 @@ START_TEST(test_handle_request_authenticate_user_discovery_and_static_metadata) 
 	char *tmpl = oidc_test_mkdtemp(r->pool, "mod_auth_openidc_test");
 	ck_assert_msg(tmpl != NULL, "could not create a temp dir for mod_auth_openidc_test");
 	ck_assert_ptr_null(oidc_cmd_metadata_dir_set(oidc_test_cmd_get(OIDCMetadataDir), NULL, tmpl));
-	ck_assert_int_eq(oidc_request_authenticate_user(r, c, NULL, "https://www.example.com/protected/x", NULL, NULL,
-							NULL, NULL, NULL),
+	ck_assert_int_eq(oidc_request_authenticate_user(
+			     r, c, &(oidc_request_authn_t){.original_url = "https://www.example.com/protected/x"}),
 			 OK);
 	ck_assert_ptr_nonnull(r->user);
 	ck_assert_str_eq(r->user, "");
@@ -8146,8 +8153,8 @@ START_TEST(test_handle_request_authenticate_user_static_config_fails) {
 	/* provider == NULL, no metadata dir, but an OIDCProviderMetadataURL that cannot be
 	 * retrieved: oidc_provider_static_config fails and the request errors out */
 	ck_assert_ptr_null(oidc_cfg_provider_metadata_url_set(r->pool, provider, "http://127.0.0.1:1/metadata"));
-	ck_assert_int_eq(oidc_request_authenticate_user(r, c, NULL, "https://www.example.com/protected/x", NULL, NULL,
-							NULL, NULL, NULL),
+	ck_assert_int_eq(oidc_request_authenticate_user(
+			     r, c, &(oidc_request_authn_t){.original_url = "https://www.example.com/protected/x"}),
 			 HTTP_INTERNAL_SERVER_ERROR);
 }
 END_TEST
@@ -8653,8 +8660,10 @@ START_TEST(test_handle_fault_authenticate_without_randomness) {
 		apr_table_clear(r->headers_out);
 		apr_table_clear(r->err_headers_out);
 		oidc_test_fault_arm("RAND_bytes", skip, 1);
-		int rc = oidc_request_authenticate_user(r, c, provider, "https://www.example.com/protected/x", NULL,
-							NULL, NULL, NULL, NULL);
+		int rc = oidc_request_authenticate_user(
+		    r, c,
+		    &(oidc_request_authn_t){.provider = provider,
+					    .original_url = "https://www.example.com/protected/x"});
 		if (oidc_test_fault_fired("RAND_bytes") == 0) {
 			/* every random value has failed once: with randomness the login starts */
 			ck_assert_int_eq(rc, HTTP_MOVED_TEMPORARILY);

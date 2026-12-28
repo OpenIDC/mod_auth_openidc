@@ -299,10 +299,9 @@ static apr_byte_t oidc_request_prepare_pkce(request_rec *r, const oidc_provider_
 /*
  * authenticate the user to the selected OP, if the OP is not selected yet perform discovery first
  */
-int oidc_request_authenticate_user(request_rec *r, oidc_cfg_t *c, oidc_provider_t *provider, const char *original_url,
-				   const char *login_hint, const char *id_token_hint, const char *prompt,
-				   const char *auth_request_params, const char *path_scope) {
+int oidc_request_authenticate_user(request_rec *r, oidc_cfg_t *c, const oidc_request_authn_t *authn) {
 
+	oidc_provider_t *provider = authn->provider;
 	int rc;
 
 	OIDC_METRICS_TIMING_START(r, c);
@@ -345,7 +344,7 @@ int oidc_request_authenticate_user(request_rec *r, oidc_cfg_t *c, oidc_provider_
 		return HTTP_INTERNAL_SERVER_ERROR;
 
 	oidc_proto_state_t *proto_state = oidc_proto_state_new();
-	oidc_proto_state_set_original_url(proto_state, original_url);
+	oidc_proto_state_set_original_url(proto_state, authn->original_url);
 
 	if (oidc_proto_state_get_original_url(proto_state) == NULL) {
 		oidc_error(
@@ -363,16 +362,16 @@ int oidc_request_authenticate_user(request_rec *r, oidc_cfg_t *c, oidc_provider_
 	const char *response_mode = oidc_cfg_provider_response_mode_get(provider);
 	if (response_mode)
 		oidc_proto_state_set_response_mode(proto_state, response_mode);
-	if (prompt)
-		oidc_proto_state_set_prompt(proto_state, prompt);
+	if (authn->prompt)
+		oidc_proto_state_set_prompt(proto_state, authn->prompt);
 	if (pkce_state)
 		oidc_proto_state_set_pkce_state(proto_state, pkce_state);
 	/* Preserve per-path settings only when session management may need them for silent reauthentication. */
 	if (oidc_cfg_provider_check_session_iframe_get(provider) != NULL) {
-		if (auth_request_params)
-			oidc_proto_state_set_auth_request_params(proto_state, auth_request_params);
-		if (path_scope)
-			oidc_proto_state_set_path_scope(proto_state, path_scope);
+		if (authn->auth_request_params)
+			oidc_proto_state_set_auth_request_params(proto_state, authn->auth_request_params);
+		if (authn->path_scope)
+			oidc_proto_state_set_path_scope(proto_state, authn->path_scope);
 	}
 
 	/* get a hash value that fingerprints the browser concatenated with the random input */
@@ -388,7 +387,7 @@ int oidc_request_authenticate_user(request_rec *r, oidc_cfg_t *c, oidc_provider_
 		return rc;
 	}
 
-	if (oidc_request_check_cookie_domain(r, c, original_url) == FALSE) {
+	if (oidc_request_check_cookie_domain(r, c, authn->original_url) == FALSE) {
 		oidc_proto_state_destroy(proto_state);
 		return HTTP_INTERNAL_SERVER_ERROR;
 	}
@@ -396,11 +395,11 @@ int oidc_request_authenticate_user(request_rec *r, oidc_cfg_t *c, oidc_provider_
 	const oidc_proto_auth_request_t request = {
 	    .redirect_uri = oidc_util_url_redirect_uri(r, c),
 	    .state = state,
-	    .login_hint = login_hint,
-	    .id_token_hint = id_token_hint,
+	    .login_hint = authn->login_hint,
+	    .id_token_hint = authn->id_token_hint,
 	    .code_challenge = code_challenge,
-	    .auth_request_params = auth_request_params,
-	    .path_scope = path_scope,
+	    .auth_request_params = authn->auth_request_params,
+	    .path_scope = authn->path_scope,
 	};
 	rc = oidc_request_auth(r, c, provider, &request, proto_state);
 
