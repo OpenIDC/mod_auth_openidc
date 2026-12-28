@@ -333,13 +333,6 @@ static int oidc_javascript_implicit(request_rec *r, oidc_cfg_t *c) {
 }
 
 /*
- * handle an authorization response from the OP using the Basic Client profile or a Hybrid flow
- */
-static int oidc_redirect_uri_handle_response_redirect(request_rec *r, oidc_cfg_t *c, oidc_session_t *session) {
-	return oidc_response_authorization_redirect(r, c, session);
-}
-
-/*
  * handle an authorization response using the fragment(+POST) response_mode with the Implicit Client profile
  */
 static apr_byte_t oidc_redirect_uri_match_response_post(request_rec *r, oidc_cfg_t *c) {
@@ -347,18 +340,11 @@ static apr_byte_t oidc_redirect_uri_match_response_post(request_rec *r, oidc_cfg
 }
 
 /*
- * handle a response from the OP discovery page
- */
-static int oidc_redirect_uri_handle_discovery_response(request_rec *r, oidc_cfg_t *c, oidc_session_t *session) {
-	return oidc_discovery_response(r, c);
-}
-
-/*
  * pass the request on to the content handler; avoid:
  * "No authentication done but request not allowed without authentication"
  * by setting r->user
  */
-static int oidc_redirect_uri_handle_in_content_handler(request_rec *r, oidc_cfg_t *c, oidc_session_t *session) {
+static int oidc_redirect_uri_handle_in_content_handler(request_rec *r, oidc_cfg_t *c) {
 	/* no authentication happened, so any OIDC_* headers on this request are the
 	 * client's own and must not be passed on */
 	oidc_pass_scrub_headers(r);
@@ -367,23 +353,9 @@ static int oidc_redirect_uri_handle_in_content_handler(request_rec *r, oidc_cfg_
 }
 
 /*
- * handle a request object by reference request
- */
-static int oidc_redirect_uri_handle_request_uri(request_rec *r, oidc_cfg_t *c, oidc_session_t *session) {
-	return oidc_request_uri(r, c);
-}
-
-/*
- * handle a request to invalidate the access token cache
- */
-static int oidc_redirect_uri_handle_remove_at_cache(request_rec *r, oidc_cfg_t *c, oidc_session_t *session) {
-	return oidc_revoke_at_cache_remove(r, c);
-}
-
-/*
  * handle a request to revoke a user session
  */
-static int oidc_redirect_uri_handle_revoke_session(request_rec *r, oidc_cfg_t *c, oidc_session_t *session) {
+static int oidc_redirect_uri_handle_revoke_session(request_rec *r, oidc_cfg_t *c) {
 	return oidc_revoke_session(r, c);
 }
 
@@ -432,10 +404,6 @@ static apr_byte_t oidc_redirect_uri_match_bare(request_rec *r, oidc_cfg_t *c) {
 	return (r->args == NULL) || (_oidc_strcmp(r->args, "") == 0);
 }
 
-static int oidc_redirect_uri_handle_implicit(request_rec *r, oidc_cfg_t *c, oidc_session_t *session) {
-	return oidc_javascript_implicit(r, c);
-}
-
 /* dispatch-table entry for one redirect_uri sub-feature */
 typedef struct oidc_redirect_uri_dispatch_t {
 	/* matches the request to this sub-feature; when NULL the request matches on the query parameter below */
@@ -444,8 +412,9 @@ typedef struct oidc_redirect_uri_dispatch_t {
 	const char *parameter;
 	/* require an authenticated session, returning HTTP_UNAUTHORIZED (before counting) when there is none */
 	apr_byte_t requires_auth;
-	/* handles the matched request */
+	/* handles the matched request (set either handle for session-aware handlers or handle_no_session) */
 	int (*handle)(request_rec *r, oidc_cfg_t *c, oidc_session_t *session);
+	int (*handle_no_session)(request_rec *r, oidc_cfg_t *c);
 	/* metrics counter identifying this sub-feature */
 	oidc_metrics_counter_type_t metric;
 	/* add the authentication-response timing metric after handling */
@@ -458,23 +427,48 @@ typedef struct oidc_redirect_uri_dispatch_t {
  * handler without a session (JWKs, DPoP), as it does there: a request that names one of those next
  * to "info" would otherwise get the session info without the session having been checked here.
  */
-// clang-format off
 static const oidc_redirect_uri_dispatch_t _oidc_redirect_uri_dispatch[] = {
-    {oidc_proto_response_is_redirect, NULL, FALSE, oidc_redirect_uri_handle_response_redirect, OM_REDIRECT_URI_AUTHN_RESPONSE_REDIRECT, TRUE},
-    {NULL, OIDC_REDIRECT_URI_REQUEST_LOGOUT, FALSE, oidc_logout, OM_REDIRECT_URI_REQUEST_LOGOUT, FALSE},
-    {oidc_redirect_uri_match_response_post, NULL, FALSE, oidc_response_authorization_post, OM_REDIRECT_URI_AUTHN_RESPONSE_POST, TRUE},
-    {oidc_discovery_is_response, NULL, FALSE, oidc_redirect_uri_handle_discovery_response, OM_REDIRECT_URI_DISCOVERY_RESPONSE, FALSE},
-    {NULL, OIDC_REDIRECT_URI_REQUEST_INFO, TRUE, oidc_redirect_uri_handle_info, OM_REDIRECT_URI_REQUEST_INFO, FALSE},
-    {NULL, OIDC_REDIRECT_URI_REQUEST_JWKS, FALSE, oidc_redirect_uri_handle_in_content_handler, OM_REDIRECT_URI_REQUEST_JWKS, FALSE},
-    {NULL, OIDC_REDIRECT_URI_REQUEST_SESSION, FALSE, oidc_check_session_request, OM_REDIRECT_URI_REQUEST_SESSION, FALSE},
-    {NULL, OIDC_REDIRECT_URI_REQUEST_REFRESH, FALSE, oidc_refresh_token_request, OM_REDIRECT_URI_REQUEST_REFRESH, FALSE},
-    {NULL, OIDC_REDIRECT_URI_REQUEST_REQUEST_URI, FALSE, oidc_redirect_uri_handle_request_uri, OM_REDIRECT_URI_REQUEST_REQUEST_URI, FALSE},
-    {NULL, OIDC_REDIRECT_URI_REQUEST_REMOVE_AT_CACHE, FALSE, oidc_redirect_uri_handle_remove_at_cache, OM_REDIRECT_URI_REQUEST_REMOVE_AT_CACHE, FALSE},
-    {NULL, OIDC_REDIRECT_URI_REQUEST_REVOKE_SESSION, FALSE, oidc_redirect_uri_handle_revoke_session, OM_REDIRECT_URI_REQUEST_REVOKE_SESSION, FALSE},
-    {NULL, OIDC_REDIRECT_URI_REQUEST_DPOP, FALSE, oidc_redirect_uri_handle_in_content_handler, OM_REDIRECT_URI_REQUEST_DPOP, FALSE},
-    {oidc_redirect_uri_match_bare, NULL, FALSE, oidc_redirect_uri_handle_implicit, OM_REDIRECT_URI_AUTHN_RESPONSE_IMPLICIT, FALSE},
+    {.match = oidc_proto_response_is_redirect,
+     .handle = oidc_response_authorization_redirect,
+     .metric = OM_REDIRECT_URI_AUTHN_RESPONSE_REDIRECT,
+     .timing = TRUE},
+    {.parameter = OIDC_REDIRECT_URI_REQUEST_LOGOUT, .handle = oidc_logout, .metric = OM_REDIRECT_URI_REQUEST_LOGOUT},
+    {.match = oidc_redirect_uri_match_response_post,
+     .handle = oidc_response_authorization_post,
+     .metric = OM_REDIRECT_URI_AUTHN_RESPONSE_POST,
+     .timing = TRUE},
+    {.match = oidc_discovery_is_response,
+     .handle_no_session = oidc_discovery_response,
+     .metric = OM_REDIRECT_URI_DISCOVERY_RESPONSE},
+    {.parameter = OIDC_REDIRECT_URI_REQUEST_INFO,
+     .requires_auth = TRUE,
+     .handle = oidc_redirect_uri_handle_info,
+     .metric = OM_REDIRECT_URI_REQUEST_INFO},
+    {.parameter = OIDC_REDIRECT_URI_REQUEST_JWKS,
+     .handle_no_session = oidc_redirect_uri_handle_in_content_handler,
+     .metric = OM_REDIRECT_URI_REQUEST_JWKS},
+    {.parameter = OIDC_REDIRECT_URI_REQUEST_SESSION,
+     .handle = oidc_check_session_request,
+     .metric = OM_REDIRECT_URI_REQUEST_SESSION},
+    {.parameter = OIDC_REDIRECT_URI_REQUEST_REFRESH,
+     .handle = oidc_refresh_token_request,
+     .metric = OM_REDIRECT_URI_REQUEST_REFRESH},
+    {.parameter = OIDC_REDIRECT_URI_REQUEST_REQUEST_URI,
+     .handle_no_session = oidc_request_uri,
+     .metric = OM_REDIRECT_URI_REQUEST_REQUEST_URI},
+    {.parameter = OIDC_REDIRECT_URI_REQUEST_REMOVE_AT_CACHE,
+     .handle_no_session = oidc_revoke_at_cache_remove,
+     .metric = OM_REDIRECT_URI_REQUEST_REMOVE_AT_CACHE},
+    {.parameter = OIDC_REDIRECT_URI_REQUEST_REVOKE_SESSION,
+     .handle_no_session = oidc_redirect_uri_handle_revoke_session,
+     .metric = OM_REDIRECT_URI_REQUEST_REVOKE_SESSION},
+    {.parameter = OIDC_REDIRECT_URI_REQUEST_DPOP,
+     .handle_no_session = oidc_redirect_uri_handle_in_content_handler,
+     .metric = OM_REDIRECT_URI_REQUEST_DPOP},
+    {.match = oidc_redirect_uri_match_bare,
+     .handle_no_session = oidc_javascript_implicit,
+     .metric = OM_REDIRECT_URI_AUTHN_RESPONSE_IMPLICIT},
 };
-// clang-format on
 
 /*
  * handle all requests to the redirect_uri
@@ -499,7 +493,7 @@ int oidc_redirect_uri_request(request_rec *r, oidc_cfg_t *c, oidc_session_t *ses
 
 		OIDC_METRICS_COUNTER_INC(r, c, entry->metric);
 
-		rc = entry->handle(r, c, session);
+		rc = entry->handle ? entry->handle(r, c, session) : entry->handle_no_session(r, c);
 
 		if (entry->timing) {
 			OIDC_METRICS_TIMING_ADD(r, c, OM_AUTHN_RESPONSE);
@@ -1010,8 +1004,11 @@ static apr_status_t oidc_filter_in_filter(ap_filter_t *f, apr_bucket_brigade *br
  * the lookups of the directive values that the configuration cannot implement itself
  */
 static const oidc_cfg_vocabulary_t oidc_vocabulary = {
-    oidc_cache_backend_names,	  oidc_cache_backend_get, oidc_metrics_is_valid_classname,
-    oidc_http_proxy_auth_options, oidc_http_proxy_s2auth,
+    .cache_backend_names = oidc_cache_backend_names,
+    .cache_backend_get = oidc_cache_backend_get,
+    .metrics_is_valid_classname = oidc_metrics_is_valid_classname,
+    .proxy_auth_options = oidc_http_proxy_auth_options,
+    .proxy_s2auth = oidc_http_proxy_s2auth,
 };
 
 void oidc_vocabulary_register(void) {

@@ -156,7 +156,10 @@ static apr_byte_t oidc_oauth_validate_access_token(request_rec *r, oidc_cfg_t *c
 
 	/* a JWT client assertion is addressed to the configured issuer identifier of the AS (RFC 10070), or else
 	 * to the introspection endpoint URL as before */
-	oidc_proto_endpoint_auth_aud_t aud = {oidc_cfg_oauth_introspection_endpoint_auth_aud_get(c), TRUE};
+	oidc_proto_endpoint_auth_aud_t aud = {
+	    .value = oidc_cfg_oauth_introspection_endpoint_auth_aud_get(c),
+	    .is_issuer = TRUE,
+	};
 	if (aud.value == NULL) {
 		aud.value = oidc_cfg_oauth_introspection_endpoint_url_get(c);
 		aud.is_issuer = FALSE;
@@ -862,7 +865,9 @@ static apr_byte_t oidc_oauth_validate_jwt_access_token(request_rec *r, oidc_cfg_
 	/* the JWKs cache refresh interval is shared with the OIDC provider one (OIDCJWKSRefreshInterval),
 	 * as documented in auth_openidc.conf */
 	oidc_jwks_uri_t jwks_uri = {
-	    verify_jwks_uri, oidc_cfg_provider_jwks_uri_refresh_interval_get(oidc_cfg_provider_get(c)), NULL, NULL};
+	    .uri = verify_jwks_uri,
+	    .refresh_interval = oidc_cfg_provider_jwks_uri_refresh_interval_get(oidc_cfg_provider_get(c)),
+	};
 	if (oidc_proto_jwt_verify(r, c, jwt, &jwks_uri, oidc_cfg_oauth_ssl_validate_server_get(c),
 				  oidc_util_key_sets_merge(r->pool, verify_shared_keys, verify_public_keys),
 				  NULL) == FALSE) {
