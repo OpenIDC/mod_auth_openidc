@@ -314,8 +314,8 @@ static authz_status oidc_authz_24_unauthorized_user(request_rec *r) {
  * generic Apache >=2.4 authorization hook for this module
  * handles both OpenID Connect or OAuth 2.0 in the same way, based on the claims stored in the session
  */
-authz_status oidc_authz_24_checker(request_rec *r, const char *require_args, const void *parsed_require_args,
-				   oidc_authz_match_claim_fn_type match_claim_fn) {
+static authz_status oidc_authz_24_checker(request_rec *r, const char *require_args, const void *parsed_require_args,
+					  oidc_authz_match_claim_fn_type match_claim_fn) {
 
 	oidc_debug(r, "enter: (r->user=%s) require_args=\"%s\"", r->user, require_args);
 

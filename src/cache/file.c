@@ -65,7 +65,7 @@ typedef struct {
 #define OIDC_CACHE_FILE_PREFIX "mod-auth-openidc-"
 
 /* post config routine */
-int oidc_cache_file_post_config(apr_pool_t *pool, server_rec *s) {
+static int oidc_cache_file_post_config(apr_pool_t *pool, server_rec *s) {
 	apr_status_t rv = APR_SUCCESS;
 	oidc_cfg_t *cfg = (oidc_cfg_t *)ap_get_module_config(s->module_config, &auth_openidc_module);
 	if (cfg->cache.file_dir == NULL) {

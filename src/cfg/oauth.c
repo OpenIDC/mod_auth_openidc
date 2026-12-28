@@ -185,7 +185,7 @@ OIDC_OAUTH_MEMBER_FUNC_STR_GET_DEF(introspection_token_expiry_claim_name, OIDC_D
 	OIDC_OAUTH_MEMBER_FUNC_STR_GET_DEF(member, def_val)
 
 #define OIDC_OAUTH_MEMBER_FUNCS_STR_SET_DEF(member, def_val)                                                           \
-	const char *oidc_cfg_oauth_##member##_set(apr_pool_t *pool, oidc_cfg_t *cfg, const char *arg) {                \
+	static const char *oidc_cfg_oauth_##member##_set(apr_pool_t *pool, oidc_cfg_t *cfg, const char *arg) {         \
 		cfg->oauth->member = apr_pstrdup(pool, arg);                                                           \
 		return NULL;                                                                                           \
 	}                                                                                                              \

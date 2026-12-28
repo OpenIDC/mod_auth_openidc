@@ -443,8 +443,8 @@ OIDC_PROVIDER_MEMBER_FUNCS_STR_INT(auth_request_method, oidc_cfg_provider_parse_
 #define OIDC_USER_INFO_TOKEN_METHOD_HEADER_STR "authz_header"
 #define OIDC_USER_INFO_TOKEN_METHOD_POST_STR "post_param"
 
-const char *oidc_cfg_provider_parse_userinfo_token_method(apr_pool_t *pool, const char *arg,
-							  oidc_userinfo_token_method_t *method) {
+static const char *oidc_cfg_provider_parse_userinfo_token_method(apr_pool_t *pool, const char *arg,
+								 oidc_userinfo_token_method_t *method) {
 	static const oidc_cfg_option_t options[] = {
 	    {OIDC_USER_INFO_TOKEN_METHOD_HEADER, OIDC_USER_INFO_TOKEN_METHOD_HEADER_STR},
 	    {OIDC_USER_INFO_TOKEN_METHOD_POST, OIDC_USER_INFO_TOKEN_METHOD_POST_STR}};
@@ -686,7 +686,7 @@ OIDC_PROVIDER_MEMBER_FUNCS_URL_EMPTY(revocation_endpoint_url)
 #define OIDC_PROFILE_OIDC10_STR "OIDC10"
 #define OIDC_PROFILE_FAPI20_STR "FAPI20"
 
-const char *oidc_cfg_provider_parse_profile(apr_pool_t *pool, const char *arg, oidc_profile_t *profile) {
+static const char *oidc_cfg_provider_parse_profile(apr_pool_t *pool, const char *arg, oidc_profile_t *profile) {
 	static const oidc_cfg_option_t options[] = {{OIDC_PROFILE_OIDC10, OIDC_PROFILE_OIDC10_STR},
 						    {OIDC_PROFILE_FAPI20, OIDC_PROFILE_FAPI20_STR}};
 	return oidc_cfg_parse_option(pool, options, OIDC_CFG_OPTIONS_SIZE(options), arg, (int *)profile);
