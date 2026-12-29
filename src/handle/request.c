@@ -317,20 +317,21 @@ static int oidc_request_select_provider(request_rec *r, oidc_cfg_t *cfg, oidc_pr
 	return OK;
 }
 
-/* Prepare the state cookie contents and the matching state and PKCE parameters sent to the OP. */
+/* Prepare the state cookie contents; *state and *code_challenge (NULL without PKCE) are the matching
+ * parameters to send to the OP. NULL, with neither set, when the state could not be prepared. */
 static oidc_proto_state_t *oidc_request_prepare_state(request_rec *r, const oidc_cfg_t *cfg,
 						      const oidc_provider_t *provider,
-						      const oidc_request_authn_t *authn,
-						      oidc_proto_auth_request_t *request) {
+						      const oidc_request_authn_t *authn, const char **state,
+						      const char **code_challenge) {
 	/* generate the random nonce value that correlates requests and responses */
 	char *nonce = NULL;
 	if (oidc_proto_nonce_gen(r, &nonce) == FALSE)
 		return NULL;
 
 	char *pkce_state = NULL;
-	char *code_challenge = NULL;
+	char *pkce_challenge = NULL;
 
-	if (oidc_request_prepare_pkce(r, provider, &pkce_state, &code_challenge) == FALSE)
+	if (oidc_request_prepare_pkce(r, provider, &pkce_state, &pkce_challenge) == FALSE)
 		return NULL;
 
 	oidc_proto_state_t *proto_state = oidc_proto_state_new();
@@ -364,8 +365,9 @@ static oidc_proto_state_t *oidc_request_prepare_state(request_rec *r, const oidc
 			oidc_proto_state_set_path_scope(proto_state, authn->path_scope);
 	}
 
-	request->state = oidc_state_browser_fingerprint(r, cfg, nonce);
-	request->code_challenge = code_challenge;
+	/* a hash value that fingerprints the browser concatenated with the random input */
+	*state = oidc_state_browser_fingerprint(r, cfg, nonce);
+	*code_challenge = pkce_challenge;
 	return proto_state;
 }
 
@@ -378,13 +380,9 @@ int oidc_request_authenticate_user(request_rec *r, oidc_cfg_t *cfg, const oidc_r
 	if ((rc != OK) || (provider == NULL))
 		return rc;
 
-	oidc_proto_auth_request_t request = {
-	    .login_hint = authn->login_hint,
-	    .id_token_hint = authn->id_token_hint,
-	    .auth_request_params = authn->auth_request_params,
-	    .path_scope = authn->path_scope,
-	};
-	oidc_proto_state_t *proto_state = oidc_request_prepare_state(r, cfg, provider, authn, &request);
+	const char *state = NULL;
+	const char *code_challenge = NULL;
+	oidc_proto_state_t *proto_state = oidc_request_prepare_state(r, cfg, provider, authn, &state, &code_challenge);
 	if (proto_state == NULL)
 		return HTTP_INTERNAL_SERVER_ERROR;
 
@@ -392,7 +390,7 @@ int oidc_request_authenticate_user(request_rec *r, oidc_cfg_t *cfg, const oidc_r
 	 * create state that restores the context when the authorization response comes in
 	 * and cryptographically bind it to the browser
 	 */
-	rc = oidc_request_authorization_set_cookie(r, cfg, request.state, proto_state);
+	rc = oidc_request_authorization_set_cookie(r, cfg, state, proto_state);
 	if (rc != OK) {
 		oidc_proto_state_destroy(proto_state);
 		return rc;
@@ -403,7 +401,15 @@ int oidc_request_authenticate_user(request_rec *r, oidc_cfg_t *cfg, const oidc_r
 		return HTTP_INTERNAL_SERVER_ERROR;
 	}
 
-	request.redirect_uri = oidc_util_url_redirect_uri(r, cfg);
+	const oidc_proto_auth_request_t request = {
+	    .redirect_uri = oidc_util_url_redirect_uri(r, cfg),
+	    .state = state,
+	    .login_hint = authn->login_hint,
+	    .id_token_hint = authn->id_token_hint,
+	    .code_challenge = code_challenge,
+	    .auth_request_params = authn->auth_request_params,
+	    .path_scope = authn->path_scope,
+	};
 	rc = oidc_request_auth(r, cfg, provider, &request, proto_state);
 
 	oidc_metrics_timing_stop(r, cfg, OM_AUTHN_REQUEST, timing_start);
