@@ -193,10 +193,11 @@ static apr_byte_t oidc_proto_token_endpoint_response_parse(request_rec *r, const
 	}
 
 	/* Older Microsoft Entra ID providers returned expires_in as a string. */
-	tokens->expires_in = -1;
+	tokens->expires_in = OIDC_PROTO_EXPIRES_IN_UNSET;
 	j_expires_in = oidc_json_object_get(j_result, OIDC_PROTO_EXPIRES_IN);
 	if (oidc_json_is_string(j_expires_in)) {
-		tokens->expires_in = _oidc_str_to_int(oidc_json_string_value(j_expires_in), -1);
+		tokens->expires_in =
+		    _oidc_str_to_int(oidc_json_string_value(j_expires_in), OIDC_PROTO_EXPIRES_IN_UNSET);
 	} else if (oidc_json_is_integer(j_expires_in)) {
 		/* clamp into int range so a maliciously huge OP value can't silently truncate to a small/negative TTL
 		 */

@@ -63,7 +63,7 @@ START_TEST(test_proto_token_endpoint_request_success) {
 	/* OIDCProviderTokenEndpointParams, with nothing to decode in it: the ap_unescape_url stub does not decode */
 	oidc_cfg_provider_token_endpoint_params_set(r->pool, provider, "audience=api&extra=x");
 
-	oidc_proto_token_response_t tokens = {.expires_in = -1};
+	oidc_proto_token_response_t tokens = {.expires_in = OIDC_PROTO_EXPIRES_IN_UNSET};
 	ck_assert_int_eq(oidc_proto_token_endpoint_request(r, cfg, provider, params, &tokens), TRUE);
 	ck_assert_str_eq(tokens.access_token, "AT-1");
 	ck_assert_str_eq(tokens.token_type, "Bearer");
@@ -95,7 +95,7 @@ START_TEST(test_proto_token_endpoint_request_error) {
 	apr_table_t *params = apr_table_make(r->pool, 1);
 	apr_table_setn(params, OIDC_PROTO_GRANT_TYPE, OIDC_PROTO_GRANT_TYPE_AUTHZ_CODE);
 
-	oidc_proto_token_response_t tokens = {.expires_in = -1};
+	oidc_proto_token_response_t tokens = {.expires_in = OIDC_PROTO_EXPIRES_IN_UNSET};
 	ck_assert_int_eq(oidc_proto_token_endpoint_request(r, cfg, provider, params, &tokens), FALSE);
 	ck_assert_ptr_null(tokens.access_token);
 
@@ -115,7 +115,7 @@ START_TEST(test_proto_token_refresh_request_success) {
 	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
 	oidc_cfg_provider_scope_set(r->pool, provider, "openid");
 
-	oidc_proto_token_response_t tokens = {.expires_in = -1};
+	oidc_proto_token_response_t tokens = {.expires_in = OIDC_PROTO_EXPIRES_IN_UNSET};
 	ck_assert_int_eq(oidc_proto_token_refresh_request(r, cfg, provider, "OLD-RT", &tokens), TRUE);
 	ck_assert_str_eq(tokens.access_token, "AT-NEW");
 	ck_assert_str_eq(tokens.refresh_token, "RT-NEW");
@@ -147,7 +147,7 @@ START_TEST(test_proto_token_endpoint_request_unsupported_token_type) {
 	apr_table_setn(params, OIDC_PROTO_GRANT_TYPE, OIDC_PROTO_GRANT_TYPE_AUTHZ_CODE);
 	apr_table_setn(params, OIDC_PROTO_CODE, "the-code");
 
-	oidc_proto_token_response_t tokens = {.expires_in = -1};
+	oidc_proto_token_response_t tokens = {.expires_in = OIDC_PROTO_EXPIRES_IN_UNSET};
 	ck_assert_int_eq(oidc_proto_token_endpoint_request(r, cfg, provider, params, &tokens), TRUE);
 	ck_assert_ptr_null(tokens.access_token);
 	ck_assert_ptr_null(tokens.token_type);
@@ -187,8 +187,13 @@ START_TEST(test_proto_token_endpoint_request_expires_in) {
 		const char *value;
 		int expected;
 	} cases[] = {
-	    {"3599", 3599},	      {"\"3598\"", 3598},	 {NULL, -1},	 {"\"soon\"", -1},
-	    {"99999999999", INT_MAX}, {"-99999999999", INT_MIN}, {"[3600]", -1},
+	    {"3599", 3599},
+	    {"\"3598\"", 3598},
+	    {NULL, OIDC_PROTO_EXPIRES_IN_UNSET},
+	    {"\"soon\"", OIDC_PROTO_EXPIRES_IN_UNSET},
+	    {"99999999999", INT_MAX},
+	    {"-99999999999", INT_MIN},
+	    {"[3600]", OIDC_PROTO_EXPIRES_IN_UNSET},
 	};
 
 	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
@@ -239,7 +244,7 @@ START_TEST(test_proto_token_endpoint_request_dpop_required_but_bearer) {
 	apr_table_setn(params, OIDC_PROTO_GRANT_TYPE, OIDC_PROTO_GRANT_TYPE_AUTHZ_CODE);
 	apr_table_setn(params, OIDC_PROTO_CODE, "the-code");
 
-	oidc_proto_token_response_t tokens = {.expires_in = -1};
+	oidc_proto_token_response_t tokens = {.expires_in = OIDC_PROTO_EXPIRES_IN_UNSET};
 	ck_assert_int_eq(oidc_proto_token_endpoint_request(r, cfg, provider, params, &tokens), FALSE);
 
 	(void)oidc_test_http_server_wait(srv);
@@ -268,7 +273,7 @@ START_TEST(test_proto_token_endpoint_request_dpop_required_but_missing_token_typ
 	apr_table_setn(params, OIDC_PROTO_GRANT_TYPE, OIDC_PROTO_GRANT_TYPE_AUTHZ_CODE);
 	apr_table_setn(params, OIDC_PROTO_CODE, "the-code");
 
-	oidc_proto_token_response_t tokens = {.expires_in = -1};
+	oidc_proto_token_response_t tokens = {.expires_in = OIDC_PROTO_EXPIRES_IN_UNSET};
 	ck_assert_int_eq(oidc_proto_token_endpoint_request(r, cfg, provider, params, &tokens), FALSE);
 	ck_assert_ptr_null(tokens.token_type);
 
@@ -330,7 +335,7 @@ START_TEST(test_proto_token_endpoint_request_dpop_nonce_retry_new_assertion) {
 	apr_table_setn(params, OIDC_PROTO_GRANT_TYPE, OIDC_PROTO_GRANT_TYPE_AUTHZ_CODE);
 	apr_table_setn(params, OIDC_PROTO_CODE, "the-code");
 
-	oidc_proto_token_response_t tokens = {.expires_in = -1};
+	oidc_proto_token_response_t tokens = {.expires_in = OIDC_PROTO_EXPIRES_IN_UNSET};
 	ck_assert_int_eq(oidc_proto_token_endpoint_request(r, cfg, provider, params, &tokens), TRUE);
 	/* the retry response is the one that was parsed */
 	ck_assert_str_eq(tokens.access_token, "AT-2");

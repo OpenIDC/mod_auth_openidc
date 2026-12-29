@@ -383,7 +383,9 @@ void oidc_proto_state_set_auth_request_params(oidc_proto_state_t *proto_state, c
 void oidc_proto_state_set_path_scope(oidc_proto_state_t *proto_state, const char *path_scope);
 
 // token.c
-/* Token strings belong to r->pool. A missing expires_in is represented by -1. */
+/* the expires_in of a token response that has none */
+#define OIDC_PROTO_EXPIRES_IN_UNSET (-1)
+/* Token strings belong to r->pool. A missing expires_in is OIDC_PROTO_EXPIRES_IN_UNSET. */
 typedef struct oidc_proto_token_response_t {
 	char *id_token;
 	char *access_token;

@@ -663,7 +663,7 @@ static int oidc_response_process(request_rec *r, oidc_cfg_t *cfg, oidc_session_t
 	    .id_token_jwt = id_token,
 	    .access_token = apr_table_get(params, OIDC_PROTO_ACCESS_TOKEN),
 	    .access_token_type = apr_table_get(params, OIDC_PROTO_TOKEN_TYPE),
-	    .expires_in = _oidc_str_to_int(apr_table_get(params, OIDC_PROTO_EXPIRES_IN), -1),
+	    .expires_in = _oidc_str_to_int(apr_table_get(params, OIDC_PROTO_EXPIRES_IN), OIDC_PROTO_EXPIRES_IN_UNSET),
 	    .refresh_token = apr_table_get(params, OIDC_PROTO_REFRESH_TOKEN),
 	    .scope = apr_table_get(params, OIDC_PROTO_SCOPE),
 	    .session_state = apr_table_get(params, OIDC_PROTO_SESSION_STATE),

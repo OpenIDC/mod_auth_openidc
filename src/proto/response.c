@@ -304,7 +304,7 @@ static apr_byte_t oidc_proto_resolve_code_and_validate_response(request_rec *r, 
 	const oidc_provider_t *provider = response->provider;
 	const oidc_proto_state_t *proto_state = response->proto_state;
 	apr_table_t *params = response->params;
-	oidc_proto_token_response_t tokens = {.expires_in = -1};
+	oidc_proto_token_response_t tokens = {.expires_in = OIDC_PROTO_EXPIRES_IN_UNSET};
 	char *code_verifier = NULL;
 
 	if (oidc_proto_profile_pkce_get(provider) != &oidc_pkce_none)
@@ -336,7 +336,7 @@ static apr_byte_t oidc_proto_resolve_code_and_validate_response(request_rec *r, 
 		apr_table_set(params, OIDC_PROTO_ACCESS_TOKEN, tokens.access_token);
 		if (tokens.token_type != NULL)
 			apr_table_set(params, OIDC_PROTO_TOKEN_TYPE, tokens.token_type);
-		if (tokens.expires_in != -1)
+		if (tokens.expires_in != OIDC_PROTO_EXPIRES_IN_UNSET)
 			apr_table_setn(params, OIDC_PROTO_EXPIRES_IN, apr_psprintf(r->pool, "%d", tokens.expires_in));
 	}
 

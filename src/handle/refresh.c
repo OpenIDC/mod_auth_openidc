@@ -423,7 +423,7 @@ apr_byte_t oidc_refresh_token_grant(request_rec *r, const oidc_cfg_t *cfg, oidc_
 				    const oidc_provider_t *provider, char **new_access_token,
 				    char **new_access_token_type, char **new_id_token) {
 
-	oidc_proto_token_response_t tokens = {.expires_in = -1};
+	oidc_proto_token_response_t tokens = {.expires_in = OIDC_PROTO_EXPIRES_IN_UNSET};
 	apr_time_t ts = 0;
 
 	oidc_debug(r, "enter");
