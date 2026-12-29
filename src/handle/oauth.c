@@ -153,7 +153,7 @@ static const char *oidc_oauth_token_from_basic(request_rec *r, const char *auth_
 static const char *oidc_oauth_token_from_auth_header(request_rec *r, oidc_oauth_accept_token_in_t accept_token_in) {
 	const char *auth_line = oidc_http_hdr_in_authorization_get(r);
 	const char *token = NULL;
-	char *scheme = NULL;
+	const char *scheme = NULL;
 
 	if (auth_line == NULL)
 		return NULL;
