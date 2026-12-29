@@ -107,7 +107,8 @@ const char *oidc_session_get_access_token(request_rec *r, const oidc_session_t *
 void oidc_session_set_access_token_type(request_rec *r, oidc_session_t *session, const char *token_type);
 const char *oidc_session_get_access_token_type(request_rec *r, const oidc_session_t *session);
 /* Set the expiry relative to now in seconds. A negative expires_in leaves it unchanged.
- * The getters return an absolute APR time or its decimal representation in seconds. */
+ * The getters return an absolute APR time (-1 if unset) or its decimal representation in seconds
+ * (NULL if unset). */
 void oidc_session_set_access_token_expires(request_rec *r, oidc_session_t *session, const int expires_in);
 apr_time_t oidc_session_get_access_token_expires(request_rec *r, const oidc_session_t *session);
 const char *oidc_session_get_access_token_expires2str(request_rec *r, const oidc_session_t *session);

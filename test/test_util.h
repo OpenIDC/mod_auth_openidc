@@ -67,9 +67,9 @@
 #include <limits.h>	 /* INT_MAX for the length that the random number generator refuses */
 #include <openssl/evp.h> /* EVP_get_digestbyname for what the library knows after its setup */
 #ifndef _WIN32
-/* the symlink, EMFILE and RLIMIT_FSIZE tests below are POSIX-only */
-#include <fcntl.h>	  /* open()/close() for the EMFILE fd-exhaustion trick below */
-#include <signal.h>	  /* SIGXFSZ for the RLIMIT_FSIZE trick below */
+/* POSIX headers for the symlink, EMFILE and RLIMIT_FSIZE tests in this suite */
+#include <fcntl.h>	  /* open()/close() for the EMFILE fd-exhaustion trick */
+#include <signal.h>	  /* SIGXFSZ for the RLIMIT_FSIZE trick */
 #include <sys/resource.h> /* getrlimit()/setrlimit(RLIMIT_NOFILE/RLIMIT_FSIZE) for the same tricks */
 #include <sys/wait.h>	  /* waitpid() for the children of the random number generator test */
 #include <unistd.h>

@@ -18,9 +18,11 @@
 #
 # A suite that spans several files has the same
 # hole one level up: test_<suite>_<topic>.c registers its tests in a function
-# named after the file, oidc_test_<suite>_<topic>(), and when the file with
-# main() does not call that function, none of them run.  So a file without a
-# main() must define that function and another file must call it.
+# named after the file, oidc_test_<suite>_<topic>() (and optionally secondary
+# oidc_test_*() helpers), and when no other file calls that function, none of
+# its tests run.  So a file without a main() must define oidc_<basename>() and
+# every oidc_test_*() registration function it defines must be called from
+# another file.
 #
 # Notes:
 #  - POSIX sh only: $(SHELL) is dash on the CI/build hosts, so no bashisms.
@@ -39,7 +41,8 @@ dir="${srcdir:-}"
 
 tmp_def=$(mktemp)
 tmp_reg=$(mktemp)
-trap 'rm -f "$tmp_def" "$tmp_reg"' EXIT
+tmp_fns=$(mktemp)
+trap 'rm -f "$tmp_def" "$tmp_reg" "$tmp_fns"' EXIT
 
 status=0
 checked=0
@@ -84,18 +87,23 @@ for f in "$dir"/test_*.c; do
 			"to add its tests to a suite -- they will not run" >&2
 		continue
 	fi
-	called=0
-	for g in "$dir"/test_*.c; do
-		[ "$g" != "$f" ] || continue
-		if grep -aqE "^[[:space:]]+$fn[[:space:]]*\(" "$g"; then
-			called=1
-			break
+	grep -aoE '^void[[:space:]]+oidc_test_[A-Za-z0-9_]*[[:space:]]*\(' "$f" 2>/dev/null |
+		sed -E 's/^void[[:space:]]+//; s/[[:space:]]*\($//' | sort -u >"$tmp_fns"
+	while IFS= read -r reg_fn; do
+		[ -n "$reg_fn" ] || continue
+		called=0
+		for g in "$dir"/test_*.c; do
+			[ "$g" != "$f" ] || continue
+			if grep -aqE "^[[:space:]]+$reg_fn[[:space:]]*\(" "$g"; then
+				called=1
+				break
+			fi
+		done
+		if [ "$called" -eq 0 ]; then
+			status=1
+			echo "ERROR: $base.c: $reg_fn() is never called -- none of its tests will run" >&2
 		fi
-	done
-	if [ "$called" -eq 0 ]; then
-		status=1
-		echo "ERROR: $base.c: $fn() is never called -- none of its tests will run" >&2
-	fi
+	done <"$tmp_fns"
 done
 
 if [ "$checked" -eq 0 ]; then

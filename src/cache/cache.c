@@ -350,6 +350,8 @@ apr_byte_t oidc_cache_get(request_rec *r, const char *section, const char *key, 
 	apr_byte_t use_secondary = FALSE;
 	const char *s_section = oidc_cache_section_get(r, section);
 
+	*value = NULL;
+
 	oidc_debug(r, "enter: %s (section=%s, decrypt=%d, type=%s)", oidc_http_log_mask_value(r, key), s_section,
 		   encrypted, cfg->cache.impl->name);
 

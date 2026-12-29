@@ -259,6 +259,7 @@ static void oidc_jwe_import_error(apr_pool_t *pool, const char *input, const cha
 apr_byte_t oidc_jose_jwe_decrypt(apr_pool_t *pool, const char *input_json, apr_hash_t *keys, char **plaintext,
 				 int *plaintext_len, oidc_jose_error_t *err, apr_byte_t import_must_succeed) {
 	cjose_err cjose_err;
+	*plaintext = NULL;
 	cjose_jwe_t *jwe = cjose_jwe_import(input_json, _oidc_strlen(input_json), &cjose_err);
 	if ((jwe != NULL) && (oidc_jwe_gcm_tag_is_valid(jwe, input_json, err) == FALSE)) {
 		cjose_jwe_release(jwe);

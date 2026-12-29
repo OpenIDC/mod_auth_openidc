@@ -58,7 +58,7 @@
 #include <stdlib.h>
 #include <string.h>
 #ifndef _WIN32
-/* the symlink, FIFO, permission and RLIMIT_FSIZE tests below are POSIX-only */
+/* POSIX headers for the symlink, FIFO, permission and RLIMIT_FSIZE cache tests */
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <unistd.h>

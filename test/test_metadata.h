@@ -46,7 +46,7 @@
 
 /*
  * Minimum-viable OpenID Connect provider metadata JSON, used by the
- * is_valid / parse / retrieve tests below.
+ * is_valid / parse / retrieve tests in this suite.
  */
 #define VALID_METADATA_JSON                                                                                            \
 	"{"                                                                                                            \

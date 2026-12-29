@@ -78,8 +78,8 @@ apr_byte_t oidc_cache_mutex_lock(apr_pool_t *pool, server_rec *s, oidc_cache_mut
 apr_byte_t oidc_cache_mutex_unlock(apr_pool_t *pool, server_rec *s, oidc_cache_mutex_t *m);
 apr_byte_t oidc_cache_mutex_destroy(server_rec *s, oidc_cache_mutex_t *m);
 
-/* Initialize *value to NULL. TRUE on a hit (a string in r->pool) or a miss (*value unchanged).
- * FALSE on error, including failure to decrypt an entry. */
+/* Set *value to a string in r->pool on a hit, or NULL on a miss or error. Return TRUE on a hit
+ * or miss, and FALSE on error (including failure to decrypt an entry). */
 apr_byte_t oidc_cache_get(request_rec *r, const char *section, const char *key, char **value);
 /* Store until the absolute expiry time. A NULL value deletes the entry, including any copy under
  * the previous passphrase. FALSE on error, even if only one of the two deletions failed. */

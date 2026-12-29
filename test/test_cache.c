@@ -77,12 +77,9 @@ START_TEST(test_cache_set_get_encrypted_and_expiry) {
 	ck_assert_ptr_nonnull(value);
 	ck_assert_str_eq(value, "v1");
 
-	/* expiry in the past should result in a cache miss (value == NULL) */
+	/* expiry in the past should result in a cache miss and clear *value to NULL */
 	expiry = apr_time_now() - apr_time_from_sec(1);
 	ck_assert_int_eq(oidc_cache_set(r, OIDC_CACHE_SECTION_SESSION, "k_exp", "vx", expiry), TRUE);
-	/* ensure value is NULL before calling oidc_cache_get; the API returns TRUE on miss but
-	   does not overwrite the out pointer unless there's a hit */
-	value = NULL;
 	ck_assert_int_eq(oidc_cache_get(r, OIDC_CACHE_SECTION_SESSION, "k_exp", &value), TRUE);
 	ck_assert_ptr_null(value);
 }

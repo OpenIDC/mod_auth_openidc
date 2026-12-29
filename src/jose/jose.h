@@ -219,9 +219,9 @@ struct oidc_jwk_t {
 	void *cjose_jwk;
 };
 
-/* Initialize *plaintext to NULL. On success it points into pool and plaintext_len, if supplied,
- * receives the byte count without the trailing NUL. When import_must_succeed is FALSE, input
- * that cannot be imported and does not look like a compact JWE is copied through unchanged. */
+/* Set *plaintext to NULL on failure, or to a string in pool on success, with plaintext_len (if
+ * supplied) receiving the byte count without the trailing NUL. When import_must_succeed is FALSE,
+ * input that cannot be imported and does not look like a compact JWE is copied through unchanged. */
 apr_byte_t oidc_jose_jwe_decrypt(apr_pool_t *pool, const char *input_json, apr_hash_t *keys, char **plaintext,
 				 int *plaintext_len, oidc_jose_error_t *err, apr_byte_t import_must_succeed);
 /* Release each parsed or copied key with oidc_jose_jwk_destroy. The pool owns the wrapper.

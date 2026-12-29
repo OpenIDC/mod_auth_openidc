@@ -243,7 +243,9 @@ typedef struct oidc_proto_jwt_validation_t {
 	const char *issuer; /* NULL skips issuer matching */
 	apr_byte_t require_exp;
 	apr_byte_t require_iat;
-	int iat_slack; /* seconds on either side of now. A negative value disables the time window. */
+	/* Seconds on either side of now. 0 enforces the strictest window rather than disabling it;
+	 * pass OIDC_IAT_SLACK_DISABLED (or any negative value) to disable the time window. */
+	int iat_slack;
 } oidc_proto_jwt_validation_t;
 
 /* Check the issuer and timestamps against policy. Optional timestamps are still checked when present.

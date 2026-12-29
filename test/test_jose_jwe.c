@@ -786,10 +786,10 @@ START_TEST(test_jwe_import_error) {
 	ck_assert_ptr_null(plaintext);
 	ck_assert_msg(_oidc_strstr(err.text, "cjose_jwe_import failed") == err.text, "%s", err.text);
 
-	/* three parts are not a JWE and are still passed on, unless a JWE is what must be there */
+	/* three parts are not a JWE and are still passed on, unless a JWE is what must be there;
+	 * failure must clear any previous *plaintext */
 	ck_assert_int_eq(oidc_jose_jwe_decrypt(pool, "a.b.c", keys, &plaintext, &plaintext_len, &err, FALSE), TRUE);
 	ck_assert_str_eq(plaintext, "a.b.c");
-	plaintext = NULL;
 	_oidc_memset(&err, 0, sizeof(err));
 	ck_assert_int_eq(oidc_jose_jwe_decrypt(pool, "a.b.c", keys, &plaintext, &plaintext_len, &err, TRUE), FALSE);
 	ck_assert_ptr_null(plaintext);
