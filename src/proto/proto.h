@@ -189,6 +189,9 @@ const char *oidc_proto_dpop_signing_alg(const oidc_cfg_t *cfg);
  * "ath" or "nonce". FALSE, logged, without a key or when signing fails */
 apr_byte_t oidc_proto_dpop_create(request_rec *r, const oidc_cfg_t *cfg, const char *url, const char *method,
 				  const char *access_token, const char *nonce, char **dpop);
+/* a hash in pool that names the response headers to collect for a request that carries a DPoP proof, to hand
+ * to the HTTP client as the response_hdrs of its options and to oidc_proto_dpop_use_nonce afterwards */
+apr_hash_t *oidc_proto_dpop_response_hdrs(apr_pool_t *pool);
 /* when the JSON error response j_result says "use_dpop_nonce": make a new proof in *dpop with the nonce of the
  * DPoP-Nonce header in response_hdrs, for the caller to repeat its request with. FALSE when the response is
  * another one (not logged), or has no such header or no proof could be made (logged) */

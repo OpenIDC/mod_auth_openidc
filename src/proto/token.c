@@ -111,10 +111,7 @@ static apr_byte_t oidc_proto_token_endpoint_dpop_prepare(request_rec *r, const o
 	if (oidc_proto_profile_dpop_mode_get(provider) == OIDC_DPOP_MODE_OFF)
 		return TRUE;
 
-	request->response_hdrs = apr_hash_make(r->pool);
-	apr_hash_set(request->response_hdrs, OIDC_HTTP_HDR_AUTHORIZATION, APR_HASH_KEY_STRING, "");
-	apr_hash_set(request->response_hdrs, OIDC_HTTP_HDR_DPOP_NONCE, APR_HASH_KEY_STRING, "");
-	apr_hash_set(request->response_hdrs, OIDC_HTTP_HDR_CONTENT_TYPE, APR_HASH_KEY_STRING, "");
+	request->response_hdrs = oidc_proto_dpop_response_hdrs(r->pool);
 
 	if ((oidc_proto_dpop_create(r, cfg, oidc_cfg_provider_token_endpoint_url_get(provider), "POST", NULL, NULL,
 				    &request->dpop) == FALSE) &&

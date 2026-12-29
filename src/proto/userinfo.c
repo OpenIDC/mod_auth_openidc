@@ -153,12 +153,20 @@ static void oidc_proto_userinfo_composite_claims_warn(request_rec *r, const oidc
 			  OIDC_COMPOSITE_CLAIM_NAMES);
 }
 
+/* The initial call and its one possible nonce retry share these. All are borrowed or live in r->pool. */
+typedef struct {
+	const char *method; /* the HTTP method that presents the access token, for the DPoP proof */
+	const char *access_token;
+	char *dpop;		   /* NULL unless the access token is a DPoP one */
+	apr_hash_t *response_hdrs; /* NULL unless the access token is a DPoP one */
+} oidc_userinfo_request_t;
+
 /*
  * send the request to the userinfo endpoint: the answer is in userinfo->s_claims, its status in userinfo->response_code
  */
 static apr_byte_t oidc_proto_userinfo_endpoint_call(request_rec *r, const oidc_cfg_t *cfg,
-						    const oidc_provider_t *provider, const char *access_token,
-						    const char *dpop, apr_hash_t *response_hdrs,
+						    const oidc_provider_t *provider,
+						    const oidc_userinfo_request_t *request,
 						    oidc_proto_userinfo_response_t *userinfo) {
 
 	const apr_time_t timing_start = oidc_metrics_timing_start(cfg);
@@ -170,19 +178,19 @@ static apr_byte_t oidc_proto_userinfo_endpoint_call(request_rec *r, const oidc_c
 
 	oidc_http_options_t opts = oidc_http_options_long(r, cfg, oidc_cfg_provider_ssl_validate_server_get(provider));
 	oidc_http_options_client_cert(&opts, provider);
-	opts.dpop = dpop;
+	opts.dpop = request->dpop;
 	opts.response_code = &userinfo->response_code;
-	opts.response_hdrs = response_hdrs;
+	opts.response_hdrs = request->response_hdrs;
 	const char *url = oidc_cfg_provider_userinfo_endpoint_url_get(provider);
 	apr_byte_t ok;
 	switch (oidc_cfg_provider_userinfo_token_method_get(provider)) {
 	case OIDC_USER_INFO_TOKEN_METHOD_HEADER:
-		opts.access_token = access_token;
+		opts.access_token = request->access_token;
 		ok = oidc_http_get(r, url, NULL, &opts, &userinfo->s_claims);
 		break;
 	case OIDC_USER_INFO_TOKEN_METHOD_POST: {
 		apr_table_t *params = apr_table_make(r->pool, 1);
-		apr_table_setn(params, OIDC_PROTO_ACCESS_TOKEN, access_token);
+		apr_table_setn(params, OIDC_PROTO_ACCESS_TOKEN, request->access_token);
 		ok = oidc_http_post_form(r, url, params, &opts, &userinfo->s_claims);
 		break;
 	}
@@ -202,29 +210,24 @@ static apr_byte_t oidc_proto_userinfo_endpoint_call(request_rec *r, const oidc_c
 }
 
 /*
- * allocate the response headers hash used to capture DPoP-related response metadata and
- * create the initial DPoP proof for the userinfo request
+ * set up the DPoP request header and response header tracking for the initial userinfo endpoint call
  */
 static apr_byte_t oidc_proto_userinfo_request_dpop_init(request_rec *r, const oidc_cfg_t *cfg,
-							const oidc_provider_t *provider, const char *method,
-							const char *access_token, char **dpop,
-							apr_hash_t **response_hdrs) {
-	*response_hdrs = apr_hash_make(r->pool);
-	apr_hash_set(*response_hdrs, OIDC_HTTP_HDR_AUTHORIZATION, APR_HASH_KEY_STRING, "");
-	apr_hash_set(*response_hdrs, OIDC_HTTP_HDR_DPOP_NONCE, APR_HASH_KEY_STRING, "");
-	apr_hash_set(*response_hdrs, OIDC_HTTP_HDR_CONTENT_TYPE, APR_HASH_KEY_STRING, "");
-	return oidc_proto_dpop_create(r, cfg, oidc_cfg_provider_userinfo_endpoint_url_get(provider), method,
-				      access_token, NULL, dpop);
+							const oidc_provider_t *provider,
+							oidc_userinfo_request_t *request) {
+	request->response_hdrs = oidc_proto_dpop_response_hdrs(r->pool);
+	return oidc_proto_dpop_create(r, cfg, oidc_cfg_provider_userinfo_endpoint_url_get(provider), request->method,
+				      request->access_token, NULL, &request->dpop);
 }
 
 /*
  * call the userinfo endpoint and decode the response as either a JSON object or a JWT
  */
 static apr_byte_t oidc_proto_userinfo_response_resolve(request_rec *r, const oidc_cfg_t *cfg,
-						       const oidc_provider_t *provider, const char *access_token,
-						       const char *dpop, apr_hash_t *response_hdrs,
+						       const oidc_provider_t *provider,
+						       const oidc_userinfo_request_t *request,
 						       oidc_proto_userinfo_response_t *userinfo) {
-	if (oidc_proto_userinfo_endpoint_call(r, cfg, provider, access_token, dpop, response_hdrs, userinfo) == FALSE)
+	if (oidc_proto_userinfo_endpoint_call(r, cfg, provider, request, userinfo) == FALSE)
 		return FALSE;
 
 	if (oidc_json_decode_object_err(r, userinfo->s_claims, &userinfo->claims, FALSE) == TRUE)
@@ -270,10 +273,12 @@ apr_byte_t oidc_proto_userinfo_request(request_rec *r, const oidc_cfg_t *cfg, co
 				       const char *id_token_sub, const char *access_token,
 				       const char *access_token_type, oidc_proto_userinfo_response_t *userinfo) {
 	apr_byte_t rv = FALSE;
-	char *dpop = NULL;
-	apr_hash_t *response_hdrs = NULL;
-	const char *method =
-	    oidc_cfg_provider_userinfo_token_method_get(provider) == OIDC_USER_INFO_TOKEN_METHOD_POST ? "POST" : "GET";
+	const apr_byte_t by_post =
+	    (oidc_cfg_provider_userinfo_token_method_get(provider) == OIDC_USER_INFO_TOKEN_METHOD_POST);
+	oidc_userinfo_request_t request = {
+	    .method = by_post ? "POST" : "GET",
+	    .access_token = access_token,
+	};
 
 	/* a result that was used for a request before, as for the one that is repeated after a refresh of the access
 	 * token, must not keep the status of that request when nothing is sent here: every request that is sent
@@ -285,29 +290,26 @@ apr_byte_t oidc_proto_userinfo_request(request_rec *r, const oidc_cfg_t *cfg, co
 		   access_token_type);
 
 	if ((_oidc_strnatcasecmp(access_token_type, OIDC_PROTO_DPOP) == 0) &&
-	    (oidc_proto_userinfo_request_dpop_init(r, cfg, provider, method, access_token, &dpop, &response_hdrs) ==
-	     FALSE))
+	    (oidc_proto_userinfo_request_dpop_init(r, cfg, provider, &request) == FALSE))
 		goto end;
 
-	if (oidc_proto_userinfo_response_resolve(r, cfg, provider, access_token, dpop, response_hdrs, userinfo) ==
-	    FALSE)
+	if (oidc_proto_userinfo_response_resolve(r, cfg, provider, &request, userinfo) == FALSE)
 		goto end;
 
 	/* for plain JSON responses, check for an error and, with DPoP, possibly retry with a fresh nonce */
 	if ((userinfo->jwt == NULL) && (oidc_json_check_error(r, userinfo->claims) == TRUE)) {
 
-		if ((response_hdrs == NULL) ||
-		    (oidc_proto_dpop_use_nonce(r, cfg, userinfo->claims, response_hdrs,
-					       oidc_cfg_provider_userinfo_endpoint_url_get(provider), method,
-					       access_token, &dpop) == FALSE))
+		if ((request.response_hdrs == NULL) ||
+		    (oidc_proto_dpop_use_nonce(r, cfg, userinfo->claims, request.response_hdrs,
+					       oidc_cfg_provider_userinfo_endpoint_url_get(provider), request.method,
+					       request.access_token, &request.dpop) == FALSE))
 			// a regular error response
 			goto end;
 
 		oidc_json_decref(userinfo->claims);
 		userinfo->claims = NULL;
 
-		if (oidc_proto_userinfo_response_resolve(r, cfg, provider, access_token, dpop, response_hdrs,
-							 userinfo) == FALSE)
+		if (oidc_proto_userinfo_response_resolve(r, cfg, provider, &request, userinfo) == FALSE)
 			goto end;
 
 		if (oidc_json_check_error(r, userinfo->claims) == TRUE)

@@ -47,6 +47,14 @@
 
 #define OIDC_PROTO_DPOP_JWT_TYP "dpop+jwt"
 
+apr_hash_t *oidc_proto_dpop_response_hdrs(apr_pool_t *pool) {
+	apr_hash_t *response_hdrs = apr_hash_make(pool);
+	apr_hash_set(response_hdrs, OIDC_HTTP_HDR_AUTHORIZATION, APR_HASH_KEY_STRING, "");
+	apr_hash_set(response_hdrs, OIDC_HTTP_HDR_DPOP_NONCE, APR_HASH_KEY_STRING, "");
+	apr_hash_set(response_hdrs, OIDC_HTTP_HDR_CONTENT_TYPE, APR_HASH_KEY_STRING, "");
+	return response_hdrs;
+}
+
 apr_byte_t oidc_proto_dpop_use_nonce(request_rec *r, const oidc_cfg_t *cfg, const oidc_json_t *j_result,
 				     apr_hash_t *response_hdrs, const char *url, const char *method,
 				     const char *access_token, char **dpop) {
