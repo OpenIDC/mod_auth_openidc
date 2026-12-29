@@ -156,11 +156,13 @@ test_util_SOURCES = \
 	test_util_expr.c \
 	test_util_file.c \
 	test_util_html.c \
+	test_util_http.c \
 	test_util_jq.c \
 	test_util_json.c \
 	test_util_jwt.c \
 	test_util_key.c \
 	test_util_openssl.c \
+	test_util_pcre.c \
 	test_util_rand.c \
 	test_util_url.c
 

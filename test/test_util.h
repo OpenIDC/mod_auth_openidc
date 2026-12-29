@@ -85,12 +85,14 @@ void oidc_test_util_appinfo(Suite *s);
 void oidc_test_util_expr(Suite *s);
 void oidc_test_util_file(Suite *s);
 void oidc_test_util_html(Suite *s);
+void oidc_test_util_http(Suite *s);
 void oidc_test_util_jq(Suite *s);
 void oidc_test_util_json(Suite *s);
 void oidc_test_util_jwt(Suite *s);
 void oidc_test_util_key_derivation(TCase *c);
 void oidc_test_util_key(Suite *s);
 void oidc_test_util_openssl(Suite *s);
+void oidc_test_util_pcre(Suite *s);
 void oidc_test_util_rand(Suite *s);
 void oidc_test_util_url(Suite *s);
 

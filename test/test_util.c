@@ -137,40 +137,6 @@ START_TEST(test_util_table_and_hash_clear) {
 }
 END_TEST
 
-START_TEST(test_util_mask_value) {
-	request_rec *r = oidc_test_request_get();
-	cmd_parms *cmd = oidc_test_cmd_get(OIDCDebugMaskSecrets);
-
-	// masking is the default
-	ck_assert_int_eq(oidc_http_log_mask_secrets(r), TRUE);
-
-	// NULL values are represented as "(null)"
-	ck_assert_str_eq(oidc_http_log_mask_value(r, NULL), "(null)");
-
-	// values up to the prefix length are masked entirely so nothing of a short secret leaks
-	ck_assert_str_eq(oidc_http_log_mask_value(r, ""), "***");
-	ck_assert_str_eq(oidc_http_log_mask_value(r, "abc"), "***");
-	ck_assert_str_eq(oidc_http_log_mask_value(r, "abcd"), "***");
-
-	// longer values keep a 4-char prefix plus the length, for log correlation without disclosure
-	ck_assert_str_eq(oidc_http_log_mask_value(r, "abcde"), "abcd...(5 chars)");
-	ck_assert_str_eq(oidc_http_log_mask_value(r, "eyJhbGciOiJSUzI1NiJ9"), "eyJh...(20 chars)");
-
-	// OIDCDebugMaskSecrets Off hands back the value itself, which is the point of the directive
-	ck_assert_ptr_null(oidc_cmd_debug_mask_secrets_set(cmd, NULL, "Off"));
-	ck_assert_int_eq(oidc_http_log_mask_secrets(r), FALSE);
-	ck_assert_str_eq(oidc_http_log_mask_value(r, "eyJhbGciOiJSUzI1NiJ9"), "eyJhbGciOiJSUzI1NiJ9");
-	ck_assert_str_eq(oidc_http_log_mask_value(r, "abc"), "abc");
-	// ... but a NULL is still reported as such rather than dereferenced
-	ck_assert_str_eq(oidc_http_log_mask_value(r, NULL), "(null)");
-
-	// and back on again
-	ck_assert_ptr_null(oidc_cmd_debug_mask_secrets_set(cmd, NULL, "On"));
-	ck_assert_int_eq(oidc_http_log_mask_secrets(r), TRUE);
-	ck_assert_str_eq(oidc_http_log_mask_value(r, "eyJhbGciOiJSUzI1NiJ9"), "eyJh...(20 chars)");
-}
-END_TEST
-
 START_TEST(test_util_apr_time_saturating) {
 	const apr_time_t sec_max = APR_INT64_MAX / APR_USEC_PER_SEC;
 
@@ -207,232 +173,6 @@ START_TEST(test_util_apr_time_saturating) {
 	// a negative operand (an "expires in -1" style value) yields the larger of the two
 	ck_assert(oidc_util_apr_time_add(-1, 5) == 5);
 	ck_assert(oidc_util_apr_time_add(5, -1) == 5);
-}
-END_TEST
-
-#ifdef HAVE_LIBPCRE2
-
-START_TEST(test_util_pcre_get_substring_error_arms) {
-	apr_pool_t *pool = oidc_test_pool_get();
-	char *err = NULL;
-	char *sub = NULL;
-
-	/* a pattern without a capture group matches, but group 1 can never be extracted;
-	 * the reported reason is mapped from the match rc the caller passes in - drive
-	 * each arm of that mapping */
-	struct oidc_pcre *pcre = oidc_util_pcre_compile(pool, "[a-z]+", &err);
-	ck_assert_ptr_nonnull(pcre);
-	ck_assert_int_gt(oidc_util_pcre_exec(pool, pcre, "abc", 3, &err), 0);
-
-	const struct {
-		int rc;
-		const char *reason;
-	} arms[] = {
-	    {PCRE2_ERROR_NOSUBSTRING, "no groups of that number"},
-	    {PCRE2_ERROR_UNAVAILABLE, "ovector was too small"},
-	    {PCRE2_ERROR_UNSET, "did not participate"},
-	    {PCRE2_ERROR_NOMEMORY, "memory could not be obtained"},
-	    {12345, "pcre2_substring_get_bynumber failed"},
-	};
-	for (unsigned int i = 0; i < sizeof(arms) / sizeof(arms[0]); i++) {
-		err = NULL;
-		sub = NULL;
-		ck_assert_int_lt(oidc_util_pcre_get_substring(pool, pcre, "abc", arms[i].rc, &sub, &err), 1);
-		ck_assert_ptr_null(sub);
-		ck_assert_ptr_nonnull(err);
-		ck_assert_msg(_oidc_strstr(err, arms[i].reason) != NULL, "expected \"%s\" in error, got: %s",
-			      arms[i].reason, err);
-	}
-
-	oidc_util_pcre_free_match(pcre);
-	oidc_util_pcre_free(pcre);
-}
-END_TEST
-
-#endif /* HAVE_LIBPCRE2 */
-
-/*
- * a pattern that does not compile must cost the pool nothing: APR pools cannot release individual
- * allocations, so a caller that compiles an invalid pattern repeatedly against a long-lived pool
- * would retain the wrapper and the error message from every attempt.
- */
-START_TEST(test_util_pcre_compile_failure_allocates_nothing) {
-	apr_pool_t *pool = oidc_test_pool_get();
-	apr_pool_t *p = NULL;
-	char *before = NULL;
-	char *after = NULL;
-	char *err = NULL;
-
-	ck_assert_int_eq(apr_pool_create(&p, pool), APR_SUCCESS);
-
-	/* error_str is optional: the cache's build callback has no use for the message */
-	ck_assert_ptr_null(oidc_util_pcre_compile(p, "[unterminated", NULL));
-
-	/* APR pools allocate by bumping a pointer, so two adjacent allocations of the same size are
-	 * exactly that size apart when nothing was allocated in between */
-	before = apr_palloc(p, 64);
-	for (int i = 0; i < 32; i++)
-		ck_assert_ptr_null(oidc_util_pcre_compile(p, "[unterminated", NULL));
-	after = apr_palloc(p, 64);
-	ck_assert_msg((after - before) == 64,
-		      "32 failing compiles allocated %d bytes from the pool; they must allocate none",
-		      (int)(after - before) - 64);
-
-	/* asking for the message does allocate it, which is right for the per-request caller that
-	 * logs it out of a request pool */
-	ck_assert_ptr_null(oidc_util_pcre_compile(p, "[unterminated", &err));
-	ck_assert_ptr_nonnull(err);
-	ck_assert_msg(_oidc_strstr(err, "not a valid regular expression") != NULL, "got: %s", err);
-
-	/* a pattern that does compile still yields a usable program; the compiled program itself is
-	 * malloc'ed by pcre2 rather than taken from the pool, so it needs the explicit free */
-	struct oidc_pcre *compiled = oidc_util_pcre_compile(p, "[a-z]+", NULL);
-	ck_assert_ptr_nonnull(compiled);
-	oidc_util_pcre_free(compiled);
-
-	apr_pool_destroy(p);
-}
-END_TEST
-
-START_TEST(test_util_read_form_encoded_params) {
-	request_rec *r = oidc_test_request_get();
-	apr_table_t *t = apr_table_make(r->pool, 4);
-
-	char *form = "a=1&b=two%20words&c=3";
-	ck_assert_msg(oidc_http_read_form_encoded_params(r, t, form) == TRUE,
-		      "oidc_http_read_form_encoded_params returned FALSE");
-
-	ck_assert_table_str(t, "a", "1");
-	ck_assert_table_str(t, "b", "two words");
-	ck_assert_table_str(t, "c", "3");
-
-	/* arbitrary application fields keep the historical last-value-wins behaviour */
-	const char *const no_repeat[] = {OIDC_PROTO_STATE, OIDC_PROTO_CODE, NULL};
-	t = apr_table_make(r->pool, 2);
-	ck_assert_int_eq(oidc_http_read_form_encoded_params_reject_dup(r, t, "color=red&color=blue", no_repeat), TRUE);
-	ck_assert_table_str(t, "color", "blue");
-
-	/* a selected protocol field must occur exactly once, even when the duplicate spelling is
-	 * percent-encoded (st%61te decodes to state) */
-	t = apr_table_make(r->pool, 2);
-	ck_assert_int_eq(oidc_http_read_form_encoded_params_reject_dup(r, t, "state=good&st%61te=bad", no_repeat),
-			 FALSE);
-	t = apr_table_make(r->pool, 2);
-	ck_assert_int_eq(oidc_http_read_form_encoded_params_reject_dup(r, t, "code=one&code=two", no_repeat), FALSE);
-}
-END_TEST
-
-/* a name that occurs more than once keeps its last value, at the position of its first occurrence, and a
- * table that already holds parameters is merged with */
-START_TEST(test_util_read_form_encoded_params_repeated) {
-	request_rec *r = oidc_test_request_get();
-	apr_table_t *t = apr_table_make(r->pool, 4);
-	apr_table_set(t, "z", "old");
-	apr_table_set(t, "keep", "me");
-
-	ck_assert_int_eq(oidc_http_read_form_encoded_params(r, t, "a=1&b=2&A=3&z=new&b=4&=empty&novalue"), TRUE);
-
-	const apr_array_header_t *arr = apr_table_elts(t);
-	const apr_table_entry_t *e = (const apr_table_entry_t *)arr->elts;
-	ck_assert_int_eq(arr->nelts, 6);
-	ck_assert_str_eq(e[0].key, "z");
-	ck_assert_str_eq(e[0].val, "new");
-	ck_assert_str_eq(e[1].key, "keep");
-	ck_assert_str_eq(e[1].val, "me");
-	/* table keys are case-insensitive: "A" replaces "a" */
-	ck_assert_str_eq(e[2].val, "3");
-	ck_assert_str_eq(e[3].key, "b");
-	ck_assert_str_eq(e[3].val, "4");
-	ck_assert_str_eq(e[4].key, "");
-	ck_assert_str_eq(e[4].val, "empty");
-	ck_assert_str_eq(e[5].key, "novalue");
-	ck_assert_str_eq(e[5].val, "");
-
-	/* a protocol field that must not repeat is refused against what the table already holds, too */
-	const char *const no_repeat[] = {OIDC_PROTO_STATE, NULL};
-	t = apr_table_make(r->pool, 2);
-	apr_table_set(t, OIDC_PROTO_STATE, "first");
-	ck_assert_int_eq(oidc_http_read_form_encoded_params_reject_dup(r, t, "x=1&state=second", no_repeat), FALSE);
-	ck_assert_table_str(t, OIDC_PROTO_STATE, "first");
-}
-END_TEST
-
-/* the largest form body that is accepted, 1MB, filled with as many distinct parameters as fit: parsing it takes
- * time linear in their number; setting them in the table one by one took about 20 seconds for it, which anyone
- * can have the server spend with a single POST to the redirect URI */
-START_TEST(test_util_read_form_encoded_params_many) {
-	request_rec *r = oidc_test_request_get();
-	apr_table_t *t = apr_table_make(r->pool, 4);
-	const int n = 100000;
-	char *form = apr_palloc(r->pool, (apr_size_t)n * 10 + 1);
-	char *p = form;
-
-	/* same first character and same first four characters, the worst case for a table lookup */
-	for (int i = 0; i < n; i++)
-		p += apr_snprintf(p, 11, "aaaa%05d&", i);
-	ck_assert_int_lt((int)(p - form), 1024 * 1024);
-
-	apr_time_t start = apr_time_now();
-	ck_assert_int_eq(oidc_http_read_form_encoded_params(r, t, form), TRUE);
-	apr_time_t elapsed = apr_time_now() - start;
-
-	ck_assert_int_eq(apr_table_elts(t)->nelts, n);
-	ck_assert_table_str(t, "aaaa00000", "");
-	ck_assert_table_str(t, "aaaa99999", "");
-	ck_assert_msg(elapsed < apr_time_from_sec(10), "parsing %d parameters took %d seconds", n,
-		      (int)apr_time_sec(elapsed));
-}
-END_TEST
-
-START_TEST(test_util_read_post_params_wrong_content_type) {
-	request_rec *r = oidc_test_request_get();
-	apr_table_t *t = apr_table_make(r->pool, 2);
-
-	r->method_number = M_GET;
-	apr_table_set(r->headers_in, "Content-Type", "application/x-www-form-urlencoded");
-	ck_assert_msg(oidc_http_read_post_params(r, t, FALSE, NULL) == FALSE,
-		      "oidc_http_read_post_params should return FALSE for non-POST method");
-
-	r->method_number = M_POST;
-	apr_table_set(r->headers_in, "Content-Type", "application/json");
-	ck_assert_msg(oidc_http_read_post_params(r, t, FALSE, NULL) == FALSE,
-		      "oidc_http_read_post_params should return FALSE for wrong content-type");
-}
-END_TEST
-
-START_TEST(test_util_read_post_params_oversized) {
-	request_rec *r = oidc_test_request_get();
-	apr_table_t *t = apr_table_make(r->pool, 2);
-
-	r->method_number = M_POST;
-	apr_table_set(r->headers_in, "Content-Type", "application/x-www-form-urlencoded");
-
-	r->remaining = (apr_size_t)(1024 * 1024 + 1);
-
-	ck_assert_msg(oidc_http_read_post_params(r, t, FALSE, NULL) == FALSE,
-		      "oidc_http_read_post_params should return FALSE for oversized POST body");
-}
-END_TEST
-
-START_TEST(test_util_read_post_params) {
-	request_rec *r = oidc_test_request_get();
-	apr_table_t *t = apr_table_make(r->pool, 4);
-
-	r->method_number = M_POST;
-	apr_table_set(r->headers_in, "Content-Type", "application/x-www-form-urlencoded");
-	const char *form = "a=1&b=2";
-	r->remaining = (apr_size_t)_oidc_strlen(form);
-	r->args = apr_pstrdup(r->pool, form);
-
-	apr_byte_t rc = oidc_http_read_post_params(r, t, FALSE, NULL);
-	ck_assert_msg(rc == TRUE, "oidc_http_read_post_params returned FALSE when propagate==FALSE");
-
-	apr_table_t *userdata_post_params = NULL;
-	apr_pool_userdata_get((void **)&userdata_post_params, OIDC_USERDATA_POST_PARAMS_KEY, r->pool);
-	ck_assert_ptr_null(userdata_post_params);
-
-	rc = oidc_http_read_post_params(r, t, TRUE, NULL);
-	ck_assert_msg(rc == TRUE, "oidc_http_read_post_params returned FALSE when propagate==TRUE");
 }
 END_TEST
 
@@ -545,75 +285,6 @@ START_TEST(test_util_issuer_match_empty_and_null) {
 }
 END_TEST
 
-START_TEST(test_util_set_trace_parent_flags) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *cfg = oidc_test_cfg_get();
-
-	oidc_cmd_trace_parent_set(oidc_test_cmd_get(OIDCTraceParent), NULL, "generate");
-	oidc_cmd_metrics_hook_data_set(oidc_test_cmd_get(OIDCMetricsData), NULL, "authn");
-
-	oidc_util_request_state_set(r, OIDC_REQUEST_STATE_TRACE_ID, NULL);
-	oidc_http_hdr_set_trace_parent(r, cfg, NULL);
-
-	const char *tp = apr_table_get(r->headers_in, OIDC_HTTP_HDR_TRACE_PARENT);
-	ck_assert_ptr_nonnull(tp);
-	int len = (int)_oidc_strlen(tp);
-	ck_assert_msg(len >= 2, "traceparent header too short");
-	ck_assert_msg(_oidc_strncmp(&tp[len - 2], "01", 2) == 0,
-		      "traceparent flags byte is not 01 when metrics hook is set");
-
-	/* the generated trace-id is exported into the notes and environment for log correlation
-	 * and matches the trace-id field of the traceparent header ("00-<32 hex>-...") */
-	const char *tid = apr_table_get(r->notes, "OIDC_TRACE_ID");
-	ck_assert_ptr_nonnull(tid);
-	ck_assert_int_eq((int)_oidc_strlen(tid), 32);
-	ck_assert_msg(_oidc_strncmp(&tp[3], tid, 32) == 0, "OIDC_TRACE_ID does not match the traceparent trace-id");
-	tid = apr_table_get(r->subprocess_env, "OIDC_TRACE_ID");
-	ck_assert_ptr_nonnull(tid);
-	ck_assert_msg(_oidc_strncmp(&tp[3], tid, 32) == 0, "OIDC_TRACE_ID (env) does not match the trace-id");
-}
-END_TEST
-
-/* the traceparent set for a span: "00-<32 hex trace-id>-<16 hex parent-id>-<2 hex flags>" */
-static const char *test_util_trace_parent(request_rec *r, const oidc_cfg_t *cfg, const char *span) {
-	oidc_http_hdr_set_trace_parent(r, cfg, span);
-	const char *tp = apr_table_get(r->headers_in, OIDC_HTTP_HDR_TRACE_PARENT);
-	ck_assert_ptr_nonnull(tp);
-	ck_assert_int_eq((int)_oidc_strlen(tp), 55);
-	return apr_pstrdup(r->pool, tp);
-}
-
-/*
- * a span (e.g. the session or access token the request is processed for) keeps the request's trace-id but gets a
- * parent-id of its own, derived from the span value
- */
-START_TEST(test_util_set_trace_parent_span) {
-	request_rec *r = oidc_test_request_get();
-	oidc_cfg_t *cfg = oidc_test_cfg_get();
-	oidc_cmd_trace_parent_set(oidc_test_cmd_get(OIDCTraceParent), NULL, "generate");
-
-	oidc_util_request_state_set(r, OIDC_REQUEST_STATE_TRACE_ID, NULL);
-	const char *request = test_util_trace_parent(r, cfg, NULL);
-	const char *span1 = test_util_trace_parent(r, cfg, "session-1");
-	const char *span2 = test_util_trace_parent(r, cfg, "session-2");
-
-	/* one trace-id throughout the request */
-	ck_assert_int_eq(_oidc_strncmp(request, span1, 35), 0);
-	ck_assert_int_eq(_oidc_strncmp(request, span2, 35), 0);
-
-	/* a parent-id per span, the same one for the same span value */
-	ck_assert_str_ne(request + 36, span1 + 36);
-	ck_assert_str_ne(span1 + 36, span2 + 36);
-	ck_assert_str_eq(test_util_trace_parent(r, cfg, "session-1"), span1);
-
-	/* a span on a request that has no trace-id yet still gets a traceparent, with a new trace-id */
-	oidc_util_request_state_set(r, OIDC_REQUEST_STATE_TRACE_ID, NULL);
-	const char *orphan = test_util_trace_parent(r, cfg, "session-1");
-	ck_assert_int_ne(_oidc_strncmp(orphan, span1, 35), 0);
-	ck_assert_str_eq(orphan + 36, span1 + 36);
-}
-END_TEST
-
 int main(void) {
 	Suite *s = suite_create("util");
 	oidc_test_util_base64(s);
@@ -621,23 +292,19 @@ int main(void) {
 	oidc_test_util_expr(s);
 	oidc_test_util_file(s);
 	oidc_test_util_html(s);
+	oidc_test_util_http(s);
 	oidc_test_util_jq(s);
 	oidc_test_util_json(s);
 	oidc_test_util_jwt(s);
 	oidc_test_util_key(s);
 	oidc_test_util_openssl(s);
+	oidc_test_util_pcre(s);
 	oidc_test_util_rand(s);
 	oidc_test_util_url(s);
 
 	TCase *c = oidc_test_tcase(s, "util", 0);
 	tcase_add_test(c, test_util_strenv_and_casestr);
 	tcase_add_test(c, test_util_strenv_length_and_casestr_edge);
-	tcase_add_test(c, test_util_read_form_encoded_params);
-	tcase_add_test(c, test_util_read_form_encoded_params_repeated);
-	tcase_add_test(c, test_util_read_form_encoded_params_many);
-	tcase_add_test(c, test_util_read_post_params_wrong_content_type);
-	tcase_add_test(c, test_util_read_post_params_oversized);
-	tcase_add_test(c, test_util_read_post_params);
 	tcase_add_test(c, test_util_spaced_string_helpers);
 	tcase_add_test(c, test_util_hex_and_hash);
 	tcase_add_test(c, test_util_cookie_domain_and_issuer);
@@ -645,15 +312,8 @@ int main(void) {
 	tcase_add_test(c, test_util_strcasecmp_byte_exact);
 	tcase_add_test(c, test_util_issuer_match_trailing_slash);
 	tcase_add_test(c, test_util_issuer_match_empty_and_null);
-	tcase_add_test(c, test_util_set_trace_parent_flags);
-	tcase_add_test(c, test_util_set_trace_parent_span);
 	tcase_add_test(c, test_util_table_and_hash_clear);
-	tcase_add_test(c, test_util_mask_value);
 	tcase_add_test(c, test_util_apr_time_saturating);
-#ifdef HAVE_LIBPCRE2
-	tcase_add_test(c, test_util_pcre_get_substring_error_arms);
-#endif
-	tcase_add_test(c, test_util_pcre_compile_failure_allocates_nothing);
 
 	return oidc_test_suite_run(s);
 }
