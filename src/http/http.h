@@ -65,53 +65,33 @@
 #define OIDC_HTTP_CONTENT_TYPE_APP_XHTML_XML "application/xhtml+xml"
 #define OIDC_HTTP_CONTENT_TYPE_ANY "*/*"
 
-#define OIDC_HTTP_COOKIE_SAMESITE_LAX "SameSite=Lax"
-#define OIDC_HTTP_COOKIE_SAMESITE_STRICT "SameSite=Strict"
-#define OIDC_HTTP_COOKIE_SAMESITE_NONE(c, r) oidc_util_url_cur_is_secure(r, c) ? "SameSite=None" : NULL
+// body.c
+/* Send data now. Return success_rvalue on success or HTTP_INTERNAL_SERVER_ERROR on output failure. */
+int oidc_http_send(request_rec *r, const char *data, size_t data_len, const char *content_type, int success_rvalue);
+/* Save a response for the content handler, set r->user to the empty string and return OK. */
+int oidc_http_content_prep(request_rec *r, const char *data, size_t data_len, const char *content_type);
+/* Send the prepared response and return OK or HTTP_INTERNAL_SERVER_ERROR. */
+int oidc_http_content_send(request_rec *r);
+/* Merge decoded names and values into table, keeping the last value. Both reject_dup variants
+ * return FALSE without modifying table if a name in the NULL-terminated no_repeat list occurs
+ * twice, including a value already in table. */
+apr_byte_t oidc_http_read_form_encoded_params(request_rec *r, apr_table_t *table, const char *data);
+apr_byte_t oidc_http_read_form_encoded_params_reject_dup(request_rec *r, apr_table_t *table, const char *data,
+							 const char *const *no_repeat);
+/* Read and decode a form POST as above. FALSE also for a different method or content type or a
+ * read error. With propagate, save the parameters for the input filter, omitting strip_param_name
+ * from that copy only. */
+apr_byte_t oidc_http_read_post_params(request_rec *r, apr_table_t *table, apr_byte_t propagate,
+				      const char *strip_param_name);
+apr_byte_t oidc_http_read_post_params_reject_dup(request_rec *r, apr_table_t *table, apr_byte_t propagate,
+						 const char *strip_param_name, const char *const *no_repeat);
 
+// client.c
 #define OIDC_HTTP_PROXY_AUTH_BASIC "basic"
 #define OIDC_HTTP_PROXY_AUTH_DIGEST "digest"
 #define OIDC_HTTP_PROXY_AUTH_NTLM "ntlm"
 #define OIDC_HTTP_PROXY_AUTH_ANY "any"
 #define OIDC_HTTP_PROXY_AUTH_NEGOTIATE "negotiate"
-
-char *oidc_http_url_encode(const request_rec *r, const char *str);
-char *oidc_http_url_decode(const request_rec *r, const char *str);
-/* TRUE when a protocol parameter of this name carries a secret or token and its value
- * must be redacted before it is written to the debug log */
-apr_byte_t oidc_http_log_param_is_sensitive(const char *key);
-
-/* mask well-known sensitive parameter values inside a URL-form-encoded body or query for debug-log purposes */
-const char *oidc_http_log_redact_body(const request_rec *r, const char *data);
-/* the value of a header as it is written to the debug log: masked unless it cannot carry a credential or a token */
-const char *oidc_http_hdr_value_for_log(const request_rec *r, const char *name, const char *value);
-void oidc_http_hdr_err_out_add(const request_rec *r, const char *name, const char *value);
-void oidc_http_hdr_no_cache_set(const request_rec *r);
-void oidc_http_hdr_in_set(const request_rec *r, const char *name, const char *value);
-void oidc_http_hdr_table_add(const request_rec *r, apr_table_t *table, const char *name, const char *value);
-const char *oidc_http_hdr_in_cookie_get(const request_rec *r);
-void oidc_http_hdr_in_cookie_set(const request_rec *r, const char *value);
-const char *oidc_http_hdr_in_user_agent_get(const request_rec *r);
-const char *oidc_http_hdr_in_x_forwarded_for_get(const request_rec *r);
-const char *oidc_http_hdr_in_content_type_get(const request_rec *r);
-const char *oidc_http_hdr_in_content_length_get(const request_rec *r);
-const char *oidc_http_hdr_in_x_requested_with_get(const request_rec *r);
-const char *oidc_http_hdr_in_sec_fetch_mode_get(const request_rec *r);
-const char *oidc_http_hdr_in_sec_fetch_dest_get(const request_rec *r);
-const char *oidc_http_hdr_in_accept_get(const request_rec *r);
-apr_byte_t oidc_http_hdr_in_accept_contains(const request_rec *r, const char *needle);
-const char *oidc_http_hdr_in_authorization_get(const request_rec *r);
-const char *oidc_http_hdr_in_x_forwarded_proto_get(const request_rec *r);
-const char *oidc_http_hdr_in_x_forwarded_port_get(const request_rec *r);
-const char *oidc_http_hdr_in_x_forwarded_host_get(const request_rec *r);
-const char *oidc_http_hdr_in_forwarded_get(const request_rec *r);
-const char *oidc_http_hdr_in_host_get(const request_rec *r);
-const char *oidc_http_hdr_in_traceparent_get(const request_rec *r);
-void oidc_http_hdr_out_location_set(const request_rec *r, const char *value);
-const char *oidc_http_hdr_out_location_get(const request_rec *r);
-const char *oidc_http_hdr_forwarded_get(const request_rec *r, const char *elem);
-
-char *oidc_http_hdr_normalize_name(const request_rec *r, const char *str);
 
 /* Options borrow their inputs for one synchronous call. The constructors supply the required
  * timeout and proxy settings, plus the cookies configured for this request. */
@@ -143,34 +123,18 @@ apr_byte_t oidc_http_post_form(request_rec *r, const char *url, const apr_table_
 apr_byte_t oidc_http_post_json(request_rec *r, const char *url, const oidc_json_t *json,
 			       const oidc_http_options_t *opts, char **response);
 
-apr_byte_t oidc_util_url_has_parameter(const request_rec *r, const char *param);
-apr_byte_t oidc_util_url_parameter_get(request_rec *r, const char *name, char **value);
-/* Send data now. Return success_rvalue on success or HTTP_INTERNAL_SERVER_ERROR on output failure. */
-int oidc_http_send(request_rec *r, const char *data, size_t data_len, const char *content_type, int success_rvalue);
-/* Save a response for the content handler, set r->user to the empty string and return OK. */
-int oidc_http_content_prep(request_rec *r, const char *data, size_t data_len, const char *content_type);
-/* Send the prepared response and return OK or HTTP_INTERNAL_SERVER_ERROR. */
-int oidc_http_content_send(request_rec *r);
-/* Merge decoded names and values into table, keeping the last value. Both reject_dup variants
- * return FALSE without modifying table if a name in the NULL-terminated no_repeat list occurs
- * twice, including a value already in table. */
-apr_byte_t oidc_http_read_form_encoded_params(request_rec *r, apr_table_t *table, const char *data);
-apr_byte_t oidc_http_read_form_encoded_params_reject_dup(request_rec *r, apr_table_t *table, const char *data,
-							 const char *const *no_repeat);
-/* Read and decode a form POST as above. FALSE also for a different method or content type or a
- * read error. With propagate, save the parameters for the input filter, omitting strip_param_name
- * from that copy only. */
-apr_byte_t oidc_http_read_post_params(request_rec *r, apr_table_t *table, apr_byte_t propagate,
-				      const char *strip_param_name);
-apr_byte_t oidc_http_read_post_params_reject_dup(request_rec *r, apr_table_t *table, apr_byte_t propagate,
-						 const char *strip_param_name, const char *const *no_repeat);
-/* redact a secret/token for the debug log, unless OIDCDebugMaskSecrets is Off for this server */
-const char *oidc_http_log_mask_value(const request_rec *r, const char *value);
-/* whether secrets are to be masked in the log for this request's server */
-apr_byte_t oidc_http_log_mask_secrets(const request_rec *r);
-void oidc_http_hdr_set_trace_parent(request_rec *r, const oidc_cfg_t *cfg, const char *span);
-char *oidc_http_url_query_encoded(request_rec *r, const char *url, const apr_table_t *params);
-char *oidc_http_url_form_encoded(request_rec *r, const apr_table_t *params);
+const char **oidc_http_proxy_auth_options(void);
+unsigned long oidc_http_proxy_s2auth(const char *arg);
+
+void oidc_http_init(void);
+void oidc_http_cleanup(void);
+void oidc_http_curl_pool_init(apr_pool_t *pool);
+void oidc_http_curl_pool_child_init(void);
+
+// cookie.c
+#define OIDC_HTTP_COOKIE_SAMESITE_LAX "SameSite=Lax"
+#define OIDC_HTTP_COOKIE_SAMESITE_STRICT "SameSite=Strict"
+#define OIDC_HTTP_COOKIE_SAMESITE_NONE(c, r) oidc_util_url_cur_is_secure(r, c) ? "SameSite=None" : NULL
 
 /* The first matching cookie value in r->pool, or NULL if absent. */
 char *oidc_http_cookie_get(request_rec *r, const char *cookieName);
@@ -189,12 +153,52 @@ apr_byte_t oidc_http_cookie_chunked_set(request_rec *r, const char *cookieName, 
 /* Expire the counter and the chunks it identifies, leaving the single cookie alone. */
 void oidc_http_cookie_chunked_clear(request_rec *r, const char *cookieName, const char *ext);
 
-const char **oidc_http_proxy_auth_options(void);
-unsigned long oidc_http_proxy_s2auth(const char *arg);
+// hdr.c
+/* the value of a header as it is written to the debug log: masked unless it cannot carry a credential or a token */
+const char *oidc_http_hdr_value_for_log(const request_rec *r, const char *name, const char *value);
+void oidc_http_hdr_err_out_add(const request_rec *r, const char *name, const char *value);
+void oidc_http_hdr_no_cache_set(const request_rec *r);
+void oidc_http_hdr_in_set(const request_rec *r, const char *name, const char *value);
+void oidc_http_hdr_table_add(const request_rec *r, apr_table_t *table, const char *name, const char *value);
+const char *oidc_http_hdr_in_cookie_get(const request_rec *r);
+void oidc_http_hdr_in_cookie_set(const request_rec *r, const char *value);
+const char *oidc_http_hdr_in_user_agent_get(const request_rec *r);
+const char *oidc_http_hdr_in_x_forwarded_for_get(const request_rec *r);
+const char *oidc_http_hdr_in_content_type_get(const request_rec *r);
+const char *oidc_http_hdr_in_content_length_get(const request_rec *r);
+const char *oidc_http_hdr_in_x_requested_with_get(const request_rec *r);
+const char *oidc_http_hdr_in_sec_fetch_mode_get(const request_rec *r);
+const char *oidc_http_hdr_in_sec_fetch_dest_get(const request_rec *r);
+const char *oidc_http_hdr_in_accept_get(const request_rec *r);
+apr_byte_t oidc_http_hdr_in_accept_contains(const request_rec *r, const char *needle);
+const char *oidc_http_hdr_in_authorization_get(const request_rec *r);
+const char *oidc_http_hdr_in_x_forwarded_proto_get(const request_rec *r);
+const char *oidc_http_hdr_in_x_forwarded_port_get(const request_rec *r);
+const char *oidc_http_hdr_in_x_forwarded_host_get(const request_rec *r);
+const char *oidc_http_hdr_in_forwarded_get(const request_rec *r);
+const char *oidc_http_hdr_in_host_get(const request_rec *r);
+const char *oidc_http_hdr_in_traceparent_get(const request_rec *r);
+void oidc_http_hdr_out_location_set(const request_rec *r, const char *value);
+const char *oidc_http_hdr_out_location_get(const request_rec *r);
+const char *oidc_http_hdr_forwarded_get(const request_rec *r, const char *elem);
+char *oidc_http_hdr_normalize_name(const request_rec *r, const char *str);
+void oidc_http_hdr_set_trace_parent(request_rec *r, const oidc_cfg_t *cfg, const char *span);
 
-void oidc_http_init(void);
-void oidc_http_cleanup(void);
-void oidc_http_curl_pool_init(apr_pool_t *pool);
-void oidc_http_curl_pool_child_init(void);
+// log.c
+/* TRUE when a protocol parameter of this name carries a secret or token and its value
+ * must be redacted before it is written to the debug log */
+apr_byte_t oidc_http_log_param_is_sensitive(const char *key);
+/* mask well-known sensitive parameter values inside a URL-form-encoded body or query for debug-log purposes */
+const char *oidc_http_log_redact_body(const request_rec *r, const char *data);
+/* redact a secret/token for the debug log, unless OIDCDebugMaskSecrets is Off for this server */
+const char *oidc_http_log_mask_value(const request_rec *r, const char *value);
+/* whether secrets are to be masked in the log for this request's server */
+apr_byte_t oidc_http_log_mask_secrets(const request_rec *r);
+
+// url.c
+char *oidc_http_url_encode(const request_rec *r, const char *str);
+char *oidc_http_url_decode(const request_rec *r, const char *str);
+char *oidc_http_url_query_encoded(request_rec *r, const char *url, const apr_table_t *params);
+char *oidc_http_url_form_encoded(request_rec *r, const apr_table_t *params);
 
 #endif /* _MOD_AUTH_OPENIDC_HTTP_H_ */
