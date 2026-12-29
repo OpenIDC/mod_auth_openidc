@@ -92,12 +92,12 @@ apr_byte_t oidc_session_cookie_save(request_rec *r, const oidc_session_t *sessio
 		return FALSE;
 
 	/* Reject sessions that exceed the cookie-chunk limit to avoid an authentication loop. */
-	return oidc_http_cookie_chunked_set(r, oidc_cfg_dir_cookie_get(r), cookieValue,
-					    oidc_cfg_persistent_session_cookie_get(cfg) ? session->expiry : -1,
-					    oidc_cfg_session_cookie_chunk_size_get(cfg),
-					    (session->state == NULL)
-						? OIDC_HTTP_COOKIE_SAMESITE_NONE(cfg, r)
-						: oidc_session_cookie_samesite(r, cfg, first_time));
+	return oidc_http_cookie_chunked_set(
+	    r, oidc_cfg_dir_cookie_get(r), cookieValue,
+	    oidc_cfg_persistent_session_cookie_get(cfg) ? session->expiry : OIDC_HTTP_COOKIE_NO_EXPIRES,
+	    oidc_cfg_session_cookie_chunk_size_get(cfg),
+	    (session->state == NULL) ? OIDC_HTTP_COOKIE_SAMESITE_NONE(cfg, r)
+				     : oidc_session_cookie_samesite(r, cfg, first_time));
 }
 
 /* Reject session cookies issued for another host sharing the cache or encryption key. */

@@ -174,7 +174,10 @@ char *oidc_http_url_form_encoded(request_rec *r, const apr_table_t *params);
 
 /* The first matching cookie value in r->pool, or NULL if absent. */
 char *oidc_http_cookie_get(request_rec *r, const char *cookieName);
-/* Append a Set-Cookie header even for redirects and error responses. */
+/* The expires of a cookie that is set without an Expires attribute. */
+#define OIDC_HTTP_COOKIE_NO_EXPIRES (-1)
+/* Append a Set-Cookie header even for redirects and error responses. expires is a time or
+ * OIDC_HTTP_COOKIE_NO_EXPIRES; an empty value clears the cookie whatever expires is. */
 void oidc_http_cookie_set(request_rec *r, const char *cookieName, const char *cookieValue, apr_time_t expires,
 			  const char *ext);
 /* Return the assembled value in r->pool or NULL for invalid or missing chunks. With chunkSize

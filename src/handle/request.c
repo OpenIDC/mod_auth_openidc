@@ -139,7 +139,8 @@ static int oidc_request_authorization_set_cookie(request_rec *r, const oidc_cfg_
 	}
 
 	const char *cookie_name = oidc_state_cookie_name(r, state);
-	oidc_http_cookie_set(r, cookie_name, cookie_value, -1, oidc_request_samesite_state_cookie(r, cfg));
+	oidc_http_cookie_set(r, cookie_name, cookie_value, OIDC_HTTP_COOKIE_NO_EXPIRES,
+			     oidc_request_samesite_state_cookie(r, cfg));
 
 	return OK;
 }

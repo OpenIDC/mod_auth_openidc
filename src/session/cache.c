@@ -287,7 +287,8 @@ apr_byte_t oidc_session_cache_save(request_rec *r, oidc_session_t *session, oidc
 		if (rc == TRUE)
 			/* set the uuid in the cookie */
 			oidc_http_cookie_set(r, oidc_cfg_dir_cookie_get(r), session->uuid,
-					     oidc_cfg_persistent_session_cookie_get(cfg) ? session->expiry : -1,
+					     oidc_cfg_persistent_session_cookie_get(cfg) ? session->expiry
+											 : OIDC_HTTP_COOKIE_NO_EXPIRES,
 					     oidc_session_cookie_samesite(r, cfg, first_time));
 
 	} else {

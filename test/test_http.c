@@ -618,7 +618,7 @@ END_TEST
 START_TEST(test_cookie_path_request_path_null) {
 	request_rec *r = oidc_test_request_get();
 	r->parsed_uri.path = NULL;
-	oidc_http_cookie_set(r, "rootpath", "v", -1, NULL);
+	oidc_http_cookie_set(r, "rootpath", "v", OIDC_HTTP_COOKIE_NO_EXPIRES, NULL);
 	const apr_array_header_t *h = apr_table_elts(r->err_headers_out);
 	apr_table_entry_t *elts = (apr_table_entry_t *)h->elts;
 	int found = 0;
@@ -637,7 +637,7 @@ START_TEST(test_cookie_path_mismatch_warns) {
 	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCCookiePath);
 	ck_assert_ptr_null(oidc_cmd_dir_cookie_path_set(cmd, dir_cfg, "/elsewhere"));
-	oidc_http_cookie_set(r, "pathck", "v", -1, NULL);
+	oidc_http_cookie_set(r, "pathck", "v", OIDC_HTTP_COOKIE_NO_EXPIRES, NULL);
 	const apr_array_header_t *h = apr_table_elts(r->err_headers_out);
 	apr_table_entry_t *elts = (apr_table_entry_t *)h->elts;
 	int found = 0;
@@ -655,7 +655,7 @@ END_TEST
 START_TEST(test_cookie_set_append_env_and_size_warn) {
 	request_rec *r = oidc_test_request_get();
 	apr_table_set(r->subprocess_env, "OIDC_SET_COOKIE_APPEND", "Partitioned");
-	oidc_http_cookie_set(r, "appck", "v", -1, "SameSite=Lax");
+	oidc_http_cookie_set(r, "appck", "v", OIDC_HTTP_COOKIE_NO_EXPIRES, "SameSite=Lax");
 	const apr_array_header_t *h = apr_table_elts(r->err_headers_out);
 	apr_table_entry_t *elts = (apr_table_entry_t *)h->elts;
 	int found = 0;
@@ -669,7 +669,7 @@ START_TEST(test_cookie_set_append_env_and_size_warn) {
 	char *big = apr_palloc(r->pool, 5001);
 	_oidc_memset(big, 'B', 5000);
 	big[5000] = '\0';
-	oidc_http_cookie_set(r, "bigck", big, -1, NULL);
+	oidc_http_cookie_set(r, "bigck", big, OIDC_HTTP_COOKIE_NO_EXPIRES, NULL);
 	h = apr_table_elts(r->err_headers_out);
 	elts = (apr_table_entry_t *)h->elts;
 	found = 0;

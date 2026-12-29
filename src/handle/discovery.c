@@ -127,7 +127,8 @@ static int oidc_discovery_request_external(request_rec *r, const oidc_cfg_t *cfg
 	oidc_debug(r, "redirecting to external discovery page: %s", url);
 
 	/* set CSRF cookie */
-	oidc_http_cookie_set(r, OIDC_CSRF_NAME, csrf, -1, oidc_discovery_csrf_cookie_samesite(r, cfg));
+	oidc_http_cookie_set(r, OIDC_CSRF_NAME, csrf, OIDC_HTTP_COOKIE_NO_EXPIRES,
+			     oidc_discovery_csrf_cookie_samesite(r, cfg));
 
 	/* see if we need to preserve POST parameters through Javascript/HTML5 storage */
 	if (oidc_response_post_preserve_javascript(r, url, NULL, NULL) == TRUE)
@@ -258,7 +259,8 @@ int oidc_discovery_request(request_rec *r, oidc_cfg_t *cfg) {
 
 	const char *body = oidc_discovery_render_page(r, cfg, arr, current_url, method, csrf);
 
-	oidc_http_cookie_set(r, OIDC_CSRF_NAME, csrf, -1, oidc_discovery_csrf_cookie_samesite(r, cfg));
+	oidc_http_cookie_set(r, OIDC_CSRF_NAME, csrf, OIDC_HTTP_COOKIE_NO_EXPIRES,
+			     oidc_discovery_csrf_cookie_samesite(r, cfg));
 
 	char *javascript = NULL;
 	char *javascript_method = NULL;

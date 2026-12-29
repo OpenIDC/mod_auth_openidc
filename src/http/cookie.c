@@ -117,7 +117,7 @@ void oidc_http_cookie_set(request_rec *r, const char *cookieName, const char *co
 		expires = 0;
 
 	/* construct the expire value */
-	if (expires != -1) {
+	if (expires != OIDC_HTTP_COOKIE_NO_EXPIRES) {
 		expiresString = (char *)apr_pcalloc(r->pool, APR_RFC822_DATE_LEN);
 		if (apr_rfc822_date(expiresString, expires) != APR_SUCCESS) {
 			oidc_error(r, "could not set cookie expiry date");
