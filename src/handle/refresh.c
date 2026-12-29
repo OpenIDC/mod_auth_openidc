@@ -138,11 +138,6 @@ static void oidc_refresh_token_cache_set(request_rec *r, const char *refresh_tok
 	oidc_json_decref(json);
 }
 
-typedef enum {
-	OIDC_REFRESH_CACHE_SUCCESS,
-	OIDC_REFRESH_CACHE_ERROR,
-	OIDC_REFRESH_CACHE_ABORT
-} oidc_refresh_token_cache_result_t;
 /*
  * parse a cached refresh token grant result: the fields of the token response and the refresh timestamp
  */
@@ -185,22 +180,28 @@ static apr_byte_t oidc_refresh_token_cache_parse(request_rec *r, const char *s_j
 	return TRUE;
 }
 
+/* what the cache holds for a refresh token, see oidc_refresh_token_cache_get */
+typedef enum {
+	/* the results of a recent refresh: use those */
+	OIDC_REFRESH_CACHE_HIT,
+	/* nothing that can be used: the caller refreshes */
+	OIDC_REFRESH_CACHE_MISS,
+	/* a recent refresh failed: do not try again */
+	OIDC_REFRESH_CACHE_FAILED_BEFORE
+} oidc_refresh_token_cache_result_t;
+
 /*
- * obtain recent refresh token grant results from the cache
+ * read what a recent refresh left in the cache for this refresh token, waiting for one that is in progress; called
+ * with the refresh mutex held, which is released only while waiting
  */
-static oidc_refresh_token_cache_result_t oidc_refresh_token_cache_get(request_rec *r, const char *refresh_token,
-								      oidc_proto_token_response_t *tokens,
-								      apr_time_t *ts) {
+static oidc_refresh_token_cache_result_t oidc_refresh_token_cache_read(request_rec *r, const char *refresh_token,
+								       oidc_proto_token_response_t *tokens,
+								       apr_time_t *ts) {
 
 	char *s_json = NULL;
-	oidc_refresh_token_cache_result_t rv = OIDC_REFRESH_CACHE_ERROR;
-
-	oidc_cache_mutex_lock(r->pool, r->server, _oidc_refresh_mutex);
 
 	/* see if this token was already refreshed recently or is being refreshed */
 	oidc_cache_get_refresh_token(r, refresh_token, &s_json);
-	if (s_json == NULL)
-		goto no_cache_found;
 
 	/*
 	 * Poll only until the lock TTL. Release the global mutex while sleeping, then reacquire it
@@ -217,14 +218,13 @@ static oidc_refresh_token_cache_result_t oidc_refresh_token_cache_get(request_re
 	}
 
 	if (s_json == NULL)
-		goto no_cache_found;
+		return OIDC_REFRESH_CACHE_MISS;
 
 	/* check if we have run into an error */
 	if (_oidc_strcmp(s_json, OIDC_REFRESH_FAILED_LOCK_VALUE) == 0) {
 		oidc_debug(r, "refresh token %s failed to refresh before, do not try to refresh it again but fail",
 			   oidc_http_log_mask_value(r, refresh_token));
-		rv = OIDC_REFRESH_CACHE_ABORT;
-		goto end;
+		return OIDC_REFRESH_CACHE_FAILED_BEFORE;
 	}
 
 	/* check if we have run into a timeout */
@@ -233,7 +233,7 @@ static oidc_refresh_token_cache_result_t oidc_refresh_token_cache_get(request_re
 			     "(in rolling-refresh setups this token may already have been spent by the other caller, "
 			     "in which case oidc_refresh_token_grant_obtain_tokens recovers from the cache if our own "
 			     "refresh then fails)");
-		goto no_cache_found;
+		return OIDC_REFRESH_CACHE_MISS;
 	}
 
 	/* we should have valid cache results by now */
@@ -241,21 +241,30 @@ static oidc_refresh_token_cache_result_t oidc_refresh_token_cache_get(request_re
 		   oidc_http_log_mask_value(r, s_json));
 
 	if (oidc_refresh_token_cache_parse(r, s_json, tokens, ts) == FALSE)
-		goto no_cache_found;
+		return OIDC_REFRESH_CACHE_MISS;
 
-	rv = OIDC_REFRESH_CACHE_SUCCESS;
+	return OIDC_REFRESH_CACHE_HIT;
+}
 
-	goto end;
+/*
+ * obtain recent refresh token grant results from the cache; on a miss the refresh token is claimed for the caller,
+ * so that others wait for the results of the refresh that it does next
+ */
+static oidc_refresh_token_cache_result_t oidc_refresh_token_cache_get(request_rec *r, const char *refresh_token,
+								      oidc_proto_token_response_t *tokens,
+								      apr_time_t *ts) {
 
-no_cache_found:
+	oidc_cache_mutex_lock(r->pool, r->server, _oidc_refresh_mutex);
 
-	oidc_debug(r, "locking cache and refreshing %s...", oidc_http_log_mask_value(r, refresh_token));
+	const oidc_refresh_token_cache_result_t rv = oidc_refresh_token_cache_read(r, refresh_token, tokens, ts);
 
-	/* Best-effort cluster lock; refresh_mutex closes the read/set race only on this machine. */
-	oidc_cache_set_refresh_token(r, refresh_token, OIDC_REFRESH_LOCK_VALUE,
-				     apr_time_now() + apr_time_from_sec(OIDC_REFRESH_LOCK_TTL));
+	if (rv == OIDC_REFRESH_CACHE_MISS) {
+		oidc_debug(r, "locking cache and refreshing %s...", oidc_http_log_mask_value(r, refresh_token));
 
-end:
+		/* Best-effort cluster lock; refresh_mutex closes the read/set race only on this machine. */
+		oidc_cache_set_refresh_token(r, refresh_token, OIDC_REFRESH_LOCK_VALUE,
+					     apr_time_now() + apr_time_from_sec(OIDC_REFRESH_LOCK_TTL));
+	}
 
 	oidc_cache_mutex_unlock(r->pool, r->server, _oidc_refresh_mutex);
 
@@ -273,10 +282,10 @@ static apr_byte_t oidc_refresh_token_grant_obtain_tokens(request_rec *r, const o
 							 oidc_proto_token_response_t *tokens, apr_time_t *ts) {
 
 	/* see if it was refreshed very recently and we can re-use the results from the cache */
-	oidc_refresh_token_cache_result_t rv = oidc_refresh_token_cache_get(r, refresh_token, tokens, ts);
-	if (rv == OIDC_REFRESH_CACHE_SUCCESS)
+	const oidc_refresh_token_cache_result_t cached = oidc_refresh_token_cache_get(r, refresh_token, tokens, ts);
+	if (cached == OIDC_REFRESH_CACHE_HIT)
 		return TRUE;
-	if (rv == OIDC_REFRESH_CACHE_ABORT)
+	if (cached == OIDC_REFRESH_CACHE_FAILED_BEFORE)
 		/* a prior refresh of the access token failed and we won't try the same again */
 		return FALSE;
 
@@ -299,7 +308,7 @@ static apr_byte_t oidc_refresh_token_grant_obtain_tokens(request_rec *r, const o
 			return TRUE;
 		}
 		/* release the refresh lock and indicate this refresh token should not be refreshed anymore for at least
-		 * 30 seconds */
+		 * OIDC_REFRESH_CACHE_TTL seconds */
 		oidc_cache_set_refresh_token(r, refresh_token, OIDC_REFRESH_FAILED_LOCK_VALUE,
 					     apr_time_now() + apr_time_from_sec(OIDC_REFRESH_CACHE_TTL));
 		return FALSE;
