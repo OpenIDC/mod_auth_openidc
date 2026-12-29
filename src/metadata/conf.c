@@ -145,17 +145,13 @@ apr_byte_t oidc_metadata_conf_get(request_rec *r, const char *issuer, oidc_json_
  */
 static void oidc_metadata_conf_parse_profile(request_rec *r, oidc_cfg_t *cfg, const oidc_json_t *j_conf,
 					     oidc_provider_t *provider) {
-	const char *rv = NULL;
 	char *value = NULL;
 
 	oidc_json_object_get_string(r->pool, j_conf, OIDC_METADATA_PROFILE, &value, NULL);
-	if (value) {
-		rv = oidc_cfg_provider_profile_set(r->pool, provider, value);
-		if (rv != NULL)
-			oidc_error(r, "oidc_cfg_provider_profile_set: %s", rv);
-	} else {
+	if (value != NULL)
+		OIDC_METADATA_SET_STRING(r, provider, profile, value);
+	else
 		oidc_cfg_provider_profile_int_set(provider, oidc_cfg_provider_profile_get(oidc_cfg_provider_get(cfg)));
-	}
 }
 
 /*
@@ -236,21 +232,17 @@ static void oidc_metadata_conf_parse_userinfo(request_rec *r, oidc_cfg_t *cfg, c
 	static const oidc_metadata_int_field_t ints[] = {
 	    OIDC_METADATA_FIELD(OIDC_METADATA_USERINFO_REFRESH_INTERVAL, userinfo_refresh_interval),
 	};
-	const char *rv = NULL;
 	char *value = NULL;
 
 	oidc_metadata_conf_strings(r, cfg, j_conf, provider, strings, OIDC_METADATA_FIELDS_SIZE(strings));
 	oidc_metadata_conf_ints(r, cfg, j_conf, provider, ints, OIDC_METADATA_FIELDS_SIZE(ints));
 
 	oidc_json_object_get_string(r->pool, j_conf, OIDC_METADATA_USERINFO_TOKEN_METHOD, &value, NULL);
-	if (value) {
-		rv = oidc_cfg_provider_userinfo_token_method_set(r->pool, provider, value);
-		if (rv != NULL)
-			oidc_error(r, "oidc_cfg_provider_userinfo_token_method_set: %s", rv);
-	} else {
+	if (value != NULL)
+		OIDC_METADATA_SET_STRING(r, provider, userinfo_token_method, value);
+	else
 		oidc_cfg_provider_userinfo_token_method_int_set(
 		    provider, oidc_cfg_provider_userinfo_token_method_get(oidc_cfg_provider_get(cfg)));
-	}
 }
 
 /*
@@ -360,14 +352,11 @@ static void oidc_metadata_conf_parse_endpoint_auth(request_rec *r, oidc_cfg_t *c
 
 	value = NULL;
 	oidc_json_object_get_string(r->pool, j_conf, OIDC_METADATA_TOKEN_ENDPOINT_AUTH_AUD, &value, NULL);
-	if (value != NULL) {
-		rv = oidc_cfg_provider_token_endpoint_auth_aud_set(r->pool, provider, value);
-		if (rv != NULL)
-			oidc_error(r, "oidc_cfg_provider_token_endpoint_auth_aud_set: %s", rv);
-	} else {
+	if (value != NULL)
+		OIDC_METADATA_SET_STRING(r, provider, token_endpoint_auth_aud, value);
+	else
 		oidc_cfg_provider_token_endpoint_auth_aud_int_set(
 		    provider, oidc_cfg_provider_token_endpoint_auth_aud_get(primary));
-	}
 }
 
 /*
@@ -388,17 +377,13 @@ static void oidc_metadata_conf_parse_tls_client(request_rec *r, oidc_cfg_t *cfg,
  * apply the DPoP mode
  */
 static void oidc_metadata_conf_parse_dpop_mode(request_rec *r, const oidc_json_t *j_conf, oidc_provider_t *provider) {
-	const char *rv = NULL;
 	char *value = NULL;
 
 	oidc_json_object_get_string(r->pool, j_conf, OIDC_METADATA_DPOP_MODE, &value, NULL);
-	if (value) {
-		rv = oidc_cfg_provider_dpop_mode_set(r->pool, provider, value);
-		if (rv != NULL)
-			oidc_error(r, "oidc_cfg_provider_dpop_mode_set: %s", rv);
-	} else {
+	if (value != NULL)
+		OIDC_METADATA_SET_STRING(r, provider, dpop_mode, value);
+	else
 		oidc_cfg_provider_dpop_mode_int_set(provider, oidc_proto_profile_dpop_mode_get(provider));
-	}
 }
 
 /*
@@ -406,18 +391,14 @@ static void oidc_metadata_conf_parse_dpop_mode(request_rec *r, const oidc_json_t
  */
 static void oidc_metadata_conf_parse_cert_bound_tokens(request_rec *r, oidc_cfg_t *cfg, const oidc_json_t *j_conf,
 						       oidc_provider_t *provider) {
-	const char *rv = NULL;
 	char *value = NULL;
 
 	oidc_json_object_get_string(r->pool, j_conf, OIDC_METADATA_CERT_BOUND_TOKENS, &value, NULL);
-	if (value) {
-		rv = oidc_cfg_provider_cert_bound_tokens_set(r->pool, provider, value);
-		if (rv != NULL)
-			oidc_error(r, "oidc_cfg_provider_cert_bound_tokens_set: %s", rv);
-	} else {
+	if (value != NULL)
+		OIDC_METADATA_SET_STRING(r, provider, cert_bound_tokens, value);
+	else
 		oidc_cfg_provider_cert_bound_tokens_int_set(
 		    provider, oidc_cfg_provider_cert_bound_tokens_get(oidc_cfg_provider_get(cfg)));
-	}
 }
 
 /*
@@ -425,18 +406,14 @@ static void oidc_metadata_conf_parse_cert_bound_tokens(request_rec *r, oidc_cfg_
  */
 static void oidc_metadata_conf_parse_auth_request_method(request_rec *r, const oidc_json_t *j_conf,
 							 oidc_provider_t *provider) {
-	const char *rv = NULL;
 	char *value = NULL;
 
 	oidc_json_object_get_string(r->pool, j_conf, OIDC_METADATA_AUTH_REQUEST_METHOD, &value, NULL);
-	if (value) {
-		rv = oidc_cfg_provider_auth_request_method_set(r->pool, provider, value);
-		if (rv != NULL)
-			oidc_error(r, "oidc_cfg_provider_auth_request_method_set: %s", rv);
-	} else {
+	if (value != NULL)
+		OIDC_METADATA_SET_STRING(r, provider, auth_request_method, value);
+	else
 		oidc_cfg_provider_auth_request_method_int_set(provider,
 							      oidc_proto_profile_auth_request_method_get(provider));
-	}
 }
 
 /*
