@@ -68,7 +68,9 @@ typedef enum {
 /* Save or update the session, removing it if it has no state. TRUE includes an update deliberately
  * skipped because the session was removed or the copy is too old. FALSE if storage failed. */
 apr_byte_t oidc_session_save(request_rec *r, oidc_session_t *session, oidc_session_save_t first_time);
-/* Clear r->user and release the state. Always returns TRUE, even if persistent removal failed. */
+/* End the session: clear r->user, release the state and remove the session from the cache or from
+ * its cookie, marking the removal of one that had state. Always returns TRUE, even if persistent
+ * removal failed. */
 apr_byte_t oidc_session_kill(request_rec *r, oidc_session_t *session);
 /* Remove the cache entry and release the state without changing the browser cookie. Pass known
  * when the session is known to exist even without loaded state, so removal is marked. Returns the
@@ -78,7 +80,9 @@ apr_byte_t oidc_session_kill_cached(request_rec *r, oidc_session_t *session, apr
 void oidc_session_cache_index_remove(request_rec *r, const char *section, const char *key, const char *uuid);
 /* Release the JSON state without changing storage. The session itself belongs to r->pool. Returns TRUE. */
 apr_byte_t oidc_session_free(request_rec *r, oidc_session_t *session);
-/* Populate the session fields from its state. FALSE for absent, invalid or expired state. */
+/* Populate the session fields from its state. FALSE for absent, invalid or expired state. Invalid
+ * or expired state also ends the session as oidc_session_kill does, without marking the removal:
+ * a caller that only wants to read a session that may have expired must not extract it. */
 apr_byte_t oidc_session_extract(request_rec *r, oidc_session_t *session);
 /* Load into an empty session. TRUE includes a cache miss (state remains NULL). FALSE on a cache
  * error, an undecodable entry or a mismatched id. Call oidc_session_extract to check expiry. */

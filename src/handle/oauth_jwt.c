@@ -204,8 +204,8 @@ static apr_byte_t oidc_oauth_jwt_verify_signature(request_rec *r, oidc_cfg_t *cf
 static void oidc_oauth_jwt_cache_claims(request_rec *r, const oidc_cfg_t *cfg, const char *access_token,
 					oidc_json_t *claims) {
 	/* cache the validated claims bounded by the token's expiry so subsequent requests carrying the same
-	 * bearer token skip re-verification; "exp" is mandatory and was verified above, so it always bounds
-	 * the entry here and the default below is not reached */
+	 * bearer token skip re-verification; "exp" is mandatory and the caller has verified it, so it always
+	 * bounds the entry here and the default below is not reached */
 	apr_time_t cache_until = apr_time_now() + apr_time_from_sec(OIDC_OAUTH_CACHE_DEFAULT_EXPIRY_SECONDS);
 	if (oidc_oauth_cache_expiry(r, claims, OIDC_CLAIM_EXP, OIDC_TOKEN_EXPIRY_CLAIM_FORMAT_ABSOLUTE,
 				    OIDC_TOKEN_EXPIRY_CLAIM_REQUIRED_OPTIONAL, &cache_until) == TRUE)
