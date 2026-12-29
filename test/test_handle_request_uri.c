@@ -64,8 +64,9 @@ START_TEST(test_handle_request_uri_happy_path) {
 	 * in the request state for the content handler to flush */
 	ck_assert_ptr_nonnull(r->user);
 	ck_assert_str_eq(r->user, "");
-	ck_assert_str_eq(oidc_util_request_state_get(r, "data"), jwt);
-	ck_assert_str_eq(oidc_util_request_state_get(r, "content_type"), OIDC_HTTP_CONTENT_TYPE_JWT);
+	ck_assert_str_eq(oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_HTTP_DATA), jwt);
+	ck_assert_str_eq(oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_HTTP_CONTENT_TYPE),
+			 OIDC_HTTP_CONTENT_TYPE_JWT);
 	/* the cache entry is consumed in a single shot — a follow-up call must 404 */
 	char *check = NULL;
 	oidc_cache_get_request_uri(r, ref, &check);

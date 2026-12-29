@@ -945,7 +945,7 @@ START_TEST(test_handle_response_authorization_error_prompt_none) {
 			       oidc_http_url_encode(r, fingerprint));
 	int rc = oidc_response_authorization_redirect(r, cfg, session);
 	ck_assert_int_eq(rc, OK);
-	const char *head = oidc_util_request_state_get(r, "head");
+	const char *head = oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_HTML_HEAD);
 	ck_assert_ptr_nonnull(head);
 	ck_assert_msg(_oidc_strstr(head, "session=logout") != NULL,
 		      "prompt=none error must redirect the parent window to logout");
@@ -1106,7 +1106,7 @@ START_TEST(test_handle_response_finish_form_post_restore) {
 
 	int rc = oidc_response_authorization_redirect(r, cfg, session);
 	ck_assert_int_eq(rc, OK);
-	const char *head = oidc_util_request_state_get(r, "head");
+	const char *head = oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_HTML_HEAD);
 	ck_assert_ptr_nonnull(head);
 	ck_assert_msg(_oidc_strstr(head, "mod_auth_openidc_preserve_post_params") != NULL,
 		      "form_post finish must emit the POST-restore javascript");

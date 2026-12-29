@@ -87,7 +87,7 @@ START_TEST(test_util_html_content) {
 	rv = oidc_util_html_content_prep(r, "test_util_html_content", "test title", "test head", "onload", "test body");
 	ck_assert_msg(rv == OK, "oidc_util_html_content_prep did not return OK: %d", rv);
 	ck_assert_str_eq(r->user, "");
-	ck_assert_str_eq(oidc_util_request_state_get(r, "title"), "test title");
+	ck_assert_str_eq(oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_HTML_TITLE), "test title");
 
 	r->user = NULL;
 	rv = oidc_util_html_content_send(r);
@@ -123,9 +123,10 @@ START_TEST(test_util_html_template) {
 	ck_assert_msg(rv == OK, "oidc_util_html_send_in_template did not return OK: %d", rv);
 	ck_assert_int_eq(_oidc_strlen(template_contents), 489);
 	ck_assert_int_eq(_oidc_strncmp(template_contents, "<!DOCTYPE HTML PUBLIC", 10), 0);
-	ck_assert_str_eq(oidc_util_request_state_get(r, "data_len"), "493");
-	ck_assert_ptr_nonnull(_oidc_strstr(oidc_util_request_state_get(r, "data"), "window.location='arg2"));
-	ck_assert_str_eq(oidc_util_request_state_get(r, "content_type"), "text/html");
+	ck_assert_str_eq(oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_HTTP_DATA_LEN), "493");
+	ck_assert_ptr_nonnull(
+	    _oidc_strstr(oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_HTTP_DATA), "window.location='arg2"));
+	ck_assert_str_eq(oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_HTTP_CONTENT_TYPE), "text/html");
 }
 END_TEST
 
@@ -154,7 +155,8 @@ START_TEST(test_util_html_template_escape_and_format) {
 	rv = oidc_util_html_send_in_template(r, path, &contents, "<script>", OIDC_POST_PRESERVE_ESCAPE_HTML, NULL,
 					     OIDC_POST_PRESERVE_ESCAPE_NONE);
 	ck_assert_int_eq(rv, OK);
-	ck_assert_str_eq(oidc_util_request_state_get(r, "data"), "100% <b>&lt;script&gt;</b>");
+	ck_assert_str_eq(oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_HTTP_DATA),
+			 "100% <b>&lt;script&gt;</b>");
 
 	/* a specifier that is neither "%s" nor "%%" is refused outright: passing e.g. "%n" on to
 	 * apr_psprintf is what the format check exists to prevent */

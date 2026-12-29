@@ -207,7 +207,7 @@ START_TEST(test_handle_dispatch_empty_args_routes_to_implicit_flow) {
 	 * state key and stamps r->user="" so the content handler runs */
 	ck_assert_ptr_nonnull(r->user);
 	ck_assert_str_eq(r->user, "");
-	const char *html = oidc_util_request_state_get(r, "body");
+	const char *html = oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_HTML_BODY);
 	ck_assert_ptr_nonnull(html);
 	ck_assert_msg(_oidc_strstr(html, "form") != NULL,
 		      "implicit-flow body must contain the fragment-collecting form");

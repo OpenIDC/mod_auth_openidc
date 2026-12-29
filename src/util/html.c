@@ -177,20 +177,12 @@ int oidc_util_html_send(request_rec *r, const char *title, const char *html_head
  */
 int oidc_util_html_content_prep(request_rec *r, const char *request_state_key, const char *title, const char *html_head,
 				const char *on_load, const char *html_body) {
-	/* store title, head, on_load function and body in the request state, possibly deleting leftovers from a
-	 * previous request */
-	oidc_util_request_state_set(r, "title", NULL);
-	if (title)
-		oidc_util_request_state_set(r, "title", title);
-	oidc_util_request_state_set(r, "head", NULL);
-	if (html_head)
-		oidc_util_request_state_set(r, "head", html_head);
-	oidc_util_request_state_set(r, "on_load", NULL);
-	if (on_load)
-		oidc_util_request_state_set(r, "on_load", on_load);
-	oidc_util_request_state_set(r, "body", NULL);
-	if (html_body)
-		oidc_util_request_state_set(r, "body", html_body);
+	/* store title, head, on_load function and body in the request state; a NULL removes what an earlier call
+	 * left there */
+	oidc_util_request_state_set(r, OIDC_REQUEST_STATE_KEY_HTML_TITLE, title);
+	oidc_util_request_state_set(r, OIDC_REQUEST_STATE_KEY_HTML_HEAD, html_head);
+	oidc_util_request_state_set(r, OIDC_REQUEST_STATE_KEY_HTML_ON_LOAD, on_load);
+	oidc_util_request_state_set(r, OIDC_REQUEST_STATE_KEY_HTML_BODY, html_body);
 	/* signal that there's HTML data for a specific routine to be sent in the content handler */
 	oidc_util_request_state_set(r, request_state_key, "");
 	/* make sure that we pass the authorization phase since we have to return data from the content handler */
@@ -204,10 +196,10 @@ int oidc_util_html_content_prep(request_rec *r, const char *request_state_key, c
  * sends HTML content that was prepared in oidc_util_html_content_prep to the user agent
  */
 int oidc_util_html_content_send(request_rec *r) {
-	const char *title = oidc_util_request_state_get(r, "title");
-	const char *html_head = oidc_util_request_state_get(r, "head");
-	const char *on_load = oidc_util_request_state_get(r, "on_load");
-	const char *html_body = oidc_util_request_state_get(r, "body");
+	const char *title = oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_HTML_TITLE);
+	const char *html_head = oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_HTML_HEAD);
+	const char *on_load = oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_HTML_ON_LOAD);
+	const char *html_body = oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_HTML_BODY);
 	return oidc_util_html_send(r, title, html_head, on_load, html_body, OK);
 }
 

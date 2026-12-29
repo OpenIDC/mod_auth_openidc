@@ -70,6 +70,15 @@
 #define OIDC_REQUEST_STATE_KEY_SAVE "s"
 #define OIDC_REQUEST_STATE_TRACE_ID "t"
 #define OIDC_REQUEST_STATE_KEY_ERROR_REASON "er"
+/* what oidc_http_content_prep leaves for oidc_http_content_send */
+#define OIDC_REQUEST_STATE_KEY_HTTP_DATA "data"
+#define OIDC_REQUEST_STATE_KEY_HTTP_DATA_LEN "data_len"
+#define OIDC_REQUEST_STATE_KEY_HTTP_CONTENT_TYPE "content_type"
+/* what oidc_util_html_content_prep leaves for oidc_util_html_content_send */
+#define OIDC_REQUEST_STATE_KEY_HTML_TITLE "title"
+#define OIDC_REQUEST_STATE_KEY_HTML_HEAD "head"
+#define OIDC_REQUEST_STATE_KEY_HTML_ON_LOAD "on_load"
+#define OIDC_REQUEST_STATE_KEY_HTML_BODY "body"
 
 /* the pool userdata key under which the preserved POST parameters are stored */
 #define OIDC_USERDATA_POST_PARAMS_KEY "oidc_userdata_post_params"
