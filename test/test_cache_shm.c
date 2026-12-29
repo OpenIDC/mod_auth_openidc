@@ -137,33 +137,53 @@ START_TEST(test_cache_shm_churn_never_crosses_keys) {
 }
 END_TEST
 
-START_TEST(test_cache_shm_get_key_bounds_negative) {
-	request_rec *r = oidc_test_request_get();
-	char *value = NULL;
-	apr_time_t expiry = apr_time_now() + apr_time_from_sec(60);
+/* a key of the given length whose last character tells it from another one of that length */
+static char *shm_long_key(apr_pool_t *pool, apr_size_t len, char last) {
+	char *key = apr_pcalloc(pool, len + 1);
+	for (apr_size_t i = 0; i < len; i++)
+		key[i] = (char)('z' - (i % 26));
+	key[len - 1] = last;
+	return key;
+}
 
-	/* ensure cache encryption is disabled so the raw key is used by shm backend */
+/*
+ * without encryption a key is used as it is up to the size from which the cache hashes it, and the backend puts
+ * the section in front of it: a key of the last two sizes under that limit was too long for an entry then, so it
+ * was never stored, and it was written to the error log in full on every lookup. Keys of every size around the
+ * limit are stored and found, each under its own name, and none of them is logged.
+ */
+START_TEST(test_cache_shm_key_sizes_around_the_limit) {
+	request_rec *r = oidc_test_request_get();
+	apr_time_t expiry = apr_time_now() + apr_time_from_sec(60);
 	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	int old_encrypt = cfg->cache.encrypt;
 	cfg->cache.encrypt = 0;
 
-	/* construct a key that makes section:key length >= OIDC_CACHE_SHM_KEY_MAX */
-	const char *section = OIDC_CACHE_SECTION_NONCE; // short section
-	size_t section_len = _oidc_strlen(section);
-	size_t klen = OIDC_CACHE_KEY_SIZE_MAX - section_len -
-		      1; /* ensures section + ':' + key length == OIDC_CACHE_KEY_SIZE_MAX */
-	char *big_key = apr_pcalloc(r->pool, klen + 1);
-	for (size_t i = 0; i < klen; ++i)
-		big_key[i] = 'z' - (i % 26);
-	big_key[klen] = '\0';
+	oidc_test_log_errors_start();
+	for (apr_size_t len = OIDC_CACHE_KEY_SIZE_MAX - 4; len <= OIDC_CACHE_KEY_SIZE_MAX + 1; len++) {
+		const char *key_a = shm_long_key(r->pool, len, 'A');
+		const char *key_b = shm_long_key(r->pool, len, 'B');
+		const char *value_a = apr_psprintf(r->pool, "a-%d", (int)len);
+		const char *value_b = apr_psprintf(r->pool, "b-%d", (int)len);
+		char *value = NULL;
 
-	/* storing should fail due to shm_get_key bounds check */
-	ck_assert_int_eq(oidc_cache_set(r, section, big_key, "v", expiry), FALSE);
+		ck_assert_int_eq(oidc_cache_set(r, OIDC_CACHE_SECTION_NONCE, key_a, value_a, expiry), TRUE);
+		ck_assert_int_eq(oidc_cache_set(r, OIDC_CACHE_SECTION_NONCE, key_b, value_b, expiry), TRUE);
+		ck_assert_int_eq(oidc_cache_get(r, OIDC_CACHE_SECTION_NONCE, key_a, &value), TRUE);
+		ck_assert_ptr_nonnull(value);
+		ck_assert_str_eq(value, value_a);
+		value = NULL;
+		ck_assert_int_eq(oidc_cache_get(r, OIDC_CACHE_SECTION_NONCE, key_b, &value), TRUE);
+		ck_assert_ptr_nonnull(value);
+		ck_assert_str_eq(value, value_b);
 
-	/* retrieval should also fail */
-	ck_assert_int_eq(oidc_cache_get(r, section, big_key, &value), FALSE);
+		/* the same key in another section is another entry */
+		value = NULL;
+		ck_assert_int_eq(oidc_cache_get(r, OIDC_CACHE_SECTION_JTI, key_a, &value), TRUE);
+		ck_assert_ptr_null(value);
+	}
+	ck_assert_str_eq(oidc_test_log_errors_stop(), "");
 
-	/* restore encrypt flag */
 	cfg->cache.encrypt = old_encrypt;
 }
 END_TEST
@@ -517,7 +537,7 @@ void oidc_test_cache_shm(TCase *core) {
 	 */
 	if (oidc_test_cache_is_shm() == TRUE) {
 		tcase_add_test(core, test_cache_shm_churn_never_crosses_keys);
-		tcase_add_test(core, test_cache_shm_get_key_bounds_negative);
+		tcase_add_test(core, test_cache_shm_key_sizes_around_the_limit);
 		tcase_add_test(core, test_cache_shm_hash_size_and_value_boundaries);
 		tcase_add_test(core, test_cache_shm_delete_missing_from_full_cache_is_noop);
 		tcase_add_test(core, test_cache_shm_pressure_reclaims_expired_before_live);

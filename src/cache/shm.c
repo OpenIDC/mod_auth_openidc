@@ -47,6 +47,7 @@
 #include "cache/cache.h"
 #include "cfg/cache.h"
 #include "cfg/cfg_int.h"
+#include "jose/jose.h"
 #include "metrics/metrics.h"
 #include "util/util.h"
 #include <apr_general.h>
@@ -386,16 +387,20 @@ static int oidc_cache_shm_child_init(apr_pool_t *p, server_rec *s) {
 static char *oidc_cache_shm_get_key(request_rec *r, const char *section, const char *key) {
 
 	char *section_key = oidc_cache_section_key(r->pool, section, key);
+	char *hashed = NULL;
 
-	/* check that the passed in key is valid */
-	const apr_size_t section_key_len = _oidc_strlen(section_key);
-	if (section_key_len >= OIDC_CACHE_SHM_KEY_MAX) {
-		oidc_error(r, "could not construct cache key since key size is too large (%d >= %d) (%s)",
-			   (int)section_key_len, OIDC_CACHE_SHM_KEY_MAX, section_key);
+	if (_oidc_strlen(section_key) < OIDC_CACHE_SHM_KEY_MAX)
+		return section_key;
+
+	/* too long for an entry: a key of just under the size from which the cache hashes it is, once the section
+	 * is in front of it, and so is any key behind a long OIDC_CACHE_PREFIX; the hash of the whole stands in for
+	 * it then, and the key is not logged, since it may be a token */
+	if (oidc_jose_hash_string_and_base64url_encode(r, OIDC_JOSE_ALG_SHA256, section_key, &hashed) == FALSE) {
+		oidc_error(r, "could not hash a cache key that is too long to be used as it is");
 		return NULL;
 	}
 
-	return section_key;
+	return hashed;
 }
 
 static apr_uint32_t oidc_cache_shm_find(oidc_cache_shm_header_t *hdr, const apr_uint32_t *bucket,
