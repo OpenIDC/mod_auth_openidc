@@ -336,6 +336,19 @@ START_TEST(test_handle_authz_specs_match) {
 	apr_table_set(r->headers_in, "X-Dept", "x sub~.");
 	ck_assert_int_eq(_legacy_authz(r, claims, "dept:%{HTTP:X-Dept}"), AUTHZ_DENIED);
 
+	/* a value that starts with a separator is a value: it is not a regular expression or the name of a child,
+	 * also when it does not match */
+	apr_table_set(r->headers_in, "X-Dept", "~.");
+	ck_assert_int_eq(_legacy_authz(r, claims, "\"dept:%{HTTP:X-Dept}\""), AUTHZ_DENIED);
+	apr_table_set(r->headers_in, "X-Dept", "~^n");
+	ck_assert_int_eq(_legacy_authz(r, claims, "\"dept:%{HTTP:X-Dept}\""), AUTHZ_DENIED);
+	apr_table_set(r->headers_in, "X-Dept", ".x:y");
+	ck_assert_int_eq(_legacy_authz(r, claims, "\"dept:%{HTTP:X-Dept}\""), AUTHZ_DENIED);
+	apr_table_unset(r->headers_in, "X-Dept");
+	ck_assert_int_eq(_legacy_authz(r, claims, "dept:~."), AUTHZ_DENIED);
+	ck_assert_int_eq(_legacy_authz(r, claims, "dept~:."), AUTHZ_DENIED);
+	ck_assert_int_eq(_legacy_authz(r, claims, "dept~^no"), AUTHZ_GRANTED);
+
 	/* an empty specification in quotes ends the list before one that would match */
 	ck_assert_int_eq(_legacy_authz(r, claims, "\"\" sub:mallory"), AUTHZ_DENIED);
 
@@ -371,6 +384,8 @@ START_TEST(test_handle_legacy_authz_worker) {
 			     "\"anint\":99,"
 			     "\"anegativeint\":-99,"
 			     "\"aminusoneint\":-1,"
+			     "\"atilde\":\"~x\","
+			     "\"adot\":\".x:y\","
 			     "\"nested\":{\"level1\":{\"level2\":\"hans\"},"
 			     "\"nestedarray\":[\"b\",\"c\",true,\"false\",[\"d\",\"e\"]],"
 			     "\"somebool\":false},"
@@ -420,6 +435,14 @@ START_TEST(test_handle_legacy_authz_worker) {
 	ck_assert_int_eq(_legacy_authz(r, json, "Require claim sub~...$"), AUTHZ_GRANTED);
 	/* repeated evaluation of the same pattern exercises the compiled-pattern cache hit path */
 	ck_assert_int_eq(_legacy_authz(r, json, "Require claim sub~...$"), AUTHZ_GRANTED);
+
+	/* the separator after the name of the claim decides how the rest is compared, and it alone */
+	ck_assert_int_eq(_legacy_authz(r, json, "Require claim nested:.level1.level2:hans"), AUTHZ_DENIED);
+	ck_assert_int_eq(_legacy_authz(r, json, "Require claim nested.level1:.level2:hans"), AUTHZ_DENIED);
+	ck_assert_int_eq(_legacy_authz(r, json, "Require claim nested.level1.level2:~.an."), AUTHZ_DENIED);
+	ck_assert_int_eq(_legacy_authz(r, json, "Require claim atilde:~x"), AUTHZ_GRANTED);
+	ck_assert_int_eq(_legacy_authz(r, json, "Require claim atilde~^~x$"), AUTHZ_GRANTED);
+	ck_assert_int_eq(_legacy_authz(r, json, "Require claim adot:.x:y"), AUTHZ_GRANTED);
 
 	/* numeric / null comparisons */
 	ck_assert_int_eq(_legacy_authz(r, json, "Require claim areal:1.1"), AUTHZ_GRANTED);

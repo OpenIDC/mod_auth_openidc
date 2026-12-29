@@ -252,15 +252,12 @@ static oidc_authz_separator_handler_t _oidc_authz_separator_handlers[] = {
 static apr_byte_t oidc_authz_handle_separator(request_rec *r, const char *key, oidc_json_t *val, const char *spec) {
 	if ((spec == NULL) || (val == NULL) || (key == NULL))
 		return FALSE;
+	/* the separator that follows the name of the claim says how the rest of the spec is compared, and it alone:
+	 * what comes after it is a value, a regular expression or the name of a child, also when that starts with
+	 * a separator itself, as a value that was taken from the request may */
 	for (const oidc_authz_separator_handler_t *h = _oidc_authz_separator_handlers; h->handler; h++) {
-		// NB: spec advances past each matched separator, so after a non-matching handler the
-		// remaining handlers are compared against the following character (preserved behavior)
-		if (h->sep != (*spec))
-			continue;
-		// skip the separator
-		spec++;
-		if (h->handler(r, spec, val, key) == TRUE)
-			return TRUE;
+		if (h->sep == (*spec))
+			return h->handler(r, spec + 1, val, key);
 	}
 	return FALSE;
 }

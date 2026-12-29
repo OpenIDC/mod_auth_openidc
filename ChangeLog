@@ -1,4 +1,9 @@
 12/29/2026
+- security: in a "Require claim" specification only the separator that follows the name of the claim says how the
+  rest is compared: a value after ":" that did not match was tried again as a regular expression when it started
+  with "~" and as the name of a nested claim when it started with "."; where a line takes the value from the
+  request, as in Require claim "dept:%{HTTP:X-Dept}", a client could so replace the comparison with a pattern
+  that any value of the claim matches; "name:~<regex>" is no longer a regular expression: write "name~<regex>"
 - refactor for readability, without a change in behavior: name the issuer and timestamp requirements of a JWT
   validation, keep the state of a token endpoint and of a userinfo endpoint request together, split the validation of
   a JWT access token, the authentication request and the parsing of provider metadata into steps, apply metadata
