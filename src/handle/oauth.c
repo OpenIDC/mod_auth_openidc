@@ -215,6 +215,18 @@ static const char *oidc_oauth_token_from_cookie(request_rec *r, const char *cook
 }
 
 /*
+ * a token is printable text; a parameter of the query or of a form and the password of a Basic header are decoded
+ * before they get here, so they can hold anything, a line break included
+ */
+static apr_byte_t oidc_oauth_token_is_text(const char *token) {
+	for (const char *p = token; *p != '\0'; p++) {
+		if (apr_iscntrl(*p))
+			return FALSE;
+	}
+	return TRUE;
+}
+
+/*
  * get the authorization header that should contain a bearer token
  */
 apr_byte_t oidc_oauth_get_bearer_token(request_rec *r, const char **access_token) {
@@ -244,6 +256,12 @@ apr_byte_t oidc_oauth_get_bearer_token(request_rec *r, const char **access_token
 	if (*access_token == NULL) {
 		oidc_debug(r, "no bearer token found in the allowed methods: %s",
 			   oidc_cfg_dir_accept_oauth_token_in2str(r->pool, accept_token_in));
+		return FALSE;
+	}
+
+	if (oidc_oauth_token_is_text(*access_token) == FALSE) {
+		oidc_warn(r, "the bearer token has a control character in it: it is not used");
+		*access_token = NULL;
 		return FALSE;
 	}
 

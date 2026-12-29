@@ -94,6 +94,45 @@ START_TEST(test_e2e_get_null_url) {
 }
 END_TEST
 
+/*
+ * a token or a DPoP proof with a line break in it is not sent: libcurl would put what follows the break on a line
+ * of its own, as a header that the caller never meant to send. The request fails before anything connects.
+ */
+START_TEST(test_e2e_header_value_with_line_break) {
+	request_rec *r = oidc_test_request_get();
+	oidc_test_http_response_t resp = {.status_code = 200, .content_type = "application/json", .body = "{}"};
+	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
+	ck_assert_ptr_nonnull(srv);
+	const char *url = oidc_test_http_server_url(srv, r->pool);
+	char *response = NULL;
+	long status = 0;
+	oidc_http_timeout_t to = e2e_timeout();
+	oidc_http_outgoing_proxy_t pr = e2e_no_proxy();
+	oidc_http_options_t opts = e2e_options(&to, &pr, &status);
+
+	opts.access_token = "AT\r\nX-Injected: 1";
+	ck_assert_int_eq(oidc_http_get(r, url, NULL, &opts, &response), FALSE);
+	ck_assert_ptr_null(response);
+	opts.access_token = "AT\nX-Injected: 1";
+	ck_assert_int_eq(oidc_http_get(r, url, NULL, &opts, &response), FALSE);
+	opts.access_token = "AT";
+	opts.dpop = "proof\rX-Injected: 1";
+	ck_assert_int_eq(oidc_http_get(r, url, NULL, &opts, &response), FALSE);
+	ck_assert_int_eq(status, 0);
+
+	/* the same request without the line break is the first one that the server sees */
+	opts.dpop = "proof";
+	ck_assert_int_eq(oidc_http_get(r, url, NULL, &opts, &response), TRUE);
+	const oidc_test_http_captured_t *cap = oidc_test_http_server_wait(srv);
+	ck_assert_ptr_nonnull(cap);
+	ck_assert_int_eq(status, 200);
+	ck_assert_str_eq(apr_table_get(cap->headers, "Authorization"), "DPoP AT");
+	ck_assert_ptr_null(apr_table_get(cap->headers, "X-Injected"));
+
+	oidc_test_http_server_stop(srv);
+}
+END_TEST
+
 START_TEST(test_e2e_get_happy_path) {
 	request_rec *r = oidc_test_request_get();
 	oidc_test_http_response_t resp = {
@@ -683,6 +722,7 @@ void oidc_test_http_e2e(Suite *s) {
 	TCase *c = oidc_test_tcase(s, "e2e_curl", 30);
 	tcase_add_test(c, test_e2e_get_null_url);
 	tcase_add_test(c, test_e2e_get_happy_path);
+	tcase_add_test(c, test_e2e_header_value_with_line_break);
 	tcase_add_test(c, test_e2e_post_form);
 	tcase_add_test(c, test_e2e_post_json);
 	tcase_add_test(c, test_e2e_bearer_authorization);

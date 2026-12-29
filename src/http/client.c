@@ -42,6 +42,7 @@
  */
 
 #include <stddef.h>
+#include <string.h>
 #ifndef WIN32
 #include <unistd.h>
 #endif
@@ -312,6 +313,17 @@ static void oidc_http_request_setup_proxy(request_rec *r, CURL *curl,
 }
 
 /*
+ * a value that is sent in a request header cannot have a line break in it: libcurl sends a custom header as it
+ * is, so what comes after the break would be a header, or the start of a request, of its own
+ */
+static apr_byte_t oidc_http_request_hdr_value_valid(request_rec *r, const char *name, const char *value) {
+	if ((value == NULL) || (strpbrk(value, "\r\n") == NULL))
+		return TRUE;
+	oidc_error(r, "the value for the %s header has a line break in it: the request is not sent", name);
+	return FALSE;
+}
+
+/*
  * build the list of custom request headers (authorization, content-type,
  * traceparent, DPoP) to pass on to curl
  */
@@ -542,6 +554,11 @@ static apr_byte_t oidc_http_request(request_rec *r, const char *url, const char 
 		oidc_error(r, "no URL to send the request to: the endpoint is not configured");
 		return FALSE;
 	}
+
+	/* a token is not always the provider's: one of an authorization response comes from the browser */
+	if ((oidc_http_request_hdr_value_valid(r, OIDC_HTTP_HDR_AUTHORIZATION, opts->access_token) == FALSE) ||
+	    (oidc_http_request_hdr_value_valid(r, OIDC_HTTP_HDR_DPOP, opts->dpop) == FALSE))
+		return FALSE;
 
 	curl = oidc_http_curl_acquire();
 	if (curl == NULL) {

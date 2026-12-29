@@ -177,6 +177,45 @@ START_TEST(test_oauth_bearer_from_basic_header_no_colon) {
 }
 END_TEST
 
+/*
+ * a token with a control character in it is not a token: a parameter of the query and the password of a Basic header
+ * are decoded first, so a line break in one of them would otherwise travel on, into the Authorization header of a
+ * request to the provider and into the log
+ */
+START_TEST(test_oauth_bearer_control_character_rejected) {
+	request_rec *r = oidc_test_request_get();
+	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
+	cmd_parms *cmd = oidc_test_cmd_get("OIDCOAuthAcceptTokenAs");
+	const char *token = "unset";
+
+	ck_assert_ptr_null(oidc_cmd_dir_accept_oauth_token_in_set(cmd, dir_cfg, "query"));
+	apr_table_unset(r->headers_in, OIDC_HTTP_HDR_AUTHORIZATION);
+	r->args = "access_token=AT%0d%0aX-Injected:%201";
+	ck_assert_int_eq(oidc_oauth_get_bearer_token(r, &token), FALSE);
+	ck_assert_ptr_null(token);
+
+	/* a line feed alone, a tab, a DEL */
+	r->args = "access_token=AT%0aX-Injected:%201";
+	ck_assert_int_eq(oidc_oauth_get_bearer_token(r, &token), FALSE);
+	r->args = "access_token=AT%09";
+	ck_assert_int_eq(oidc_oauth_get_bearer_token(r, &token), FALSE);
+	r->args = "access_token=AT%7f";
+	ck_assert_int_eq(oidc_oauth_get_bearer_token(r, &token), FALSE);
+
+	/* what a token is made of passes, as does a byte above 0x7f */
+	r->args = "access_token=AT-._~%2B%2F%3D%20%c3%a9";
+	ck_assert_int_eq(oidc_oauth_get_bearer_token(r, &token), TRUE);
+	ck_assert_str_eq(token, "AT-._~+/= \xc3\xa9");
+
+	/* Basic: "user:AT\r\nX-Injected: 1" */
+	ck_assert_ptr_null(oidc_cmd_dir_accept_oauth_token_in_set(cmd, dir_cfg, "basic"));
+	r->args = NULL;
+	apr_table_set(r->headers_in, OIDC_HTTP_HDR_AUTHORIZATION, "Basic dXNlcjpBVA0KWC1JbmplY3RlZDogMQ==");
+	ck_assert_int_eq(oidc_oauth_get_bearer_token(r, &token), FALSE);
+	ck_assert_ptr_null(token);
+}
+END_TEST
+
 /* prepare a POST body the way oidc_http_read_post_params expects it */
 static void e2e_post_body(request_rec *r, const char *body) {
 	r->method_number = M_POST;
@@ -223,6 +262,7 @@ void oidc_test_oauth_bearer(Suite *s) {
 	tcase_add_test(c, test_oauth_bearer_wrong_scheme);
 	tcase_add_test(c, test_oauth_bearer_from_query);
 	tcase_add_test(c, test_oauth_bearer_from_query_duplicate_rejected);
+	tcase_add_test(c, test_oauth_bearer_control_character_rejected);
 	tcase_add_test(c, test_oauth_bearer_from_post_duplicate_rejected);
 	tcase_add_test(c, test_oauth_bearer_from_cookie);
 	tcase_add_test(c, test_oauth_bearer_from_basic_header);

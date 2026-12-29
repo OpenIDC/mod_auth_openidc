@@ -9,6 +9,9 @@
   each child process: they were opened when the configuration was read, in the parent, so that all children used
   the same sockets and one could read the answer to the request of another, which with OIDCCacheEncrypt Off was
   taken for the value that it had asked for
+- security: do not use a bearer token with a control character in it, and do not send a request to the provider
+  when its access token or DPoP proof has a line break in it: a token taken from a query or form parameter, from a
+  Basic header or from an authorization response could bring a header of its own into such a request
 - refactor for readability, without a change in behavior: name the issuer and timestamp requirements of a JWT
   validation, keep the state of a token endpoint and of a userinfo endpoint request together, split the validation of
   a JWT access token, the authentication request and the parsing of provider metadata into steps, apply metadata
