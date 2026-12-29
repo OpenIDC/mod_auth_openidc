@@ -405,10 +405,12 @@ apr_byte_t oidc_cache_memcache_set(request_rec *r, const char *section, const ch
 
 		rv = context->del(context, s_key);
 
-		if (rv == APR_NOTFOUND) {
+		if ((rv == APR_NOTFOUND) && (context->status(context) == TRUE)) {
 			oidc_debug(r, "apr_memcache_delete: key %s not found in cache", s_key);
 			rv = APR_SUCCESS;
 		} else if (rv != APR_SUCCESS) {
+			/* apr_memcache answers APR_NOTFOUND as well when the servers are marked dead: nothing was
+			 * removed then, and the entry is there again when its server is back */
 			oidc_cache_memcache_log_status_error(r, "apr_memcache_delete", rv);
 		}
 

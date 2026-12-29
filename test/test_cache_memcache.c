@@ -386,10 +386,18 @@ START_TEST(test_cache_memcache_set_delete) {
 	memcache_save(cfg);
 	memcache_mock_install(r, cfg);
 
-	/* a NULL value clears the entry; APR_NOTFOUND on delete is treated as success */
+	/* a NULL value clears the entry; APR_NOTFOUND on delete from a server that is alive is success */
 	memcache_mock.delete_rv = APR_NOTFOUND;
+	memcache_mock.status_rv = TRUE;
 	ck_assert_int_eq(oidc_cache_memcache_set(r, OIDC_CACHE_SECTION_SESSION, "k", NULL, 0), TRUE);
 	ck_assert_int_eq(memcache_mock.delete_calls, 1);
+	ck_assert_int_eq(memcache_mock.status_calls, 1);
+
+	/* the same answer with every server marked dead: nothing was removed, and the caller has to know, since
+	 * the entry (a session that is logged out, say) is there again when its server is back */
+	memcache_mock.status_rv = FALSE;
+	ck_assert_int_eq(oidc_cache_memcache_set(r, OIDC_CACHE_SECTION_SESSION, "k", NULL, 0), FALSE);
+	ck_assert_int_eq(memcache_mock.delete_calls, 2);
 
 	/* a successful delete is also success */
 	memcache_mock.delete_rv = APR_SUCCESS;

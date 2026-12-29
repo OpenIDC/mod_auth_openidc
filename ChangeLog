@@ -16,6 +16,8 @@
   linear in their number: a body of 1MB took more than a second of processor time, 40 times what it takes now
 - security: store an entry with a key of 510 or 511 bytes in the shared memory cache when OIDCCacheEncrypt is Off:
   it was refused as too long and the key, which may be an access token, was written to the error log in full
+- security: removing an entry from memcache fails when the servers are marked dead, as reading one does: it was
+  reported as done, so a session that was logged out then was there again once its server was back
 - refactor for readability, without a change in behavior: name the issuer and timestamp requirements of a JWT
   validation, keep the state of a token endpoint and of a userinfo endpoint request together, split the validation of
   a JWT access token, the authentication request and the parsing of provider metadata into steps, apply metadata
