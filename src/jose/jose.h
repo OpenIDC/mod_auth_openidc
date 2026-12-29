@@ -170,9 +170,12 @@ apr_byte_t oidc_jose_hash_bytes(apr_pool_t *pool, const char *s_digest, const un
 apr_byte_t oidc_jose_hash_and_base64url_encode(apr_pool_t *pool, const char *openssl_hash_algo, const char *input,
 					       int input_len, char **output, oidc_jose_error_t *err);
 
-/* return a string claim value from a JSON object */
+/* Copy a string claim into pool. A missing or wrongly typed claim leaves *result unchanged
+ * and returns FALSE only if mandatory. */
 apr_byte_t oidc_jose_get_string(apr_pool_t *pool, const oidc_json_t *json, const char *claim_name,
 				apr_byte_t is_mandatory, char **result, oidc_jose_error_t *err);
+/* Read a numeric claim. A missing or wrongly typed claim sets *result to OIDC_JWT_CLAIM_TIME_EMPTY
+ * and returns FALSE only if mandatory. */
 apr_byte_t oidc_jose_get_timestamp(const oidc_json_t *json, const char *claim_name, apr_byte_t is_mandatory,
 				   double *result, oidc_jose_error_t *err);
 
@@ -216,7 +219,9 @@ struct oidc_jwk_t {
 	void *cjose_jwk;
 };
 
-/* decrypt a JWT */
+/* Initialize *plaintext to NULL. On success it points into pool and plaintext_len, if supplied,
+ * receives the byte count without the trailing NUL. When import_must_succeed is FALSE, input
+ * that cannot be imported and does not look like a compact JWE is copied through unchanged. */
 apr_byte_t oidc_jose_jwe_decrypt(apr_pool_t *pool, const char *input_json, apr_hash_t *keys, char **plaintext,
 				 int *plaintext_len, oidc_jose_error_t *err, apr_byte_t import_must_succeed);
 /* Release each parsed or copied key with oidc_jose_jwk_destroy. The pool owns the wrapper.
@@ -320,7 +325,7 @@ apr_byte_t oidc_jose_jwt_parse(apr_pool_t *pool, const char *s_json, oidc_jwt_t 
 /* sign a JWT with a JWK */
 apr_byte_t oidc_jose_jwt_sign(apr_pool_t *pool, oidc_jwt_t *jwt, const oidc_jwk_t *jwk, apr_byte_t compress,
 			      oidc_jose_error_t *err);
-/* Verify a JWT with a key from the supplied set. */
+/* Verify the signature with a key from the borrowed set. Claim validation is up to the caller. */
 apr_byte_t oidc_jose_jwt_verify(apr_pool_t *pool, oidc_jwt_t *jwt, apr_hash_t *keys, oidc_jose_error_t *err);
 /* perform compact serialization on a JWT and return the resulting string */
 char *oidc_jose_jwt_serialize(apr_pool_t *pool, oidc_jwt_t *jwt, oidc_jose_error_t *err);

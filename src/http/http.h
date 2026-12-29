@@ -145,12 +145,21 @@ apr_byte_t oidc_http_post_json(request_rec *r, const char *url, const oidc_json_
 
 apr_byte_t oidc_util_url_has_parameter(const request_rec *r, const char *param);
 apr_byte_t oidc_util_url_parameter_get(request_rec *r, const char *name, char **value);
+/* Send data now. Return success_rvalue on success or HTTP_INTERNAL_SERVER_ERROR on output failure. */
 int oidc_http_send(request_rec *r, const char *data, size_t data_len, const char *content_type, int success_rvalue);
+/* Save a response for the content handler, set r->user to the empty string and return OK. */
 int oidc_http_content_prep(request_rec *r, const char *data, size_t data_len, const char *content_type);
+/* Send the prepared response and return OK or HTTP_INTERNAL_SERVER_ERROR. */
 int oidc_http_content_send(request_rec *r);
+/* Merge decoded names and values into table, keeping the last value. Both reject_dup variants
+ * return FALSE without modifying table if a name in the NULL-terminated no_repeat list occurs
+ * twice, including a value already in table. */
 apr_byte_t oidc_http_read_form_encoded_params(request_rec *r, apr_table_t *table, const char *data);
 apr_byte_t oidc_http_read_form_encoded_params_reject_dup(request_rec *r, apr_table_t *table, const char *data,
 							 const char *const *no_repeat);
+/* Read and decode a form POST as above. FALSE also for a different method or content type or a
+ * read error. With propagate, save the parameters for the input filter, omitting strip_param_name
+ * from that copy only. */
 apr_byte_t oidc_http_read_post_params(request_rec *r, apr_table_t *table, apr_byte_t propagate,
 				      const char *strip_param_name);
 apr_byte_t oidc_http_read_post_params_reject_dup(request_rec *r, apr_table_t *table, apr_byte_t propagate,
@@ -163,12 +172,18 @@ void oidc_http_hdr_set_trace_parent(request_rec *r, const oidc_cfg_t *cfg, const
 char *oidc_http_url_query_encoded(request_rec *r, const char *url, const apr_table_t *params);
 char *oidc_http_url_form_encoded(request_rec *r, const apr_table_t *params);
 
+/* The first matching cookie value in r->pool, or NULL if absent. */
 char *oidc_http_cookie_get(request_rec *r, const char *cookieName);
+/* Append a Set-Cookie header even for redirects and error responses. */
 void oidc_http_cookie_set(request_rec *r, const char *cookieName, const char *cookieValue, apr_time_t expires,
 			  const char *ext);
+/* Return the assembled value in r->pool or NULL for invalid or missing chunks. With chunkSize
+ * zero or no chunk count, read the single cookie instead. */
 char *oidc_http_cookie_chunked_get(request_rec *r, const char *cookieName, int chunkSize);
+/* Write a single cookie or a set of chunks. FALSE if the value would need too many chunks. */
 apr_byte_t oidc_http_cookie_chunked_set(request_rec *r, const char *cookieName, const char *cookieValue,
 					apr_time_t expires, int chunkSize, const char *ext);
+/* Expire the counter and the chunks it identifies, leaving the single cookie alone. */
 void oidc_http_cookie_chunked_clear(request_rec *r, const char *cookieName, const char *ext);
 
 const char **oidc_http_proxy_auth_options(void);

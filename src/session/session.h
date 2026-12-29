@@ -65,15 +65,28 @@ typedef enum {
 	OIDC_SESSION_SAVE_NEW = 1,    /* save a newly created session for the first time */
 } oidc_session_save_t;
 
+/* Save or update the session, removing it if it has no state. TRUE includes an update deliberately
+ * skipped because the session was removed or the copy is too old. FALSE if storage failed. */
 apr_byte_t oidc_session_save(request_rec *r, oidc_session_t *session, oidc_session_save_t first_time);
+/* Clear r->user and release the state. Always returns TRUE, even if persistent removal failed. */
 apr_byte_t oidc_session_kill(request_rec *r, oidc_session_t *session);
+/* Remove the cache entry and release the state without changing the browser cookie. Pass known
+ * when the session is known to exist even without loaded state, so removal is marked. Returns the
+ * result of deleting the session entry. */
 apr_byte_t oidc_session_kill_cached(request_rec *r, oidc_session_t *session, apr_byte_t known);
+/* Remove the logout index entry if it still points at uuid or the lookup failed. */
 void oidc_session_cache_index_remove(request_rec *r, const char *section, const char *key, const char *uuid);
+/* Release the JSON state without changing storage. The session itself belongs to r->pool. Returns TRUE. */
 apr_byte_t oidc_session_free(request_rec *r, oidc_session_t *session);
+/* Populate the session fields from its state. FALSE for absent, invalid or expired state. */
 apr_byte_t oidc_session_extract(request_rec *r, oidc_session_t *session);
+/* Load into an empty session. TRUE includes a cache miss (state remains NULL). FALSE on a cache
+ * error, an undecodable entry or a mismatched id. Call oidc_session_extract to check expiry. */
 apr_byte_t oidc_session_load_cache_by_uuid(request_rec *r, const oidc_cfg_t *cfg, const char *uuid,
 					   oidc_session_t *session);
+/* Replace uuid with a fresh identifier in r->pool, or NULL if generation failed. */
 void oidc_session_id_new(request_rec *r, oidc_session_t *session);
+/* Safe for logs. NULL for a missing id, "***" on hashing failure, otherwise a fingerprint in r->pool. */
 const char *oidc_session_id_fingerprint(request_rec *r, const char *uuid);
 /* start a brand new session for a newly authenticated user: drop the entry the browser's
  * cookie pointed at, discard its contents and issue a new session id */
@@ -93,6 +106,8 @@ void oidc_session_set_access_token(request_rec *r, oidc_session_t *session, cons
 const char *oidc_session_get_access_token(request_rec *r, const oidc_session_t *session);
 void oidc_session_set_access_token_type(request_rec *r, oidc_session_t *session, const char *token_type);
 const char *oidc_session_get_access_token_type(request_rec *r, const oidc_session_t *session);
+/* Set the expiry relative to now in seconds. A negative expires_in leaves it unchanged.
+ * The getters return an absolute APR time or its decimal representation in seconds. */
 void oidc_session_set_access_token_expires(request_rec *r, oidc_session_t *session, const int expires_in);
 apr_time_t oidc_session_get_access_token_expires(request_rec *r, const oidc_session_t *session);
 const char *oidc_session_get_access_token_expires2str(request_rec *r, const oidc_session_t *session);

@@ -78,7 +78,11 @@ apr_byte_t oidc_cache_mutex_lock(apr_pool_t *pool, server_rec *s, oidc_cache_mut
 apr_byte_t oidc_cache_mutex_unlock(apr_pool_t *pool, server_rec *s, oidc_cache_mutex_t *m);
 apr_byte_t oidc_cache_mutex_destroy(server_rec *s, oidc_cache_mutex_t *m);
 
+/* Initialize *value to NULL. TRUE on a hit (a string in r->pool) or a miss (*value unchanged).
+ * FALSE on error, including failure to decrypt an entry. */
 apr_byte_t oidc_cache_get(request_rec *r, const char *section, const char *key, char **value);
+/* Store until the absolute expiry time. A NULL value deletes the entry, including any copy under
+ * the previous passphrase. FALSE on error, even if only one of the two deletions failed. */
 apr_byte_t oidc_cache_set(request_rec *r, const char *section, const char *key, const char *value, apr_time_t expiry);
 
 #define OIDC_CACHE_SECTION_SESSION "s"
@@ -153,7 +157,9 @@ extern oidc_cache_t oidc_cache_redis;
  * backend registry (src/cache/cache.c): a compiled-in backend is listed there once and both
  * the OIDCCacheType lookup and the set of accepted values are derived from it
  */
+/* Return the registered backend or NULL for an unknown name. */
 oidc_cache_t *oidc_cache_backend_get(const char *name);
+/* A NULL-terminated array in pool, in registry order. */
 const char **oidc_cache_backend_names(apr_pool_t *pool);
 
 #endif /* _MOD_AUTH_OPENIDC_CACHE_H_ */
