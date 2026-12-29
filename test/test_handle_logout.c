@@ -336,6 +336,81 @@ START_TEST(test_handle_logout_backchannel_dangling_sid_index) {
 }
 END_TEST
 
+/* the configured cache, but for the operation that a test makes fail */
+static oidc_cache_t *e2e_failing_cache_real = NULL;
+static const char *e2e_failing_cache_get_section = NULL;    /* a read in this section fails */
+static const char *e2e_failing_cache_delete_section = NULL; /* a removal in this section fails */
+
+static apr_byte_t e2e_failing_cache_get(request_rec *r, const char *section, const char *key, char **value) {
+	if ((e2e_failing_cache_get_section != NULL) && (_oidc_strcmp(section, e2e_failing_cache_get_section) == 0))
+		return FALSE;
+	return e2e_failing_cache_real->get(r, section, key, value);
+}
+
+static apr_byte_t e2e_failing_cache_set(request_rec *r, const char *section, const char *key, const char *value,
+					apr_time_t expiry) {
+	if ((value == NULL) && (e2e_failing_cache_delete_section != NULL) &&
+	    (_oidc_strcmp(section, e2e_failing_cache_delete_section) == 0))
+		return FALSE;
+	return e2e_failing_cache_real->set(r, section, key, value, expiry);
+}
+
+static oidc_cache_t e2e_failing_cache = {"failing", 1, NULL, NULL, e2e_failing_cache_get, e2e_failing_cache_set, NULL};
+
+/* a back-channel logout for the sub "alice", with a logout token of its own */
+static int e2e_backchannel_logout_alice(oidc_session_t *session, const char *secret, const char *jti) {
+	char *logout_jwt = e2e_sign_backchannel_logout_jwt(r, "https://idp.example.com", "client_id", "alice", jti,
+							   TRUE, FALSE, secret);
+	char *body = apr_psprintf(r->pool, "logout_token=%s", oidc_http_url_encode(r, logout_jwt));
+	e2e_post_body(r, body);
+	apr_table_set(r->subprocess_env, "OIDC_REDIRECT_URI_REQUEST", "backchannel");
+	r->args = apr_pstrcat(r->pool, "logout=backchannel&", body, NULL);
+	r->remaining = (apr_size_t)_oidc_strlen(r->args);
+	return oidc_logout(r, cfg, session);
+}
+
+/*
+ * a logout that did not happen is not answered with 200: when the session cannot be removed from the cache, or
+ * the cache cannot be asked which session it is, the provider is told that the logout failed (400, Back-Channel
+ * Logout 1.0 section 2.8), and the index entry stays, so that the session is found when the provider tries again
+ */
+START_TEST(test_handle_logout_backchannel_cache_failure) {
+	oidc_session_t *session = NULL;
+	oidc_session_load(r, &session);
+	char *uuid = NULL;
+
+	const char *secret = "backchannel-logout-shared-secret-XYZ";
+	oidc_cfg_provider_client_secret_set(r->pool, provider, secret);
+	const char *sub = oidc_response_make_sid_iss_unique(r, "alice", "https://idp.example.com");
+	ck_assert_int_eq(oidc_cache_set_sub(r, sub, "a-session-uuid", apr_time_now() + apr_time_from_sec(60)), TRUE);
+
+	e2e_failing_cache_real = cfg->cache.impl;
+	cfg->cache.impl = &e2e_failing_cache;
+
+	/* the session cannot be removed */
+	e2e_failing_cache_delete_section = OIDC_CACHE_SECTION_SESSION;
+	ck_assert_int_eq(e2e_backchannel_logout_alice(session, secret, "jti-failure-1"), HTTP_BAD_REQUEST);
+	e2e_failing_cache_delete_section = NULL;
+	ck_assert_int_eq(oidc_cache_get_sub(r, sub, &uuid), TRUE);
+	ck_assert_ptr_nonnull(uuid);
+	ck_assert_str_eq(uuid, "a-session-uuid");
+
+	/* the index cannot be read */
+	e2e_failing_cache_get_section = OIDC_CACHE_SECTION_SUB;
+	ck_assert_int_eq(e2e_backchannel_logout_alice(session, secret, "jti-failure-2"), HTTP_BAD_REQUEST);
+	e2e_failing_cache_get_section = NULL;
+
+	/* the provider tries again and the cache works: the session is found and removed, with its index entry */
+	ck_assert_int_eq(e2e_backchannel_logout_alice(session, secret, "jti-failure-3"), OK);
+	uuid = NULL;
+	ck_assert_int_eq(oidc_cache_get_sub(r, sub, &uuid), TRUE);
+	ck_assert_ptr_null(uuid);
+
+	cfg->cache.impl = e2e_failing_cache_real;
+	oidc_session_free(r, session);
+}
+END_TEST
+
 /* a logout token missing a claim that OpenID Connect Back-Channel Logout 1.0 section 2.4
  * makes REQUIRED must be rejected: "iat" is what bounds replay, and "jti" is what makes a
  * replay detectable at all */
@@ -1309,6 +1384,7 @@ void oidc_test_handle_logout(Suite *s) {
 	tcase_add_test(tc, test_handle_logout_backchannel_no_token);
 	tcase_add_test(tc, test_handle_logout_backchannel_happy_path);
 	tcase_add_test(tc, test_handle_logout_backchannel_dangling_sid_index);
+	tcase_add_test(tc, test_handle_logout_backchannel_cache_failure);
 	tcase_add_test(tc, test_handle_logout_backchannel_missing_iat);
 	tcase_add_test(tc, test_handle_logout_backchannel_missing_jti);
 	tcase_add_test(tc, test_handle_logout_backchannel_encrypted);

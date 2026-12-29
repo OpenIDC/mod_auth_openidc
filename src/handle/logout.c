@@ -127,29 +127,34 @@ static void oidc_logout_revoke_tokens(request_rec *r, oidc_cfg_t *cfg, const oid
 }
 
 /*
- * find the session uuid in the sid index or, for a back-channel logout token without a sid, in the sub index;
- * returns the cache section of the index entry
+ * find the session uuid in the sid index or, for a back-channel logout token without a sid, in the sub index, and
+ * the cache section of the index entry; FALSE when the cache could not be asked, which is not the same as no session
  */
-static const char *oidc_logout_session_uuid(request_rec *r, const char *key, apr_byte_t by_sub, char **uuid) {
-	if (by_sub == FALSE) {
-		oidc_cache_get_sid(r, key, uuid);
-		return OIDC_CACHE_SECTION_SID;
+static apr_byte_t oidc_logout_session_uuid(request_rec *r, const char *key, apr_byte_t by_sub, char **uuid,
+					   const char **section) {
+	*section = OIDC_CACHE_SECTION_SID;
+	if (by_sub == FALSE)
+		return oidc_cache_get_sid(r, key, uuid);
+	if (oidc_cache_get_sub(r, key, uuid) == FALSE)
+		return FALSE;
+	if (*uuid != NULL) {
+		*section = OIDC_CACHE_SECTION_SUB;
+		return TRUE;
 	}
-	oidc_cache_get_sub(r, key, uuid);
-	if (*uuid != NULL)
-		return OIDC_CACHE_SECTION_SUB;
 	/* sessions created by an earlier version kept their sub index entry in the sid section */
-	oidc_cache_get_sid(r, key, uuid);
-	return OIDC_CACHE_SECTION_SID;
+	return oidc_cache_get_sid(r, key, uuid);
 }
 
 /*
- * clear the session named by sid or, when sid is NULL (a back-channel logout token without one), by sub
+ * clear the session named by sid or, when sid is NULL (a back-channel logout token without one), by sub; FALSE
+ * when that could not be done, so that the session may still be there: the cache could not be asked for it or it
+ * could not be removed from the cache
  */
 static apr_byte_t oidc_logout_cleanup_by_sid(request_rec *r, const char *sid, const char *sub, oidc_cfg_t *cfg,
 					     const oidc_provider_t *provider, apr_byte_t revoke_tokens) {
 
 	char *uuid = NULL;
+	const char *section = NULL;
 	oidc_session_t session;
 	apr_byte_t loaded = FALSE;
 
@@ -163,14 +168,19 @@ static apr_byte_t oidc_logout_cleanup_by_sid(request_rec *r, const char *sid, co
 	const char *key = oidc_response_make_sid_iss_unique(r, sid ? sid : sub, oidc_cfg_provider_issuer_get(provider));
 	oidc_debug(r, "enter (%s=%s)", sid ? "sid" : "sub", key);
 
-	const char *section = oidc_logout_session_uuid(r, key, sid == NULL, &uuid);
+	r->user = "";
+
+	if (oidc_logout_session_uuid(r, key, sid == NULL, &uuid, &section) == FALSE) {
+		oidc_error(r, "the cache could not be asked for the session of the %s in the logout token / parameter",
+			   sid ? "sid" : "sub");
+		return FALSE;
+	}
 	if (uuid == NULL) {
 		// this may happen when we are the caller
 		oidc_warn(
 		    r,
 		    "could not (or no longer) find a session based on sid/sub provided in logout token / parameter: %s",
 		    key);
-		r->user = "";
 		return TRUE;
 	}
 
@@ -188,13 +198,17 @@ static apr_byte_t oidc_logout_cleanup_by_sid(request_rec *r, const char *sid, co
 	// located it, which may be a legacy one in the sid section: each only when it still points to this session,
 	// since the sub index is shared by the sessions of the user and a login may have taken an entry over while the
 	// tokens were being revoked; the id comes from the index, so there was such a session also when it could not
-	// be loaded, and it leaves the marker of its removal
+	// be loaded, and it leaves the marker of its removal; a session that could not be removed keeps the index
+	// entry that located it, so that it is found again when the logout is tried again
 	session.uuid = uuid;
-	oidc_session_kill_cached(r, &session, TRUE);
+	if (oidc_session_kill_cached(r, &session, TRUE) == FALSE) {
+		oidc_error(r, "session %s could not be removed from the cache: it is there until it expires",
+			   oidc_session_id_fingerprint(r, uuid));
+		return FALSE;
+	}
 	oidc_session_cache_index_remove(r, section, key, uuid);
 
-	r->user = "";
-	return FALSE;
+	return TRUE;
 }
 
 static apr_uint32_t oidc_logout_transparent_pixel[17] = {
@@ -244,8 +258,9 @@ static int oidc_logout_request_front_channel(request_rec *r, oidc_cfg_t *cfg, co
 	if (no_session_provided) {
 		char *sid = NULL;
 		const oidc_provider_t *provider = oidc_logout_request_front_channel_provider(r, cfg, &sid);
+		/* a failure is logged there: the answer goes to a frame in the browser, which makes nothing of it */
 		if (provider != NULL)
-			oidc_logout_cleanup_by_sid(r, sid, NULL, cfg, provider, FALSE);
+			(void)oidc_logout_cleanup_by_sid(r, sid, NULL, cfg, provider, FALSE);
 		else if (sid != NULL)
 			oidc_info(r, "No provider for front channel logout found");
 	}
@@ -529,10 +544,10 @@ static int oidc_logout_backchannel(request_rec *r, oidc_cfg_t *cfg) {
 	if (rc != OK)
 		goto out;
 
-	// a backchannel logout comes from the provider, so no need to revoke the tokens
-	oidc_logout_cleanup_by_sid(r, sid, jwt->payload.sub, cfg, provider, FALSE);
-
-	rc = OK;
+	// a backchannel logout comes from the provider, so no need to revoke the tokens; a logout that failed is
+	// answered with 400 (Back-Channel Logout 1.0, 2.8), so that the provider knows the session may still be there
+	if (oidc_logout_cleanup_by_sid(r, sid, jwt->payload.sub, cfg, provider, FALSE) == FALSE)
+		rc = HTTP_BAD_REQUEST;
 
 out:
 

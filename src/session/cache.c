@@ -102,17 +102,19 @@ void oidc_session_cache_index_remove(request_rec *r, const char *section, const 
 /*
  * remove a session from the cache, with the sid/sub index entries that point to it; mark is TRUE for a session that
  * was in the cache, which leaves the marker that keeps a request that still has it from storing it again; the session
- * goes before its index entries, so that it is there for another request no longer than it has to be
+ * goes before its index entries, so that it is there for another request no longer than it has to be; FALSE when it
+ * could not be removed, in which case its index entries stay, for a logout by sid or sub to find it again
  */
 apr_byte_t oidc_session_cache_remove(request_rec *r, const oidc_session_t *session, apr_byte_t mark) {
 	if (mark == TRUE)
 		oidc_session_cache_mark_removed(r, session->uuid);
-	const apr_byte_t rc = oidc_cache_set_session(r, session->uuid, NULL, 0);
+	if (oidc_cache_set_session(r, session->uuid, NULL, 0) == FALSE)
+		return FALSE;
 	if (session->sid != NULL)
 		oidc_session_cache_index_remove(r, OIDC_CACHE_SECTION_SID, session->sid, session->uuid);
 	if (session->sub != NULL)
 		oidc_session_cache_index_remove(r, OIDC_CACHE_SECTION_SUB, session->sub, session->uuid);
-	return rc;
+	return TRUE;
 }
 
 /*

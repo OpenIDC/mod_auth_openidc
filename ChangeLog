@@ -18,6 +18,8 @@
   it was refused as too long and the key, which may be an access token, was written to the error log in full
 - security: removing an entry from memcache fails when the servers are marked dead, as reading one does: it was
   reported as done, so a session that was logged out then was there again once its server was back
+- security: answer a back-channel logout with 400 when the session could not be removed from the cache or the cache
+  could not be asked for it, and keep the sid/sub index entries of such a session: the answer was 200 regardless
 - refactor for readability, without a change in behavior: name the issuer and timestamp requirements of a JWT
   validation, keep the state of a token endpoint and of a userinfo endpoint request together, split the validation of
   a JWT access token, the authentication request and the parsing of provider metadata into steps, apply metadata
