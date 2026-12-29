@@ -170,28 +170,28 @@ static void oidc_state_cookies_list_append(request_rec *r, oidc_state_cookies_t 
  * process a single state cookie: skip if it's the current one, delete if expired or undecodable,
  * otherwise append it to the list of valid cookies; returns 1 if the cookie was kept
  */
-static int oidc_state_cookies_process_one(request_rec *r, const oidc_cfg_t *cfg, char *cookieName, const char *value,
-					  const char *currentCookieName, oidc_state_cookies_t **first,
+static int oidc_state_cookies_process_one(request_rec *r, const oidc_cfg_t *cfg, char *cookie_name, const char *value,
+					  const char *current_cookie_name, oidc_state_cookies_t **first,
 					  oidc_state_cookies_t **last) {
 	/* never touch the cookie associated with the request currently being processed */
-	if ((currentCookieName != NULL) && (_oidc_strcmp(cookieName, currentCookieName) == 0))
+	if ((current_cookie_name != NULL) && (_oidc_strcmp(cookie_name, current_cookie_name) == 0))
 		return 0;
 
 	oidc_proto_state_t *proto_state = oidc_proto_state_from_cookie(r, cfg, value);
 	if (proto_state == NULL) {
-		oidc_warn(r, "state cookie could not be retrieved/decoded, deleting: %s", cookieName);
-		oidc_http_cookie_set(r, cookieName, "", 0, OIDC_HTTP_COOKIE_SAMESITE_NONE(cfg, r));
+		oidc_warn(r, "state cookie could not be retrieved/decoded, deleting: %s", cookie_name);
+		oidc_http_cookie_set(r, cookie_name, "", 0, OIDC_HTTP_COOKIE_SAMESITE_NONE(cfg, r));
 		return 0;
 	}
 
 	int kept = 0;
 	oidc_json_int_t ts = oidc_proto_state_get_timestamp(proto_state);
 	if (apr_time_now() > ts + apr_time_from_sec(oidc_cfg_state_timeout_get(cfg))) {
-		oidc_warn(r, "state (%s) has expired (original_url=%s)", cookieName,
+		oidc_warn(r, "state (%s) has expired (original_url=%s)", cookie_name,
 			  oidc_proto_state_get_original_url(proto_state));
-		oidc_http_cookie_set(r, cookieName, "", 0, OIDC_HTTP_COOKIE_SAMESITE_NONE(cfg, r));
+		oidc_http_cookie_set(r, cookie_name, "", 0, OIDC_HTTP_COOKIE_SAMESITE_NONE(cfg, r));
 	} else {
-		oidc_state_cookies_list_append(r, first, last, cookieName, ts);
+		oidc_state_cookies_list_append(r, first, last, cookie_name, ts);
 		kept = 1;
 	}
 
@@ -204,7 +204,7 @@ static int oidc_state_cookies_process_one(request_rec *r, const oidc_cfg_t *cfg,
  * returns 1 if the token was kept as a valid state cookie
  */
 static int oidc_state_cookies_parse_token(request_rec *r, const oidc_cfg_t *cfg, char *cookie,
-					  const char *currentCookieName, oidc_state_cookies_t **first,
+					  const char *current_cookie_name, oidc_state_cookies_t **first,
 					  oidc_state_cookies_t **last) {
 	while (*cookie == ' ')
 		cookie++;
@@ -212,7 +212,7 @@ static int oidc_state_cookies_parse_token(request_rec *r, const oidc_cfg_t *cfg,
 	if (_oidc_strstr(cookie, oidc_cfg_dir_state_cookie_prefix_get(r)) != cookie)
 		return 0;
 
-	char *cookieName = cookie;
+	char *cookie_name = cookie;
 	/* stop at the string terminator as well as at '='; the previous "cookie != NULL" condition could
 	 * never be false (cookie is only incremented) so a state-prefixed token without a '=' would scan
 	 * past the end of the buffer (out-of-bounds read, and a subsequent out-of-bounds NUL write) */
@@ -224,7 +224,7 @@ static int oidc_state_cookies_parse_token(request_rec *r, const oidc_cfg_t *cfg,
 	*cookie = '\0';
 	cookie++;
 
-	return oidc_state_cookies_process_one(r, cfg, cookieName, cookie, currentCookieName, first, last);
+	return oidc_state_cookies_process_one(r, cfg, cookie_name, cookie, current_cookie_name, first, last);
 }
 
 /*
@@ -232,22 +232,22 @@ static int oidc_state_cookies_parse_token(request_rec *r, const oidc_cfg_t *cfg,
  * successfully and return the number of remaining valid cookies/outstanding-requests while
  * doing so
  */
-int oidc_state_cookies_clean_expired(request_rec *r, const oidc_cfg_t *cfg, const char *currentCookieName,
+int oidc_state_cookies_clean_expired(request_rec *r, const oidc_cfg_t *cfg, const char *current_cookie_name,
 				     int delete_oldest) {
 	int number_of_valid_state_cookies = 0;
 	oidc_state_cookies_t *first = NULL;
 	oidc_state_cookies_t *last = NULL;
-	char *tokenizerCtx = NULL;
+	char *tokenizer_ctx = NULL;
 	char *cookies = apr_pstrdup(r->pool, oidc_http_hdr_in_cookie_get(r));
 
 	if (cookies == NULL)
 		goto out;
 
-	char *cookie = apr_strtok(cookies, ";", &tokenizerCtx);
+	char *cookie = apr_strtok(cookies, ";", &tokenizer_ctx);
 	while (cookie != NULL) {
 		number_of_valid_state_cookies +=
-		    oidc_state_cookies_parse_token(r, cfg, cookie, currentCookieName, &first, &last);
-		cookie = apr_strtok(NULL, ";", &tokenizerCtx);
+		    oidc_state_cookies_parse_token(r, cfg, cookie, current_cookie_name, &first, &last);
+		cookie = apr_strtok(NULL, ";", &tokenizer_ctx);
 	}
 
 out:

@@ -137,21 +137,21 @@ void oidc_http_curl_pool_child_init(void);
 #define OIDC_HTTP_COOKIE_SAMESITE_NONE(c, r) oidc_util_url_cur_is_secure(r, c) ? "SameSite=None" : NULL
 
 /* The first matching cookie value in r->pool, or NULL if absent. */
-char *oidc_http_cookie_get(request_rec *r, const char *cookieName);
+char *oidc_http_cookie_get(request_rec *r, const char *cookie_name);
 /* The expires of a cookie that is set without an Expires attribute. */
 #define OIDC_HTTP_COOKIE_NO_EXPIRES (-1)
 /* Append a Set-Cookie header even for redirects and error responses. expires is a time or
  * OIDC_HTTP_COOKIE_NO_EXPIRES; an empty value clears the cookie whatever expires is. */
-void oidc_http_cookie_set(request_rec *r, const char *cookieName, const char *cookieValue, apr_time_t expires,
+void oidc_http_cookie_set(request_rec *r, const char *cookie_name, const char *cookie_value, apr_time_t expires,
 			  const char *ext);
-/* Return the assembled value in r->pool or NULL for invalid or missing chunks. With chunkSize
+/* Return the assembled value in r->pool or NULL for invalid or missing chunks. With chunk_size
  * zero or no chunk count, read the single cookie instead. */
-char *oidc_http_cookie_chunked_get(request_rec *r, const char *cookieName, int chunkSize);
+char *oidc_http_cookie_chunked_get(request_rec *r, const char *cookie_name, int chunk_size);
 /* Write a single cookie or a set of chunks. FALSE if the value would need too many chunks. */
-apr_byte_t oidc_http_cookie_chunked_set(request_rec *r, const char *cookieName, const char *cookieValue,
-					apr_time_t expires, int chunkSize, const char *ext);
+apr_byte_t oidc_http_cookie_chunked_set(request_rec *r, const char *cookie_name, const char *cookie_value,
+					apr_time_t expires, int chunk_size, const char *ext);
 /* Expire the counter and the chunks it identifies, leaving the single cookie alone. */
-void oidc_http_cookie_chunked_clear(request_rec *r, const char *cookieName, const char *ext);
+void oidc_http_cookie_chunked_clear(request_rec *r, const char *cookie_name, const char *ext);
 
 // hdr.c
 /* the value of a header as it is written to the debug log: masked unless it cannot carry a credential or a token */

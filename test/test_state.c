@@ -155,7 +155,7 @@ START_TEST(test_state_cookies_clean_skip_current_and_non_state) {
 
 	/* a non-state cookie and the current state cookie are both ignored:
 	 * non-state cookies because they don't match the state prefix,
-	 * the current one because it matches the currentCookieName argument */
+	 * the current one because it matches the current_cookie_name argument */
 	char *cv = state_cookie_value(r, cfg, 0);
 	char *current_name = oidc_state_cookie_name(r, "current");
 	apr_table_set(r->headers_in, "Cookie", apr_psprintf(r->pool, "foo=bar; %s=%s; baz=zot", current_name, cv));

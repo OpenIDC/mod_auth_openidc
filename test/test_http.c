@@ -686,11 +686,11 @@ END_TEST
 START_TEST(test_cookie_chunked_get_negatives) {
 	request_rec *r = oidc_test_request_get();
 
-	/* chunkSize 0 falls back to the plain cookie */
+	/* chunk_size 0 falls back to the plain cookie */
 	apr_table_set(r->headers_in, "Cookie", "plain=direct");
 	char *v = oidc_http_cookie_chunked_get(r, "plain", 0);
 	ck_assert_ptr_nonnull(v);
-	ck_assert_msg(_oidc_strcmp(v, "direct") == 0, "chunkSize 0 returns the plain cookie");
+	ck_assert_msg(_oidc_strcmp(v, "direct") == 0, "chunk_size 0 returns the plain cookie");
 
 	/* a chunk counter beyond the maximum is refused */
 	apr_table_set(r->headers_in, "Cookie", "big_chunks=200; big_0=AA");

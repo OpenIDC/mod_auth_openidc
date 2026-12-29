@@ -350,7 +350,7 @@ apr_byte_t oidc_proto_response_idtoken(request_rec *r, const oidc_cfg_t *cfg, co
 /* new and from_cookie return owned state. Release it with oidc_proto_state_destroy. */
 oidc_proto_state_t *oidc_proto_state_new(void);
 void oidc_proto_state_destroy(oidc_proto_state_t *proto_state);
-oidc_proto_state_t *oidc_proto_state_from_cookie(request_rec *r, const oidc_cfg_t *cfg, const char *cookieValue);
+oidc_proto_state_t *oidc_proto_state_from_cookie(request_rec *r, const oidc_cfg_t *cfg, const char *cookie_value);
 /* Serialized strings belong to r->pool. */
 char *oidc_proto_state_to_cookie(request_rec *r, const oidc_cfg_t *cfg, const oidc_proto_state_t *proto_state);
 char *oidc_proto_state_to_string(request_rec *r, const oidc_proto_state_t *proto_state);
