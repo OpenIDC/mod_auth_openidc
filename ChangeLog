@@ -1,12 +1,14 @@
 12/29/2026
 - refactor for readability, without a change in behavior: name the issuer and timestamp requirements of a JWT
-  validation, keep the state of a token endpoint and of a userinfo endpoint request together, split the validation
-  of a JWT access token, the authentication request and the parsing of provider metadata into steps, apply metadata
-  settings with functions instead of macros, name the results of the refresh cache lookup and the request state
-  keys of prepared content, state the caller contracts of the cache, session, HTTP and JOSE functions, and clear
-  the result of a cache lookup and of a JWE decryption before anything else, which no caller depended on
-- test: split the cache, cfg, jose, metadata and util suites by topic, and check that every function that registers
-  the tests of a file is called
+  validation, keep the state of a token endpoint and of a userinfo endpoint request together, split the validation of
+  a JWT access token, the authentication request and the parsing of provider metadata into steps, apply metadata
+  settings from tables instead of with macros, name the results of the refresh cache lookup, the request state keys of
+  prepared content and the -1 that stands for no expires_in, a cookie without Expires and no introspection cache,
+  group the prototypes in http.h by source file, use snake_case in the cookie code, state the caller contracts of the
+  cache, session, HTTP and JOSE functions, and clear the result of a cache lookup and of a JWE decryption before
+  anything else, which no caller depended on
+- test: split the cache, cfg, jose, metadata, util, session, http and oauth suites by topic, and check that every
+  function that registers the tests of a file is called
 
 12/28/2026
 - config: refuse a negative number in OIDCHTTPTimeoutLong and OIDCHTTPTimeoutShort at startup; -1 as the request timeout
