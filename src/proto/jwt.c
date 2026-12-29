@@ -46,15 +46,10 @@
 #include "util/key.h"
 #include "util/util.h"
 
-/*
- * validate "iat" claim in JWT
- */
 static apr_byte_t oidc_proto_validate_iat(request_rec *r, const oidc_jwt_t *jwt, apr_byte_t is_mandatory, int slack) {
 
-	/* get the current time */
 	apr_time_t now = apr_time_sec(apr_time_now());
 
-	/* sanity check for iat being set */
 	if (jwt->payload.iat == OIDC_JWT_CLAIM_TIME_EMPTY) {
 		if (is_mandatory) {
 			oidc_error(r, "JWT did not contain an \"%s\" number value", OIDC_CLAIM_IAT);
@@ -67,7 +62,6 @@ static apr_byte_t oidc_proto_validate_iat(request_rec *r, const oidc_jwt_t *jwt,
 		return FALSE;
 	}
 
-	/* see if we are asked to enforce a time window at all */
 	if (slack < 0) {
 		oidc_debug(r, "slack for JWT set < 0, do not enforce boundary check");
 		return TRUE;
@@ -77,7 +71,6 @@ static apr_byte_t oidc_proto_validate_iat(request_rec *r, const oidc_jwt_t *jwt,
 	 * reads uninitialised bytes in apr_vformatter; the comparisons below stay in the exact double domain */
 	apr_time_t iat = apr_time_sec(oidc_util_apr_time_from_sec(jwt->payload.iat));
 
-	/* check if this id_token has been issued just now +- slack (default 10 minutes) */
 	if ((double)(now - slack) > jwt->payload.iat) {
 		oidc_error(r,
 			   "\"iat\" validation failure (%" APR_TIME_T_FMT "): JWT was issued more than %d seconds ago",
@@ -95,15 +88,10 @@ static apr_byte_t oidc_proto_validate_iat(request_rec *r, const oidc_jwt_t *jwt,
 	return TRUE;
 }
 
-/*
- * validate "exp" claim in JWT
- */
 static apr_byte_t oidc_proto_validate_exp(request_rec *r, const oidc_jwt_t *jwt, apr_byte_t is_mandatory) {
 
-	/* get the current time */
 	apr_time_t now = apr_time_sec(apr_time_now());
 
-	/* sanity check for exp being set */
 	if (jwt->payload.exp == OIDC_JWT_CLAIM_TIME_EMPTY) {
 		if (is_mandatory) {
 			oidc_error(r, "JWT did not contain an \"%s\" number value", OIDC_CLAIM_EXP);
@@ -130,15 +118,10 @@ static apr_byte_t oidc_proto_validate_exp(request_rec *r, const oidc_jwt_t *jwt,
 	return TRUE;
 }
 
-/*
- * validate a JSON Web token
- */
 apr_byte_t oidc_proto_jwt_validate(request_rec *r, const oidc_jwt_t *jwt, const oidc_proto_jwt_validation_t *policy) {
 	const char *iss = policy->issuer;
 
 	if (iss != NULL) {
-
-		/* issuer is set and must match */
 		if (jwt->payload.iss == NULL) {
 			oidc_error(r, "JWT did not contain an \"%s\" string (requested value: %s)", OIDC_CLAIM_ISS,
 				   iss);
@@ -146,7 +129,6 @@ apr_byte_t oidc_proto_jwt_validate(request_rec *r, const oidc_jwt_t *jwt, const 
 			return FALSE;
 		}
 
-		/* check if the issuer matches the requested value */
 		if (oidc_util_issuer_match(iss, jwt->payload.iss) == FALSE) {
 			oidc_error(r, "requested issuer (%s) does not match received \"%s\" value in id_token (%s)",
 				   iss, OIDC_CLAIM_ISS, jwt->payload.iss);
@@ -155,13 +137,11 @@ apr_byte_t oidc_proto_jwt_validate(request_rec *r, const oidc_jwt_t *jwt, const 
 		}
 	}
 
-	/* check exp */
 	if (oidc_proto_validate_exp(r, jwt, policy->require_exp) == FALSE) {
 		OIDC_METRICS_ERROR_REASON(r, "exp");
 		return FALSE;
 	}
 
-	/* check iat */
 	if (oidc_proto_validate_iat(r, jwt, policy->require_iat, policy->iat_slack) == FALSE) {
 		OIDC_METRICS_ERROR_REASON(r, "iat");
 		return FALSE;

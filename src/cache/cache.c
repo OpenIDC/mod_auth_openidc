@@ -359,11 +359,10 @@ apr_byte_t oidc_cache_get(request_rec *r, const char *section, const char *key, 
 
 	const apr_time_t timing_start = oidc_metrics_timing_start(cfg);
 
-	/* get the value from the cache */
 	if (cfg->cache.impl->get(r, s_section, s_key, &cache_value) == FALSE)
 		goto end;
 
-	/* see if it is any good */
+	/* Try the previous passphrase only after a miss. A backend failure ends the lookup. */
 	if ((cache_value == NULL) && (encrypted == 1) && (oidc_cfg_crypto_passphrase_secret2_get(cfg) != NULL)) {
 		oidc_debug(r, "2nd try with previous passphrase");
 		s_secret = oidc_cfg_crypto_passphrase_secret2_get(cfg);
@@ -381,7 +380,6 @@ apr_byte_t oidc_cache_get(request_rec *r, const char *section, const char *key, 
 	if (cache_value == NULL)
 		goto end;
 
-	/* see if encryption is turned on */
 	if (encrypted == 0) {
 		*value = apr_pstrdup(r->pool, cache_value);
 		goto end;
@@ -432,7 +430,6 @@ apr_byte_t oidc_cache_set(request_rec *r, const char *section, const char *key, 
 	if (oidc_cache_get_key(r, key, oidc_cfg_crypto_passphrase_secret1_get(cfg), encrypted, &s_key) == FALSE)
 		goto end;
 
-	/* see if we need to encrypt */
 	if ((encrypted == 1) && (value != NULL)) {
 		if (oidc_cache_crypto_encrypt(r, value, oidc_cfg_crypto_passphrase_get(cfg),
 					      oidc_cache_section_key(r->pool, s_section, s_key), &encoded) == FALSE)
@@ -442,7 +439,6 @@ apr_byte_t oidc_cache_set(request_rec *r, const char *section, const char *key, 
 
 	const apr_time_t timing_start = oidc_metrics_timing_start(cfg);
 
-	/* store the resulting value in the cache */
 	rc = cfg->cache.impl->set(r, s_section, s_key, value, expiry);
 
 	/*

@@ -60,7 +60,6 @@ static apr_byte_t oidc_oauth_validate_jwt_aud(request_rec *r, const oidc_cfg_t *
 	const apr_array_header_t *arr = oidc_cfg_oauth_verify_aud_values_get(cfg);
 	const oidc_json_t *aud = NULL;
 
-	/* no audience configured: nothing to match against */
 	if ((arr == NULL) || (arr->nelts == 0))
 		return TRUE;
 
@@ -213,18 +212,6 @@ static void oidc_oauth_jwt_cache_claims(request_rec *r, const oidc_cfg_t *cfg, c
 		oidc_oauth_cache_set(r, cfg, cache_until, access_token, claims);
 }
 
-/*
- * validate a JWT access token (locally)
- *
- * NB: reuses the following settings from the OIDC (RP) configuration section, as documented
- *     in auth_openidc.conf:
- *     - the JWKs cache refresh interval (OIDCJWKSRefreshInterval)
- *     - decryption key material (OIDCPrivateKeyFiles)
- *
- * OIDCOAuthRemoteUserClaim client_id
- * # 32x 61 hex
- * OIDCOAuthVerifySharedKeys aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
- */
 apr_byte_t oidc_oauth_jwt_validate_access_token(request_rec *r, oidc_cfg_t *cfg, const char *access_token,
 						oidc_json_t **token, char **response) {
 
@@ -249,10 +236,7 @@ apr_byte_t oidc_oauth_jwt_validate_access_token(request_rec *r, oidc_cfg_t *cfg,
 	if (jwt == NULL)
 		return FALSE;
 
-	/*
-	 * RFC 9068 requires exp. Validate iss and aud after signature verification, including on
-	 * cache hits; iat is not enforced for access tokens.
-	 */
+	/* RFC 9068 requires exp. Check issuer and audience only after verifying the signature. */
 	const oidc_proto_jwt_validation_t validation = {
 	    .issuer = NULL,
 	    .require_exp = TRUE,

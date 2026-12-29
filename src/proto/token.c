@@ -48,12 +48,9 @@
 #include "proto/proto.h"
 #include "util/util.h"
 
-/*
- * check that the access_token type is supported
- */
+/* An unsupported token type matters only when we need to call UserInfo. */
 static apr_byte_t oidc_proto_validate_token_type(request_rec *r, const oidc_provider_t *provider,
 						 const char *token_type) {
-	/*  we only support bearer/Bearer and DPoP/dpop */
 	if ((token_type != NULL) && (_oidc_strnatcasecmp(token_type, OIDC_PROTO_BEARER) != 0) &&
 	    (_oidc_strnatcasecmp(token_type, OIDC_PROTO_DPOP) != 0) &&
 	    (oidc_cfg_provider_userinfo_endpoint_url_get(provider) != NULL) &&
@@ -81,9 +78,6 @@ typedef struct {
 	oidc_json_t *result;
 } oidc_token_request_t;
 
-/*
- * send the request to the token endpoint
- */
 static apr_byte_t oidc_proto_token_endpoint_call(request_rec *r, const oidc_cfg_t *cfg, const oidc_provider_t *provider,
 						 oidc_token_request_t *request) {
 
@@ -201,7 +195,7 @@ static apr_byte_t oidc_proto_token_endpoint_response_parse(request_rec *r, const
 		tokens->token_type = NULL;
 	}
 
-	/* get the access token expires_in value; cater for string values (old Microsoft Entra ID / Azure AD) */
+	/* Older Microsoft Entra ID providers returned expires_in as a string. */
 	tokens->expires_in = -1;
 	j_expires_in = oidc_json_object_get(j_result, OIDC_PROTO_EXPIRES_IN);
 	if (oidc_json_is_string(j_expires_in)) {
@@ -269,7 +263,6 @@ apr_byte_t oidc_proto_token_refresh_request(request_rec *r, const oidc_cfg_t *cf
 
 	oidc_debug(r, "enter");
 
-	/* assemble the parameters for a call to the token endpoint */
 	apr_table_t *params = apr_table_make(r->pool, 5);
 	apr_table_setn(params, OIDC_PROTO_GRANT_TYPE, OIDC_PROTO_GRANT_TYPE_REFRESH_TOKEN);
 	apr_table_setn(params, OIDC_PROTO_REFRESH_TOKEN, rtoken);

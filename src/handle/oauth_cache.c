@@ -232,9 +232,6 @@ apr_byte_t oidc_oauth_cache_set(request_rec *r, const oidc_cfg_t *cfg, apr_time_
 	return TRUE;
 }
 
-/*
- * retrieve the OAuth 2.0 introspection results from the cache, for a previously introspected access token
- */
 apr_byte_t oidc_oauth_cache_get(request_rec *r, const oidc_cfg_t *cfg, const char *access_token, oidc_json_t **json) {
 	oidc_json_t *cache_entry = NULL;
 	char *s_cache_entry = NULL;
@@ -249,13 +246,11 @@ apr_byte_t oidc_oauth_cache_get(request_rec *r, const oidc_cfg_t *cfg, const cha
 	if (key == NULL)
 		return FALSE;
 
-	/* see if we've got the claims for this access_token cached already */
 	oidc_cache_get_access_token(r, key, &s_cache_entry);
 
 	if (s_cache_entry == NULL)
 		return FALSE;
 
-	/* json decode the cache entry */
 	if (oidc_json_decode_object(r, s_cache_entry, &cache_entry) == FALSE) {
 		*json = NULL;
 		return FALSE;

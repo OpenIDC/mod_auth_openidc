@@ -189,7 +189,6 @@ static apr_byte_t oidc_oauth_introspect(request_rec *r, const oidc_cfg_t *cfg, c
 		return FALSE;
 	}
 
-	/* decode and see if it is not an error response somehow */
 	if (oidc_json_decode_and_check_error(r, s_json, result) == FALSE) {
 		OIDC_METRICS_ERROR_REASON(r, "introspection");
 		return FALSE;
@@ -211,17 +210,11 @@ static apr_byte_t oidc_oauth_introspect(request_rec *r, const oidc_cfg_t *cfg, c
 static void oidc_oauth_shape_introspection_token(oidc_json_t *result, oidc_json_t **token) {
 	oidc_json_t *tkn = oidc_json_object_get(result, OIDC_PROTO_ACCESS_TOKEN);
 	if ((tkn != NULL) && (oidc_json_is_object(tkn))) {
-		/*
-		 * assume PingFederate validation: copy over those claims from the access_token
-		 * that are relevant for authorization purposes
-		 */
 		oidc_json_object_set(tkn, OIDC_PROTO_CLIENT_ID, oidc_json_object_get(result, OIDC_PROTO_CLIENT_ID));
 		oidc_json_object_set(tkn, OIDC_PROTO_SCOPE, oidc_json_object_get(result, OIDC_PROTO_SCOPE));
-		/* return only the pimped access_token results */
 		*token = oidc_json_copy(tkn);
 		oidc_json_decref(result);
 	} else {
-		/* assume spec compliant introspection */
 		*token = result;
 	}
 }
@@ -233,16 +226,12 @@ apr_byte_t oidc_oauth_introspect_access_token(request_rec *r, const oidc_cfg_t *
 					      oidc_json_t **token, char **response) {
 	oidc_json_t *result = NULL;
 
-	/* see if we've got the claims for this access_token cached already */
 	oidc_oauth_cache_get(r, cfg, access_token, &result);
 
 	if ((result == NULL) && (oidc_oauth_introspect(r, cfg, access_token, &result) == FALSE))
 		return FALSE;
 
-	/* return the access_token JSON object */
 	oidc_oauth_shape_introspection_token(result, token);
-
-	/* stringify the response */
 	*response = oidc_json_encode(r->pool, *token, OIDC_JSON_PRESERVE_ORDER | OIDC_JSON_COMPACT);
 
 	return TRUE;

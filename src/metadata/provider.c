@@ -193,19 +193,15 @@ const char *oidc_metadata_provider_file_path(request_rec *r, const char *issuer)
 apr_byte_t oidc_metadata_provider_get(request_rec *r, oidc_cfg_t *cfg, const char *issuer, oidc_json_t **j_provider,
 				      apr_byte_t allow_discovery) {
 
-	/* holds the response data/string/JSON from the OP */
 	char *response = NULL;
 
-	/* get the full file path to the provider metadata for this issuer */
 	const char *provider_path = oidc_metadata_provider_file_path(r, issuer);
 
-	/* check the last-modified timestamp */
 	apr_byte_t use_cache = TRUE;
 	apr_finfo_t fi;
 	oidc_json_t *j_cache = NULL;
 	apr_byte_t have_cache = FALSE;
 
-	/* see if we are refreshing metadata and we need a refresh */
 	if (oidc_cfg_provider_metadata_refresh_interval_get(cfg) > 0) {
 
 		have_cache = (apr_stat(&fi, provider_path, APR_FINFO_MTIME, r->pool) == APR_SUCCESS);
@@ -218,7 +214,6 @@ apr_byte_t oidc_metadata_provider_get(request_rec *r, oidc_cfg_t *cfg, const cha
 		oidc_debug(r, "use_cache: %s", use_cache ? "yes" : "no");
 	}
 
-	/* see if we have valid metadata already, if so, return it */
 	if ((oidc_metadata_file_read_json(r, provider_path, &j_cache) == TRUE) && (use_cache == TRUE)) {
 		*j_provider = j_cache;
 		return oidc_metadata_provider_is_valid(r, cfg, *j_provider, issuer);
@@ -252,14 +247,13 @@ apr_byte_t oidc_metadata_provider_get(request_rec *r, oidc_cfg_t *cfg, const cha
 		oidc_debug(r, "could not retrieve provider metadata; have_cache: %s (data=%pp)",
 			   have_cache ? "yes" : "no", j_cache);
 
-		/* see if we can use at least the cache that may have expired by now */
+		/* A failed refresh may fall back to stale metadata for this issuer. */
 		if ((oidc_cfg_provider_metadata_refresh_interval_get(cfg) > 0) && (have_cache == TRUE) &&
 		    (j_cache != NULL)) {
 
 			/* reset the file-modified timestamp so it is cached for a while again */
 			apr_file_mtime_set(provider_path, apr_time_now(), r->pool);
 
-			/* return the validated cached data */
 			*j_provider = j_cache;
 			return oidc_metadata_provider_is_valid(r, cfg, *j_provider, issuer);
 		}
@@ -421,7 +415,6 @@ apr_byte_t oidc_metadata_provider_parse(request_rec *r, oidc_cfg_t *cfg, const o
 	int ivalue = OIDC_CONFIG_POS_INT_UNSET;
 
 	if (oidc_cfg_provider_issuer_get(provider) == NULL) {
-		/* get the "issuer" from the provider metadata */
 		oidc_json_object_get_string(r->pool, j_provider, OIDC_METADATA_ISSUER, &value, NULL);
 		oidc_metadata_set_string(r, provider, OIDC_METADATA_SETTER(issuer), value);
 	}
@@ -490,8 +483,7 @@ apr_byte_t oidc_metadata_provider_parse(request_rec *r, oidc_cfg_t *cfg, const o
 		OIDC_METADATA_STRING(OIDC_METADATA_END_SESSION_ENDPOINT, end_session_endpoint)) == FALSE)
 		return FALSE;
 
-	// NB: here we don't actually override with the global setting/default, merely apply it when no value is
-	// provided
+	/* Keep the configured value if the provider omits this capability. */
 	oidc_metadata_parse_boolean(r, j_provider, OIDC_METADATA_BACKCHANNEL_LOGOUT_SUPPORTED, &ivalue,
 				    oidc_cfg_provider_backchannel_logout_supported_get(provider));
 	oidc_metadata_set_int(r, provider, OIDC_METADATA_SETTER(backchannel_logout_supported), ivalue);

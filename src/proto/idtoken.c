@@ -53,13 +53,11 @@
  * if a nonce was passed in the authorization request (and stored in the browser state),
  * check that it matches the nonce value in the id_token payload
  */
-// non-static for test.c
 apr_byte_t oidc_proto_idtoken_validate_nonce(request_rec *r, const oidc_provider_t *provider, const char *nonce,
 					     const oidc_jwt_t *jwt) {
 
 	oidc_jose_error_t err;
 
-	/* see if we have this nonce cached already */
 	char *replay = NULL;
 	if (oidc_cache_get_nonce(r, nonce, &replay) == FALSE)
 		oidc_warn(r, "cache lookup for nonce replay detection failed; a backend error is treated as "
@@ -72,7 +70,6 @@ apr_byte_t oidc_proto_idtoken_validate_nonce(request_rec *r, const oidc_provider
 		return FALSE;
 	}
 
-	/* get the "nonce" value in the id_token payload */
 	char *j_nonce = NULL;
 	if (oidc_jose_get_string(r->pool, jwt->payload.value.json, OIDC_CLAIM_NONCE, TRUE, &j_nonce, &err) == FALSE) {
 		oidc_error(r, "id_token JSON payload did not contain a \"%s\" string: %s", OIDC_CLAIM_NONCE,
@@ -80,7 +77,6 @@ apr_byte_t oidc_proto_idtoken_validate_nonce(request_rec *r, const oidc_provider
 		return FALSE;
 	}
 
-	/* see if the nonce in the id_token matches the one that we sent in the authorization request */
 	if (_oidc_strcmp(nonce, j_nonce) != 0) {
 		oidc_error(
 		    r, "the nonce value (%s) in the id_token did not match the one stored in the browser session (%s)",
@@ -88,13 +84,9 @@ apr_byte_t oidc_proto_idtoken_validate_nonce(request_rec *r, const oidc_provider
 		return FALSE;
 	}
 
-	/*
-	 * nonce cache duration (replay prevention window) is the 2x the configured
-	 * slack on the timestamp (+-) for token issuance plus 10 seconds for safety
-	 */
+	/* Cover both sides of the allowed issuance window plus a ten-second safety margin. */
 	apr_time_t nonce_cache_duration = apr_time_from_sec(oidc_cfg_provider_idtoken_iat_slack_get(provider) * 2 + 10);
 
-	/* store it in the cache for the calculated duration */
 	if (oidc_cache_set_nonce(r, nonce, nonce, apr_time_now() + nonce_cache_duration) == FALSE)
 		oidc_warn(r, "failed to store nonce in the cache; a subsequent replay of this id_token may go "
 			     "undetected");
@@ -221,7 +213,6 @@ apr_byte_t oidc_proto_idtoken_validate_aud_and_azp(request_rec *r, const oidc_pr
 	if (oidc_proto_idtoken_validate_azp(r, provider, azp) == FALSE)
 		return FALSE;
 
-	/* get the "aud" value from the JSON payload */
 	aud = oidc_json_object_get(id_token_payload->value.json, OIDC_CLAIM_AUD);
 	if (aud == NULL) {
 		oidc_error(r, "id_token JSON payload did not contain an \"%s\" claim", OIDC_CLAIM_AUD);
@@ -369,8 +360,7 @@ static apr_byte_t oidc_proto_validate_idtoken(request_rec *r, const oidc_provide
 		return FALSE;
 	}
 
-	/* validate the ID Token JWT, requiring iss match, and valid exp + iat;
-	 * NB: on failure oidc_proto_jwt_validate records the specific iss/exp/iat error reason */
+	/* The validator records which claim failed for the error counter. */
 	const oidc_proto_jwt_validation_t validation = {
 	    .issuer = oidc_cfg_provider_validate_issuer_get(provider) ? oidc_cfg_provider_issuer_get(provider) : NULL,
 	    .require_exp = TRUE,
