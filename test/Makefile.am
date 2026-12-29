@@ -55,6 +55,7 @@ noinst_HEADERS = \
 	test_proto.h \
 	test_session.h \
 	test_oauth.h \
+	test_http.h \
 	fuzz/fuzz.h
 
 
@@ -223,6 +224,15 @@ test_oauth_SOURCES = \
 	test_oauth_jwt.c \
 	test_oauth_metadata.c \
 	test_oauth_metrics.c
+
+test_http_SOURCES = \
+	test_http.c \
+	test_http_cookie.c \
+	test_http_curl.c \
+	test_http_e2e.c \
+	test_http_hdr.c \
+	test_http_log.c \
+	test_http_url.c
 
 # fuzz targets: each pairs a libFuzzer entry point (fuzz/fuzz_*.c) with the
 # standalone corpus-replay driver (fuzz/standalone.c) so it builds with the
