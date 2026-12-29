@@ -206,7 +206,7 @@ apr_byte_t oidc_oauth_cache_set(request_rec *r, const oidc_cfg_t *cfg, apr_time_
 
 	/* no cache mode */
 	int token_introspection_interval = oidc_cfg_dir_token_introspection_interval_get(r);
-	if (token_introspection_interval == -1) {
+	if (token_introspection_interval == OIDC_TOKEN_INTROSPECTION_INTERVAL_NO_CACHE) {
 		oidc_debug(r, "not caching introspection result");
 		return TRUE;
 	}
@@ -238,7 +238,7 @@ apr_byte_t oidc_oauth_cache_get(request_rec *r, const oidc_cfg_t *cfg, const cha
 
 	/* no cache mode */
 	int token_introspection_interval = oidc_cfg_dir_token_introspection_interval_get(r);
-	if (token_introspection_interval == -1) {
+	if (token_introspection_interval == OIDC_TOKEN_INTROSPECTION_INTERVAL_NO_CACHE) {
 		return FALSE;
 	}
 

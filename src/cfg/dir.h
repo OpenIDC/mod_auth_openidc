@@ -135,6 +135,8 @@ const char *oidc_cfg_dir_accept_token_in_option_get(request_rec *r, const char *
 const char *oidc_cfg_dir_accept_oauth_token_in2str(apr_pool_t *pool, oidc_oauth_accept_token_in_t v);
 
 /* OIDCOAuthTokenIntrospectionInterval */
+/* the interval with which the result of validating an access token is not cached at all */
+#define OIDC_TOKEN_INTROSPECTION_INTERVAL_NO_CACHE (-1)
 const char *oidc_cmd_dir_token_introspection_interval_set(cmd_parms *cmd, void *ptr, const char *arg);
 int oidc_cfg_dir_token_introspection_interval_get(request_rec *r);
 

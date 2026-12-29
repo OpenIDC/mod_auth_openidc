@@ -522,7 +522,7 @@ const char *oidc_cfg_dir_accept_token_in_option_get(request_rec *r, const char *
 	return apr_hash_get(dir_cfg->oauth_accept_token_options, key, APR_HASH_KEY_STRING);
 }
 
-#define OIDC_OAUTH_ACCESS_TOKEN_INTROSPECTION_INTERVAL_MIN -1
+#define OIDC_OAUTH_ACCESS_TOKEN_INTROSPECTION_INTERVAL_MIN OIDC_TOKEN_INTROSPECTION_INTERVAL_NO_CACHE
 #define OIDC_OAUTH_ACCESS_TOKEN_INTROSPECTION_INTERVAL_MAX (3600 * 24 * 365)
 
 /* default value for the token introspection interval (0 = disabled, no expiry of claims) */
