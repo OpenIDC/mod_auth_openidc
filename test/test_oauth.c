@@ -69,8 +69,9 @@ const char *e2e_setup_jwt_validation(request_rec *r, oidc_cfg_t *cfg) {
 	return secret;
 }
 
-/* build an HS256-signed JWT access token with an optional "aud" claim (a string or an array,
- * owned by the caller) and an optional "iss" claim; pass exp_offset_secs == 0 to omit "exp" */
+/* build an HS256-signed JWT access token with an optional "aud" claim (a string or an array, of which
+ * this takes over the caller's reference) and an optional "iss" claim; pass exp_offset_secs == 0 to
+ * omit "exp" */
 char *e2e_sign_jwt_access_token_claims(request_rec *r, const char *secret, int exp_offset_secs, oidc_json_t *aud,
 				       const char *iss) {
 	oidc_jose_error_t err;
