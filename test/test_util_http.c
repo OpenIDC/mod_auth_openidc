@@ -190,6 +190,90 @@ START_TEST(test_util_read_post_params) {
 }
 END_TEST
 
+/* hand the request a form-encoded POST body */
+static void util_http_post_body(request_rec *r, const char *form) {
+	r->method_number = M_POST;
+	apr_table_set(r->headers_in, "Content-Type", "application/x-www-form-urlencoded");
+	r->remaining = (apr_size_t)_oidc_strlen(form);
+	r->args = apr_pstrdup(r->pool, form);
+}
+
+/* the parameters that a read of the POST body kept with the request, for the input filter */
+static const apr_table_t *util_http_kept_post_params(request_rec *r) {
+	apr_table_t *kept = NULL;
+	apr_pool_userdata_get((void **)&kept, OIDC_USERDATA_POST_PARAMS_KEY, r->pool);
+	return kept;
+}
+
+/*
+ * what is kept for the input filter: every parameter but the one that is taken out, a name that occurs more than
+ * once with its last value at the place of its first, added to what an earlier read kept, and nothing at all when
+ * nothing is left
+ */
+START_TEST(test_util_read_post_params_propagate) {
+	request_rec *r = oidc_test_request_get();
+
+	/* only the parameter that is taken out: nothing is kept, so no input filter is added */
+	util_http_post_body(r, "access_token=AT");
+	ck_assert_int_eq(oidc_http_read_post_params(r, apr_table_make(r->pool, 4), TRUE, "access_token"), TRUE);
+	ck_assert_ptr_null(util_http_kept_post_params(r));
+
+	util_http_post_body(r, "a=1&access_token=AT&b=2&a=3&c=");
+	ck_assert_int_eq(oidc_http_read_post_params(r, apr_table_make(r->pool, 4), TRUE, "access_token"), TRUE);
+	const apr_table_t *kept = util_http_kept_post_params(r);
+	ck_assert_ptr_nonnull(kept);
+	const apr_table_entry_t *e = (const apr_table_entry_t *)apr_table_elts(kept)->elts;
+	ck_assert_int_eq(apr_table_elts(kept)->nelts, 3);
+	ck_assert_str_eq(e[0].key, "a");
+	ck_assert_str_eq(e[0].val, "3");
+	ck_assert_str_eq(e[1].key, "b");
+	ck_assert_str_eq(e[1].val, "2");
+	ck_assert_str_eq(e[2].key, "c");
+	ck_assert_str_eq(e[2].val, "");
+
+	/* a second read: its values replace the ones of the same name, the rest is added */
+	util_http_post_body(r, "b=9&d=4");
+	ck_assert_int_eq(oidc_http_read_post_params(r, apr_table_make(r->pool, 4), TRUE, NULL), TRUE);
+	ck_assert_ptr_eq(util_http_kept_post_params(r), kept);
+	e = (const apr_table_entry_t *)apr_table_elts(kept)->elts;
+	ck_assert_int_eq(apr_table_elts(kept)->nelts, 4);
+	ck_assert_str_eq(e[0].key, "a");
+	ck_assert_str_eq(e[0].val, "3");
+	ck_assert_str_eq(e[1].key, "b");
+	ck_assert_str_eq(e[1].val, "9");
+	ck_assert_str_eq(e[2].key, "c");
+	ck_assert_str_eq(e[3].key, "d");
+	ck_assert_str_eq(e[3].val, "4");
+}
+END_TEST
+
+#define UTIL_HTTP_MANY_PARAMS 100000
+
+/*
+ * a body of nearly the largest size that is read, made of short parameters: all of them are kept, in the order of
+ * the body. Keeping them takes time in proportion to their number (30 ms here); with a search of the table for each
+ * of them it took the square of that (1.3 s). The time is not asserted: a test that fails on a slow machine is
+ * worse than none.
+ */
+START_TEST(test_util_read_post_params_propagate_many) {
+	request_rec *r = oidc_test_request_get();
+	apr_array_header_t *parts = apr_array_make(r->pool, UTIL_HTTP_MANY_PARAMS, sizeof(const char *));
+
+	for (int i = 0; i < UTIL_HTTP_MANY_PARAMS; i++)
+		APR_ARRAY_PUSH(parts, const char *) = apr_psprintf(r->pool, "p%d=", i);
+	util_http_post_body(r, apr_array_pstrcat(r->pool, parts, '&'));
+	ck_assert_int_lt((int)r->remaining, 1024 * 1024);
+
+	ck_assert_int_eq(oidc_http_read_post_params(r, apr_table_make(r->pool, 4), TRUE, "access_token"), TRUE);
+
+	const apr_table_t *kept = util_http_kept_post_params(r);
+	ck_assert_ptr_nonnull(kept);
+	ck_assert_int_eq(apr_table_elts(kept)->nelts, UTIL_HTTP_MANY_PARAMS);
+	ck_assert_str_eq(((const apr_table_entry_t *)apr_table_elts(kept)->elts)[UTIL_HTTP_MANY_PARAMS - 1].key,
+			 apr_psprintf(r->pool, "p%d", UTIL_HTTP_MANY_PARAMS - 1));
+}
+END_TEST
+
 START_TEST(test_util_set_trace_parent_flags) {
 	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *cfg = oidc_test_cfg_get();
@@ -301,6 +385,8 @@ void oidc_test_util_http(Suite *s) {
 	tcase_add_test(c, test_util_read_post_params_wrong_content_type);
 	tcase_add_test(c, test_util_read_post_params_oversized);
 	tcase_add_test(c, test_util_read_post_params);
+	tcase_add_test(c, test_util_read_post_params_propagate);
+	tcase_add_test(c, test_util_read_post_params_propagate_many);
 	tcase_add_test(c, test_util_set_trace_parent_flags);
 	tcase_add_test(c, test_util_set_trace_parent_span);
 	tcase_add_test(c, test_util_mask_value);

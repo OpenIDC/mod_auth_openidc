@@ -12,6 +12,8 @@
 - security: do not use a bearer token with a control character in it, and do not send a request to the provider
   when its access token or DPoP proof has a line break in it: a token taken from a query or form parameter, from a
   Basic header or from an authorization response could bring a header of its own into such a request
+- security: keep the parameters of a POST to a resource that accepts its bearer token in the body in time that is
+  linear in their number: a body of 1MB took more than a second of processor time, 40 times what it takes now
 - refactor for readability, without a change in behavior: name the issuer and timestamp requirements of a JWT
   validation, keep the state of a token endpoint and of a userinfo endpoint request together, split the validation of
   a JWT access token, the authentication request and the parsing of provider metadata into steps, apply metadata

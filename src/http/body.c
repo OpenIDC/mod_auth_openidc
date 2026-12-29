@@ -198,13 +198,29 @@ apr_byte_t oidc_http_read_form_encoded_params_reject_dup(request_rec *r, apr_tab
 	return oidc_util_read_form_encoded_params_impl(r, table, data, no_repeat);
 }
 
-static void oidc_util_userdata_set_post_param(request_rec *r, const char *post_param_name,
-					      const char *post_param_value) {
+/*
+ * keep the POST parameters with the request, all but the one that is taken out, for the input filter that makes a
+ * body of them again; they are collected in a table of their own and merged into what was kept before in one
+ * apr_table_overlap(), for the reason that is given for the parsing above: an apr_table_set() for each of them
+ * takes time quadratic in their number, and the body is the client's
+ */
+static void oidc_util_userdata_set_post_params(request_rec *r, const apr_table_t *table, const char *strip_param_name) {
+	const apr_array_header_t *arr = apr_table_elts(table);
+	const apr_table_entry_t *elts = (const apr_table_entry_t *)arr->elts;
+	apr_table_t *params = apr_table_make(r->pool, arr->nelts);
 	apr_table_t *userdata_post_params = NULL;
+
+	for (int i = 0; i < arr->nelts; i++) {
+		if (_oidc_strcmp(elts[i].key, strip_param_name) != 0)
+			apr_table_add(params, elts[i].key, elts[i].val);
+	}
+	if (apr_is_empty_table(params))
+		return;
+
 	apr_pool_userdata_get((void **)&userdata_post_params, OIDC_USERDATA_POST_PARAMS_KEY, r->pool);
 	if (userdata_post_params == NULL)
-		userdata_post_params = apr_table_make(r->pool, 1);
-	apr_table_set(userdata_post_params, post_param_name, post_param_value);
+		userdata_post_params = apr_table_make(r->pool, arr->nelts);
+	apr_table_overlap(userdata_post_params, params, APR_OVERLAP_TABLES_SET);
 	apr_pool_userdata_set(userdata_post_params, OIDC_USERDATA_POST_PARAMS_KEY, NULL, r->pool);
 }
 
@@ -215,8 +231,6 @@ static apr_byte_t oidc_util_read_post_params_impl(request_rec *r, apr_table_t *t
 						  const char *strip_param_name, const char *const *no_repeat) {
 	apr_byte_t rc = FALSE;
 	char *data = NULL;
-	const apr_array_header_t *arr = NULL;
-	const apr_table_entry_t *elts = NULL;
 	const char *content_type = NULL;
 
 	content_type = oidc_http_hdr_in_content_type_get(r);
@@ -233,14 +247,8 @@ static apr_byte_t oidc_util_read_post_params_impl(request_rec *r, apr_table_t *t
 	if (rc != TRUE)
 		goto end;
 
-	if (propagate == FALSE)
-		goto end;
-
-	arr = apr_table_elts(table);
-	elts = (const apr_table_entry_t *)arr->elts;
-	for (int i = 0; i < arr->nelts; i++)
-		if (_oidc_strcmp(elts[i].key, strip_param_name) != 0)
-			oidc_util_userdata_set_post_param(r, elts[i].key, elts[i].val);
+	if (propagate == TRUE)
+		oidc_util_userdata_set_post_params(r, table, strip_param_name);
 
 end:
 
