@@ -336,7 +336,7 @@ static void oidc_metadata_client_parse_response_type(request_rec *r, oidc_cfg_t 
 	const oidc_json_t *j_response_type = oidc_json_array_get(j_response_types, 0);
 	if (oidc_json_is_string(j_response_type)) {
 		value = apr_pstrdup(r->pool, oidc_json_string_value(j_response_type));
-		oidc_metadata_set_string(r, provider, OIDC_METADATA_SETTER(response_type), value);
+		OIDC_METADATA_SET_STRING(r, provider, response_type, value);
 	}
 }
 
@@ -350,11 +350,11 @@ apr_byte_t oidc_metadata_client_parse(request_rec *r, oidc_cfg_t *cfg, const oid
 
 	/* get a handle to the client_id we need to use for this provider */
 	oidc_json_object_get_string(r->pool, j_client, OIDC_METADATA_CLIENT_ID, &value, NULL);
-	oidc_metadata_set_string(r, provider, OIDC_METADATA_SETTER(client_id), value);
+	OIDC_METADATA_SET_STRING(r, provider, client_id, value);
 
 	/* get a handle to the client_secret we need to use for this provider */
 	oidc_json_object_get_string(r->pool, j_client, OIDC_METADATA_CLIENT_SECRET, &value, NULL);
-	oidc_metadata_set_string(r, provider, OIDC_METADATA_SETTER(client_secret), value);
+	OIDC_METADATA_SET_STRING(r, provider, client_secret, value);
 
 	/* see if the token endpoint auth method defined in the client metadata overrides the provider one */
 	oidc_metadata_client_parse_token_endpoint_auth(r, cfg, j_client, provider);
@@ -364,7 +364,7 @@ apr_byte_t oidc_metadata_client_parse(request_rec *r, oidc_cfg_t *cfg, const oid
 
 	oidc_json_object_get_string(r->pool, j_client, OIDC_METADATA_ID_TOKEN_SIGNED_RESPONSE_ALG, &value,
 				    oidc_cfg_provider_id_token_signed_response_alg_get(oidc_cfg_provider_get(cfg)));
-	oidc_metadata_set_string(r, provider, OIDC_METADATA_SETTER(id_token_signed_response_alg), value);
+	OIDC_METADATA_SET_STRING(r, provider, id_token_signed_response_alg, value);
 
 	// NB: id_token_encrypted_response_alg and the other encryption-related client metadata are not parsed here
 

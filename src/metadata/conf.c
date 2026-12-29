@@ -35,26 +35,34 @@
 
 #include <apr_file_info.h>
 
-/* A missing .conf value inherits the global provider setting. */
-static void oidc_metadata_conf_string(request_rec *r, oidc_cfg_t *cfg, const oidc_json_t *j_conf,
-				      oidc_provider_t *provider, oidc_metadata_string_field_t field) {
-	char *value = NULL;
-	oidc_json_object_get_string(r->pool, j_conf, field.key, &value, field.get(oidc_cfg_provider_get(cfg)));
-	oidc_metadata_set_string(r, provider, field.name, field.set, value);
+/* Apply a table of settings in its order. A missing .conf value inherits the global provider setting. */
+static void oidc_metadata_conf_strings(request_rec *r, oidc_cfg_t *cfg, const oidc_json_t *j_conf,
+				       oidc_provider_t *provider, const oidc_metadata_string_field_t *fields, int n) {
+	for (int i = 0; i < n; i++) {
+		char *value = NULL;
+		oidc_json_object_get_string(r->pool, j_conf, fields[i].key, &value,
+					    fields[i].get(oidc_cfg_provider_get(cfg)));
+		oidc_metadata_set_string(r, provider, fields[i].name, fields[i].set, value);
+	}
 }
 
-static void oidc_metadata_conf_int(request_rec *r, oidc_cfg_t *cfg, const oidc_json_t *j_conf,
-				   oidc_provider_t *provider, oidc_metadata_int_field_t field) {
-	int value = OIDC_CONFIG_POS_INT_UNSET;
-	oidc_json_object_get_int(j_conf, field.key, &value, field.get(oidc_cfg_provider_get(cfg)));
-	oidc_metadata_set_int(r, provider, field.name, field.set, value);
+static void oidc_metadata_conf_ints(request_rec *r, oidc_cfg_t *cfg, const oidc_json_t *j_conf,
+				    oidc_provider_t *provider, const oidc_metadata_int_field_t *fields, int n) {
+	for (int i = 0; i < n; i++) {
+		int value = OIDC_CONFIG_POS_INT_UNSET;
+		oidc_json_object_get_int(j_conf, fields[i].key, &value, fields[i].get(oidc_cfg_provider_get(cfg)));
+		oidc_metadata_set_int(r, provider, fields[i].name, fields[i].set, value);
+	}
 }
 
-static void oidc_metadata_conf_bool(request_rec *r, oidc_cfg_t *cfg, const oidc_json_t *j_conf,
-				    oidc_provider_t *provider, oidc_metadata_int_field_t field) {
-	int value = OIDC_CONFIG_POS_INT_UNSET;
-	oidc_metadata_parse_boolean(r, j_conf, field.key, &value, field.get(oidc_cfg_provider_get(cfg)));
-	oidc_metadata_set_int(r, provider, field.name, field.set, value);
+static void oidc_metadata_conf_bools(request_rec *r, oidc_cfg_t *cfg, const oidc_json_t *j_conf,
+				     oidc_provider_t *provider, const oidc_metadata_int_field_t *fields, int n) {
+	for (int i = 0; i < n; i++) {
+		int value = OIDC_CONFIG_POS_INT_UNSET;
+		oidc_metadata_parse_boolean(r, j_conf, fields[i].key, &value,
+					    fields[i].get(oidc_cfg_provider_get(cfg)));
+		oidc_metadata_set_int(r, provider, fields[i].name, fields[i].set, value);
+	}
 }
 
 /*
@@ -164,11 +172,13 @@ static apr_status_t oidc_metadata_conf_jwk_list_cleanup(void *data) {
  */
 static void oidc_metadata_conf_parse_keys(request_rec *r, oidc_cfg_t *cfg, const oidc_json_t *j_conf,
 					  oidc_provider_t *provider) {
+	static const oidc_metadata_string_field_t strings[] = {
+	    OIDC_METADATA_FIELD(OIDC_METADATA_CLIENT_JWKS_URI, client_jwks_uri),
+	};
 	const char *rv = NULL;
 	apr_array_header_t *keys = NULL;
 
-	oidc_metadata_conf_string(r, cfg, j_conf, provider,
-				  OIDC_METADATA_STRING(OIDC_METADATA_CLIENT_JWKS_URI, client_jwks_uri));
+	oidc_metadata_conf_strings(r, cfg, j_conf, provider, strings, OIDC_METADATA_FIELDS_SIZE(strings));
 
 	oidc_metadata_get_jwks(r, j_conf, &keys);
 	if (keys != NULL) {
@@ -197,17 +207,14 @@ static void oidc_metadata_conf_parse_keys(request_rec *r, oidc_cfg_t *cfg, const
  */
 static void oidc_metadata_conf_parse_id_token(request_rec *r, oidc_cfg_t *cfg, const oidc_json_t *j_conf,
 					      oidc_provider_t *provider) {
+	static const oidc_metadata_string_field_t strings[] = {
+	    OIDC_METADATA_FIELD(OIDC_METADATA_ID_TOKEN_SIGNED_RESPONSE_ALG, id_token_signed_response_alg),
+	    OIDC_METADATA_FIELD(OIDC_METADATA_ID_TOKEN_ENCRYPTED_RESPONSE_ALG, id_token_encrypted_response_alg),
+	    OIDC_METADATA_FIELD(OIDC_METADATA_ID_TOKEN_ENCRYPTED_RESPONSE_ENC, id_token_encrypted_response_enc),
+	};
 	apr_array_header_t *auds = NULL;
 
-	oidc_metadata_conf_string(
-	    r, cfg, j_conf, provider,
-	    OIDC_METADATA_STRING(OIDC_METADATA_ID_TOKEN_SIGNED_RESPONSE_ALG, id_token_signed_response_alg));
-	oidc_metadata_conf_string(
-	    r, cfg, j_conf, provider,
-	    OIDC_METADATA_STRING(OIDC_METADATA_ID_TOKEN_ENCRYPTED_RESPONSE_ALG, id_token_encrypted_response_alg));
-	oidc_metadata_conf_string(
-	    r, cfg, j_conf, provider,
-	    OIDC_METADATA_STRING(OIDC_METADATA_ID_TOKEN_ENCRYPTED_RESPONSE_ENC, id_token_encrypted_response_enc));
+	oidc_metadata_conf_strings(r, cfg, j_conf, provider, strings, OIDC_METADATA_FIELDS_SIZE(strings));
 
 	oidc_json_object_get_string_array(
 	    r->pool, j_conf, OIDC_METADATA_ID_TOKEN_AUD_VALUES, &auds,
@@ -221,20 +228,19 @@ static void oidc_metadata_conf_parse_id_token(request_rec *r, oidc_cfg_t *cfg, c
  */
 static void oidc_metadata_conf_parse_userinfo(request_rec *r, oidc_cfg_t *cfg, const oidc_json_t *j_conf,
 					      oidc_provider_t *provider) {
+	static const oidc_metadata_string_field_t strings[] = {
+	    OIDC_METADATA_FIELD(OIDC_METADATA_USERINFO_SIGNED_RESPONSE_ALG, userinfo_signed_response_alg),
+	    OIDC_METADATA_FIELD(OIDC_METADATA_USERINFO_ENCRYPTED_RESPONSE_ALG, userinfo_encrypted_response_alg),
+	    OIDC_METADATA_FIELD(OIDC_METADATA_USERINFO_ENCRYPTED_RESPONSE_ENC, userinfo_encrypted_response_enc),
+	};
+	static const oidc_metadata_int_field_t ints[] = {
+	    OIDC_METADATA_FIELD(OIDC_METADATA_USERINFO_REFRESH_INTERVAL, userinfo_refresh_interval),
+	};
 	const char *rv = NULL;
 	char *value = NULL;
 
-	oidc_metadata_conf_string(
-	    r, cfg, j_conf, provider,
-	    OIDC_METADATA_STRING(OIDC_METADATA_USERINFO_SIGNED_RESPONSE_ALG, userinfo_signed_response_alg));
-	oidc_metadata_conf_string(
-	    r, cfg, j_conf, provider,
-	    OIDC_METADATA_STRING(OIDC_METADATA_USERINFO_ENCRYPTED_RESPONSE_ALG, userinfo_encrypted_response_alg));
-	oidc_metadata_conf_string(
-	    r, cfg, j_conf, provider,
-	    OIDC_METADATA_STRING(OIDC_METADATA_USERINFO_ENCRYPTED_RESPONSE_ENC, userinfo_encrypted_response_enc));
-	oidc_metadata_conf_int(r, cfg, j_conf, provider,
-			       OIDC_METADATA_INT(OIDC_METADATA_USERINFO_REFRESH_INTERVAL, userinfo_refresh_interval));
+	oidc_metadata_conf_strings(r, cfg, j_conf, provider, strings, OIDC_METADATA_FIELDS_SIZE(strings));
+	oidc_metadata_conf_ints(r, cfg, j_conf, provider, ints, OIDC_METADATA_FIELDS_SIZE(ints));
 
 	oidc_json_object_get_string(r->pool, j_conf, OIDC_METADATA_USERINFO_TOKEN_METHOD, &value, NULL);
 	if (value) {
@@ -252,16 +258,18 @@ static void oidc_metadata_conf_parse_userinfo(request_rec *r, oidc_cfg_t *cfg, c
  */
 static void oidc_metadata_conf_parse_session(request_rec *r, oidc_cfg_t *cfg, const oidc_json_t *j_conf,
 					     oidc_provider_t *provider) {
-	oidc_metadata_conf_bool(r, cfg, j_conf, provider,
-				OIDC_METADATA_INT(OIDC_METADATA_SSL_VALIDATE_SERVER, ssl_validate_server));
-	oidc_metadata_conf_bool(r, cfg, j_conf, provider,
-				OIDC_METADATA_INT(OIDC_METADATA_VALIDATE_ISSUER, validate_issuer));
-	oidc_metadata_conf_int(r, cfg, j_conf, provider,
-			       OIDC_METADATA_INT(OIDC_METADATA_JWKS_REFRESH_INTERVAL, jwks_uri_refresh_interval));
-	oidc_metadata_conf_int(r, cfg, j_conf, provider,
-			       OIDC_METADATA_INT(OIDC_METADATA_IDTOKEN_IAT_SLACK, idtoken_iat_slack));
-	oidc_metadata_conf_int(r, cfg, j_conf, provider,
-			       OIDC_METADATA_INT(OIDC_METADATA_SESSION_MAX_DURATION, session_max_duration));
+	static const oidc_metadata_int_field_t bools[] = {
+	    OIDC_METADATA_FIELD(OIDC_METADATA_SSL_VALIDATE_SERVER, ssl_validate_server),
+	    OIDC_METADATA_FIELD(OIDC_METADATA_VALIDATE_ISSUER, validate_issuer),
+	};
+	static const oidc_metadata_int_field_t ints[] = {
+	    OIDC_METADATA_FIELD(OIDC_METADATA_JWKS_REFRESH_INTERVAL, jwks_uri_refresh_interval),
+	    OIDC_METADATA_FIELD(OIDC_METADATA_IDTOKEN_IAT_SLACK, idtoken_iat_slack),
+	    OIDC_METADATA_FIELD(OIDC_METADATA_SESSION_MAX_DURATION, session_max_duration),
+	};
+
+	oidc_metadata_conf_bools(r, cfg, j_conf, provider, bools, OIDC_METADATA_FIELDS_SIZE(bools));
+	oidc_metadata_conf_ints(r, cfg, j_conf, provider, ints, OIDC_METADATA_FIELDS_SIZE(ints));
 }
 
 /*
@@ -269,20 +277,20 @@ static void oidc_metadata_conf_parse_session(request_rec *r, oidc_cfg_t *cfg, co
  */
 static void oidc_metadata_conf_parse_request_params(request_rec *r, oidc_cfg_t *cfg, const oidc_json_t *j_conf,
 						    oidc_provider_t *provider) {
-	// NB: the configured client scopes are used as-is; they are not intersected with the provider's
-	// "scopes_supported"
-	/* NB: a missing "openid" value in the configured scopes is warned about at authentication-request
-	 * time in oidc_proto_request_auth_scope_set(), which covers this .conf path, the OIDCScope
-	 * directive and the per-path scopes alike */
-	oidc_metadata_conf_string(r, cfg, j_conf, provider, OIDC_METADATA_STRING(OIDC_METADATA_SCOPE, scope));
-	oidc_metadata_conf_string(r, cfg, j_conf, provider,
-				  OIDC_METADATA_STRING(OIDC_METADATA_AUTH_REQUEST_PARAMS, auth_request_params));
-	oidc_metadata_conf_string(r, cfg, j_conf, provider,
-				  OIDC_METADATA_STRING(OIDC_METADATA_LOGOUT_REQUEST_PARAMS, logout_request_params));
-	oidc_metadata_conf_string(r, cfg, j_conf, provider,
-				  OIDC_METADATA_STRING(OIDC_METADATA_TOKEN_ENDPOINT_PARAMS, token_endpoint_params));
-	oidc_metadata_conf_string(r, cfg, j_conf, provider,
-				  OIDC_METADATA_STRING(OIDC_METADATA_REQUEST_OBJECT, request_object));
+	static const oidc_metadata_string_field_t strings[] = {
+	    // NB: the configured client scopes are used as-is; they are not intersected with the provider's
+	    // "scopes_supported"
+	    /* NB: a missing "openid" value in the configured scopes is warned about at authentication-request
+	     * time in oidc_proto_request_auth_scope_set(), which covers this .conf path, the OIDCScope
+	     * directive and the per-path scopes alike */
+	    OIDC_METADATA_FIELD(OIDC_METADATA_SCOPE, scope),
+	    OIDC_METADATA_FIELD(OIDC_METADATA_AUTH_REQUEST_PARAMS, auth_request_params),
+	    OIDC_METADATA_FIELD(OIDC_METADATA_LOGOUT_REQUEST_PARAMS, logout_request_params),
+	    OIDC_METADATA_FIELD(OIDC_METADATA_TOKEN_ENDPOINT_PARAMS, token_endpoint_params),
+	    OIDC_METADATA_FIELD(OIDC_METADATA_REQUEST_OBJECT, request_object),
+	};
+
+	oidc_metadata_conf_strings(r, cfg, j_conf, provider, strings, OIDC_METADATA_FIELDS_SIZE(strings));
 }
 
 /*
@@ -290,24 +298,26 @@ static void oidc_metadata_conf_parse_request_params(request_rec *r, oidc_cfg_t *
  */
 static void oidc_metadata_conf_parse_response(request_rec *r, oidc_cfg_t *cfg, const oidc_json_t *j_conf,
 					      oidc_provider_t *provider) {
+	static const oidc_metadata_string_field_t strings[] = {
+	    OIDC_METADATA_FIELD(OIDC_METADATA_RESPONSE_MODE, response_mode),
+	};
 	char *value = NULL;
 	int ivalue = OIDC_CONFIG_POS_INT_UNSET;
 
-	oidc_metadata_conf_string(r, cfg, j_conf, provider,
-				  OIDC_METADATA_STRING(OIDC_METADATA_RESPONSE_MODE, response_mode));
+	oidc_metadata_conf_strings(r, cfg, j_conf, provider, strings, OIDC_METADATA_FIELDS_SIZE(strings));
 
 	/* pkce default uses the proto-profile default, not the global config */
 	oidc_json_object_get_string(r->pool, j_conf, OIDC_METADATA_PKCE_METHOD, &value,
 				    oidc_proto_profile_pkce_get(provider)->method);
-	oidc_metadata_set_string(r, provider, OIDC_METADATA_SETTER(pkce), value);
+	OIDC_METADATA_SET_STRING(r, provider, pkce, value);
 
 	/* Preserve an absent response_type so client parsing can prefer the first advertised value. */
 	oidc_json_object_get_string(r->pool, j_conf, OIDC_METADATA_RESPONSE_TYPE, &value, NULL);
-	oidc_metadata_set_string(r, provider, OIDC_METADATA_SETTER(response_type), value);
+	OIDC_METADATA_SET_STRING(r, provider, response_type, value);
 
 	oidc_metadata_parse_boolean(r, j_conf, OIDC_METADATA_RESPONSE_REQUIRE_ISS, &ivalue,
 				    oidc_proto_profile_response_require_iss_get(provider));
-	oidc_metadata_set_int(r, provider, OIDC_METADATA_SETTER(response_require_iss), ivalue);
+	OIDC_METADATA_SET_INT(r, provider, response_require_iss, ivalue);
 }
 
 /*
@@ -315,15 +325,14 @@ static void oidc_metadata_conf_parse_response(request_rec *r, oidc_cfg_t *cfg, c
  */
 static void oidc_metadata_conf_parse_client(request_rec *r, oidc_cfg_t *cfg, const oidc_json_t *j_conf,
 					    oidc_provider_t *provider) {
-	oidc_metadata_conf_string(r, cfg, j_conf, provider,
-				  OIDC_METADATA_STRING(OIDC_METADATA_CLIENT_NAME, client_name));
-	oidc_metadata_conf_string(r, cfg, j_conf, provider,
-				  OIDC_METADATA_STRING(OIDC_METADATA_CLIENT_CONTACT, client_contact));
-	oidc_metadata_conf_string(r, cfg, j_conf, provider,
-				  OIDC_METADATA_STRING(OIDC_METADATA_REGISTRATION_TOKEN, registration_token));
-	oidc_metadata_conf_string(
-	    r, cfg, j_conf, provider,
-	    OIDC_METADATA_STRING(OIDC_METADATA_REGISTRATION_ENDPOINT_JSON, registration_endpoint_json));
+	static const oidc_metadata_string_field_t strings[] = {
+	    OIDC_METADATA_FIELD(OIDC_METADATA_CLIENT_NAME, client_name),
+	    OIDC_METADATA_FIELD(OIDC_METADATA_CLIENT_CONTACT, client_contact),
+	    OIDC_METADATA_FIELD(OIDC_METADATA_REGISTRATION_TOKEN, registration_token),
+	    OIDC_METADATA_FIELD(OIDC_METADATA_REGISTRATION_ENDPOINT_JSON, registration_endpoint_json),
+	};
+
+	oidc_metadata_conf_strings(r, cfg, j_conf, provider, strings, OIDC_METADATA_FIELDS_SIZE(strings));
 }
 
 /*
@@ -366,15 +375,13 @@ static void oidc_metadata_conf_parse_endpoint_auth(request_rec *r, oidc_cfg_t *c
  */
 static void oidc_metadata_conf_parse_tls_client(request_rec *r, oidc_cfg_t *cfg, const oidc_json_t *j_conf,
 						oidc_provider_t *provider) {
-	oidc_metadata_conf_string(
-	    r, cfg, j_conf, provider,
-	    OIDC_METADATA_STRING(OIDC_METADATA_TOKEN_ENDPOINT_TLS_CLIENT_CERT, token_endpoint_tls_client_cert));
-	oidc_metadata_conf_string(
-	    r, cfg, j_conf, provider,
-	    OIDC_METADATA_STRING(OIDC_METADATA_TOKEN_ENDPOINT_TLS_CLIENT_KEY, token_endpoint_tls_client_key));
-	oidc_metadata_conf_string(
-	    r, cfg, j_conf, provider,
-	    OIDC_METADATA_STRING(OIDC_METADATA_TOKEN_ENDPOINT_TLS_CLIENT_KEY_PWD, token_endpoint_tls_client_key_pwd));
+	static const oidc_metadata_string_field_t strings[] = {
+	    OIDC_METADATA_FIELD(OIDC_METADATA_TOKEN_ENDPOINT_TLS_CLIENT_CERT, token_endpoint_tls_client_cert),
+	    OIDC_METADATA_FIELD(OIDC_METADATA_TOKEN_ENDPOINT_TLS_CLIENT_KEY, token_endpoint_tls_client_key),
+	    OIDC_METADATA_FIELD(OIDC_METADATA_TOKEN_ENDPOINT_TLS_CLIENT_KEY_PWD, token_endpoint_tls_client_key_pwd),
+	};
+
+	oidc_metadata_conf_strings(r, cfg, j_conf, provider, strings, OIDC_METADATA_FIELDS_SIZE(strings));
 }
 
 /*

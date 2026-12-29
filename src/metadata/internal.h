@@ -126,6 +126,8 @@
 typedef const char *(*oidc_metadata_string_setter_t)(apr_pool_t *, oidc_provider_t *, const char *);
 typedef const char *(*oidc_metadata_int_setter_t)(apr_pool_t *, oidc_provider_t *, int);
 
+/* A provider setting that a JSON document may hold: its key, the accessors of the provider member and the name of
+ * that member for diagnostics. */
 typedef struct {
 	const char *key;
 	const char *(*get)(const oidc_provider_t *);
@@ -140,18 +142,22 @@ typedef struct {
 	oidc_metadata_int_setter_t set;
 } oidc_metadata_int_field_t;
 
-/* Pair a JSON key with the provider accessors and the member name used in diagnostics. */
-#define OIDC_METADATA_SETTER(member) #member, oidc_cfg_provider_##member##_set
-#define OIDC_METADATA_STRING(key, member)                                                                              \
-	((oidc_metadata_string_field_t){key, oidc_cfg_provider_##member##_get, OIDC_METADATA_SETTER(member)})
-#define OIDC_METADATA_INT(key, member)                                                                                 \
-	((oidc_metadata_int_field_t){key, oidc_cfg_provider_##member##_get, OIDC_METADATA_SETTER(member)})
+/* The row of a table for the provider member that is named: oidc_cfg_provider_<member>_get and _set. */
+#define OIDC_METADATA_FIELD(key, member)                                                                               \
+	{key, oidc_cfg_provider_##member##_get, #member, oidc_cfg_provider_##member##_set}
+/* the number of rows of a table of them */
+#define OIDC_METADATA_FIELDS_SIZE(fields) ((int)(sizeof(fields) / sizeof((fields)[0])))
 
 /* Skip absent values and log setter errors without interrupting metadata parsing. */
 void oidc_metadata_set_string(request_rec *r, oidc_provider_t *provider, const char *name,
 			      oidc_metadata_string_setter_t set, const char *value);
 void oidc_metadata_set_int(request_rec *r, oidc_provider_t *provider, const char *name, oidc_metadata_int_setter_t set,
 			   int value);
+/* The same for the provider member that is named, with oidc_cfg_provider_<member>_set as its setter. */
+#define OIDC_METADATA_SET_STRING(r, provider, member, value)                                                           \
+	oidc_metadata_set_string(r, provider, #member, oidc_cfg_provider_##member##_set, value)
+#define OIDC_METADATA_SET_INT(r, provider, member, value)                                                              \
+	oidc_metadata_set_int(r, provider, #member, oidc_cfg_provider_##member##_set, value)
 
 /*
  * shared internal helpers (see src/metadata/metadata.c)
