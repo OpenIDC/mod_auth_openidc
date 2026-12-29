@@ -43,13 +43,21 @@
  * @Author: Hans Zandbelt - hans.zandbelt@openidc.com
  */
 
+#include <errno.h>
+#include <stdlib.h>
+
 #include "handle/handle.h"
 #include "util/jq.h"
 #include "util/pcre.h"
 
+/*
+ * a number in a spec is the whole of what follows the separator: "5abc" is not 5
+ */
 static apr_byte_t oidc_authz_match_json_integer(request_rec *r, const char *spec, const oidc_json_t *val) {
-	oidc_json_int_t i = 0;
-	if (sscanf(spec, "%" OIDC_JSON_INT_FORMAT, &i) != 1) {
+	char *end = NULL;
+	errno = 0;
+	const oidc_json_int_t i = strtoll(spec, &end, 10);
+	if ((end == spec) || (*end != '\0') || (errno == ERANGE)) {
 		oidc_warn(r, "integer parsing error for spec input: %s", spec);
 		return FALSE;
 	}
@@ -57,8 +65,10 @@ static apr_byte_t oidc_authz_match_json_integer(request_rec *r, const char *spec
 }
 
 static apr_byte_t oidc_authz_match_json_real(request_rec *r, const char *spec, const oidc_json_t *val) {
-	double d = 0;
-	if (sscanf(spec, "%lf", &d) != 1) {
+	char *end = NULL;
+	errno = 0;
+	const double d = strtod(spec, &end);
+	if ((end == spec) || (*end != '\0') || (errno == ERANGE)) {
 		oidc_warn(r, "double parsing error for spec input: %s", spec);
 		return FALSE;
 	}

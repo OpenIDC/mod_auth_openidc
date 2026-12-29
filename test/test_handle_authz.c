@@ -453,6 +453,16 @@ START_TEST(test_handle_legacy_authz_worker) {
 	ck_assert_int_eq(_legacy_authz(r, json, "Require claim anegativeint:-99"), AUTHZ_GRANTED);
 	ck_assert_int_eq(_legacy_authz(r, json, "Require claim anegativeint:$99"), AUTHZ_DENIED);
 	ck_assert_int_eq(_legacy_authz(r, json, "Require claim aminusoneint:-1"), AUTHZ_GRANTED);
+	/* a number is the whole of the value in the specification */
+	ck_assert_int_eq(_legacy_authz(r, json, "Require claim anint:99abc"), AUTHZ_DENIED);
+	ck_assert_int_eq(_legacy_authz(r, json, "Require claim anint:99.0"), AUTHZ_DENIED);
+	ck_assert_int_eq(_legacy_authz(r, json, "Require claim anint:"), AUTHZ_DENIED);
+	ck_assert_int_eq(_legacy_authz(r, json, "Require claim anint:99999999999999999999"), AUTHZ_DENIED);
+	ck_assert_int_eq(_legacy_authz(r, json, "Require claim anint:+99"), AUTHZ_GRANTED);
+	ck_assert_int_eq(_legacy_authz(r, json, "Require claim areal:1.1x"), AUTHZ_DENIED);
+	ck_assert_int_eq(_legacy_authz(r, json, "Require claim areal:1.1.1"), AUTHZ_DENIED);
+	ck_assert_int_eq(_legacy_authz(r, json, "Require claim areal:"), AUTHZ_DENIED);
+	ck_assert_int_eq(_legacy_authz(r, json, "Require claim areal:11e-1"), AUTHZ_GRANTED);
 	ck_assert_int_eq(_legacy_authz(r, json, "Require claim anull:x"), AUTHZ_DENIED);
 
 	/* true and false are matched by that word only */
