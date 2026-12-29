@@ -175,7 +175,9 @@ static const char *oidc_oauth_token_from_auth_header(request_rec *r, oidc_oauth_
 			return token;
 	}
 
-	oidc_warn(r, "client used unsupported authentication scheme: %s", scheme);
+	/* a header of one word has no scheme: that word is the credential then, and it is not logged as it is */
+	oidc_warn(r, "client used unsupported authentication scheme: %s",
+		  (*auth_line != '\0') ? scheme : oidc_http_log_mask_value(r, scheme));
 	return NULL;
 }
 

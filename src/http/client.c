@@ -410,8 +410,8 @@ static apr_byte_t oidc_http_request_perform_with_retries(request_rec *r, const o
 			return TRUE;
 		if (res == CURLE_OPERATION_TIMEDOUT) {
 			/* in case of a request/transfer timeout (which includes the connect timeout) we'll not retry */
-			oidc_error(r, "curl_easy_perform failed with a timeout for %s: [%s]; won't retry", url,
-				   curl_err[0] ? curl_err : "<n/a>");
+			oidc_error(r, "curl_easy_perform failed with a timeout for %s: [%s]; won't retry",
+				   oidc_http_log_redact_url(r, url), curl_err[0] ? curl_err : "<n/a>");
 			/* label with the generic error text: curl_err carries the host name, elapsed time and
 			 * byte counts, so it would record a new label value, and output line, for nearly every
 			 * failure, including for host names supplied in an unauthenticated request */
@@ -419,7 +419,7 @@ static apr_byte_t oidc_http_request_perform_with_retries(request_rec *r, const o
 			return FALSE;
 		}
 		oidc_error(r, "curl_easy_perform(%d/%d) failed for %s with: [%s]", i + 1, http_timeout->retries + 1,
-			   url, curl_err[0] ? curl_err : "<n/a>");
+			   oidc_http_log_redact_url(r, url), curl_err[0] ? curl_err : "<n/a>");
 		OIDC_METRICS_COUNTER_INC_VALUE(r, cfg, OM_PROVIDER_CONNECT_ERROR, curl_easy_strerror(res));
 		/* in case of a connectivity/network glitch we'll back off before retrying */
 		if (i < http_timeout->retries)
@@ -460,12 +460,13 @@ static void oidc_http_request_log(request_rec *r, const char *url, const char *d
 		   "url=%s, data=%s, content_type=%s, basic_auth=%s, access_token=%s, dpop=%s, ssl_validate_server=%d, "
 		   "request_timeout=%d, connect_timeout=%d, retries=%d, retry_interval=%d, outgoing_proxy=%s:%s:%d, "
 		   "pass_cookies=%pp, ssl_cert=%s, ssl_key=%s, ssl_key_pwd=%s",
-		   url, oidc_http_log_redact_body(r, data), content_type, opts->basic_auth ? "****" : "null",
-		   oidc_http_log_mask_value(r, opts->access_token), opts->dpop, opts->ssl_validate_server,
-		   opts->timeout->request_timeout, opts->timeout->connect_timeout, opts->timeout->retries,
-		   opts->timeout->retry_interval, opts->proxy->host_port,
-		   opts->proxy->username_password ? "****" : "(null)", (int)opts->proxy->auth_type, opts->pass_cookies,
-		   opts->ssl_cert, opts->ssl_key, opts->ssl_key_pwd ? "****" : "(null)");
+		   oidc_http_log_redact_url(r, url), oidc_http_log_redact_body(r, data), content_type,
+		   opts->basic_auth ? "****" : "null", oidc_http_log_mask_value(r, opts->access_token),
+		   oidc_http_log_mask_value(r, opts->dpop), opts->ssl_validate_server, opts->timeout->request_timeout,
+		   opts->timeout->connect_timeout, opts->timeout->retries, opts->timeout->retry_interval,
+		   opts->proxy->host_port, opts->proxy->username_password ? "****" : "(null)",
+		   (int)opts->proxy->auth_type, opts->pass_cookies, opts->ssl_cert, opts->ssl_key,
+		   opts->ssl_key_pwd ? "****" : "(null)");
 }
 
 static void oidc_http_request_setup_transport(request_rec *r, CURL *curl, const oidc_cfg_t *cfg,

@@ -216,6 +216,31 @@ START_TEST(test_oauth_bearer_control_character_rejected) {
 }
 END_TEST
 
+/*
+ * an Authorization header that is not understood is reported with its scheme; one of a single word has none, the
+ * word is what the client meant as its credential, and that is not written to the log as it is
+ */
+START_TEST(test_oauth_bearer_unsupported_scheme_log) {
+	request_rec *r = oidc_test_request_get();
+	const char *token = NULL;
+
+	apr_table_set(r->headers_in, OIDC_HTTP_HDR_AUTHORIZATION, "Digest username=bob");
+	oidc_test_log_start(APLOG_WARNING);
+	ck_assert_int_eq(oidc_oauth_get_bearer_token(r, &token), FALSE);
+	const char *logged = apr_pstrdup(r->pool, oidc_test_log_errors_stop());
+	ck_assert_msg(_oidc_strstr(logged, "scheme: Digest") != NULL, "the scheme was not logged: %s", logged);
+	ck_assert_msg(_oidc_strstr(logged, "bob") == NULL, "the rest of the header was logged: %s", logged);
+
+	apr_table_set(r->headers_in, OIDC_HTTP_HDR_AUTHORIZATION, "eyJhbGciOiJIUzI1NiJ9.A-BARE-TOKEN.signature");
+	oidc_test_log_start(APLOG_WARNING);
+	ck_assert_int_eq(oidc_oauth_get_bearer_token(r, &token), FALSE);
+	logged = oidc_test_log_errors_stop();
+	ck_assert_msg(_oidc_strstr(logged, "unsupported authentication scheme") != NULL, "nothing was logged: %s",
+		      logged);
+	ck_assert_msg(_oidc_strstr(logged, "A-BARE-TOKEN") == NULL, "the credential was logged: %s", logged);
+}
+END_TEST
+
 /* prepare a POST body the way oidc_http_read_post_params expects it */
 static void e2e_post_body(request_rec *r, const char *body) {
 	r->method_number = M_POST;
@@ -263,6 +288,7 @@ void oidc_test_oauth_bearer(Suite *s) {
 	tcase_add_test(c, test_oauth_bearer_from_query);
 	tcase_add_test(c, test_oauth_bearer_from_query_duplicate_rejected);
 	tcase_add_test(c, test_oauth_bearer_control_character_rejected);
+	tcase_add_test(c, test_oauth_bearer_unsupported_scheme_log);
 	tcase_add_test(c, test_oauth_bearer_from_post_duplicate_rejected);
 	tcase_add_test(c, test_oauth_bearer_from_cookie);
 	tcase_add_test(c, test_oauth_bearer_from_basic_header);

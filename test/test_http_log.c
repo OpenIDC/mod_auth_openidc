@@ -88,6 +88,51 @@ START_TEST(test_log_redact_body) {
 }
 END_TEST
 
+/*
+ * the parameters that carry a token under a name that says less: "token" in a revocation and, by default, in an
+ * introspection request, the name that OIDCOAuthIntrospectionTokenParamName gives the latter, and "dpop", in which
+ * the redirect URI is handed the access token to make a DPoP proof for
+ */
+START_TEST(test_log_redact_token_parameters) {
+	request_rec *r = oidc_test_request_get();
+
+	ck_assert_str_eq(oidc_http_log_redact_body(r, "token=AT-1&token_type_hint=access_token"),
+			 "token=***&token_type_hint=access_token");
+	ck_assert_str_eq(oidc_http_log_redact_body(r, "dpop=AT-1&url=https%3A%2F%2Frs.example.com&method=GET"),
+			 "dpop=***&url=https%3A%2F%2Frs.example.com&method=GET");
+	ck_assert_int_eq(oidc_http_log_param_is_sensitive(r, "token"), TRUE);
+	ck_assert_int_eq(oidc_http_log_param_is_sensitive(r, "dpop"), TRUE);
+	ck_assert_int_eq(oidc_http_log_param_is_sensitive(r, "token_type_hint"), FALSE);
+	ck_assert_int_eq(oidc_http_log_param_is_sensitive(r, NULL), FALSE);
+
+	/* a name of the administrator's choosing is sensitive once it is configured, and not before */
+	ck_assert_str_eq(oidc_http_log_redact_body(r, "the_token=AT-1&x=y"), "the_token=AT-1&x=y");
+	ck_assert_int_eq(oidc_http_log_param_is_sensitive(r, "the_token"), FALSE);
+	ck_assert_ptr_null(oidc_cmd_oauth_introspection_token_param_name_set(
+	    oidc_test_cmd_get(OIDCOAuthIntrospectionTokenParamName), NULL, "the_token"));
+	ck_assert_str_eq(oidc_http_log_redact_body(r, "the_token=AT-1&x=y"), "the_token=***&x=y");
+	ck_assert_int_eq(oidc_http_log_param_is_sensitive(r, "the_token"), TRUE);
+	ck_assert_str_eq(oidc_http_log_redact_body(r, "token=AT-1"), "token=***");
+}
+END_TEST
+
+/* a URL is logged with the same parameters masked in its query: an introspection request sent with GET has the
+ * access token there */
+START_TEST(test_log_redact_url) {
+	request_rec *r = oidc_test_request_get();
+	const char *plain = "https://as.example.com/introspect";
+
+	ck_assert_ptr_null(oidc_http_log_redact_url(r, NULL));
+	ck_assert_ptr_eq(oidc_http_log_redact_url(r, plain), plain);
+	ck_assert_str_eq(oidc_http_log_redact_url(r, "https://as.example.com/introspect?token=AT-1&x=y"),
+			 "https://as.example.com/introspect?token=***&x=y");
+	ck_assert_str_eq(oidc_http_log_redact_url(r, "https://as.example.com/introspect?x=y"),
+			 "https://as.example.com/introspect?x=y");
+	ck_assert_str_eq(oidc_http_log_redact_url(r, "https://as.example.com/introspect?"),
+			 "https://as.example.com/introspect?");
+}
+END_TEST
+
 START_TEST(test_log_redact_json) {
 	request_rec *r = oidc_test_request_get();
 
@@ -144,5 +189,7 @@ END_TEST
 void oidc_test_http_log(Suite *s) {
 	TCase *c = oidc_test_tcase(s, "log", 0);
 	tcase_add_test(c, test_log_redact_body);
+	tcase_add_test(c, test_log_redact_token_parameters);
+	tcase_add_test(c, test_log_redact_url);
 	tcase_add_test(c, test_log_redact_json);
 }

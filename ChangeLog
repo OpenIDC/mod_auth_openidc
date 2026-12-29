@@ -29,6 +29,9 @@
   where the white list is what the request headers are scrubbed by; a Require directive still sees every claim
 - security: use a signed JWKS URI only when there is a key to verify its content with: without one a document that
   was not signed at all was taken for the keys of the provider; the plain JWKS URI is used then, if there is one
+- security: mask in the log the token of a revocation and of an introspection request, also in the URL of one that
+  is sent with GET and in the error about a transfer that failed, the access token that a DPoP proof is asked
+  for, the DPoP proof of a request and an Authorization header that is a bare credential without a scheme
 - refactor for readability, without a change in behavior: name the issuer and timestamp requirements of a JWT
   validation, keep the state of a token endpoint and of a userinfo endpoint request together, split the validation of
   a JWT access token, the authentication request and the parsing of provider metadata into steps, apply metadata

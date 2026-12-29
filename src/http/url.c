@@ -142,7 +142,7 @@ static int oidc_http_add_form_url_encoded_param(void *rec, const char *key, cons
 static int oidc_http_add_form_encoded_param_for_log(void *rec, const char *key, const char *value) {
 	oidc_http_encode_t *ctx = (oidc_http_encode_t *)rec;
 	const char *safe_value = value ? value : "";
-	const char *v = oidc_http_log_param_is_sensitive(key) ? "***" : safe_value;
+	const char *v = oidc_http_log_param_is_sensitive(ctx->r, key) ? "***" : safe_value;
 	APR_ARRAY_PUSH(ctx->elems, const char *) = apr_psprintf(ctx->r->pool, "%s=%s", key, v);
 	return 1;
 }

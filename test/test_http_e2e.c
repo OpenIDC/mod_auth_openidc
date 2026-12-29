@@ -133,6 +133,40 @@ START_TEST(test_e2e_header_value_with_line_break) {
 }
 END_TEST
 
+/*
+ * what the client writes to the log about a request has no token in it: not the one in the query of the URL, as
+ * an introspection request sent with GET has it, in the line about the request or in the one about a transfer
+ * that failed, and not the DPoP proof
+ */
+START_TEST(test_e2e_request_log_has_no_token) {
+	request_rec *r = oidc_test_request_get();
+	char *response = NULL;
+	long status = 0;
+	oidc_http_timeout_t to = e2e_timeout();
+	oidc_http_outgoing_proxy_t pr = e2e_no_proxy();
+	oidc_http_options_t opts = e2e_options(&to, &pr, &status);
+	apr_table_t *params = apr_table_make(r->pool, 2);
+
+	/* nothing listens here: the request is logged and then the failure of the transfer is */
+	const char *url = apr_psprintf(r->pool, "http://127.0.0.1:%d/introspect", oidc_test_http_free_port(r->pool));
+	apr_table_set(params, "token", "AT-IN-THE-QUERY");
+	apr_table_set(params, "hint", "kept");
+	opts.dpop = "PROOF-IN-THE-HEADER";
+	to.retries = 0;
+
+	oidc_test_log_start(APLOG_DEBUG);
+	ck_assert_int_eq(oidc_http_get(r, url, params, &opts, &response), FALSE);
+	const char *logged = oidc_test_log_errors_stop();
+
+	ck_assert_msg(_oidc_strstr(logged, "curl_easy_perform") != NULL, "the failure was not logged: %s", logged);
+	ck_assert_msg(_oidc_strstr(logged, "token=***") != NULL, "the URL was not logged with its token masked: %s",
+		      logged);
+	ck_assert_msg(_oidc_strstr(logged, "hint=kept") != NULL, "the rest of the query was not logged: %s", logged);
+	ck_assert_msg(_oidc_strstr(logged, "AT-IN-THE-QUERY") == NULL, "the token of the query was logged: %s", logged);
+	ck_assert_msg(_oidc_strstr(logged, "PROOF-IN-THE-HEADER") == NULL, "the DPoP proof was logged: %s", logged);
+}
+END_TEST
+
 START_TEST(test_e2e_get_happy_path) {
 	request_rec *r = oidc_test_request_get();
 	oidc_test_http_response_t resp = {
@@ -723,6 +757,7 @@ void oidc_test_http_e2e(Suite *s) {
 	tcase_add_test(c, test_e2e_get_null_url);
 	tcase_add_test(c, test_e2e_get_happy_path);
 	tcase_add_test(c, test_e2e_header_value_with_line_break);
+	tcase_add_test(c, test_e2e_request_log_has_no_token);
 	tcase_add_test(c, test_e2e_post_form);
 	tcase_add_test(c, test_e2e_post_json);
 	tcase_add_test(c, test_e2e_bearer_authorization);

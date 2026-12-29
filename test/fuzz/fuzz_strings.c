@@ -117,8 +117,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
 	oidc_cfg_parse_is_valid_http_url(pool, s);
 
 	/* the log redaction scanners */
-	oidc_http_log_param_is_sensitive(s);
+	oidc_http_log_param_is_sensitive(&r, s);
 	oidc_http_log_redact_body(&r, s);
+	oidc_http_log_redact_url(&r, s);
 	oidc_http_log_redact_json(&r, s);
 
 	apr_pool_destroy(pool);

@@ -103,13 +103,8 @@ const char *oidc_http_hdr_value_for_log(const request_rec *r, const char *name, 
 		return value;
 
 	/* a redirect is logged with the values of the parameters that carry a token or a code masked */
-	if (_oidc_strcasecmp(name, OIDC_HTTP_HDR_LOCATION) == 0) {
-		const char *query = strchr(value, '?');
-		if (query == NULL)
-			return value;
-		return apr_pstrcat(r->pool, apr_pstrmemdup(r->pool, value, (apr_size_t)(query - value) + 1),
-				   oidc_http_log_redact_body(r, query + 1), NULL);
-	}
+	if (_oidc_strcasecmp(name, OIDC_HTTP_HDR_LOCATION) == 0)
+		return oidc_http_log_redact_url(r, value);
 
 	return oidc_http_log_mask_value(r, value);
 }

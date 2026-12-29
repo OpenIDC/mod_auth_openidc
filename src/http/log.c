@@ -21,6 +21,7 @@
  * keeping secrets out of the log: sensitive parameters, request and response bodies, and values
  */
 
+#include "cfg/oauth.h"
 #include "const.h"
 #include "http/http.h"
 #include "http/internal.h"
@@ -36,6 +37,12 @@
 static const char *_oidc_http_sensitive_params[] = {
     OIDC_PROTO_CLIENT_SECRET, OIDC_PROTO_CLIENT_ASSERTION, OIDC_PROTO_CODE, OIDC_PROTO_CODE_VERIFIER,
     OIDC_PROTO_REFRESH_TOKEN, OIDC_PROTO_ACCESS_TOKEN,
+    /* outbound: the token of a revocation request and, by default, of an
+     * introspection request */
+    OIDC_PROTO_TOKEN,
+    /* inbound, on the redirect URI: the access token that a DPoP proof is
+     * asked for */
+    OIDC_REDIRECT_URI_REQUEST_DPOP,
     /* inbound: the front-channel authorization response and the
      * back-channel logout request carry these */
     OIDC_PROTO_ID_TOKEN, OIDC_PROTO_LOGOUT_TOKEN,
@@ -45,22 +52,34 @@ static const char *_oidc_http_sensitive_params[] = {
      * identifier respectively */
     OIDC_REDIRECT_URI_REQUEST_REMOVE_AT_CACHE, OIDC_REDIRECT_URI_REQUEST_REVOKE_SESSION, NULL};
 
-apr_byte_t oidc_http_log_param_is_sensitive(const char *key) {
-	for (int i = 0; _oidc_http_sensitive_params[i] != NULL; i++)
-		if (_oidc_strcmp(key, _oidc_http_sensitive_params[i]) == 0)
-			return TRUE;
-	return FALSE;
+/*
+ * the name of the parameter that an access token is sent to the introspection endpoint in, which is as sensitive
+ * under the name that OIDCOAuthIntrospectionTokenParamName gives it as under its default one
+ */
+static const char *oidc_http_log_token_param_name(const request_rec *r) {
+	const oidc_cfg_t *cfg = NULL;
+	if (r == NULL)
+		return NULL;
+	cfg = ap_get_module_config(r->server->module_config, &auth_openidc_module);
+	return (cfg != NULL) ? oidc_cfg_oauth_introspection_token_param_name_get(cfg) : NULL;
 }
 
 /*
- * TRUE when the name_len-byte parameter name is one of _oidc_http_sensitive_params
+ * TRUE when the name_len-byte parameter name is one of _oidc_http_sensitive_params or the configured name of the
+ * introspected token
  */
-static apr_byte_t oidc_http_param_name_is_sensitive(const char *name, size_t name_len) {
+static apr_byte_t oidc_http_param_name_is_sensitive(const char *token_param, const char *name, size_t name_len) {
 	for (int i = 0; _oidc_http_sensitive_params[i] != NULL; i++)
 		if ((_oidc_strlen(_oidc_http_sensitive_params[i]) == name_len) &&
 		    (_oidc_strncmp(name, _oidc_http_sensitive_params[i], name_len) == 0))
 			return TRUE;
-	return FALSE;
+	return (token_param != NULL) && (_oidc_strlen(token_param) == name_len) &&
+	       (_oidc_strncmp(name, token_param, name_len) == 0);
+}
+
+apr_byte_t oidc_http_log_param_is_sensitive(const request_rec *r, const char *key) {
+	return (key != NULL) &&
+	       oidc_http_param_name_is_sensitive(oidc_http_log_token_param_name(r), key, _oidc_strlen(key));
 }
 
 /*
@@ -78,6 +97,7 @@ const char *oidc_http_log_redact_body(const request_rec *r, const char *data) {
 	if ((r == NULL) || (oidc_http_log_mask_secrets(r) == FALSE))
 		return data;
 	apr_pool_t *pool = r->pool;
+	const char *token_param = oidc_http_log_token_param_name(r);
 
 	/*
 	 * one pass over the "&"-separated parameters into a single buffer: rewriting the whole
@@ -100,8 +120,10 @@ const char *oidc_http_log_redact_body(const request_rec *r, const char *data) {
 		/* only a "<name>=" at the parameter boundary is redacted, so that e.g. "xcode=" is not taken for
 		 * "code=" */
 		const apr_byte_t redact =
-		    ((eq != NULL) && (oidc_http_param_name_is_sensitive(param, (size_t)(eq - param)) == TRUE)) ? TRUE
-													       : FALSE;
+		    ((eq != NULL) &&
+		     (oidc_http_param_name_is_sensitive(token_param, param, (size_t)(eq - param)) == TRUE))
+			? TRUE
+			: FALSE;
 		/* everything up to and including the "<name>=" is kept */
 		const size_t keep = (redact == TRUE) ? (size_t)(eq - param) + 1 : param_len;
 
@@ -120,6 +142,18 @@ const char *oidc_http_log_redact_body(const request_rec *r, const char *data) {
 	*out = '\0';
 
 	return result;
+}
+
+/*
+ * a URL as it is written to the log: with the values of the query parameters that carry a secret or a token masked,
+ * e.g. the access token in the URL of an introspection request that is sent with GET
+ */
+const char *oidc_http_log_redact_url(const request_rec *r, const char *url) {
+	const char *query = (url != NULL) ? strchr(url, '?') : NULL;
+	if ((query == NULL) || (r == NULL))
+		return url;
+	return apr_pstrcat(r->pool, apr_pstrmemdup(r->pool, url, (apr_size_t)(query - url) + 1),
+			   oidc_http_log_redact_body(r, query + 1), NULL);
 }
 
 /* Sensitive response members differ from the request parameters redacted above. */

@@ -187,9 +187,11 @@ void oidc_http_hdr_set_trace_parent(request_rec *r, const oidc_cfg_t *cfg, const
 // log.c
 /* TRUE when a protocol parameter of this name carries a secret or token and its value
  * must be redacted before it is written to the debug log */
-apr_byte_t oidc_http_log_param_is_sensitive(const char *key);
+apr_byte_t oidc_http_log_param_is_sensitive(const request_rec *r, const char *key);
 /* mask well-known sensitive parameter values inside a URL-form-encoded body or query for debug-log purposes */
 const char *oidc_http_log_redact_body(const request_rec *r, const char *data);
+/* the same for the query of a URL */
+const char *oidc_http_log_redact_url(const request_rec *r, const char *url);
 /* redact a secret/token for the debug log, unless OIDCDebugMaskSecrets is Off for this server */
 const char *oidc_http_log_mask_value(const request_rec *r, const char *value);
 /* whether secrets are to be masked in the log for this request's server */
