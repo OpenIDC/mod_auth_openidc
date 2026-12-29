@@ -313,23 +313,25 @@ static apr_byte_t oidc_metadata_provider_parse_url_mtls(request_rec *r, const oi
 	return TRUE;
 }
 
-/*
- * fill an endpoint URL as above; an explicitly configured endpoint is never overridden
- */
-#define OIDC_METADATA_PROVIDER_PARSE_URL_MTLS(j_provider, j_aliases, key, member)                                      \
-	;                                                                                                              \
-	do {                                                                                                           \
-		if (oidc_cfg_provider_##member##_get(provider) == NULL) {                                              \
-			char *_u_ = NULL;                                                                              \
-			if (oidc_metadata_provider_parse_url_mtls(r, provider, j_provider, j_aliases, key, &_u_) ==    \
-			    FALSE)                                                                                     \
-				return FALSE;                                                                          \
-			OIDC_METADATA_PROVIDER_SET(member, _u_);                                                       \
-		}                                                                                                      \
-	} while (0)
+typedef struct {
+	const oidc_json_t *metadata;
+	const oidc_json_t *aliases;
+} oidc_metadata_endpoints_t;
 
-#define OIDC_METADATA_PROVIDER_PARSE_URL(j_provider, key, member)                                                      \
-	OIDC_METADATA_PROVIDER_PARSE_URL_MTLS(j_provider, NULL, key, member)
+/* Explicit endpoints take precedence. Only endpoints that accept a client certificate use aliases. */
+static apr_byte_t oidc_metadata_provider_endpoint(request_rec *r, oidc_provider_t *provider,
+						  const oidc_metadata_endpoints_t *endpoints,
+						  oidc_metadata_string_field_t field) {
+	if (field.get(provider) != NULL)
+		return TRUE;
+
+	char *url = NULL;
+	if (oidc_metadata_provider_parse_url_mtls(r, provider, endpoints->metadata, endpoints->aliases, field.key,
+						  &url) == FALSE)
+		return FALSE;
+	oidc_metadata_set_string(r, provider, field.name, field.set, url);
+	return TRUE;
+}
 
 /* Apply RFC 8705 behavior using the resolved per-provider settings. */
 static apr_byte_t oidc_metadata_provider_cert_bound_tokens_enabled(request_rec *r, oidc_cfg_t *cfg,
@@ -421,33 +423,48 @@ apr_byte_t oidc_metadata_provider_parse(request_rec *r, oidc_cfg_t *cfg, const o
 	if (oidc_cfg_provider_issuer_get(provider) == NULL) {
 		/* get the "issuer" from the provider metadata */
 		oidc_json_object_get_string(r->pool, j_provider, OIDC_METADATA_ISSUER, &value, NULL);
-		OIDC_METADATA_PROVIDER_SET(issuer, value);
+		oidc_metadata_set_string(r, provider, OIDC_METADATA_SETTER(issuer), value);
 	}
 
 	/* NB: the token endpoint authentication method is resolved before the endpoints because the
 	 *     RFC 8705 mutual-TLS endpoint selection below depends on it */
 	if (oidc_metadata_provider_select_auth(r, cfg, j_provider, provider) == FALSE)
 		return FALSE;
-	const oidc_json_t *j_aliases = oidc_metadata_provider_select_aliases(r, cfg, j_provider, provider);
+	const oidc_metadata_endpoints_t standard = {.metadata = j_provider};
+	const oidc_metadata_endpoints_t mtls = {
+	    .metadata = j_provider,
+	    .aliases = oidc_metadata_provider_select_aliases(r, cfg, j_provider, provider),
+	};
 
 	/* record whether the OP supports RFC 9449 DPoP; a profile that mandates sender-constrained access
 	 * tokens through either mutual-TLS or DPoP (FAPI 2.0) needs it to tell the two apart */
 	oidc_cfg_provider_dpop_supported_int_set(provider, oidc_metadata_provider_dpop_supported(j_provider));
 
-	OIDC_METADATA_PROVIDER_PARSE_URL(j_provider, OIDC_METADATA_AUTHORIZATION_ENDPOINT, authorization_endpoint_url);
-	OIDC_METADATA_PROVIDER_PARSE_URL_MTLS(j_provider, j_aliases, OIDC_METADATA_TOKEN_ENDPOINT, token_endpoint_url);
-	OIDC_METADATA_PROVIDER_PARSE_URL_MTLS(j_provider, j_aliases, OIDC_METADATA_USERINFO_ENDPOINT,
-					      userinfo_endpoint_url);
-	OIDC_METADATA_PROVIDER_PARSE_URL_MTLS(j_provider, j_aliases, OIDC_METADATA_REVOCATION_ENDPOINT,
-					      revocation_endpoint_url);
-	OIDC_METADATA_PROVIDER_PARSE_URL_MTLS(j_provider, j_aliases, OIDC_METADATA_PAR_ENDPOINT,
-					      pushed_authorization_request_endpoint_url);
+	if (oidc_metadata_provider_endpoint(
+		r, provider, &standard,
+		OIDC_METADATA_STRING(OIDC_METADATA_AUTHORIZATION_ENDPOINT, authorization_endpoint_url)) == FALSE)
+		return FALSE;
+	if (oidc_metadata_provider_endpoint(
+		r, provider, &mtls, OIDC_METADATA_STRING(OIDC_METADATA_TOKEN_ENDPOINT, token_endpoint_url)) == FALSE)
+		return FALSE;
+	if (oidc_metadata_provider_endpoint(
+		r, provider, &mtls, OIDC_METADATA_STRING(OIDC_METADATA_USERINFO_ENDPOINT, userinfo_endpoint_url)) ==
+	    FALSE)
+		return FALSE;
+	if (oidc_metadata_provider_endpoint(
+		r, provider, &mtls, OIDC_METADATA_STRING(OIDC_METADATA_REVOCATION_ENDPOINT, revocation_endpoint_url)) ==
+	    FALSE)
+		return FALSE;
+	if (oidc_metadata_provider_endpoint(
+		r, provider, &mtls,
+		OIDC_METADATA_STRING(OIDC_METADATA_PAR_ENDPOINT, pushed_authorization_request_endpoint_url)) == FALSE)
+		return FALSE;
 
 	/* jwks_uri is a struct; its URI string is reached via a separate accessor */
 	if (oidc_cfg_provider_jwks_uri_uri_get(provider) == NULL) {
 		oidc_metadata_parse_url(r, OIDC_METADATA_SUFFIX_PROVIDER, oidc_cfg_provider_issuer_get(provider),
 					j_provider, OIDC_METADATA_JWKS_URI, &value, NULL);
-		OIDC_METADATA_PROVIDER_SET(jwks_uri, value);
+		oidc_metadata_set_string(r, provider, OIDC_METADATA_SETTER(jwks_uri), value);
 	}
 
 	if (oidc_cfg_provider_signed_jwks_uri_get(provider) == NULL) {
@@ -460,16 +477,24 @@ apr_byte_t oidc_metadata_provider_parse(request_rec *r, oidc_cfg_t *cfg, const o
 		}
 	}
 
-	OIDC_METADATA_PROVIDER_PARSE_URL_MTLS(j_provider, j_aliases, OIDC_METADATA_REGISTRATION_ENDPOINT,
-					      registration_endpoint_url);
-	OIDC_METADATA_PROVIDER_PARSE_URL(j_provider, OIDC_METADATA_CHECK_SESSION_IFRAME, check_session_iframe);
-	OIDC_METADATA_PROVIDER_PARSE_URL(j_provider, OIDC_METADATA_END_SESSION_ENDPOINT, end_session_endpoint);
+	if (oidc_metadata_provider_endpoint(
+		r, provider, &mtls,
+		OIDC_METADATA_STRING(OIDC_METADATA_REGISTRATION_ENDPOINT, registration_endpoint_url)) == FALSE)
+		return FALSE;
+	if (oidc_metadata_provider_endpoint(
+		r, provider, &standard,
+		OIDC_METADATA_STRING(OIDC_METADATA_CHECK_SESSION_IFRAME, check_session_iframe)) == FALSE)
+		return FALSE;
+	if (oidc_metadata_provider_endpoint(
+		r, provider, &standard,
+		OIDC_METADATA_STRING(OIDC_METADATA_END_SESSION_ENDPOINT, end_session_endpoint)) == FALSE)
+		return FALSE;
 
 	// NB: here we don't actually override with the global setting/default, merely apply it when no value is
 	// provided
 	oidc_metadata_parse_boolean(r, j_provider, OIDC_METADATA_BACKCHANNEL_LOGOUT_SUPPORTED, &ivalue,
 				    oidc_cfg_provider_backchannel_logout_supported_get(provider));
-	OIDC_METADATA_PROVIDER_SET_INT(backchannel_logout_supported, ivalue);
+	oidc_metadata_set_int(r, provider, OIDC_METADATA_SETTER(backchannel_logout_supported), ivalue);
 
 	return TRUE;
 }

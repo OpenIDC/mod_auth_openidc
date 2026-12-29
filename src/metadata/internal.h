@@ -123,66 +123,35 @@
 #define OIDC_METADATA_AUTH_REQUEST_METHOD "auth_request_method"
 #define OIDC_METADATA_RESPONSE_REQUIRE_ISS "response_require_iss"
 
-/*
- * conditional setter macros; hygienic like the OIDC_METADATA_CONF_* family below — assume `r` and `provider` are in
- * scope
- */
-#define OIDC_METADATA_PROVIDER_SET(member, value)                                                                      \
-	do {                                                                                                           \
-		if ((value) != NULL) {                                                                                 \
-			const char *_rv_ = oidc_cfg_provider_##member##_set(r->pool, provider, value);                 \
-			if (_rv_ != NULL)                                                                              \
-				oidc_error(r, "oidc_cfg_provider_%s_set: %s", #member, _rv_);                          \
-		}                                                                                                      \
-	} while (0)
+typedef const char *(*oidc_metadata_string_setter_t)(apr_pool_t *, oidc_provider_t *, const char *);
+typedef const char *(*oidc_metadata_int_setter_t)(apr_pool_t *, oidc_provider_t *, int);
 
-#define OIDC_METADATA_PROVIDER_SET_INT(member, ivalue)                                                                 \
-	do {                                                                                                           \
-		if ((ivalue) != OIDC_CONFIG_POS_INT_UNSET) {                                                           \
-			const char *_rv_ = oidc_cfg_provider_##member##_set(r->pool, provider, ivalue);                \
-			if (_rv_ != NULL)                                                                              \
-				oidc_error(r, "oidc_cfg_provider_%s_set: %s", #member, _rv_);                          \
-		}                                                                                                      \
-	} while (0)
+typedef struct {
+	const char *key;
+	const char *(*get)(const oidc_provider_t *);
+	const char *name;
+	oidc_metadata_string_setter_t set;
+} oidc_metadata_string_field_t;
 
-/*
- * conf-parse helpers — read a single key from `j_conf`, default to the global
- * provider config, and apply it via the typed setter. Assume `r`, `cfg`,
- * `provider` are in scope.
- */
-#define OIDC_METADATA_CONF_STR(j_conf, key, member)                                                                    \
-	do {                                                                                                           \
-		char *_v_ = NULL;                                                                                      \
-		oidc_json_object_get_string(r->pool, j_conf, key, &_v_,                                                \
-					    oidc_cfg_provider_##member##_get(oidc_cfg_provider_get(cfg)));             \
-		if (_v_ != NULL) {                                                                                     \
-			const char *_rv_ = oidc_cfg_provider_##member##_set(r->pool, provider, _v_);                   \
-			if (_rv_ != NULL)                                                                              \
-				oidc_error(r, "oidc_cfg_provider_%s_set: %s", #member, _rv_);                          \
-		}                                                                                                      \
-	} while (0)
+typedef struct {
+	const char *key;
+	int (*get)(const oidc_provider_t *);
+	const char *name;
+	oidc_metadata_int_setter_t set;
+} oidc_metadata_int_field_t;
 
-#define OIDC_METADATA_CONF_INT(j_conf, key, member)                                                                    \
-	do {                                                                                                           \
-		int _v_ = OIDC_CONFIG_POS_INT_UNSET;                                                                   \
-		oidc_json_object_get_int(j_conf, key, &_v_,                                                            \
-					 oidc_cfg_provider_##member##_get(oidc_cfg_provider_get(cfg)));                \
-		if (_v_ != OIDC_CONFIG_POS_INT_UNSET) {                                                                \
-			const char *_rv_ = oidc_cfg_provider_##member##_set(r->pool, provider, _v_);                   \
-			if (_rv_ != NULL)                                                                              \
-				oidc_error(r, "oidc_cfg_provider_%s_set: %s", #member, _rv_);                          \
-		}                                                                                                      \
-	} while (0)
+/* Pair a JSON key with the provider accessors and the member name used in diagnostics. */
+#define OIDC_METADATA_SETTER(member) #member, oidc_cfg_provider_##member##_set
+#define OIDC_METADATA_STRING(key, member)                                                                              \
+	((oidc_metadata_string_field_t){key, oidc_cfg_provider_##member##_get, OIDC_METADATA_SETTER(member)})
+#define OIDC_METADATA_INT(key, member)                                                                                 \
+	((oidc_metadata_int_field_t){key, oidc_cfg_provider_##member##_get, OIDC_METADATA_SETTER(member)})
 
-#define OIDC_METADATA_CONF_BOOL(j_conf, key, member)                                                                   \
-	do {                                                                                                           \
-		int _v_ = OIDC_CONFIG_POS_INT_UNSET;                                                                   \
-		oidc_metadata_parse_boolean(r, j_conf, key, &_v_,                                                      \
-					    oidc_cfg_provider_##member##_get(oidc_cfg_provider_get(cfg)));             \
-		const char *_rv_ = oidc_cfg_provider_##member##_set(r->pool, provider, _v_);                           \
-		if (_rv_ != NULL)                                                                                      \
-			oidc_error(r, "oidc_cfg_provider_%s_set: %s", #member, _rv_);                                  \
-	} while (0)
+/* Skip absent values and log setter errors without interrupting metadata parsing. */
+void oidc_metadata_set_string(request_rec *r, oidc_provider_t *provider, const char *name,
+			      oidc_metadata_string_setter_t set, const char *value);
+void oidc_metadata_set_int(request_rec *r, oidc_provider_t *provider, const char *name, oidc_metadata_int_setter_t set,
+			   int value);
 
 /*
  * shared internal helpers (see src/metadata/metadata.c)

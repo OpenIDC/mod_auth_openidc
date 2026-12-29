@@ -377,6 +377,24 @@ const oidc_json_t *oidc_metadata_mtls_endpoint_aliases_get(const oidc_json_t *j_
 	return (oidc_json_is_object(j_aliases) != 0) ? j_aliases : NULL;
 }
 
+void oidc_metadata_set_string(request_rec *r, oidc_provider_t *provider, const char *name,
+			      oidc_metadata_string_setter_t set, const char *value) {
+	if (value == NULL)
+		return;
+	const char *error = set(r->pool, provider, value);
+	if (error != NULL)
+		oidc_error(r, "oidc_cfg_provider_%s_set: %s", name, error);
+}
+
+void oidc_metadata_set_int(request_rec *r, oidc_provider_t *provider, const char *name, oidc_metadata_int_setter_t set,
+			   int value) {
+	if (value == OIDC_CONFIG_POS_INT_UNSET)
+		return;
+	const char *error = set(r->pool, provider, value);
+	if (error != NULL)
+		oidc_error(r, "oidc_cfg_provider_%s_set: %s", name, error);
+}
+
 /*
  * parse boolean value from JSON configuration
  */
