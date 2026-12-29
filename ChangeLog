@@ -32,6 +32,10 @@
 - security: mask in the log the token of a revocation and of an introspection request, also in the URL of one that
   is sent with GET and in the error about a transfer that failed, the access token that a DPoP proof is asked
   for, the DPoP proof of a request and an Authorization header that is a bare credential without a scheme
+- security: verify what a signed JWKS URI served with the keys that are set for the provider that uses it each time
+  that it is read from the cache, and no longer only when it is obtained: the keys were cached by URL alone, so that a
+  provider with another verification key for the same URL, or with a key for a URL that another one uses as a plain
+  JWKS URI, was handed keys that its own key had not verified; reported by jankesec (GHSA-hj24-mqxp-mg24)
 - refactor for readability, without a change in behavior: name the issuer and timestamp requirements of a JWT
   validation, keep the state of a token endpoint and of a userinfo endpoint request together, split the validation of
   a JWT access token, the authentication request and the parsing of provider metadata into steps, apply metadata

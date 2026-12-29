@@ -55,11 +55,21 @@ static const char *oidc_metadata_jwks_url(const oidc_jwks_uri_t *jwks_uri) {
 	return oidc_metadata_jwks_is_signed(jwks_uri) ? jwks_uri->signed_uri : jwks_uri->uri;
 }
 
+/* postfix of the cache key for what a signed JWKS URI serves, see oidc_metadata_jwks_cache_key() */
+#define OIDC_METADATA_JWKS_SIGNED_POSTFIX "#signed"
+
 /*
- * get cache key for the JWKs file for a specified URI
+ * get the cache key for the JWKs of a specified URI. What a signed JWKS URI serves is cached as it was served, a
+ * JWT, and under a key of its own: whoever reads it verifies it with the keys that are pinned for it, see
+ * oidc_metadata_jwks_cached_decode(). The keys of a JWT that was verified for one provider are so never handed
+ * to another that pins another key for the same URL, nor are keys that were obtained from that URL as a plain
+ * JWKS URI.
  */
-static const char *oidc_metadata_jwks_cache_key(const oidc_jwks_uri_t *jwks_uri) {
-	return oidc_metadata_jwks_url(jwks_uri);
+static const char *oidc_metadata_jwks_cache_key(request_rec *r, const oidc_jwks_uri_t *jwks_uri) {
+	const char *url = oidc_metadata_jwks_url(jwks_uri);
+	if (oidc_metadata_jwks_is_signed(jwks_uri) == FALSE)
+		return url;
+	return apr_pstrcat(r->pool, url, OIDC_METADATA_JWKS_SIGNED_POSTFIX, NULL);
 }
 
 /* rate-limit forced (i.e. cache-bypassing) refreshes of a jwks_uri to one per this many seconds */
@@ -100,10 +110,10 @@ static int oidc_metadata_jwks_forced_refresh_interval(request_rec *r) {
 	return interval;
 }
 
-/* the shared-cache key recording that a forced refresh of this jwks_uri was recently attempted */
+/* the shared-cache key recording that a forced refresh of this jwks_uri was recently attempted: by URL, since it
+ * is the requests to that URL that it limits */
 static const char *oidc_metadata_jwks_forced_refresh_key(request_rec *r, const oidc_jwks_uri_t *jwks_uri) {
-	return apr_pstrcat(r->pool, oidc_metadata_jwks_cache_key(jwks_uri), OIDC_METADATA_JWKS_FORCED_REFRESH_POSTFIX,
-			   NULL);
+	return apr_pstrcat(r->pool, oidc_metadata_jwks_url(jwks_uri), OIDC_METADATA_JWKS_FORCED_REFRESH_POSTFIX, NULL);
 }
 
 /*
@@ -154,6 +164,85 @@ static apr_byte_t oidc_metadata_jwks_is_valid(request_rec *r, const char *url, c
 }
 
 /*
+ * verify the JWT that a signed JWKS URI serves with the keys that are pinned for it, and return its payload: the JWKs
+ */
+static apr_byte_t oidc_metadata_jwks_signed_payload(request_rec *r, const oidc_jwks_uri_t *jwks_uri, const char *s_jwt,
+						    const char **payload) {
+	oidc_jwt_t *jwt = NULL;
+	oidc_jose_error_t err;
+	apr_hash_t *keys = apr_hash_make(r->pool);
+
+	oidc_debug(r, "signed_jwks verifier keys count=%d", jwks_uri->jwk_list->nelts);
+	for (int i = 0; i < jwks_uri->jwk_list->nelts; i++) {
+		oidc_jwk_t *jwk = APR_ARRAY_IDX(jwks_uri->jwk_list, i, oidc_jwk_t *);
+		if (jwk->kid != NULL) {
+			oidc_debug(r, "signed_jwks verifier kid=%s", jwk->kid);
+			apr_hash_set(keys, jwk->kid, APR_HASH_KEY_STRING, jwk);
+		} else {
+			const char *kid = apr_psprintf(r->pool, "%d", apr_hash_count(keys));
+			oidc_debug(r, "signed_jwks verifier kid=%s", kid);
+			apr_hash_set(keys, kid, APR_HASH_KEY_STRING, jwk);
+		}
+	}
+
+	if (oidc_jose_jwt_parse(r->pool, s_jwt, &jwt, keys, FALSE, &err) == FALSE) {
+		oidc_error(r, "parsing JWT failed: %s", oidc_jose_e2s(r->pool, err));
+		return FALSE;
+	}
+
+	oidc_debug(r, "successfully parsed JWT returned from \"signed_jwks_uri\" endpoint");
+
+	if (oidc_jose_jwt_verify(r->pool, jwt, keys, &err) == FALSE) {
+		oidc_error(r, "verifying JWT failed: %s", oidc_jose_e2s(r->pool, err));
+		oidc_jose_jwt_destroy(jwt);
+		return FALSE;
+	}
+
+	const oidc_proto_jwt_validation_t validation = {
+	    .issuer = NULL,
+	    .require_exp = FALSE,
+	    .require_iat = FALSE,
+	    .iat_slack = OIDC_IAT_SLACK_DISABLED,
+	};
+	if (oidc_proto_jwt_validate(r, jwt, &validation) == FALSE) {
+		oidc_jose_jwt_destroy(jwt);
+		return FALSE;
+	}
+
+	oidc_debug(r, "successfully verified and validated JWKs JWT");
+
+	*payload = jwt->payload.value.str;
+	oidc_jose_jwt_destroy(jwt);
+
+	return TRUE;
+}
+
+/*
+ * decode the JWKs that came from the cache. What a signed JWKS URI served is verified first, with the keys that are
+ * pinned for the provider that asks now: those may not be the keys that it was verified with when it was stored
+ */
+static apr_byte_t oidc_metadata_jwks_cached_decode(request_rec *r, const oidc_jwks_uri_t *jwks_uri, const char *value,
+						   oidc_json_t **j_jwks) {
+	const char *jwks = value;
+
+	if ((oidc_metadata_jwks_is_signed(jwks_uri) == TRUE) &&
+	    (oidc_metadata_jwks_signed_payload(r, jwks_uri, value, &jwks) == FALSE)) {
+		oidc_warn(r,
+			  "the cached JWT of the signed JWKS URI \"%s\" does not verify with the keys that are set for "
+			  "it here: obtaining it again",
+			  jwks_uri->signed_uri);
+		return FALSE;
+	}
+
+	if (oidc_json_decode_and_check_error(r, jwks, j_jwks) == FALSE) {
+		oidc_warn(r, "JSON parsing of cached JWKs data failed");
+		return FALSE;
+	}
+
+	return TRUE;
+}
+
+/*
  * helper function to get the JWKs for the specified issuer
  */
 static apr_byte_t oidc_metadata_jwks_retrieve_and_cache(request_rec *r, const oidc_cfg_t *cfg,
@@ -180,57 +269,14 @@ static apr_byte_t oidc_metadata_jwks_retrieve_and_cache(request_rec *r, const oi
 
 	oidc_metrics_timing_stop(r, cfg, OM_PROVIDER_JWKS, timing_start);
 
-	if (oidc_metadata_jwks_is_signed(jwks_uri) == TRUE) {
-
-		oidc_jwt_t *jwt = NULL;
-		oidc_jose_error_t err;
-		apr_hash_t *keys = apr_hash_make(r->pool);
-
-		oidc_debug(r, "signed_jwks verifier keys count=%d", jwks_uri->jwk_list->nelts);
-		for (int i = 0; i < jwks_uri->jwk_list->nelts; i++) {
-			oidc_jwk_t *jwk = APR_ARRAY_IDX(jwks_uri->jwk_list, i, oidc_jwk_t *);
-			if (jwk->kid != NULL) {
-				oidc_debug(r, "signed_jwks verifier kid=%s", jwk->kid);
-				apr_hash_set(keys, jwk->kid, APR_HASH_KEY_STRING, jwk);
-			} else {
-				const char *kid = apr_psprintf(r->pool, "%d", apr_hash_count(keys));
-				oidc_debug(r, "signed_jwks verifier kid=%s", kid);
-				apr_hash_set(keys, kid, APR_HASH_KEY_STRING, jwk);
-			}
-		}
-
-		if (oidc_jose_jwt_parse(r->pool, response, &jwt, keys, FALSE, &err) == FALSE) {
-			oidc_error(r, "parsing JWT failed: %s", oidc_jose_e2s(r->pool, err));
-			return FALSE;
-		}
-
-		oidc_debug(r, "successfully parsed JWT returned from \"signed_jwks_uri\" endpoint");
-
-		if (oidc_jose_jwt_verify(r->pool, jwt, keys, &err) == FALSE) {
-			oidc_error(r, "verifying JWT failed: %s", oidc_jose_e2s(r->pool, err));
-			oidc_jose_jwt_destroy(jwt);
-			return FALSE;
-		}
-
-		const oidc_proto_jwt_validation_t validation = {
-		    .issuer = NULL,
-		    .require_exp = FALSE,
-		    .require_iat = FALSE,
-		    .iat_slack = OIDC_IAT_SLACK_DISABLED,
-		};
-		if (oidc_proto_jwt_validate(r, jwt, &validation) == FALSE) {
-			oidc_jose_jwt_destroy(jwt);
-			return FALSE;
-		}
-
-		oidc_debug(r, "successfully verified and validated JWKs JWT");
-
-		response = jwt->payload.value.str;
-		oidc_jose_jwt_destroy(jwt);
-	}
+	/* the keys are in the payload of what a signed JWKS URI serves, once that verifies */
+	const char *jwks = response;
+	if ((oidc_metadata_jwks_is_signed(jwks_uri) == TRUE) &&
+	    (oidc_metadata_jwks_signed_payload(r, jwks_uri, response, &jwks) == FALSE))
+		return FALSE;
 
 	/* decode and see if it is not an error response somehow */
-	if (oidc_json_decode_and_check_error(r, response, j_jwks) == FALSE) {
+	if (oidc_json_decode_and_check_error(r, jwks, j_jwks) == FALSE) {
 		oidc_error(r, "JSON parsing of JWKs published at the jwks_uri failed");
 		return FALSE;
 	}
@@ -243,8 +289,8 @@ static apr_byte_t oidc_metadata_jwks_retrieve_and_cache(request_rec *r, const oi
 		return FALSE;
 	}
 
-	/* store the JWKs in the cache */
-	oidc_cache_set_jwks(r, oidc_metadata_jwks_cache_key(jwks_uri), response,
+	/* store the JWKs in the cache: for a signed JWKS URI the JWT as it was served, verified again when read */
+	oidc_cache_set_jwks(r, oidc_metadata_jwks_cache_key(r, jwks_uri), response,
 			    apr_time_now() + apr_time_from_sec(oidc_cfg_jwks_uri_refresh_interval_get(jwks_uri)));
 
 	return TRUE;
@@ -298,12 +344,11 @@ apr_byte_t oidc_metadata_jwks_get(request_rec *r, const oidc_cfg_t *cfg, const o
 		}
 	}
 
-	/* see if the JWKs is cached and decodes cleanly (a cached error response is treated as a miss) */
-	if ((oidc_cache_get_jwks(r, oidc_metadata_jwks_cache_key(jwks_uri), &value) == TRUE) && (value != NULL) &&
-	    (oidc_json_decode_and_check_error(r, value, j_jwks) == FALSE)) {
-		oidc_warn(r, "JSON parsing of cached JWKs data failed");
+	/* see if the JWKs is cached, verifies where it has to and decodes cleanly (a cached error response is treated
+	 * as a miss) */
+	if ((oidc_cache_get_jwks(r, oidc_metadata_jwks_cache_key(r, jwks_uri), &value) == TRUE) && (value != NULL) &&
+	    (oidc_metadata_jwks_cached_decode(r, jwks_uri, value, j_jwks) == FALSE))
 		value = NULL;
-	}
 
 	if (value == NULL) {
 		/* a forced refresh that was throttled or already failed must not fall through into another

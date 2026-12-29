@@ -390,8 +390,8 @@ END_TEST
  * the keys pinned in jwks_uri->jwk_list.
  */
 
-/* build an HS256-signed JWT whose payload is a JWKs document */
-static char *signed_jwks_make_jwt(request_rec *r, const char *secret) {
+/* build an HS256-signed JWT whose payload is a JWKs document with one key, which has the kid given */
+static char *signed_jwks_make_jwt_kid(request_rec *r, const char *secret, const char *kid) {
 	oidc_jose_error_t err;
 	oidc_jwk_t *jwk = NULL;
 	ck_assert_int_eq(oidc_util_key_symmetric_create(r, secret, 0, NULL, FALSE, &jwk), TRUE);
@@ -400,7 +400,9 @@ static char *signed_jwks_make_jwt(request_rec *r, const char *secret) {
 	jwt->header.alg = apr_pstrdup(r->pool, "HS256");
 	oidc_json_object_set_new(
 	    jwt->payload.value.json, "keys",
-	    json_loads("[{\"kty\":\"oct\",\"kid\":\"k1\",\"k\":\"AAECAwQFBgcICQoLDA0ODw\"}]", 0, NULL));
+	    json_loads(
+		apr_psprintf(r->pool, "[{\"kty\":\"oct\",\"kid\":\"%s\",\"k\":\"AAECAwQFBgcICQoLDA0ODw\"}]", kid), 0,
+		NULL));
 
 	ck_assert_int_eq(oidc_jose_jwt_sign(r->pool, jwt, jwk, FALSE, &err), TRUE);
 	char *cser = oidc_jose_jwt_serialize(r->pool, jwt, &err);
@@ -408,6 +410,18 @@ static char *signed_jwks_make_jwt(request_rec *r, const char *secret) {
 	oidc_jose_jwk_destroy(jwk);
 	oidc_jose_jwt_destroy(jwt);
 	return cser;
+}
+
+/* build an HS256-signed JWT whose payload is a JWKs document */
+static char *signed_jwks_make_jwt(request_rec *r, const char *secret) {
+	return signed_jwks_make_jwt_kid(r, secret, "k1");
+}
+
+/* the kid of the first key in a JWKs document */
+static const char *signed_jwks_first_kid(const oidc_json_t *j_jwks) {
+	const oidc_json_t *key = oidc_json_array_get(oidc_json_object_get(j_jwks, "keys"), 0);
+	ck_assert_ptr_nonnull(key);
+	return oidc_json_string_value(oidc_json_object_get(key, "kid"));
 }
 
 /* build the pinned verifier key list: one key carrying a kid and one without,
@@ -516,6 +530,168 @@ START_TEST(test_metadata_jwks_get_signed_not_a_jwt) {
 
 	oidc_test_http_server_stop(srv);
 	signed_jwks_destroy_verifier_list(jwks_uri.jwk_list);
+}
+END_TEST
+
+/*
+ * two providers with the same signed JWKS URL and another key to verify it with: the one whose key did not sign what
+ * is served there gets no keys, also not from the cache once the other one has verified and stored them
+ */
+START_TEST(test_metadata_jwks_get_signed_cache_other_verifier) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+
+	const char *secret = "signed-jwks-shared-secret-long-enough";
+	const char *jwt = signed_jwks_make_jwt(r, secret);
+	/* asked three times: by B with nothing in the cache, by A, and by B when what is in the cache does not verify
+	 */
+	const oidc_test_http_response_t resp[] = {{.status_code = 200, .content_type = "application/jwt", .body = jwt},
+						  {.status_code = 200, .content_type = "application/jwt", .body = jwt},
+						  {.status_code = 200, .content_type = "application/jwt", .body = jwt}};
+	oidc_test_http_server_t *srv = oidc_test_http_server_start_seq(r->pool, resp, 3);
+	ck_assert_ptr_nonnull(srv);
+
+	oidc_jwks_uri_t a = {0};
+	a.signed_uri = oidc_test_http_server_url(srv, r->pool);
+	a.refresh_interval = 60;
+	a.jwk_list = signed_jwks_make_verifier_list(r, secret);
+	oidc_jwks_uri_t b = a;
+	b.jwk_list = signed_jwks_make_verifier_list(r, "the-key-of-another-provider-long-enough");
+
+	oidc_json_t *j = NULL;
+	apr_byte_t refresh = FALSE;
+	ck_assert_int_eq(oidc_metadata_jwks_get(r, cfg, &b, 0, &j, &refresh), FALSE);
+	ck_assert_ptr_null(j);
+
+	refresh = FALSE;
+	ck_assert_int_eq(oidc_metadata_jwks_get(r, cfg, &a, 0, &j, &refresh), TRUE);
+	ck_assert_ptr_nonnull(j);
+	oidc_json_decref(j);
+	j = NULL;
+
+	/* B is not handed what was verified with the key of A */
+	refresh = FALSE;
+	ck_assert_int_eq(oidc_metadata_jwks_get(r, cfg, &b, 0, &j, &refresh), FALSE);
+	ck_assert_ptr_null(j);
+
+	(void)oidc_test_http_server_wait(srv);
+	oidc_test_http_server_stop(srv);
+
+	/* and A has its keys in the cache as before: nothing listens any more */
+	refresh = FALSE;
+	ck_assert_int_eq(oidc_metadata_jwks_get(r, cfg, &a, 0, &j, &refresh), TRUE);
+	ck_assert_ptr_nonnull(j);
+	oidc_json_decref(j);
+
+	signed_jwks_destroy_verifier_list(a.jwk_list);
+	signed_jwks_destroy_verifier_list(b.jwk_list);
+}
+END_TEST
+
+/*
+ * a provider that has a key to verify the content of a URL with is not handed the keys that another one obtained
+ * from that URL as a plain JWKS URI, which nothing has signed
+ */
+START_TEST(test_metadata_jwks_get_signed_cache_not_from_plain) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+
+	const char *jwks = "{\"keys\":[{\"kty\":\"oct\",\"kid\":\"k1\",\"k\":\"AAECAwQFBgcICQoLDA0ODw\"}]}";
+	const oidc_test_http_response_t resp[] = {
+	    {.status_code = 200, .content_type = "application/json", .body = jwks},
+	    {.status_code = 200, .content_type = "application/json", .body = jwks}};
+	oidc_test_http_server_t *srv = oidc_test_http_server_start_seq(r->pool, resp, 2);
+	ck_assert_ptr_nonnull(srv);
+
+	oidc_jwks_uri_t plain = {0};
+	plain.uri = oidc_test_http_server_url(srv, r->pool);
+	plain.refresh_interval = 60;
+	oidc_jwks_uri_t pinned = {0};
+	pinned.signed_uri = plain.uri;
+	pinned.refresh_interval = 60;
+	pinned.jwk_list = signed_jwks_make_verifier_list(r, "signed-jwks-shared-secret-long-enough");
+
+	oidc_json_t *j = NULL;
+	apr_byte_t refresh = FALSE;
+	ck_assert_int_eq(oidc_metadata_jwks_get(r, cfg, &plain, 0, &j, &refresh), TRUE);
+	ck_assert_ptr_nonnull(j);
+	oidc_json_decref(j);
+	j = NULL;
+
+	/* asks for itself, and what is served is not a JWT */
+	refresh = FALSE;
+	ck_assert_int_eq(oidc_metadata_jwks_get(r, cfg, &pinned, 0, &j, &refresh), FALSE);
+	ck_assert_ptr_null(j);
+
+	(void)oidc_test_http_server_wait(srv);
+	oidc_test_http_server_stop(srv);
+
+	/* the plain one has its keys in the cache as before */
+	refresh = FALSE;
+	ck_assert_int_eq(oidc_metadata_jwks_get(r, cfg, &plain, 0, &j, &refresh), TRUE);
+	ck_assert_ptr_nonnull(j);
+	oidc_json_decref(j);
+
+	signed_jwks_destroy_verifier_list(pinned.jwk_list);
+}
+END_TEST
+
+/*
+ * the key to verify with is replaced, as the provider signs with a new one: the JWT in the cache, which the old key
+ * signed, is not used any more and the new one is obtained, although the entry has not expired
+ */
+START_TEST(test_metadata_jwks_get_signed_cache_follows_key) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+
+	const char *secret_old = "signed-jwks-shared-secret-long-enough";
+	const char *secret_new = "the-key-that-replaces-it-long-enough";
+	const oidc_test_http_response_t resp[] = {{.status_code = 200,
+						   .content_type = "application/jwt",
+						   .body = signed_jwks_make_jwt_kid(r, secret_old, "old")},
+						  {.status_code = 200,
+						   .content_type = "application/jwt",
+						   .body = signed_jwks_make_jwt_kid(r, secret_new, "new")}};
+	oidc_test_http_server_t *srv = oidc_test_http_server_start_seq(r->pool, resp, 2);
+	ck_assert_ptr_nonnull(srv);
+
+	oidc_jwks_uri_t before = {0};
+	before.signed_uri = oidc_test_http_server_url(srv, r->pool);
+	before.refresh_interval = 60;
+	before.jwk_list = signed_jwks_make_verifier_list(r, secret_old);
+	oidc_jwks_uri_t after = before;
+	after.jwk_list = signed_jwks_make_verifier_list(r, secret_new);
+
+	oidc_json_t *j = NULL;
+	apr_byte_t refresh = FALSE;
+	ck_assert_int_eq(oidc_metadata_jwks_get(r, cfg, &before, 0, &j, &refresh), TRUE);
+	ck_assert_str_eq(signed_jwks_first_kid(j), "old");
+	oidc_json_decref(j);
+	j = NULL;
+
+	refresh = FALSE;
+	ck_assert_int_eq(oidc_metadata_jwks_get(r, cfg, &after, 0, &j, &refresh), TRUE);
+	ck_assert_str_eq(signed_jwks_first_kid(j), "new");
+	oidc_json_decref(j);
+	j = NULL;
+
+	(void)oidc_test_http_server_wait(srv);
+	oidc_test_http_server_stop(srv);
+
+	/* which is what the cache has now: nothing listens any more */
+	refresh = FALSE;
+	ck_assert_int_eq(oidc_metadata_jwks_get(r, cfg, &after, 0, &j, &refresh), TRUE);
+	ck_assert_str_eq(signed_jwks_first_kid(j), "new");
+	oidc_json_decref(j);
+	j = NULL;
+
+	/* and the old key gets nothing from it */
+	refresh = FALSE;
+	ck_assert_int_eq(oidc_metadata_jwks_get(r, cfg, &before, 0, &j, &refresh), FALSE);
+	ck_assert_ptr_null(j);
+
+	signed_jwks_destroy_verifier_list(before.jwk_list);
+	signed_jwks_destroy_verifier_list(after.jwk_list);
 }
 END_TEST
 
@@ -631,6 +807,9 @@ void oidc_test_metadata_jwks(TCase *retrieve) {
 	tcase_add_test(retrieve, test_metadata_jwks_get_signed_happy);
 	tcase_add_test(retrieve, test_metadata_jwks_get_signed_bad_signature);
 	tcase_add_test(retrieve, test_metadata_jwks_get_signed_not_a_jwt);
+	tcase_add_test(retrieve, test_metadata_jwks_get_signed_cache_other_verifier);
+	tcase_add_test(retrieve, test_metadata_jwks_get_signed_cache_not_from_plain);
+	tcase_add_test(retrieve, test_metadata_jwks_get_signed_cache_follows_key);
 	tcase_add_test(retrieve, test_metadata_jwks_get_signed_without_key);
 	tcase_add_test(retrieve, test_metadata_jwks_get_signed_without_key_uses_plain);
 	tcase_add_test(retrieve, test_metadata_signed_jwks_uri_keys_global_fallback);
