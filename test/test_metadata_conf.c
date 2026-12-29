@@ -248,6 +248,51 @@ START_TEST(test_metadata_conf_parse_signed_jwks_key_no_leak) {
 }
 END_TEST
 
+/*
+ * a provider of the metadata directory that does not set its own DPoP mode or request method has the global
+ * OIDCDPoPMode and OIDCProviderAuthRequestMethod, as the documentation of both says ("can be overridden on a
+ * per-OP basis in the .conf file"): it had the defaults, i.e. no DPoP and a GET, whatever was configured
+ */
+START_TEST(test_metadata_conf_inherits_dpop_and_auth_request_method) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	oidc_provider_t *global = oidc_cfg_provider_get(cfg);
+	const oidc_dpop_mode_t dpop_mode = oidc_cfg_provider_dpop_mode_get(global);
+	const oidc_auth_request_method_t method = oidc_cfg_provider_auth_request_method_get(global);
+
+	oidc_cfg_provider_dpop_mode_int_set(global, OIDC_DPOP_MODE_REQUIRED);
+	oidc_cfg_provider_auth_request_method_int_set(global, OIDC_AUTH_REQUEST_METHOD_PAR);
+
+	/* nothing in the .conf file: the global values */
+	oidc_provider_t *provider = oidc_cfg_provider_create(r->pool);
+	oidc_json_t *j = json_pack("{}");
+	ck_assert_int_eq(oidc_metadata_conf_parse(r, cfg, j, provider), TRUE);
+	oidc_json_decref(j);
+	ck_assert_int_eq(oidc_cfg_provider_dpop_mode_get(provider), OIDC_DPOP_MODE_REQUIRED);
+	ck_assert_int_eq(oidc_proto_profile_dpop_mode_get(provider), OIDC_DPOP_MODE_REQUIRED);
+	ck_assert_int_eq(oidc_cfg_provider_auth_request_method_get(provider), OIDC_AUTH_REQUEST_METHOD_PAR);
+	ck_assert_int_eq(oidc_proto_profile_auth_request_method_get(provider), OIDC_AUTH_REQUEST_METHOD_PAR);
+
+	/* the keys of the .conf file override them */
+	provider = oidc_cfg_provider_create(r->pool);
+	j = json_pack("{s:s,s:s}", "dpop_mode", "off", "auth_request_method", "GET");
+	ck_assert_int_eq(oidc_metadata_conf_parse(r, cfg, j, provider), TRUE);
+	oidc_json_decref(j);
+	ck_assert_int_eq(oidc_cfg_provider_dpop_mode_get(provider), OIDC_DPOP_MODE_OFF);
+	ck_assert_int_eq(oidc_cfg_provider_auth_request_method_get(provider), OIDC_AUTH_REQUEST_METHOD_GET);
+
+	/* and without global values a provider has the defaults, as before */
+	oidc_cfg_provider_dpop_mode_int_set(global, dpop_mode);
+	oidc_cfg_provider_auth_request_method_int_set(global, method);
+	provider = oidc_cfg_provider_create(r->pool);
+	j = json_pack("{}");
+	ck_assert_int_eq(oidc_metadata_conf_parse(r, cfg, j, provider), TRUE);
+	oidc_json_decref(j);
+	ck_assert_int_eq(oidc_cfg_provider_dpop_mode_get(provider), OIDC_DPOP_MODE_OFF);
+	ck_assert_int_eq(oidc_cfg_provider_auth_request_method_get(provider), OIDC_AUTH_REQUEST_METHOD_GET);
+}
+END_TEST
+
 START_TEST(test_metadata_conf_parse_dpop_and_auth_request_method) {
 	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *cfg = oidc_test_cfg_get();
@@ -380,6 +425,7 @@ void oidc_test_metadata_conf(Suite *s) {
 	tcase_add_test(conf, test_metadata_conf_parse_id_token_aud_values);
 	tcase_add_test(conf, test_metadata_conf_parse_inline_keys_no_leak);
 	tcase_add_test(conf, test_metadata_conf_parse_signed_jwks_key_no_leak);
+	tcase_add_test(conf, test_metadata_conf_inherits_dpop_and_auth_request_method);
 	tcase_add_test(conf, test_metadata_conf_parse_dpop_and_auth_request_method);
 	tcase_add_test(conf, test_metadata_conf_parse_userinfo_token_method);
 	tcase_add_test(conf, test_metadata_conf_parse_token_endpoint_auth_aud);

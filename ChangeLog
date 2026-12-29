@@ -22,6 +22,8 @@
   could not be asked for it, and keep the sid/sub index entries of such a session: the answer was 200 regardless
 - security: with OIDCSessionCacheFallbackToCookie, do not use the copy of a session in a cookie after the session
   was removed by a back-channel logout or a revocation: the copy was good until its inactivity timeout
+- security: a provider in OIDCMetadataDir whose .conf file does not set dpop_mode or auth_request_method uses the
+  global OIDCDPoPMode and OIDCProviderAuthRequestMethod: it ran without DPoP and with a GET whatever those said
 - refactor for readability, without a change in behavior: name the issuer and timestamp requirements of a JWT
   validation, keep the state of a token endpoint and of a userinfo endpoint request together, split the validation of
   a JWT access token, the authentication request and the parsing of provider metadata into steps, apply metadata

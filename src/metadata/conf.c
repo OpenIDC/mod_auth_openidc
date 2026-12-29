@@ -374,16 +374,21 @@ static void oidc_metadata_conf_parse_tls_client(request_rec *r, oidc_cfg_t *cfg,
 }
 
 /*
- * apply the DPoP mode
+ * apply the DPoP mode: the one of the .conf file or else the global OIDCDPoPMode, which that key overrides, and
+ * what the profile of the provider makes of it; without the global one a provider of the metadata directory ran
+ * without DPoP where "OIDCDPoPMode required" was configured
  */
-static void oidc_metadata_conf_parse_dpop_mode(request_rec *r, const oidc_json_t *j_conf, oidc_provider_t *provider) {
+static void oidc_metadata_conf_parse_dpop_mode(request_rec *r, oidc_cfg_t *cfg, const oidc_json_t *j_conf,
+					       oidc_provider_t *provider) {
 	char *value = NULL;
 
 	oidc_json_object_get_string(r->pool, j_conf, OIDC_METADATA_DPOP_MODE, &value, NULL);
-	if (value != NULL)
+	if (value != NULL) {
 		OIDC_METADATA_SET_STRING(r, provider, dpop_mode, value);
-	else
-		oidc_cfg_provider_dpop_mode_int_set(provider, oidc_proto_profile_dpop_mode_get(provider));
+		return;
+	}
+	oidc_cfg_provider_dpop_mode_int_set(provider, oidc_cfg_provider_dpop_mode_get(oidc_cfg_provider_get(cfg)));
+	oidc_cfg_provider_dpop_mode_int_set(provider, oidc_proto_profile_dpop_mode_get(provider));
 }
 
 /*
@@ -402,18 +407,22 @@ static void oidc_metadata_conf_parse_cert_bound_tokens(request_rec *r, oidc_cfg_
 }
 
 /*
- * apply the HTTP method used to deliver the authentication request
+ * apply the HTTP method used to deliver the authentication request: the one of the .conf file or else the global
+ * OIDCProviderAuthRequestMethod, which that key overrides, and what the profile of the provider makes of it;
+ * without the global one a provider of the metadata directory was sent a plain GET where PAR was configured
  */
-static void oidc_metadata_conf_parse_auth_request_method(request_rec *r, const oidc_json_t *j_conf,
+static void oidc_metadata_conf_parse_auth_request_method(request_rec *r, oidc_cfg_t *cfg, const oidc_json_t *j_conf,
 							 oidc_provider_t *provider) {
 	char *value = NULL;
 
 	oidc_json_object_get_string(r->pool, j_conf, OIDC_METADATA_AUTH_REQUEST_METHOD, &value, NULL);
-	if (value != NULL)
+	if (value != NULL) {
 		OIDC_METADATA_SET_STRING(r, provider, auth_request_method, value);
-	else
-		oidc_cfg_provider_auth_request_method_int_set(provider,
-							      oidc_proto_profile_auth_request_method_get(provider));
+		return;
+	}
+	oidc_cfg_provider_auth_request_method_int_set(
+	    provider, oidc_cfg_provider_auth_request_method_get(oidc_cfg_provider_get(cfg)));
+	oidc_cfg_provider_auth_request_method_int_set(provider, oidc_proto_profile_auth_request_method_get(provider));
 }
 
 /*
@@ -447,7 +456,7 @@ apr_byte_t oidc_metadata_conf_parse(request_rec *r, oidc_cfg_t *cfg, const oidc_
 	 *     oidc_metadata_conf_parse_pre_provider() only, since oidc_metadata_provider_parse() has
 	 *     resolved the setting into a definitive "on"/"off" on the provider by now and re-applying
 	 *     the configured (possibly "auto") value would discard that outcome */
-	oidc_metadata_conf_parse_dpop_mode(r, j_conf, provider);
-	oidc_metadata_conf_parse_auth_request_method(r, j_conf, provider);
+	oidc_metadata_conf_parse_dpop_mode(r, cfg, j_conf, provider);
+	oidc_metadata_conf_parse_auth_request_method(r, cfg, j_conf, provider);
 	return TRUE;
 }
