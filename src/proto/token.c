@@ -69,24 +69,34 @@ static apr_byte_t oidc_proto_validate_token_type(request_rec *r, const oidc_prov
 	return TRUE;
 }
 
+/* The initial call and its one possible nonce retry share the form and header table.
+ * Only result needs explicit release. The other fields are borrowed or live in r->pool. */
+typedef struct {
+	apr_table_t *params;
+	char *basic_auth;
+	char *bearer_auth;
+	char *dpop;
+	apr_hash_t *response_hdrs;
+	char *response;
+	oidc_json_t *result;
+} oidc_token_request_t;
+
 /*
  * send the request to the token endpoint
  */
 static apr_byte_t oidc_proto_token_endpoint_call(request_rec *r, const oidc_cfg_t *cfg, const oidc_provider_t *provider,
-						 const apr_table_t *params, const char *basic_auth,
-						 const char *bearer_auth, const char *dpop, char **response,
-						 apr_hash_t *response_hdrs) {
+						 oidc_token_request_t *request) {
 
 	const apr_time_t timing_start = oidc_metrics_timing_start(cfg);
 
 	oidc_http_options_t opts = oidc_http_options_long(r, cfg, oidc_cfg_provider_ssl_validate_server_get(provider));
 	oidc_http_options_client_cert(&opts, provider);
-	opts.basic_auth = basic_auth;
-	opts.access_token = bearer_auth;
-	opts.dpop = dpop;
-	opts.response_hdrs = response_hdrs;
-	if (oidc_http_post_form(r, oidc_cfg_provider_token_endpoint_url_get(provider), params, &opts, response) ==
-	    FALSE) {
+	opts.basic_auth = request->basic_auth;
+	opts.access_token = request->bearer_auth;
+	opts.dpop = request->dpop;
+	opts.response_hdrs = request->response_hdrs;
+	if (oidc_http_post_form(r, oidc_cfg_provider_token_endpoint_url_get(provider), request->params, &opts,
+				&request->response) == FALSE) {
 		oidc_error(r, "error when calling the token endpoint (%s)",
 			   oidc_cfg_provider_token_endpoint_url_get(provider));
 		return FALSE;
@@ -101,19 +111,19 @@ static apr_byte_t oidc_proto_token_endpoint_call(request_rec *r, const oidc_cfg_
  * set up the DPoP request header and response header tracking for the initial token endpoint call
  */
 static apr_byte_t oidc_proto_token_endpoint_dpop_prepare(request_rec *r, const oidc_cfg_t *cfg,
-							 const oidc_provider_t *provider, apr_hash_t **response_hdrs,
-							 char **dpop) {
+							 const oidc_provider_t *provider,
+							 oidc_token_request_t *request) {
 
 	if (oidc_proto_profile_dpop_mode_get(provider) == OIDC_DPOP_MODE_OFF)
 		return TRUE;
 
-	*response_hdrs = apr_hash_make(r->pool);
-	apr_hash_set(*response_hdrs, OIDC_HTTP_HDR_AUTHORIZATION, APR_HASH_KEY_STRING, "");
-	apr_hash_set(*response_hdrs, OIDC_HTTP_HDR_DPOP_NONCE, APR_HASH_KEY_STRING, "");
-	apr_hash_set(*response_hdrs, OIDC_HTTP_HDR_CONTENT_TYPE, APR_HASH_KEY_STRING, "");
+	request->response_hdrs = apr_hash_make(r->pool);
+	apr_hash_set(request->response_hdrs, OIDC_HTTP_HDR_AUTHORIZATION, APR_HASH_KEY_STRING, "");
+	apr_hash_set(request->response_hdrs, OIDC_HTTP_HDR_DPOP_NONCE, APR_HASH_KEY_STRING, "");
+	apr_hash_set(request->response_hdrs, OIDC_HTTP_HDR_CONTENT_TYPE, APR_HASH_KEY_STRING, "");
 
 	if ((oidc_proto_dpop_create(r, cfg, oidc_cfg_provider_token_endpoint_url_get(provider), "POST", NULL, NULL,
-				    dpop) == FALSE) &&
+				    &request->dpop) == FALSE) &&
 	    (oidc_proto_profile_dpop_mode_get(provider) == OIDC_DPOP_MODE_REQUIRED))
 		return FALSE;
 
@@ -125,46 +135,43 @@ static apr_byte_t oidc_proto_token_endpoint_dpop_prepare(request_rec *r, const o
  * once for the same params table (see the DPoP nonce retry) since all methods overwrite
  */
 static apr_byte_t oidc_proto_token_endpoint_request_auth(request_rec *r, const oidc_cfg_t *cfg,
-							 const oidc_provider_t *provider, apr_table_t *params,
-							 char **basic_auth, char **bearer_auth) {
+							 const oidc_provider_t *provider,
+							 oidc_token_request_t *request) {
 
 	oidc_proto_endpoint_auth_t auth =
 	    oidc_proto_endpoint_auth_provider(cfg, provider, oidc_proto_profile_token_endpoint_auth_aud(provider));
-	return oidc_proto_endpoint_auth(r, cfg, &auth, params, basic_auth, bearer_auth);
+	return oidc_proto_endpoint_auth(r, cfg, &auth, request->params, &request->basic_auth, &request->bearer_auth);
 }
 
 /*
  * retry the token endpoint call with a new DPoP header that carries the server-provided nonce;
- * on success, replaces *j_result with the freshly decoded response
+ * on success, replaces request->result with the freshly decoded response
  */
 static apr_byte_t oidc_proto_token_endpoint_dpop_retry(request_rec *r, const oidc_cfg_t *cfg,
-						       const oidc_provider_t *provider, apr_table_t *params,
-						       char **basic_auth, char **bearer_auth, apr_hash_t *response_hdrs,
-						       char **response, oidc_json_t **j_result) {
-
-	char *dpop = NULL;
+						       const oidc_provider_t *provider, oidc_token_request_t *request) {
 
 	/* without response headers there is no server-provided DPoP nonce to pick up (DPoP is disabled) */
-	if (response_hdrs == NULL)
+	if (request->response_hdrs == NULL)
 		return FALSE;
 
-	if (oidc_proto_dpop_use_nonce(r, cfg, *j_result, response_hdrs,
-				      oidc_cfg_provider_token_endpoint_url_get(provider), "POST", NULL, &dpop) == FALSE)
+	request->dpop = NULL;
+	if (oidc_proto_dpop_use_nonce(r, cfg, request->result, request->response_hdrs,
+				      oidc_cfg_provider_token_endpoint_url_get(provider), "POST", NULL,
+				      &request->dpop) == FALSE)
 		return FALSE;
 
 	/* refresh the client authentication: a client assertion carries a one-time jti and a short-lived
 	 * exp/iat, so replaying the assertion of the failed call risks a rejection by the OP */
-	if (oidc_proto_token_endpoint_request_auth(r, cfg, provider, params, basic_auth, bearer_auth) == FALSE)
+	if (oidc_proto_token_endpoint_request_auth(r, cfg, provider, request) == FALSE)
 		return FALSE;
 
-	if (oidc_proto_token_endpoint_call(r, cfg, provider, params, *basic_auth, *bearer_auth, dpop, response,
-					   response_hdrs) == FALSE)
+	if (oidc_proto_token_endpoint_call(r, cfg, provider, request) == FALSE)
 		return FALSE;
 
-	oidc_json_decref(*j_result);
-	*j_result = NULL;
+	oidc_json_decref(request->result);
+	request->result = NULL;
 
-	return oidc_json_decode_and_check_error(r, *response, j_result);
+	return oidc_json_decode_and_check_error(r, request->response, &request->result);
 }
 
 /*
@@ -223,47 +230,33 @@ static apr_byte_t oidc_proto_token_endpoint_response_parse(request_rec *r, const
 apr_byte_t oidc_proto_token_endpoint_request(request_rec *r, const oidc_cfg_t *cfg, const oidc_provider_t *provider,
 					     apr_table_t *params, oidc_proto_token_response_t *tokens) {
 
-	apr_byte_t rv = FALSE;
-	char *basic_auth = NULL;
-	char *bearer_auth = NULL;
-	char *response = NULL;
-	char *dpop = NULL;
-	apr_hash_t *response_hdrs = NULL;
-	oidc_json_t *j_result = NULL;
+	oidc_token_request_t request = {.params = params};
 
-	if (oidc_proto_token_endpoint_request_auth(r, cfg, provider, params, &basic_auth, &bearer_auth) == FALSE)
-		goto end;
+	if (oidc_proto_token_endpoint_request_auth(r, cfg, provider, &request) == FALSE)
+		return FALSE;
 
 	oidc_util_table_add_query_encoded_params(r->pool, params,
 						 oidc_cfg_provider_token_endpoint_params_get(provider));
 
-	if (oidc_proto_token_endpoint_dpop_prepare(r, cfg, provider, &response_hdrs, &dpop) == FALSE)
+	if (oidc_proto_token_endpoint_dpop_prepare(r, cfg, provider, &request) == FALSE)
+		return FALSE;
+
+	if (oidc_proto_token_endpoint_call(r, cfg, provider, &request) == FALSE)
+		return FALSE;
+
+	apr_byte_t rv = FALSE;
+	if (oidc_json_decode_object_err(r, request.response, &request.result, TRUE) == FALSE)
 		goto end;
 
-	/* send the request to the token endpoint */
-	if (oidc_proto_token_endpoint_call(r, cfg, provider, params, basic_auth, bearer_auth, dpop, &response,
-					   response_hdrs) == FALSE)
+	if ((oidc_json_check_error(r, request.result) == TRUE) &&
+	    (oidc_proto_token_endpoint_dpop_retry(r, cfg, provider, &request) == FALSE))
 		goto end;
 
-	/* decode the response into a JSON object */
-	if (oidc_json_decode_object_err(r, response, &j_result, TRUE) == FALSE)
-		goto end;
-
-	/* on a DPoP nonce error retry the call with a fresh nonce-bound DPoP header */
-	if ((oidc_json_check_error(r, j_result) == TRUE) &&
-	    (oidc_proto_token_endpoint_dpop_retry(r, cfg, provider, params, &basic_auth, &bearer_auth, response_hdrs,
-						  &response, &j_result) == FALSE))
-		goto end;
-
-	if (oidc_proto_token_endpoint_response_parse(r, provider, j_result, tokens) == FALSE)
-		goto end;
-
-	rv = TRUE;
+	rv = oidc_proto_token_endpoint_response_parse(r, provider, request.result, tokens);
 
 end:
-
-	if (j_result)
-		oidc_json_decref(j_result);
+	if (request.result)
+		oidc_json_decref(request.result);
 
 	return rv;
 }
