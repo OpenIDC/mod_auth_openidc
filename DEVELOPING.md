@@ -136,14 +136,16 @@ and its test executable.
 make -C src && make -C test test_http && (cd test && ./test_http)
 ```
 
-There is one test program for each directory of `src/`. The two largest are
-more than one file: `test_handle` and `test_proto` have a file for each
-source file that they cover, `test/test_handle_logout.c` for
-`src/handle/logout.c`, whose tests are one test case of the suite. A test
-in them does not fetch what it starts from: `r`, `cfg` and `provider` are the
-request, the configuration of its server and the provider of that
-configuration, made anew before each test (`test/util.h`). To run one test
-case only:
+The cache, cfg, handle, jose, metadata, proto and util suites each build
+one executable from several files. Look in [test/Makefile.am](test/Makefile.am)
+for the source list. Each topic file registers its own tests. For example,
+[test/test_cache_file.c](test/test_cache_file.c) covers the file backend.
+Several files can contribute to one case, such as the core cache tests and
+the shared memory tests.
+
+In the handle and proto suites, the fixture in [test/util.h](test/util.h)
+creates a fresh request `r`, server configuration `cfg` and `provider` before
+each test. To run just the logout case in the handle suite, use
 
 ```sh
 make -C src && make -C test test_handle && (cd test && CK_RUN_CASE=logout ./test_handle)

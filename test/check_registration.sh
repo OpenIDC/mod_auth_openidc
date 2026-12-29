@@ -16,7 +16,7 @@
 # cleanly yet silently never runs, so `make check` stays green while the test
 # does nothing.  This script runs as part of `make check`.
 #
-# A suite that is more than one file (test_handle, test_proto) has the same
+# A suite that spans several files has the same
 # hole one level up: test_<suite>_<topic>.c registers its tests in a function
 # named after the file, oidc_test_<suite>_<topic>(), and when the file with
 # main() does not call that function, none of them run.  So a file without a
@@ -25,7 +25,7 @@
 # Notes:
 #  - POSIX sh only: $(SHELL) is dash on the CI/build hosts, so no bashisms.
 #  - Every grep uses -a (force text): some test sources embed non-text bytes
-#    as test vectors (e.g. test_util.c).  Without -a, GNU grep prints
+#    as test vectors.  Without -a, GNU grep prints
 #    "binary file matches" and suppresses -o output, hiding that file's tests
 #    from this check entirely.
 

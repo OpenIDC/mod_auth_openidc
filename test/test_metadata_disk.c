@@ -1,0 +1,1166 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one
+ * or more contributor license agreements.  See the NOTICE file
+ * distributed with this work for additional information
+ * regarding copyright ownership.  The ASF licenses this file
+ * to you under the Apache License, Version 2.0 (the
+ * "License"); you may not use this file except in compliance
+ * with the License.  You may obtain a copy of the License at
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing,
+ * software distributed under the License is distributed on an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ * KIND, either express or implied.  See the License for the
+ * specific language governing permissions and limitations
+ * under the License.
+ */
+
+/***************************************************************************
+ * Copyright (C) 2017-2026 ZmartZone Holding BV
+ * All rights reserved.
+ *
+ * @Author: Hans Zandbelt - hans.zandbelt@openidc.com
+ *
+ **************************************************************************/
+
+#include "test_metadata.h"
+
+/*
+ * Disk-backed metadata-directory tests — set OIDCMetadataDir to a
+ * fresh /tmp directory, drop in a .provider + .client file pair, and
+ * exercise oidc_metadata_list / oidc_metadata_get / oidc_metadata_provider_get.
+ */
+
+/* create a fresh, empty temp dir and configure OIDCMetadataDir to point at it */
+static const char *e2e_make_metadata_dir(request_rec *r) {
+	char *tmpl = oidc_test_mkdtemp(r->pool, "oidc-test-metadata");
+	ck_assert_msg(tmpl != NULL, "could not create a temp dir for oidc-test-metadata");
+	cmd_parms *cmd = oidc_test_cmd_get("OIDCMetadataDir");
+	ck_assert_ptr_null(oidc_cmd_metadata_dir_set(cmd, NULL, tmpl));
+	return tmpl;
+}
+
+static void e2e_write_file(request_rec *r, const char *path, const char *body) {
+	apr_file_t *f = NULL;
+	apr_status_t rv = apr_file_open(&f, path, APR_FOPEN_WRITE | APR_FOPEN_CREATE | APR_FOPEN_TRUNCATE,
+					APR_FPROT_UREAD | APR_FPROT_UWRITE, r->pool);
+	ck_assert_msg(rv == APR_SUCCESS, "could not create file at %s", path);
+	apr_size_t len = (apr_size_t)_oidc_strlen(body);
+	rv = apr_file_write(f, body, &len);
+	ck_assert_int_eq(rv, APR_SUCCESS);
+	apr_file_close(f);
+}
+
+START_TEST(test_metadata_disk_list_empty_dir) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	(void)e2e_make_metadata_dir(r);
+
+	apr_array_header_t *list = NULL;
+	ck_assert_int_eq(oidc_metadata_list(r, cfg, &list), TRUE);
+	ck_assert_ptr_nonnull(list);
+	ck_assert_int_eq(list->nelts, 0);
+}
+END_TEST
+
+START_TEST(test_metadata_disk_get_provider_only) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	const char *dir = e2e_make_metadata_dir(r);
+
+	/* a .provider file alone is enough for oidc_metadata_provider_get */
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.provider", dir), VALID_METADATA_JSON);
+
+	oidc_json_t *j = NULL;
+	ck_assert_int_eq(oidc_metadata_provider_get(r, cfg, "https://idp.example.com", &j, FALSE), TRUE);
+	ck_assert_ptr_nonnull(j);
+	oidc_json_decref(j);
+}
+END_TEST
+
+/* A metadata cache write failure must not discard a valid live-discovery result. */
+START_TEST(test_metadata_disk_provider_write_failure_serves_in_memory) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	(void)e2e_make_metadata_dir(r);
+
+	oidc_test_http_response_t resp = {.status_code = 200, .content_type = "application/json", .body = NULL};
+	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
+	ck_assert_ptr_nonnull(srv);
+
+	/* the issuer is the local fixture, so the .well-known retrieval lands there; the response
+	 * body can only be filled in now that the kernel has assigned the port (the fixture keeps
+	 * a reference to the response struct, not a copy) */
+	const char *issuer = oidc_test_http_server_url(srv, r->pool);
+	resp.body = apr_psprintf(r->pool,
+				 "{\"issuer\":\"%s\","
+				 "\"authorization_endpoint\":\"%s/authorize\","
+				 "\"token_endpoint\":\"%s/token\","
+				 "\"jwks_uri\":\"%s/jwks\","
+				 "\"response_types_supported\":[\"code\"],"
+				 "\"token_endpoint_auth_methods_supported\":[\"client_secret_basic\"]}",
+				 issuer, issuer, issuer, issuer);
+
+	/* occupy the provider file's path with a directory: the temp-file write inside the
+	 * metadata directory succeeds but the rename over a directory cannot, root or not */
+	const char *provider_path = oidc_metadata_provider_file_path(r, issuer);
+	ck_assert_int_eq(apr_dir_make(provider_path, APR_OS_DEFAULT, r->pool), APR_SUCCESS);
+
+	oidc_json_t *j = NULL;
+	ck_assert_msg(oidc_metadata_provider_get(r, cfg, issuer, &j, TRUE) == TRUE,
+		      "a failed metadata cache write must not fail a completed, validated retrieval");
+	ck_assert_ptr_nonnull(j);
+	ck_assert_str_eq(oidc_json_string_value(oidc_json_object_get(j, "issuer")), issuer);
+	oidc_json_decref(j);
+
+	const oidc_test_http_captured_t *cap = oidc_test_http_server_wait(srv);
+	ck_assert_str_eq(cap->method, "GET");
+	ck_assert_ptr_nonnull(_oidc_strstr(cap->path, "/.well-known/openid-configuration"));
+
+	oidc_test_http_server_stop(srv);
+}
+END_TEST
+
+START_TEST(test_metadata_disk_list_skips_provider_without_client) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	const char *dir = e2e_make_metadata_dir(r);
+
+	/* drop only the provider file; oidc_metadata_get fails because the
+	 * companion .client file is missing and dynamic registration is not allowed,
+	 * so oidc_metadata_list silently skips this issuer */
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.provider", dir), VALID_METADATA_JSON);
+
+	apr_array_header_t *list = NULL;
+	ck_assert_int_eq(oidc_metadata_list(r, cfg, &list), TRUE);
+	ck_assert_ptr_nonnull(list);
+	ck_assert_int_eq(list->nelts, 0);
+}
+END_TEST
+
+START_TEST(test_metadata_disk_get_full) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	const char *dir = e2e_make_metadata_dir(r);
+
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.provider", dir), VALID_METADATA_JSON);
+	/* minimal valid client metadata */
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.client", dir),
+		       "{\"client_id\":\"rp-test\",\"client_secret\":\"sekret\"}");
+
+	oidc_provider_t *provider = NULL;
+	ck_assert_int_eq(oidc_metadata_get(r, cfg, "https://idp.example.com", &provider, FALSE), TRUE);
+	ck_assert_ptr_nonnull(provider);
+	ck_assert_str_eq(oidc_cfg_provider_issuer_get(provider), "https://idp.example.com");
+	ck_assert_str_eq(oidc_cfg_provider_client_id_get(provider), "rp-test");
+
+	/* the same directory now produces a single-issuer list */
+	apr_array_header_t *list = NULL;
+	ck_assert_int_eq(oidc_metadata_list(r, cfg, &list), TRUE);
+	ck_assert_int_eq(list->nelts, 1);
+	ck_assert_str_eq(APR_ARRAY_IDX(list, 0, const char *), "https://idp.example.com");
+}
+END_TEST
+
+START_TEST(test_metadata_disk_list_preserves_http_issuer) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	const char *dir = e2e_make_metadata_dir(r);
+	const char *issuer = "http://idp.example.com";
+	const char *metadata = apr_psprintf(r->pool,
+					    "{\"issuer\":\"%s\","
+					    "\"authorization_endpoint\":\"%s/authorize\","
+					    "\"token_endpoint\":\"%s/token\","
+					    "\"jwks_uri\":\"%s/jwks\","
+					    "\"response_types_supported\":[\"code\"],"
+					    "\"token_endpoint_auth_methods_supported\":[\"client_secret_basic\"]}",
+					    issuer, issuer, issuer, issuer);
+
+	/* The legacy filename is identical for the HTTP and HTTPS forms. */
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.provider", dir), metadata);
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.client", dir),
+		       "{\"client_id\":\"rp-test\",\"client_secret\":\"sekret\"}");
+
+	apr_array_header_t *list = NULL;
+	ck_assert_int_eq(oidc_metadata_list(r, cfg, &list), TRUE);
+	ck_assert_int_eq(list->nelts, 1);
+	ck_assert_str_eq(APR_ARRAY_IDX(list, 0, const char *), issuer);
+}
+END_TEST
+
+/* a provider file that parses as JSON but carries no "issuer" string must fall
+ * back to the filename-derived issuer (and then be rejected by validation),
+ * not crash on a NULL issuer */
+START_TEST(test_metadata_disk_list_provider_without_issuer) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	const char *dir = e2e_make_metadata_dir(r);
+
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.provider", dir),
+		       "{\"authorization_endpoint\":\"https://idp.example.com/authorize\"}");
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.client", dir),
+		       "{\"client_id\":\"rp-test\",\"client_secret\":\"sekret\"}");
+
+	apr_array_header_t *list = NULL;
+	ck_assert_int_eq(oidc_metadata_list(r, cfg, &list), TRUE);
+	ck_assert_int_eq(list->nelts, 0);
+}
+END_TEST
+
+/* with OIDCDefaultLoggedOutURL set, the dynamic-registration request carries
+ * a post_logout_redirect_uris array with the absolute logged-out URL */
+START_TEST(test_metadata_disk_dyn_registration_post_logout_redirect_uris) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	const char *dir = e2e_make_metadata_dir(r);
+
+	cmd_parms *cmd = oidc_test_cmd_get(OIDCDefaultLoggedOutURL);
+	ck_assert_ptr_null(oidc_cmd_default_slo_url_set(cmd, NULL, "/logged-out.html"));
+
+	oidc_test_http_response_t resp = {.status_code = 200,
+					  .content_type = "application/json",
+					  .body = "{\"client_id\":\"dyn-rp\",\"client_secret\":\"dyn-secret\"}"};
+	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
+	ck_assert_ptr_nonnull(srv);
+
+	const char *provider_json = apr_psprintf(r->pool,
+						 "{\"issuer\":\"https://idp.example.com\","
+						 "\"authorization_endpoint\":\"https://idp.example.com/authorize\","
+						 "\"token_endpoint\":\"https://idp.example.com/token\","
+						 "\"jwks_uri\":\"https://idp.example.com/jwks\","
+						 "\"registration_endpoint\":\"%s\","
+						 "\"response_types_supported\":[\"code\"],"
+						 "\"token_endpoint_auth_methods_supported\":[\"client_secret_"
+						 "basic\"]}",
+						 oidc_test_http_server_url(srv, r->pool));
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.provider", dir), provider_json);
+
+	oidc_provider_t *provider = NULL;
+	ck_assert_int_eq(oidc_metadata_get(r, cfg, "https://idp.example.com", &provider, TRUE), TRUE);
+
+	const oidc_test_http_captured_t *cap = oidc_test_http_server_wait(srv);
+	ck_assert_str_eq(cap->method, "POST");
+	ck_assert_msg(_oidc_strstr(cap->body, "\"post_logout_redirect_uris\"") != NULL,
+		      "missing post_logout_redirect_uris in: %s", cap->body);
+	ck_assert_msg(_oidc_strstr(cap->body, "https://www.example.com/logged-out.html") != NULL,
+		      "missing absolute logged-out URL in: %s", cap->body);
+
+	oidc_test_http_server_stop(srv);
+}
+END_TEST
+
+START_TEST(test_metadata_client_parse_response_type_not_advertised) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	oidc_provider_t *provider = oidc_cfg_provider_create(r->pool);
+
+	oidc_json_t *j = NULL;
+	/* the global default response_type ("code") is not in the client's list */
+	ck_assert_int_eq(oidc_json_decode_object(r,
+						 "{\"client_id\":\"rp-test\",\"client_secret\":\"sekret\","
+						 "\"response_types\":[\"id_token\",\"id_token token\"]}",
+						 &j),
+			 TRUE);
+	ck_assert_int_eq(oidc_metadata_client_parse(r, cfg, j, provider), TRUE);
+	/* not explicitly configured: fall back to the first advertised entry */
+	ck_assert_str_eq(oidc_cfg_provider_response_type_get(provider), "id_token");
+	oidc_json_decref(j);
+}
+END_TEST
+
+START_TEST(test_metadata_client_parse_response_type_explicitly_set) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	oidc_provider_t *provider = oidc_cfg_provider_create(r->pool);
+
+	ck_assert_ptr_eq((void *)oidc_cfg_provider_response_type_set(r->pool, provider, "code"), NULL);
+
+	oidc_json_t *j = NULL;
+	/* an explicitly configured response_type survives even when the client metadata does not advertise it */
+	ck_assert_int_eq(oidc_json_decode_object(r,
+						 "{\"client_id\":\"rp-test\",\"client_secret\":\"sekret\","
+						 "\"response_types\":[\"id_token\",\"id_token token\"]}",
+						 &j),
+			 TRUE);
+	ck_assert_int_eq(oidc_metadata_client_parse(r, cfg, j, provider), TRUE);
+	ck_assert_str_eq(oidc_cfg_provider_response_type_get(provider), "code");
+	oidc_json_decref(j);
+}
+END_TEST
+
+/* client_secret and the token endpoint key password from metadata are stored as is */
+START_TEST(test_metadata_passphrase_verbatim) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	oidc_provider_t *provider = oidc_cfg_provider_create(r->pool);
+
+	oidc_test_exec_line_prime("value-from-exec");
+
+	oidc_json_t *j_conf = NULL;
+	ck_assert_int_eq(
+	    oidc_json_decode_object(r, "{\"token_endpoint_tls_client_key_pwd\":\"exec:/bin/echo value\"}", &j_conf),
+	    TRUE);
+	ck_assert_int_eq(oidc_metadata_conf_parse(r, cfg, j_conf, provider), TRUE);
+	ck_assert_str_eq(oidc_cfg_provider_token_endpoint_tls_client_key_pwd_get(provider), "exec:/bin/echo value");
+	oidc_json_decref(j_conf);
+
+	oidc_json_t *j_client = NULL;
+	ck_assert_int_eq(oidc_json_decode_object(
+			     r, "{\"client_id\":\"rp-test\",\"client_secret\":\"exec:/bin/echo value\"}", &j_client),
+			 TRUE);
+	ck_assert_int_eq(oidc_metadata_client_parse(r, cfg, j_client, provider), TRUE);
+	ck_assert_str_eq(oidc_cfg_provider_client_secret_get(provider), "exec:/bin/echo value");
+	oidc_json_decref(j_client);
+
+	oidc_test_exec_line_prime(NULL);
+}
+END_TEST
+
+/* conf metadata without an explicit "response_type" must leave it unset so the client-metadata
+ * fallback still runs; conf_parse runs before client_parse, exactly as oidc_metadata_get() does */
+START_TEST(test_metadata_conf_then_client_response_type_fallback) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	oidc_provider_t *provider = oidc_cfg_provider_create(r->pool);
+
+	oidc_json_t *j_conf = NULL;
+	ck_assert_int_eq(oidc_json_decode_object(r, "{}", &j_conf), TRUE);
+	ck_assert_int_eq(oidc_metadata_conf_parse(r, cfg, j_conf, provider), TRUE);
+	/* conf parse must not pin response_type to the default */
+	ck_assert_int_eq(oidc_cfg_provider_response_type_is_set(provider), FALSE);
+	oidc_json_decref(j_conf);
+
+	oidc_json_t *j_client = NULL;
+	/* the global default response_type ("code") is not advertised, so the fallback must apply */
+	ck_assert_int_eq(oidc_json_decode_object(r,
+						 "{\"client_id\":\"rp-test\",\"client_secret\":\"sekret\","
+						 "\"response_types\":[\"id_token\",\"id_token token\"]}",
+						 &j_client),
+			 TRUE);
+	ck_assert_int_eq(oidc_metadata_client_parse(r, cfg, j_client, provider), TRUE);
+	ck_assert_str_eq(oidc_cfg_provider_response_type_get(provider), "id_token");
+	oidc_json_decref(j_client);
+}
+END_TEST
+
+/* Per-provider .conf certificate settings must drive RFC 8705 endpoint selection. */
+START_TEST(test_metadata_disk_mtls_aliases_from_conf) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	const char *dir = e2e_make_metadata_dir(r);
+	const char *srcdir = oidc_test_srcdir();
+
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.provider", dir), OIDC_TEST_METADATA_PKEY_MTLS);
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.conf", dir),
+		       apr_psprintf(r->pool,
+				    "{\"scope\":\"openid email\","
+				    "\"profile\":\"FAPI20\","
+				    "\"id_token_signed_response_alg\":\"PS256\","
+				    "\"token_endpoint_tls_client_cert\":\"%s/certificate.pem\","
+				    "\"token_endpoint_tls_client_key\":\"%s/private.pem\"}",
+				    srcdir, srcdir));
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.client", dir),
+		       "{\"client_id\":\"rp-test\",\"token_endpoint_auth_method\":\"private_key_jwt\"}");
+
+	oidc_provider_t *provider = NULL;
+	ck_assert_int_eq(oidc_metadata_get(r, cfg, "https://idp.example.com", &provider, FALSE), TRUE);
+
+	ck_assert_str_eq(oidc_cfg_provider_token_endpoint_auth_get(provider), "private_key_jwt");
+	ck_assert_int_eq(oidc_cfg_provider_cert_bound_tokens_get(provider), OIDC_CERT_BOUND_TOKENS_ON);
+	ck_assert_str_eq(oidc_cfg_provider_token_endpoint_url_get(provider), "https://mtls.idp.example.com/token");
+	ck_assert_str_eq(oidc_cfg_provider_userinfo_endpoint_url_get(provider),
+			 "https://mtls.idp.example.com/userinfo");
+	ck_assert_str_eq(oidc_cfg_provider_pushed_authorization_request_endpoint_url_get(provider),
+			 "https://mtls.idp.example.com/par");
+
+	/* FAPI 2.0 sender-constrains through either mutual-TLS or DPoP: with the access tokens bound to
+	 * the certificate and this OP not advertising "dpop_signing_alg_values_supported", DPoP is not
+	 * required on top */
+	ck_assert_int_eq(oidc_cfg_provider_dpop_supported_get(provider), FALSE);
+	ck_assert_int_eq(oidc_proto_profile_dpop_mode_get(provider), OIDC_DPOP_MODE_OFF);
+	ck_assert_int_eq(oidc_cfg_provider_dpop_mode_get(provider), OIDC_DPOP_MODE_OFF);
+}
+END_TEST
+
+/* the same OP, now advertising DPoP support: the mutual-TLS endpoints are still selected, but FAPI 2.0
+ * keeps requiring DPoP since the OP offers it as the sender-constraining mechanism */
+START_TEST(test_metadata_disk_mtls_aliases_from_conf_dpop) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	const char *dir = e2e_make_metadata_dir(r);
+	const char *srcdir = oidc_test_srcdir();
+	oidc_json_t *j = NULL;
+	char *s_json = NULL;
+
+	/* graft "dpop_signing_alg_values_supported" on to the fixture */
+	ck_assert_int_eq(oidc_json_decode_object(r, OIDC_TEST_METADATA_PKEY_MTLS, &j), TRUE);
+	oidc_json_object_set_new(j, "dpop_signing_alg_values_supported", oidc_json_array());
+	oidc_json_array_append_new(oidc_json_object_get(j, "dpop_signing_alg_values_supported"),
+				   oidc_json_string("PS256"));
+	s_json = oidc_json_encode(r->pool, j, OIDC_JSON_COMPACT);
+	oidc_json_decref(j);
+
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.provider", dir), s_json);
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.conf", dir),
+		       apr_psprintf(r->pool,
+				    "{\"profile\":\"FAPI20\","
+				    "\"token_endpoint_tls_client_cert\":\"%s/certificate.pem\","
+				    "\"token_endpoint_tls_client_key\":\"%s/private.pem\"}",
+				    srcdir, srcdir));
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.client", dir),
+		       "{\"client_id\":\"rp-test\",\"token_endpoint_auth_method\":\"private_key_jwt\"}");
+
+	oidc_provider_t *provider = NULL;
+	ck_assert_int_eq(oidc_metadata_get(r, cfg, "https://idp.example.com", &provider, FALSE), TRUE);
+
+	ck_assert_str_eq(oidc_cfg_provider_token_endpoint_url_get(provider), "https://mtls.idp.example.com/token");
+	ck_assert_int_eq(oidc_cfg_provider_dpop_supported_get(provider), TRUE);
+	ck_assert_int_eq(oidc_proto_profile_dpop_mode_get(provider), OIDC_DPOP_MODE_REQUIRED);
+}
+END_TEST
+
+/* a per-OP "cert_bound_tokens" in the .conf metadata overrides the inferred behaviour */
+START_TEST(test_metadata_disk_mtls_aliases_conf_off) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	const char *dir = e2e_make_metadata_dir(r);
+	const char *srcdir = oidc_test_srcdir();
+
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.provider", dir), OIDC_TEST_METADATA_PKEY_MTLS);
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.conf", dir),
+		       apr_psprintf(r->pool,
+				    "{\"cert_bound_tokens\":\"off\","
+				    "\"token_endpoint_tls_client_cert\":\"%s/certificate.pem\","
+				    "\"token_endpoint_tls_client_key\":\"%s/private.pem\"}",
+				    srcdir, srcdir));
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.client", dir),
+		       "{\"client_id\":\"rp-test\",\"token_endpoint_auth_method\":\"private_key_jwt\"}");
+
+	oidc_provider_t *provider = NULL;
+	ck_assert_int_eq(oidc_metadata_get(r, cfg, "https://idp.example.com", &provider, FALSE), TRUE);
+
+	ck_assert_int_eq(oidc_cfg_provider_cert_bound_tokens_get(provider), OIDC_CERT_BOUND_TOKENS_OFF);
+	ck_assert_str_eq(oidc_cfg_provider_token_endpoint_url_get(provider), "https://idp.example.com/token");
+}
+END_TEST
+
+/* a client secret with an expires_at in the past invalidates the client
+ * metadata; without a registration endpoint re-registration then fails */
+START_TEST(test_metadata_disk_client_secret_expired) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	const char *dir = e2e_make_metadata_dir(r);
+
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.provider", dir), VALID_METADATA_JSON);
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.client", dir),
+		       "{\"client_id\":\"rp-test\",\"client_secret\":\"sekret\","
+		       "\"client_secret_expires_at\":100}");
+
+	oidc_provider_t *provider = NULL;
+	ck_assert_int_eq(oidc_metadata_get(r, cfg, "https://idp.example.com", &provider, FALSE), FALSE);
+}
+END_TEST
+
+/* client_secret_expires_at=0 means the secret never expires */
+START_TEST(test_metadata_disk_client_secret_never_expires) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	const char *dir = e2e_make_metadata_dir(r);
+
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.provider", dir), VALID_METADATA_JSON);
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.client", dir),
+		       "{\"client_id\":\"rp-test\",\"client_secret\":\"sekret\","
+		       "\"client_secret_expires_at\":0}");
+
+	oidc_provider_t *provider = NULL;
+	ck_assert_int_eq(oidc_metadata_get(r, cfg, "https://idp.example.com", &provider, FALSE), TRUE);
+	ck_assert_str_eq(oidc_cfg_provider_client_id_get(provider), "rp-test");
+}
+END_TEST
+
+/* live OpenID Connect Discovery: no cached/disk metadata, so the provider
+ * document is fetched from <issuer>/.well-known/openid-configuration and
+ * written to the metadata directory */
+/* Cover provider metadata refresh and stale-cache behavior while the OP is unavailable. */
+
+/* the metadata body a provider at `issuer` would publish */
+static const char *e2e_provider_metadata_for(request_rec *r, const char *issuer) {
+	return apr_psprintf(r->pool,
+			    "{\"issuer\":\"%s\","
+			    "\"authorization_endpoint\":\"%s/authorize\","
+			    "\"token_endpoint\":\"%s/token\","
+			    "\"jwks_uri\":\"%s/jwks\","
+			    "\"response_types_supported\":[\"code\"],"
+			    "\"token_endpoint_auth_methods_supported\":[\"client_secret_basic\"]}",
+			    issuer, issuer, issuer, issuer);
+}
+
+START_TEST(test_metadata_disk_provider_refresh_within_interval_uses_cache) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	const char *dir = e2e_make_metadata_dir(r);
+	const char *issuer = "https://idp.example.com";
+
+	ck_assert_ptr_null(oidc_cmd_provider_metadata_refresh_interval_set(
+	    oidc_test_cmd_get("OIDCProviderMetadataRefreshInterval"), NULL, "3600"));
+
+	/* freshly written, so well within the interval: no discovery is attempted, which is what
+	 * makes this test's lack of an HTTP server meaningful rather than incidental */
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.provider", dir), VALID_METADATA_JSON);
+
+	oidc_json_t *j = NULL;
+	ck_assert_int_eq(oidc_metadata_provider_get(r, cfg, issuer, &j, TRUE), TRUE);
+	ck_assert_ptr_nonnull(j);
+	ck_assert_str_eq(oidc_json_string_value(oidc_json_object_get(j, "issuer")), issuer);
+	oidc_json_decref(j);
+}
+END_TEST
+
+START_TEST(test_metadata_disk_provider_refresh_falls_back_to_stale_cache) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	(void)e2e_make_metadata_dir(r);
+	apr_finfo_t before, after;
+
+	ck_assert_ptr_null(oidc_cmd_provider_metadata_refresh_interval_set(
+	    oidc_test_cmd_get("OIDCProviderMetadataRefreshInterval"), NULL, "60"));
+
+	/* the OP answers the refresh with an error */
+	oidc_test_http_response_t resp = {
+	    .status_code = 500, .content_type = "text/plain", .body = "upstream is having a bad day"};
+	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
+	ck_assert_ptr_nonnull(srv);
+	const char *issuer = oidc_test_http_server_url(srv, r->pool);
+
+	/* a cached document that has aged past the interval */
+	const char *path = oidc_metadata_provider_file_path(r, issuer);
+	e2e_write_file(r, path, e2e_provider_metadata_for(r, issuer));
+	ck_assert_int_eq(apr_file_mtime_set(path, apr_time_now() - apr_time_from_sec(3600), r->pool), APR_SUCCESS);
+	ck_assert_int_eq(apr_stat(&before, path, APR_FINFO_MTIME, r->pool), APR_SUCCESS);
+
+	/* the refresh fails, so the expired document is served rather than the request failing */
+	oidc_json_t *j = NULL;
+	ck_assert_int_eq(oidc_metadata_provider_get(r, cfg, issuer, &j, TRUE), TRUE);
+	ck_assert_ptr_nonnull(j);
+	ck_assert_str_eq(oidc_json_string_value(oidc_json_object_get(j, "issuer")), issuer);
+	oidc_json_decref(j);
+
+	(void)oidc_test_http_server_wait(srv);
+	oidc_test_http_server_stop(srv);
+
+	/* and its timestamp was pushed forward, so the next request does not hammer the failing OP */
+	ck_assert_int_eq(apr_stat(&after, path, APR_FINFO_MTIME, r->pool), APR_SUCCESS);
+	ck_assert_int_gt((int)apr_time_sec(after.mtime), (int)apr_time_sec(before.mtime));
+}
+END_TEST
+
+START_TEST(test_metadata_disk_provider_refresh_replaces_stale_cache) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	(void)e2e_make_metadata_dir(r);
+
+	ck_assert_ptr_null(oidc_cmd_provider_metadata_refresh_interval_set(
+	    oidc_test_cmd_get("OIDCProviderMetadataRefreshInterval"), NULL, "60"));
+
+	oidc_test_http_response_t resp = {.status_code = 200, .content_type = "application/json", .body = "{}"};
+	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
+	ck_assert_ptr_nonnull(srv);
+	const char *issuer = oidc_test_http_server_url(srv, r->pool);
+	resp.body = e2e_provider_metadata_for(r, issuer);
+
+	/* a stale cached document that names an endpoint the refreshed one does not */
+	const char *path = oidc_metadata_provider_file_path(r, issuer);
+	e2e_write_file(r, path,
+		       apr_psprintf(r->pool,
+				    "{\"issuer\":\"%s\","
+				    "\"authorization_endpoint\":\"%s/OLD-authorize\","
+				    "\"response_types_supported\":[\"code\"]}",
+				    issuer, issuer));
+	ck_assert_int_eq(apr_file_mtime_set(path, apr_time_now() - apr_time_from_sec(3600), r->pool), APR_SUCCESS);
+
+	oidc_json_t *j = NULL;
+	ck_assert_int_eq(oidc_metadata_provider_get(r, cfg, issuer, &j, TRUE), TRUE);
+	ck_assert_ptr_nonnull(j);
+	/* the refreshed document won, and the stale one was let go rather than leaked */
+	ck_assert_str_eq(oidc_json_string_value(oidc_json_object_get(j, "authorization_endpoint")),
+			 apr_psprintf(r->pool, "%s/authorize", issuer));
+	oidc_json_decref(j);
+
+	(void)oidc_test_http_server_wait(srv);
+	oidc_test_http_server_stop(srv);
+}
+END_TEST
+
+/* an http:// issuer maps to the metadata file of the https:// one: it must not refresh that file, which would
+ * replace the https:// metadata with a document retrieved over plain http, paired with the https:// client */
+START_TEST(test_metadata_disk_provider_refresh_refuses_other_scheme) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	(void)e2e_make_metadata_dir(r);
+	apr_finfo_t before, after;
+
+	ck_assert_ptr_null(oidc_cmd_provider_metadata_refresh_interval_set(
+	    oidc_test_cmd_get("OIDCProviderMetadataRefreshInterval"), NULL, "60"));
+
+	/* nothing listens: a refresh attempt fails and falls back to the stale file, which bumps its mtime */
+	int port = oidc_test_http_free_port(r->pool);
+	ck_assert_int_gt(port, 0);
+	const char *https_issuer = apr_psprintf(r->pool, "https://127.0.0.1:%d", port);
+	const char *http_issuer = apr_psprintf(r->pool, "http://127.0.0.1:%d", port);
+
+	const char *path = oidc_metadata_provider_file_path(r, https_issuer);
+	ck_assert_str_eq(path, oidc_metadata_provider_file_path(r, http_issuer));
+	e2e_write_file(r, path, e2e_provider_metadata_for(r, https_issuer));
+	ck_assert_int_eq(apr_file_mtime_set(path, apr_time_now() - apr_time_from_sec(3600), r->pool), APR_SUCCESS);
+	ck_assert_int_eq(apr_stat(&before, path, APR_FINFO_MTIME, r->pool), APR_SUCCESS);
+
+	oidc_json_t *j = NULL;
+	ck_assert_int_eq(oidc_metadata_provider_get(r, cfg, http_issuer, &j, TRUE), FALSE);
+	ck_assert_ptr_null(j);
+	/* no refresh was attempted */
+	ck_assert_int_eq(apr_stat(&after, path, APR_FINFO_MTIME, r->pool), APR_SUCCESS);
+	ck_assert_int_eq((int)apr_time_sec(after.mtime), (int)apr_time_sec(before.mtime));
+
+	/* while the https:// issuer still gets its (stale) metadata */
+	ck_assert_int_eq(oidc_metadata_provider_get(r, cfg, https_issuer, &j, TRUE), TRUE);
+	ck_assert_ptr_nonnull(j);
+	ck_assert_str_eq(oidc_json_string_value(oidc_json_object_get(j, "issuer")), https_issuer);
+	oidc_json_decref(j);
+}
+END_TEST
+
+/*
+ * an issuer given without a scheme is discovered over https, so "idp.example.com" and
+ * "https://idp.example.com" name the same provider
+ */
+START_TEST(test_metadata_disk_provider_get_schemeless_issuer) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	(void)e2e_make_metadata_dir(r);
+
+	/* a port with nothing listening, so the https attempt fails at once instead of reaching
+	 * the network; what is being checked is which URL was assembled, not that it answered */
+	int port = oidc_test_http_free_port(r->pool);
+	ck_assert_int_gt(port, 0);
+	const char *issuer = apr_psprintf(r->pool, "127.0.0.1:%d", port);
+
+	oidc_json_t *j = NULL;
+	ck_assert_int_eq(oidc_metadata_provider_get(r, cfg, issuer, &j, TRUE), FALSE);
+	ck_assert_ptr_null(j);
+}
+END_TEST
+
+START_TEST(test_metadata_disk_provider_get_live_discovery) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	(void)e2e_make_metadata_dir(r);
+
+	/* the metadata body must reference the server's own URL as the issuer,
+	 * which is only known after binding; the server keeps a pointer to the
+	 * response struct, so the body can be filled in before the first request */
+	oidc_test_http_response_t resp = {.status_code = 200, .content_type = "application/json", .body = "{}"};
+	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
+	ck_assert_ptr_nonnull(srv);
+	const char *issuer = oidc_test_http_server_url(srv, r->pool);
+	resp.body = apr_psprintf(r->pool,
+				 "{\"issuer\":\"%s\","
+				 "\"authorization_endpoint\":\"%s/authorize\","
+				 "\"token_endpoint\":\"%s/token\","
+				 "\"jwks_uri\":\"%s/jwks\","
+				 "\"response_types_supported\":[\"code\"],"
+				 "\"token_endpoint_auth_methods_supported\":[\"client_secret_basic\"]}",
+				 issuer, issuer, issuer, issuer);
+
+	oidc_json_t *j = NULL;
+	ck_assert_int_eq(oidc_metadata_provider_get(r, cfg, issuer, &j, TRUE), TRUE);
+	ck_assert_ptr_nonnull(j);
+	ck_assert_str_eq(oidc_json_string_value(oidc_json_object_get(j, "issuer")), issuer);
+	oidc_json_decref(j);
+
+	/* the discovery request must have hit the well-known path */
+	const oidc_test_http_captured_t *cap = oidc_test_http_server_wait(srv);
+	ck_assert_msg(_oidc_strstr(cap->path, "/.well-known/openid-configuration") != NULL,
+		      "discovery must fetch the well-known path: %s", cap->path);
+	oidc_test_http_server_stop(srv);
+
+	/* the retrieved metadata was written to the metadata dir: a second call
+	 * with discovery disabled and the server down is served from disk */
+	j = NULL;
+	ck_assert_int_eq(oidc_metadata_provider_get(r, cfg, issuer, &j, FALSE), TRUE);
+	ck_assert_ptr_nonnull(j);
+	oidc_json_decref(j);
+}
+END_TEST
+
+START_TEST(test_metadata_disk_get_with_empty_conf_file) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	const char *dir = e2e_make_metadata_dir(r);
+
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.provider", dir), VALID_METADATA_JSON);
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.client", dir),
+		       "{\"client_id\":\"rp-test\",\"client_secret\":\"sekret\"}");
+	/* an empty JSON conf object has no fields to validate => still accepted */
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.conf", dir), "{}");
+
+	oidc_provider_t *provider = NULL;
+	ck_assert_int_eq(oidc_metadata_get(r, cfg, "https://idp.example.com", &provider, FALSE), TRUE);
+	ck_assert_str_eq(oidc_cfg_provider_issuer_get(provider), "https://idp.example.com");
+}
+END_TEST
+
+START_TEST(test_metadata_disk_get_with_invalid_conf_alg) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	const char *dir = e2e_make_metadata_dir(r);
+
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.provider", dir), VALID_METADATA_JSON);
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.client", dir),
+		       "{\"client_id\":\"rp-test\",\"client_secret\":\"sekret\"}");
+	/* conf contains an unsupported id_token signing algorithm => conf_is_valid rejects it */
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.conf", dir),
+		       "{\"id_token_signed_response_alg\":\"TOTALLY_BOGUS_ALG\"}");
+
+	oidc_provider_t *provider = NULL;
+	ck_assert_int_eq(oidc_metadata_get(r, cfg, "https://idp.example.com", &provider, FALSE), FALSE);
+}
+END_TEST
+
+START_TEST(test_metadata_disk_dyn_registration_success) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	const char *dir = e2e_make_metadata_dir(r);
+
+	/* start a loopback server that will respond to the dynamic-registration POST */
+	oidc_test_http_response_t resp = {.status_code = 200,
+					  .content_type = "application/json",
+					  .body = "{\"client_id\":\"dyn-rp\",\"client_secret\":\"dyn-secret\"}"};
+	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
+	ck_assert_ptr_nonnull(srv);
+
+	/* provider metadata advertises a registration_endpoint pointing at the loopback server */
+	const char *provider_json = apr_psprintf(r->pool,
+						 "{\"issuer\":\"https://idp.example.com\","
+						 "\"authorization_endpoint\":\"https://idp.example.com/authorize\","
+						 "\"token_endpoint\":\"https://idp.example.com/token\","
+						 "\"jwks_uri\":\"https://idp.example.com/jwks\","
+						 "\"registration_endpoint\":\"%s\","
+						 "\"response_types_supported\":[\"code\",\"id_token\"],"
+						 "\"token_endpoint_auth_methods_supported\":[\"client_secret_basic\"]}",
+						 oidc_test_http_server_url(srv, r->pool));
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.provider", dir), provider_json);
+	/* no .client on disk yet => fall through to dynamic registration */
+
+	oidc_provider_t *provider = NULL;
+	ck_assert_int_eq(oidc_metadata_get(r, cfg, "https://idp.example.com", &provider, TRUE), TRUE);
+	ck_assert_str_eq(oidc_cfg_provider_client_id_get(provider), "dyn-rp");
+	ck_assert_str_eq(oidc_cfg_provider_client_secret_get(provider), "dyn-secret");
+
+	/* the dynamic-registration POST should have been issued */
+	const oidc_test_http_captured_t *cap = oidc_test_http_server_wait(srv);
+	ck_assert_str_eq(cap->method, "POST");
+	ck_assert_msg(_oidc_strstr(cap->body, "redirect_uris") != NULL, "registration POST body carries redirect_uris");
+
+	oidc_test_http_server_stop(srv);
+}
+END_TEST
+
+/* an invalid on-disk .client (expired secret) plus a registration endpoint triggers re-registration;
+ * the stale client document read from disk must be released, not leaked (verified under valgrind) */
+START_TEST(test_metadata_disk_stale_client_reregistration) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	const char *dir = e2e_make_metadata_dir(r);
+
+	oidc_test_http_response_t resp = {.status_code = 200,
+					  .content_type = "application/json",
+					  .body = "{\"client_id\":\"dyn-rp\",\"client_secret\":\"dyn-secret\"}"};
+	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
+	ck_assert_ptr_nonnull(srv);
+
+	const char *provider_json = apr_psprintf(r->pool,
+						 "{\"issuer\":\"https://idp.example.com\","
+						 "\"authorization_endpoint\":\"https://idp.example.com/authorize\","
+						 "\"token_endpoint\":\"https://idp.example.com/token\","
+						 "\"jwks_uri\":\"https://idp.example.com/jwks\","
+						 "\"registration_endpoint\":\"%s\","
+						 "\"response_types_supported\":[\"code\",\"id_token\"],"
+						 "\"token_endpoint_auth_methods_supported\":[\"client_secret_basic\"]}",
+						 oidc_test_http_server_url(srv, r->pool));
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.provider", dir), provider_json);
+	/* an on-disk client whose secret already expired: read but invalid, forcing re-registration */
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.client", dir),
+		       "{\"client_id\":\"old-rp\",\"client_secret\":\"old\",\"client_secret_expires_at\":100}");
+
+	oidc_provider_t *provider = NULL;
+	ck_assert_int_eq(oidc_metadata_get(r, cfg, "https://idp.example.com", &provider, TRUE), TRUE);
+	ck_assert_str_eq(oidc_cfg_provider_client_id_get(provider), "dyn-rp");
+
+	oidc_test_http_server_stop(srv);
+}
+END_TEST
+
+/*
+ * Tests for the oidc_metadata_client_register POST payload — drive the registration
+ * helper through the full disk-backed dynamic-registration flow and inspect
+ * the captured POST body.
+ */
+
+START_TEST(test_metadata_disk_dyn_registration_payload_fields) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	const char *dir = e2e_make_metadata_dir(r);
+
+	oidc_test_http_response_t resp = {.status_code = 200,
+					  .content_type = "application/json",
+					  .body = "{\"client_id\":\"dyn-rp\",\"client_secret\":\"dyn-secret\"}"};
+	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
+	ck_assert_ptr_nonnull(srv);
+
+	const char *provider_json = apr_psprintf(r->pool,
+						 "{\"issuer\":\"https://idp.example.com\","
+						 "\"authorization_endpoint\":\"https://idp.example.com/authorize\","
+						 "\"token_endpoint\":\"https://idp.example.com/token\","
+						 "\"jwks_uri\":\"https://idp.example.com/jwks\","
+						 "\"registration_endpoint\":\"%s\","
+						 "\"response_types_supported\":[\"code\",\"id_token\"],"
+						 "\"token_endpoint_auth_methods_supported\":[\"client_secret_basic\"]}",
+						 oidc_test_http_server_url(srv, r->pool));
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.provider", dir), provider_json);
+	/* the .conf supplies the provider-level fields that client_register reads */
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.conf", dir),
+		       "{\"client_name\":\"Test RP\","
+		       "\"client_contact\":\"ops@example.com\","
+		       "\"token_endpoint_auth\":\"client_secret_post\","
+		       "\"id_token_signed_response_alg\":\"RS256\","
+		       "\"request_object\":\"{\\\"crypto\\\":{\\\"sign_alg\\\":\\\"RS256\\\"}}\"}");
+
+	oidc_provider_t *provider = NULL;
+	ck_assert_int_eq(oidc_metadata_get(r, cfg, "https://idp.example.com", &provider, TRUE), TRUE);
+
+	const oidc_test_http_captured_t *cap = oidc_test_http_server_wait(srv);
+	ck_assert_str_eq(cap->method, "POST");
+
+	/* registration POST body must carry every field the server-side spec needs */
+	ck_assert_msg(_oidc_strstr(cap->body, "\"client_name\"") != NULL, "missing client_name in: %s", cap->body);
+	ck_assert_msg(_oidc_strstr(cap->body, "\"Test RP\"") != NULL, "missing client_name value in: %s", cap->body);
+	ck_assert_msg(_oidc_strstr(cap->body, "\"redirect_uris\"") != NULL, "missing redirect_uris");
+	ck_assert_msg(_oidc_strstr(cap->body, "https://www.example.com/protected/") != NULL,
+		      "missing redirect_uri value");
+	ck_assert_msg(_oidc_strstr(cap->body, "\"response_types\"") != NULL, "missing response_types");
+	ck_assert_msg(_oidc_strstr(cap->body, "\"grant_types\"") != NULL, "missing grant_types");
+	ck_assert_msg(_oidc_strstr(cap->body, "\"authorization_code\"") != NULL, "missing authorization_code grant");
+	ck_assert_msg(_oidc_strstr(cap->body, "\"refresh_token\"") != NULL, "missing refresh_token grant");
+	ck_assert_msg(_oidc_strstr(cap->body, "\"contacts\"") != NULL, "missing contacts");
+	ck_assert_msg(_oidc_strstr(cap->body, "\"ops@example.com\"") != NULL, "missing contact value");
+	ck_assert_msg(_oidc_strstr(cap->body, "\"token_endpoint_auth_method\"") != NULL,
+		      "missing token_endpoint_auth_method");
+	ck_assert_msg(_oidc_strstr(cap->body, "\"client_secret_post\"") != NULL,
+		      "missing token_endpoint_auth_method value");
+	ck_assert_msg(_oidc_strstr(cap->body, "\"id_token_signed_response_alg\"") != NULL,
+		      "missing id_token_signed_response_alg");
+	ck_assert_msg(_oidc_strstr(cap->body, "\"initiate_login_uri\"") != NULL, "missing initiate_login_uri");
+	ck_assert_msg(_oidc_strstr(cap->body, "\"frontchannel_logout_uri\"") != NULL,
+		      "missing frontchannel_logout_uri");
+	ck_assert_msg(_oidc_strstr(cap->body, "\"backchannel_logout_uri\"") != NULL, "missing backchannel_logout_uri");
+	ck_assert_msg(_oidc_strstr(cap->body, "\"request_object_signing_alg\"") != NULL,
+		      "missing request_object_signing_alg");
+
+	/* Omit unconfigured algorithms entirely, including the JSON null value. */
+	oidc_json_t *body = NULL;
+	ck_assert_int_eq(oidc_json_decode_object(r, cap->body, &body), TRUE);
+	ck_assert_ptr_null(oidc_json_object_get(body, "id_token_encrypted_response_alg"));
+	ck_assert_ptr_null(oidc_json_object_get(body, "userinfo_signed_response_alg"));
+	oidc_json_decref(body);
+
+	oidc_test_http_server_stop(srv);
+}
+END_TEST
+
+START_TEST(test_metadata_disk_client_secret_not_yet_expired) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	const char *dir = e2e_make_metadata_dir(r);
+
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.provider", dir), VALID_METADATA_JSON);
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.client", dir),
+		       apr_psprintf(r->pool,
+				    "{\"client_id\":\"rp-test\",\"client_secret\":\"sekret\","
+				    "\"client_secret_expires_at\":%" APR_TIME_T_FMT "}",
+				    apr_time_sec(apr_time_now()) + 3600));
+
+	oidc_provider_t *provider = NULL;
+	ck_assert_int_eq(oidc_metadata_get(r, cfg, "https://idp.example.com", &provider, FALSE), TRUE);
+	ck_assert_str_eq(oidc_cfg_provider_client_id_get(provider), "rp-test");
+}
+END_TEST
+
+/*
+ * client metadata without a client_id is unusable: without dynamic registration allowed there is
+ * nothing to fall back on, so the provider must not resolve
+ */
+START_TEST(test_metadata_disk_client_without_client_id) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	const char *dir = e2e_make_metadata_dir(r);
+
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.provider", dir), VALID_METADATA_JSON);
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.client", dir), "{\"client_secret\":\"sekret\"}");
+
+	oidc_provider_t *provider = NULL;
+	ck_assert_int_eq(oidc_metadata_get(r, cfg, "https://idp.example.com", &provider, FALSE), FALSE);
+}
+END_TEST
+
+START_TEST(test_metadata_disk_dyn_registration_response_algorithms) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	const char *dir = e2e_make_metadata_dir(r);
+
+	oidc_test_http_response_t resp = {.status_code = 200,
+					  .content_type = "application/json",
+					  .body = "{\"client_id\":\"dyn-rp\",\"client_secret\":\"dyn-secret\"}"};
+	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
+	ck_assert_ptr_nonnull(srv);
+
+	const char *provider_json = apr_psprintf(r->pool,
+						 "{\"issuer\":\"https://idp.example.com\","
+						 "\"authorization_endpoint\":\"https://idp.example.com/authorize\","
+						 "\"token_endpoint\":\"https://idp.example.com/token\","
+						 "\"registration_endpoint\":\"%s\","
+						 "\"response_types_supported\":[\"code\"],"
+						 "\"token_endpoint_auth_methods_supported\":[\"client_secret_basic\"]}",
+						 oidc_test_http_server_url(srv, r->pool));
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.provider", dir), provider_json);
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.conf", dir),
+		       "{\"client_jwks_uri\":\"https://rp.example.com/jwks\","
+		       "\"id_token_encrypted_response_alg\":\"RSA-OAEP\","
+		       "\"id_token_encrypted_response_enc\":\"A256GCM\","
+		       "\"userinfo_signed_response_alg\":\"RS256\","
+		       "\"userinfo_encrypted_response_alg\":\"RSA-OAEP\","
+		       "\"userinfo_encrypted_response_enc\":\"A256GCM\"}");
+
+	oidc_provider_t *provider = NULL;
+	ck_assert_int_eq(oidc_metadata_get(r, cfg, "https://idp.example.com", &provider, TRUE), TRUE);
+
+	const oidc_test_http_captured_t *cap = oidc_test_http_server_wait(srv);
+	oidc_json_t *body = NULL;
+	ck_assert_int_eq(oidc_json_decode_object(r, cap->body, &body), TRUE);
+
+	/* a configured client_jwks_uri is advertised as-is, instead of this module's own ?jwks= URL */
+	ck_assert_str_eq(oidc_json_string_value(oidc_json_object_get(body, "jwks_uri")), "https://rp.example.com/jwks");
+	ck_assert_str_eq(oidc_json_string_value(oidc_json_object_get(body, "id_token_encrypted_response_alg")),
+			 "RSA-OAEP");
+	ck_assert_str_eq(oidc_json_string_value(oidc_json_object_get(body, "id_token_encrypted_response_enc")),
+			 "A256GCM");
+	ck_assert_str_eq(oidc_json_string_value(oidc_json_object_get(body, "userinfo_signed_response_alg")), "RS256");
+	ck_assert_str_eq(oidc_json_string_value(oidc_json_object_get(body, "userinfo_encrypted_response_alg")),
+			 "RSA-OAEP");
+	ck_assert_str_eq(oidc_json_string_value(oidc_json_object_get(body, "userinfo_encrypted_response_enc")),
+			 "A256GCM");
+	oidc_json_decref(body);
+
+	oidc_test_http_server_stop(srv);
+}
+END_TEST
+
+/*
+ * a registration attempt that the OP refuses: neither an unreachable endpoint nor an error
+ * response may pass for a registered client
+ */
+START_TEST(test_metadata_disk_dyn_registration_failures) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	const char *dir = e2e_make_metadata_dir(r);
+
+	/* an OP that answers the registration POST with an OAuth error object */
+	oidc_test_http_response_t resp = {
+	    .status_code = 400, .content_type = "application/json", .body = "{\"error\":\"invalid_client_metadata\"}"};
+	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
+	ck_assert_ptr_nonnull(srv);
+
+	const char *provider_json = apr_psprintf(r->pool,
+						 "{\"issuer\":\"https://idp.example.com\","
+						 "\"authorization_endpoint\":\"https://idp.example.com/authorize\","
+						 "\"token_endpoint\":\"https://idp.example.com/token\","
+						 "\"registration_endpoint\":\"%s\","
+						 "\"response_types_supported\":[\"code\"],"
+						 "\"token_endpoint_auth_methods_supported\":[\"client_secret_basic\"]}",
+						 oidc_test_http_server_url(srv, r->pool));
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.provider", dir), provider_json);
+
+	oidc_provider_t *provider = NULL;
+	ck_assert_int_eq(oidc_metadata_get(r, cfg, "https://idp.example.com", &provider, TRUE), FALSE);
+	(void)oidc_test_http_server_wait(srv);
+	oidc_test_http_server_stop(srv);
+
+	/* and one whose registration endpoint has nothing listening on it */
+	const char *dir2 = e2e_make_metadata_dir(r);
+	int port = oidc_test_http_free_port(r->pool);
+	ck_assert_int_gt(port, 0);
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.provider", dir2),
+		       apr_psprintf(r->pool,
+				    "{\"issuer\":\"https://idp.example.com\","
+				    "\"authorization_endpoint\":\"https://idp.example.com/authorize\","
+				    "\"token_endpoint\":\"https://idp.example.com/token\","
+				    "\"registration_endpoint\":\"http://127.0.0.1:%d/register\","
+				    "\"response_types_supported\":[\"code\"],"
+				    "\"token_endpoint_auth_methods_supported\":[\"client_secret_basic\"]}",
+				    port));
+
+	provider = NULL;
+	ck_assert_int_eq(oidc_metadata_get(r, cfg, "https://idp.example.com", &provider, TRUE), FALSE);
+
+	/* and one whose extra registration JSON, which the .conf carries verbatim without being
+	 * parsed, turns out not to be JSON: the request must not be sent with it dropped silently */
+	const char *dir3 = e2e_make_metadata_dir(r);
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.provider", dir3),
+		       apr_psprintf(r->pool,
+				    "{\"issuer\":\"https://idp.example.com\","
+				    "\"authorization_endpoint\":\"https://idp.example.com/authorize\","
+				    "\"token_endpoint\":\"https://idp.example.com/token\","
+				    "\"registration_endpoint\":\"http://127.0.0.1:%d/register\","
+				    "\"response_types_supported\":[\"code\"],"
+				    "\"token_endpoint_auth_methods_supported\":[\"client_secret_basic\"]}",
+				    port));
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.conf", dir3),
+		       "{\"registration_endpoint_json\":\"this is not JSON\"}");
+
+	provider = NULL;
+	ck_assert_int_eq(oidc_metadata_get(r, cfg, "https://idp.example.com", &provider, TRUE), FALSE);
+}
+END_TEST
+
+/* RFC 8705 section 6.1 also applies when the certificate is used only for token binding. */
+START_TEST(test_metadata_disk_dyn_registration_cert_bound_tokens) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	const char *dir = e2e_make_metadata_dir(r);
+	const char *srcdir = oidc_test_srcdir();
+
+	oidc_test_http_response_t resp = {.status_code = 200,
+					  .content_type = "application/json",
+					  .body = "{\"client_id\":\"dyn-rp\",\"client_secret\":\"dyn-secret\"}"};
+	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
+	ck_assert_ptr_nonnull(srv);
+
+	const char *provider_json = apr_psprintf(r->pool,
+						 "{\"issuer\":\"https://idp.example.com\","
+						 "\"authorization_endpoint\":\"https://idp.example.com/authorize\","
+						 "\"token_endpoint\":\"https://idp.example.com/token\","
+						 "\"jwks_uri\":\"https://idp.example.com/jwks\","
+						 "\"registration_endpoint\":\"%s\","
+						 "\"response_types_supported\":[\"code\",\"id_token\"],"
+						 "\"tls_client_certificate_bound_access_tokens\":true,"
+						 "\"token_endpoint_auth_methods_supported\":[\"client_secret_basic\"]}",
+						 oidc_test_http_server_url(srv, r->pool));
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.provider", dir), provider_json);
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.conf", dir), "{}");
+
+	ck_assert_ptr_null(oidc_cfg_provider_token_endpoint_tls_client_cert_set(
+	    r->pool, oidc_cfg_provider_get(cfg), apr_psprintf(r->pool, "%s/certificate.pem", srcdir)));
+
+	oidc_provider_t *provider = NULL;
+	ck_assert_int_eq(oidc_metadata_get(r, cfg, "https://idp.example.com", &provider, TRUE), TRUE);
+
+	const oidc_test_http_captured_t *cap = oidc_test_http_server_wait(srv);
+	ck_assert_str_eq(cap->method, "POST");
+	ck_assert_msg(_oidc_strstr(cap->body, "\"tls_client_certificate_bound_access_tokens\"") != NULL,
+		      "missing tls_client_certificate_bound_access_tokens in: %s", cap->body);
+
+	oidc_test_http_server_stop(srv);
+}
+END_TEST
+
+START_TEST(test_metadata_disk_dyn_registration_custom_json_merge) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	const char *dir = e2e_make_metadata_dir(r);
+
+	oidc_test_http_response_t resp = {.status_code = 200,
+					  .content_type = "application/json",
+					  .body = "{\"client_id\":\"dyn-rp\",\"client_secret\":\"dyn-secret\"}"};
+	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
+	ck_assert_ptr_nonnull(srv);
+
+	const char *provider_json = apr_psprintf(r->pool,
+						 "{\"issuer\":\"https://idp.example.com\","
+						 "\"authorization_endpoint\":\"https://idp.example.com/authorize\","
+						 "\"token_endpoint\":\"https://idp.example.com/token\","
+						 "\"jwks_uri\":\"https://idp.example.com/jwks\","
+						 "\"registration_endpoint\":\"%s\","
+						 "\"response_types_supported\":[\"code\",\"id_token\"],"
+						 "\"token_endpoint_auth_methods_supported\":[\"client_secret_basic\"]}",
+						 oidc_test_http_server_url(srv, r->pool));
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.provider", dir), provider_json);
+	/* the registration_endpoint_json contents are merged into the POST body */
+	e2e_write_file(r, apr_psprintf(r->pool, "%s/idp.example.com.conf", dir),
+		       "{\"registration_endpoint_json\":"
+		       "\"{\\\"software_id\\\":\\\"my-software\\\",\\\"software_version\\\":\\\"1.2.3\\\"}\"}");
+
+	oidc_provider_t *provider = NULL;
+	ck_assert_int_eq(oidc_metadata_get(r, cfg, "https://idp.example.com", &provider, TRUE), TRUE);
+
+	const oidc_test_http_captured_t *cap = oidc_test_http_server_wait(srv);
+	ck_assert_msg(_oidc_strstr(cap->body, "\"software_id\"") != NULL, "missing software_id in: %s", cap->body);
+	ck_assert_msg(_oidc_strstr(cap->body, "\"my-software\"") != NULL, "missing software_id value");
+	ck_assert_msg(_oidc_strstr(cap->body, "\"software_version\"") != NULL, "missing software_version");
+	ck_assert_msg(_oidc_strstr(cap->body, "\"1.2.3\"") != NULL, "missing software_version value");
+	/* and the built-in fields must still be present alongside the merged ones */
+	ck_assert_msg(_oidc_strstr(cap->body, "\"redirect_uris\"") != NULL, "missing redirect_uris after merge");
+
+	oidc_test_http_server_stop(srv);
+}
+END_TEST
+
+START_TEST(test_metadata_disk_provider_get_missing_no_discovery) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	(void)e2e_make_metadata_dir(r);
+
+	/* no provider file on disk and allow_discovery=FALSE => oidc_metadata_provider_get fails */
+	oidc_json_t *j = NULL;
+	ck_assert_int_eq(oidc_metadata_provider_get(r, cfg, "https://missing.example.com", &j, FALSE), FALSE);
+}
+END_TEST
+
+void oidc_test_metadata_disk(Suite *s) {
+	TCase *disk = oidc_test_tcase(s, "disk", 0);
+	tcase_add_test(disk, test_metadata_disk_list_empty_dir);
+	tcase_add_test(disk, test_metadata_disk_get_provider_only);
+	tcase_add_test(disk, test_metadata_disk_provider_write_failure_serves_in_memory);
+	tcase_add_test(disk, test_metadata_disk_list_skips_provider_without_client);
+	tcase_add_test(disk, test_metadata_disk_get_full);
+	tcase_add_test(disk, test_metadata_disk_list_preserves_http_issuer);
+	tcase_add_test(disk, test_metadata_disk_list_provider_without_issuer);
+	tcase_add_test(disk, test_metadata_disk_dyn_registration_post_logout_redirect_uris);
+	tcase_add_test(disk, test_metadata_client_parse_response_type_not_advertised);
+	tcase_add_test(disk, test_metadata_client_parse_response_type_explicitly_set);
+	tcase_add_test(disk, test_metadata_passphrase_verbatim);
+	tcase_add_test(disk, test_metadata_conf_then_client_response_type_fallback);
+	tcase_add_test(disk, test_metadata_disk_client_secret_expired);
+	tcase_add_test(disk, test_metadata_disk_client_secret_never_expires);
+	tcase_add_test(disk, test_metadata_disk_client_secret_not_yet_expired);
+	tcase_add_test(disk, test_metadata_disk_client_without_client_id);
+	tcase_add_test(disk, test_metadata_disk_dyn_registration_response_algorithms);
+	tcase_add_test(disk, test_metadata_disk_dyn_registration_failures);
+	tcase_add_test(disk, test_metadata_disk_provider_get_live_discovery);
+	tcase_add_test(disk, test_metadata_disk_provider_get_schemeless_issuer);
+	tcase_add_test(disk, test_metadata_disk_provider_refresh_within_interval_uses_cache);
+	tcase_add_test(disk, test_metadata_disk_provider_refresh_falls_back_to_stale_cache);
+	tcase_add_test(disk, test_metadata_disk_provider_refresh_replaces_stale_cache);
+	tcase_add_test(disk, test_metadata_disk_provider_refresh_refuses_other_scheme);
+	tcase_add_test(disk, test_metadata_disk_get_with_empty_conf_file);
+	tcase_add_test(disk, test_metadata_disk_get_with_invalid_conf_alg);
+	tcase_add_test(disk, test_metadata_disk_dyn_registration_success);
+	tcase_add_test(disk, test_metadata_disk_stale_client_reregistration);
+	tcase_add_test(disk, test_metadata_disk_dyn_registration_payload_fields);
+	tcase_add_test(disk, test_metadata_disk_dyn_registration_cert_bound_tokens);
+	tcase_add_test(disk, test_metadata_disk_mtls_aliases_from_conf);
+	tcase_add_test(disk, test_metadata_disk_mtls_aliases_from_conf_dpop);
+	tcase_add_test(disk, test_metadata_disk_mtls_aliases_conf_off);
+	tcase_add_test(disk, test_metadata_disk_dyn_registration_custom_json_merge);
+	tcase_add_test(disk, test_metadata_disk_provider_get_missing_no_discovery);
+}

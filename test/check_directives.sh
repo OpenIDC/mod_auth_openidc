@@ -26,7 +26,7 @@
 # The same for the merge of the other configuration structs in that header
 # (oidc_cfg_t, oidc_cfg_cache_t, oidc_provider_t, oidc_oauth_t): a member that
 # is declared by hand, beside the member list that the create and merge
-# functions and test/test_cfg.c expand, has to be named in the merge function.
+# functions and test/test_cfg_core.c expand, has to be named in the merge function.
 # One that is not is zero in every vhost that inherits its configuration, and
 # the merge tests do not see it: they name the hand-merged members one by one.
 #
@@ -57,7 +57,7 @@ if [ -z "$src" ]; then
 	exit 1
 fi
 
-# the struct is declared in the header that the merge test in test_cfg.c reads its member lists from
+# the struct is declared in the header that the merge test in test_cfg_core.c reads its member lists from
 hdr="$(dirname "$src")/cfg_int.h"
 if [ ! -f "$hdr" ]; then
 	echo "ERROR: cannot locate src/cfg/cfg_int.h -- cannot verify directive coverage" >&2
@@ -210,7 +210,7 @@ check_merge() {
 				"-- a vhost that inherits its configuration gets zero, not the inherited value" >&2
 		done <"$tmp_create"
 		echo "FAIL: merge the member(s) above in ${sig%%(*}() in $file, and name them in the merge" \
-			"tests of test/test_cfg.c" >&2
+			"tests of test/test_cfg_core.c" >&2
 	else
 		echo "PASS: merge coverage -- all $n hand-declared $struct members are merged"
 	fi

@@ -34,7 +34,7 @@
  * the key derivation and the AES Key Wrap that follow in cjose are not run.
  * The key and the two seeds for it, jwe-ecdh-es-gcm (direct key agreement) and
  * jwe-ecdh-es-a128kw (ECDH-ES+A128KW), are vectors of the unit tests
- * (test_jose.c), which another implementation produced. They decrypt with
+ * (test_jose_jwe.c), which another implementation produced. They decrypt with
  * cjose >= 0.8.0 only, see oidc_jose_ecdh_es_supported(): with an older cjose
  * they are refused for their "alg", and that refusal is what they cover then.
  */

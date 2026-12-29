@@ -230,7 +230,7 @@ struct oidc_cfg_t {
 
 /*
  * The provider, OAuth and directory members are declared here, beside the server and cache ones,
- * rather than in their own files: test/test_cfg.c walks the same lists to check that every member
+ * rather than in their own files: test/test_cfg_core.c walks the same lists to check that every member
  * merges, so a member added to a list is checked without the test having to know about it.
  */
 

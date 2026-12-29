@@ -46,6 +46,11 @@ noinst_HEADERS = \
 	fault.h \
 	check_util.h \
 	http_server.h \
+	test_cfg.h \
+	test_cache.h \
+	test_metadata.h \
+	test_jose.h \
+	test_util.h \
 	test_handle.h \
 	test_proto.h \
 	fuzz/fuzz.h
@@ -110,8 +115,55 @@ oidc_unit_tests = \
 	test_metadata \
 	test_metrics
 
-# test_proto and test_handle are one file for each source file that they cover, plus the file with
-# main and what those have in common; the others are the one file that automake takes them to be
+# Larger suites share one executable and register their test cases by topic.
+test_cfg_SOURCES = \
+	test_cfg.c \
+	test_cfg_cache.c \
+	test_cfg_core.c \
+	test_cfg_dir.c \
+	test_cfg_oauth.c \
+	test_cfg_parse.c \
+	test_cfg_provider.c
+
+test_cache_SOURCES = \
+	test_cache.c \
+	test_cache_file.c \
+	test_cache_memcache.c \
+	test_cache_redis.c \
+	test_cache_shm.c
+
+test_metadata_SOURCES = \
+	test_metadata.c \
+	test_metadata_conf.c \
+	test_metadata_disk.c \
+	test_metadata_jwks.c \
+	test_metadata_oauth.c \
+	test_metadata_provider.c \
+	test_metadata_retrieve.c
+
+test_jose_SOURCES = \
+	test_jose.c \
+	test_jose_fault.c \
+	test_jose_jwe.c \
+	test_jose_jwk.c \
+	test_jose_jwt.c \
+	test_jose_legacy.c
+
+test_util_SOURCES = \
+	test_util.c \
+	test_util_appinfo.c \
+	test_util_base64.c \
+	test_util_expr.c \
+	test_util_file.c \
+	test_util_html.c \
+	test_util_jq.c \
+	test_util_json.c \
+	test_util_jwt.c \
+	test_util_key.c \
+	test_util_openssl.c \
+	test_util_rand.c \
+	test_util_url.c
+
 test_proto_SOURCES = \
 	test_proto.c \
 	test_proto_core.c \
@@ -303,7 +355,7 @@ CODE_COVERAGE_BRANCH_COVERAGE = 1
 CODE_COVERAGE_LCOV_SHOPTS = --ignore-errors inconsistent --ignore-errors unused --rc branch_coverage=1 --filter branch
 CODE_COVERAGE_GENHTML_OPTIONS = --ignore-errors inconsistent --rc branch_coverage=1
 
-# the live redis/memcache integration tcases (test_cache.c) register only when
+# the live redis/memcache integration cases register only when
 # these are set, so the default "make check" leaves them off. The coverage and
 # valgrind runs turn them on so the real cache/redis.c + cache/memcache.c ops --
 # which the mock-based tests bypass -- get exercised (and leak-checked under
