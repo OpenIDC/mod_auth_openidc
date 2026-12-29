@@ -53,6 +53,7 @@ noinst_HEADERS = \
 	test_util.h \
 	test_handle.h \
 	test_proto.h \
+	test_session.h \
 	fuzz/fuzz.h
 
 
@@ -206,6 +207,13 @@ test_handle_SOURCES = \
 	test_handle_response.c \
 	test_handle_revoke.c \
 	test_handle_userinfo.c
+
+test_session_SOURCES = \
+	test_session.c \
+	test_session_claims.c \
+	test_session_cookie.c \
+	test_session_fallback.c \
+	test_session_removal.c
 
 # fuzz targets: each pairs a libFuzzer entry point (fuzz/fuzz_*.c) with the
 # standalone corpus-replay driver (fuzz/standalone.c) so it builds with the
