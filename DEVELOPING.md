@@ -136,9 +136,10 @@ and its test executable.
 make -C src && make -C test test_http && (cd test && ./test_http)
 ```
 
-The cache, cfg, handle, jose, metadata, proto and util suites each build
-one executable from several files. Look in [test/Makefile.am](test/Makefile.am)
-for the source list. Each topic file registers its own tests. For example,
+The cache, cfg, handle, http, jose, metadata, oauth, proto, session and util
+suites each build one executable from several files. Look in
+[test/Makefile.am](test/Makefile.am) for the source list. Each topic file
+registers its own tests. For example,
 [test/test_cache_file.c](test/test_cache_file.c) covers the file backend.
 Several files can contribute to one case, such as the core cache tests and
 the shared memory tests.
@@ -150,6 +151,14 @@ each test. To run just the logout case in the handle suite, use
 ```sh
 make -C src && make -C test test_handle && (cd test && CK_RUN_CASE=logout ./test_handle)
 ```
+
+The http, oauth and session suites have one case for each topic file. Its
+name is in the `oidc_test_tcase` call at the end of that file. For example,
+`CK_RUN_CASE=cookie ./test_http` runs the tests of
+[test/test_http_cookie.c](test/test_http_cookie.c). The tests that are in
+[test/test_http.c](test/test_http.c), [test/test_oauth.c](test/test_oauth.c)
+and [test/test_session.c](test/test_session.c) themselves are the cases
+`http`, `oauth` and `session`.
 
 Run `make check` before submitting changes. It also checks test registration,
 directives, the configuration reference, layering and naming, and replays
