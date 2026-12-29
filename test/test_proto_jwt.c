@@ -98,7 +98,13 @@ START_TEST(test_proto_validate_jwt) {
 	ck_assert_int_eq(oidc_jose_jwt_verify(r->pool, jwt, oidc_util_key_symmetric_merge(r->pool, NULL, jwk), &err),
 			 TRUE);
 
-	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, s_issuer, TRUE, TRUE, 10), TRUE);
+	const oidc_proto_jwt_validation_t validation = {
+	    .issuer = s_issuer,
+	    .require_exp = TRUE,
+	    .require_iat = TRUE,
+	    .iat_slack = 10,
+	};
+	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, &validation), TRUE);
 
 	oidc_jose_jwk_destroy(jwk);
 	oidc_jose_jwt_destroy(jwt);
@@ -110,12 +116,21 @@ START_TEST(test_proto_jwt_validate_edge_cases) {
 	apr_time_t now = apr_time_sec(apr_time_now());
 	oidc_jwt_t *jwt = NULL;
 
+	const oidc_proto_jwt_validation_t required = {
+	    .issuer = "https://idp.example.com",
+	    .require_exp = TRUE,
+	    .require_iat = TRUE,
+	    .iat_slack = 10,
+	};
+	oidc_proto_jwt_validation_t policy = required;
+	policy.issuer = "https://expected.example.com";
+
 	/* missing iss with required iss must fail */
 	jwt = oidc_jose_jwt_new(pool, TRUE, TRUE);
 	jwt->payload.iss = NULL;
 	jwt->payload.iat = now;
 	jwt->payload.exp = now + 60;
-	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, "https://expected.example.com", TRUE, TRUE, 10), FALSE);
+	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, &policy), FALSE);
 	oidc_jose_jwt_destroy(jwt);
 
 	/* iss mismatch must fail */
@@ -123,7 +138,7 @@ START_TEST(test_proto_jwt_validate_edge_cases) {
 	jwt->payload.iss = apr_pstrdup(pool, "https://other.example.com");
 	jwt->payload.iat = now;
 	jwt->payload.exp = now + 60;
-	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, "https://expected.example.com", TRUE, TRUE, 10), FALSE);
+	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, &policy), FALSE);
 	oidc_jose_jwt_destroy(jwt);
 
 	/* iss==NULL on input means no issuer check; a valid window passes */
@@ -131,7 +146,8 @@ START_TEST(test_proto_jwt_validate_edge_cases) {
 	jwt->payload.iss = apr_pstrdup(pool, "https://any.example.com");
 	jwt->payload.iat = now;
 	jwt->payload.exp = now + 60;
-	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, NULL, TRUE, TRUE, 10), TRUE);
+	policy.issuer = NULL;
+	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, &policy), TRUE);
 	oidc_jose_jwt_destroy(jwt);
 
 	/* expired JWT must fail */
@@ -139,7 +155,7 @@ START_TEST(test_proto_jwt_validate_edge_cases) {
 	jwt->payload.iss = apr_pstrdup(pool, "https://idp.example.com");
 	jwt->payload.iat = now - 7200;
 	jwt->payload.exp = now - 3600;
-	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, "https://idp.example.com", TRUE, TRUE, 10), FALSE);
+	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, &required), FALSE);
 	oidc_jose_jwt_destroy(jwt);
 
 	/* missing exp with exp mandatory must fail */
@@ -147,9 +163,11 @@ START_TEST(test_proto_jwt_validate_edge_cases) {
 	jwt->payload.iss = apr_pstrdup(pool, "https://idp.example.com");
 	jwt->payload.iat = now;
 	jwt->payload.exp = OIDC_JWT_CLAIM_TIME_EMPTY;
-	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, "https://idp.example.com", TRUE, TRUE, 10), FALSE);
+	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, &required), FALSE);
 	/* same JWT, but with exp not mandatory: passes */
-	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, "https://idp.example.com", FALSE, TRUE, 10), TRUE);
+	policy = required;
+	policy.require_exp = FALSE;
+	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, &policy), TRUE);
 	oidc_jose_jwt_destroy(jwt);
 
 	/* iat in the far future must fail */
@@ -157,7 +175,7 @@ START_TEST(test_proto_jwt_validate_edge_cases) {
 	jwt->payload.iss = apr_pstrdup(pool, "https://idp.example.com");
 	jwt->payload.iat = now + 3600;
 	jwt->payload.exp = now + 7200;
-	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, "https://idp.example.com", TRUE, TRUE, 10), FALSE);
+	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, &required), FALSE);
 	oidc_jose_jwt_destroy(jwt);
 
 	/* missing iat with iat mandatory must fail */
@@ -165,9 +183,11 @@ START_TEST(test_proto_jwt_validate_edge_cases) {
 	jwt->payload.iss = apr_pstrdup(pool, "https://idp.example.com");
 	jwt->payload.iat = OIDC_JWT_CLAIM_TIME_EMPTY;
 	jwt->payload.exp = now + 60;
-	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, "https://idp.example.com", TRUE, TRUE, 10), FALSE);
+	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, &required), FALSE);
 	/* iat not mandatory: passes */
-	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, "https://idp.example.com", TRUE, FALSE, 10), TRUE);
+	policy = required;
+	policy.require_iat = FALSE;
+	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, &policy), TRUE);
 	oidc_jose_jwt_destroy(jwt);
 
 	/* negative slack disables the iat window check */
@@ -175,7 +195,9 @@ START_TEST(test_proto_jwt_validate_edge_cases) {
 	jwt->payload.iss = apr_pstrdup(pool, "https://idp.example.com");
 	jwt->payload.iat = now - 1000000;
 	jwt->payload.exp = now + 60;
-	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, "https://idp.example.com", TRUE, TRUE, -1), TRUE);
+	policy = required;
+	policy.iat_slack = OIDC_IAT_SLACK_DISABLED;
+	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, &policy), TRUE);
 	oidc_jose_jwt_destroy(jwt);
 
 	/* a slack of 0 does not: it is the strictest window, not none at all */
@@ -183,9 +205,10 @@ START_TEST(test_proto_jwt_validate_edge_cases) {
 	jwt->payload.iss = apr_pstrdup(pool, "https://idp.example.com");
 	jwt->payload.iat = now - 1000000;
 	jwt->payload.exp = now + 60;
-	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, "https://idp.example.com", TRUE, TRUE, 0), FALSE);
+	policy.iat_slack = 0;
+	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, &policy), FALSE);
 	jwt->payload.iat = now + 1000000;
-	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, "https://idp.example.com", TRUE, TRUE, 0), FALSE);
+	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, &policy), FALSE);
 	oidc_jose_jwt_destroy(jwt);
 
 	/* iat older than the slack window (with a still-valid exp) must fail */
@@ -193,7 +216,7 @@ START_TEST(test_proto_jwt_validate_edge_cases) {
 	jwt->payload.iss = apr_pstrdup(pool, "https://idp.example.com");
 	jwt->payload.iat = now - 7200;
 	jwt->payload.exp = now + 3600;
-	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, "https://idp.example.com", TRUE, TRUE, 10), FALSE);
+	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, &required), FALSE);
 	oidc_jose_jwt_destroy(jwt);
 
 	/* a JSON NumericDate can exceed every integer type: validation must compare it without an
@@ -202,12 +225,12 @@ START_TEST(test_proto_jwt_validate_edge_cases) {
 	jwt->payload.iss = apr_pstrdup(pool, "https://idp.example.com");
 	jwt->payload.iat = now;
 	jwt->payload.exp = 1e300;
-	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, "https://idp.example.com", TRUE, TRUE, 10), TRUE);
+	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, &required), TRUE);
 	jwt->payload.exp = -2;
-	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, "https://idp.example.com", TRUE, TRUE, 10), FALSE);
+	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, &required), FALSE);
 	jwt->payload.exp = 1e300;
 	jwt->payload.iat = 1e300;
-	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, "https://idp.example.com", TRUE, TRUE, 10), FALSE);
+	ck_assert_int_eq(oidc_proto_jwt_validate(r, jwt, &required), FALSE);
 	oidc_jose_jwt_destroy(jwt);
 }
 END_TEST

@@ -206,7 +206,13 @@ apr_byte_t oidc_oauth_jwt_validate_access_token(request_rec *r, oidc_cfg_t *cfg,
 	 * RFC 9068 requires exp. Validate iss and aud after signature verification, including on
 	 * cache hits; iat is not enforced for access tokens.
 	 */
-	if (oidc_proto_jwt_validate(r, jwt, NULL, TRUE, FALSE, -1) == FALSE) {
+	const oidc_proto_jwt_validation_t validation = {
+	    .issuer = NULL,
+	    .require_exp = TRUE,
+	    .require_iat = FALSE,
+	    .iat_slack = OIDC_IAT_SLACK_DISABLED,
+	};
+	if (oidc_proto_jwt_validate(r, jwt, &validation) == FALSE) {
 		/* NB: oidc_proto_jwt_validate recorded the specific exp/iat error reason */
 		oidc_jose_jwt_destroy(jwt);
 		return FALSE;

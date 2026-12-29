@@ -237,12 +237,18 @@ apr_byte_t oidc_proto_jwks_uri_keys(request_rec *r, const oidc_cfg_t *cfg, oidc_
 apr_byte_t oidc_proto_jwt_verify(request_rec *r, const oidc_cfg_t *cfg, oidc_jwt_t *jwt,
 				 const oidc_jwks_uri_t *jwks_uri, int ssl_validate_server, apr_hash_t *static_keys,
 				 const char *alg);
-/* validate the claims that every JWT has: "iss" equal to iss when that is not NULL, "exp" not passed and "iat"
- * within iat_slack seconds of now (at any time when that is negative); a JWT without one of the last two is
- * refused only when the flag of that claim is set. FALSE is logged, and the reason is kept for the error counter
- * (OIDC_METRICS_ERROR_REASON) */
-apr_byte_t oidc_proto_jwt_validate(request_rec *r, oidc_jwt_t *jwt, const char *iss, apr_byte_t exp_is_mandatory,
-				   apr_byte_t iat_is_mandatory, int iat_slack);
+
+#define OIDC_IAT_SLACK_DISABLED (-1)
+typedef struct oidc_proto_jwt_validation_t {
+	const char *issuer; /* NULL skips issuer matching */
+	apr_byte_t require_exp;
+	apr_byte_t require_iat;
+	int iat_slack; /* seconds on either side of now. A negative value disables the time window. */
+} oidc_proto_jwt_validation_t;
+
+/* Check the issuer and timestamps against policy. Optional timestamps are still checked when present.
+ * FALSE on failure, with the reason logged and recorded for the error counter. */
+apr_byte_t oidc_proto_jwt_validate(request_rec *r, const oidc_jwt_t *jwt, const oidc_proto_jwt_validation_t *policy);
 /* the algorithm to sign with a key: ES256, ES384 or ES512 for an EC key by its curve, RS256 for an RSA key or PS256
  * when use_psa_for_rsa is set; NULL for no key or one of another kind */
 const char *oidc_proto_jwt_alg_for_key(const oidc_jwk_t *jwk, apr_byte_t use_psa_for_rsa);

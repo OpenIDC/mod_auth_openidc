@@ -371,9 +371,13 @@ static apr_byte_t oidc_proto_validate_idtoken(request_rec *r, const oidc_provide
 
 	/* validate the ID Token JWT, requiring iss match, and valid exp + iat;
 	 * NB: on failure oidc_proto_jwt_validate records the specific iss/exp/iat error reason */
-	if (oidc_proto_jwt_validate(
-		r, jwt, oidc_cfg_provider_validate_issuer_get(provider) ? oidc_cfg_provider_issuer_get(provider) : NULL,
-		TRUE, TRUE, oidc_cfg_provider_idtoken_iat_slack_get(provider)) == FALSE)
+	const oidc_proto_jwt_validation_t validation = {
+	    .issuer = oidc_cfg_provider_validate_issuer_get(provider) ? oidc_cfg_provider_issuer_get(provider) : NULL,
+	    .require_exp = TRUE,
+	    .require_iat = TRUE,
+	    .iat_slack = oidc_cfg_provider_idtoken_iat_slack_get(provider),
+	};
+	if (oidc_proto_jwt_validate(r, jwt, &validation) == FALSE)
 		return FALSE;
 
 	/* check if the required-by-spec "sub" claim is present */

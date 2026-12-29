@@ -399,9 +399,13 @@ static int oidc_logout_backchannel_verify_jwt(request_rec *r, const oidc_cfg_t *
 		return HTTP_BAD_REQUEST;
 	}
 	/* Back-Channel Logout 2.4 requires iat to bound replay; exp remains optional. */
-	if (oidc_proto_jwt_validate(
-		r, jwt, oidc_cfg_provider_validate_issuer_get(provider) ? oidc_cfg_provider_issuer_get(provider) : NULL,
-		FALSE, TRUE, oidc_cfg_provider_idtoken_iat_slack_get(provider)) == FALSE)
+	const oidc_proto_jwt_validation_t validation = {
+	    .issuer = oidc_cfg_provider_validate_issuer_get(provider) ? oidc_cfg_provider_issuer_get(provider) : NULL,
+	    .require_exp = FALSE,
+	    .require_iat = TRUE,
+	    .iat_slack = oidc_cfg_provider_idtoken_iat_slack_get(provider),
+	};
+	if (oidc_proto_jwt_validate(r, jwt, &validation) == FALSE)
 		return HTTP_BAD_REQUEST;
 	/* verify the "aud" and "azp" values */
 	if (oidc_proto_idtoken_validate_aud_and_azp(r, provider, &jwt->payload) == FALSE)

@@ -189,7 +189,13 @@ static apr_byte_t oidc_metadata_jwks_retrieve_and_cache(request_rec *r, const oi
 			return FALSE;
 		}
 
-		if (oidc_proto_jwt_validate(r, jwt, NULL, FALSE, FALSE, -1) == FALSE) {
+		const oidc_proto_jwt_validation_t validation = {
+		    .issuer = NULL,
+		    .require_exp = FALSE,
+		    .require_iat = FALSE,
+		    .iat_slack = OIDC_IAT_SLACK_DISABLED,
+		};
+		if (oidc_proto_jwt_validate(r, jwt, &validation) == FALSE) {
 			oidc_jose_jwt_destroy(jwt);
 			return FALSE;
 		}

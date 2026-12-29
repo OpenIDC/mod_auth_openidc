@@ -133,8 +133,8 @@ static apr_byte_t oidc_proto_validate_exp(request_rec *r, const oidc_jwt_t *jwt,
 /*
  * validate a JSON Web token
  */
-apr_byte_t oidc_proto_jwt_validate(request_rec *r, oidc_jwt_t *jwt, const char *iss, apr_byte_t exp_is_mandatory,
-				   apr_byte_t iat_is_mandatory, int iat_slack) {
+apr_byte_t oidc_proto_jwt_validate(request_rec *r, const oidc_jwt_t *jwt, const oidc_proto_jwt_validation_t *policy) {
+	const char *iss = policy->issuer;
 
 	if (iss != NULL) {
 
@@ -156,13 +156,13 @@ apr_byte_t oidc_proto_jwt_validate(request_rec *r, oidc_jwt_t *jwt, const char *
 	}
 
 	/* check exp */
-	if (oidc_proto_validate_exp(r, jwt, exp_is_mandatory) == FALSE) {
+	if (oidc_proto_validate_exp(r, jwt, policy->require_exp) == FALSE) {
 		OIDC_METRICS_ERROR_REASON(r, "exp");
 		return FALSE;
 	}
 
 	/* check iat */
-	if (oidc_proto_validate_iat(r, jwt, iat_is_mandatory, iat_slack) == FALSE) {
+	if (oidc_proto_validate_iat(r, jwt, policy->require_iat, policy->iat_slack) == FALSE) {
 		OIDC_METRICS_ERROR_REASON(r, "iat");
 		return FALSE;
 	}
