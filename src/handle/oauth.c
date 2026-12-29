@@ -53,6 +53,7 @@
 #include "metadata/metadata.h"
 #include "metrics/metrics.h"
 #include "proto/proto.h"
+#include "session/session.h"
 #include "util/appinfo.h"
 #include "util/request_state.h"
 #include "util/url.h"
@@ -327,6 +328,31 @@ static apr_byte_t oidc_oauth_validate_token(request_rec *r, oidc_cfg_t *cfg, con
 	return oidc_oauth_jwt_validate_access_token(r, cfg, access_token, claims, s_token);
 }
 
+/* where a claim of an access token is from, in the log line of one that is filtered out */
+#define OIDC_OAUTH_CLAIMS_SOURCE "access_token"
+
+/*
+ * the claims of the access token that OIDCBlackListedClaims and OIDCWhiteListedClaims let through to the
+ * application, as a new object, or NULL when neither is configured and all of them go. The lists are what the
+ * headers of a request are scrubbed by when OIDCClaimPrefix is empty, so a claim that is not on them would be
+ * passed under a name that a client can send a header of its own for.
+ */
+static oidc_json_t *oidc_oauth_claims_to_pass(request_rec *r, const oidc_cfg_t *cfg, oidc_json_t *claims) {
+	oidc_json_t *dst = NULL;
+
+	if ((oidc_cfg_black_listed_claims_get(cfg) == NULL) && (oidc_cfg_white_listed_claims_get(cfg) == NULL))
+		return NULL;
+
+	dst = oidc_json_object();
+	for (void *iter = oidc_json_object_iter(claims); iter != NULL;
+	     iter = oidc_json_object_iter_next(claims, iter)) {
+		const char *name = oidc_json_object_iter_key(iter);
+		if (oidc_session_claim_is_allowed(r, cfg, OIDC_OAUTH_CLAIMS_SOURCE, name) == TRUE)
+			oidc_json_object_set(dst, name, oidc_json_object_iter_value(iter));
+	}
+	return dst;
+}
+
 /*
  * propagate claims and access_token into the application HTTP headers
  */
@@ -335,12 +361,15 @@ static void oidc_oauth_pass_info_to_app(request_rec *r, const oidc_cfg_t *cfg, o
 	const char *authn_header = oidc_cfg_dir_authn_header_get(r);
 	oidc_appinfo_pass_in_t pass_in = oidc_cfg_dir_pass_info_in_get(r);
 	oidc_appinfo_encoding_t encoding = oidc_cfg_dir_pass_info_encoding_get(r);
+	oidc_json_t *filtered = oidc_oauth_claims_to_pass(r, cfg, claims);
 
 	if ((r->user != NULL) && (authn_header != NULL))
 		oidc_http_hdr_in_set(r, authn_header, r->user);
 
-	oidc_util_appinfo_set_all(r, claims, oidc_cfg_claim_prefix_get(cfg), oidc_cfg_claim_delimiter_get(cfg), pass_in,
-				  encoding);
+	oidc_util_appinfo_set_all(r, filtered != NULL ? filtered : claims, oidc_cfg_claim_prefix_get(cfg),
+				  oidc_cfg_claim_delimiter_get(cfg), pass_in, encoding);
+	if (filtered != NULL)
+		oidc_json_decref(filtered);
 
 	if (access_token != NULL)
 		oidc_util_appinfo_set(r, OIDC_APP_INFO_ACCESS_TOKEN, access_token, OIDC_DEFAULT_HEADER_PREFIX, pass_in,

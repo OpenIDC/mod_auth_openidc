@@ -100,6 +100,9 @@ void oidc_session_set_userinfo_jwt(request_rec *r, oidc_session_t *session, cons
 const char *oidc_session_get_userinfo_jwt(request_rec *r, const oidc_session_t *session);
 /* Claims setters borrow their input and store filtered claims. Both getters return references
  * borrowed from the session until those claims are replaced or the session is reset or freed. */
+/* whether OIDCBlackListedClaims and OIDCWhiteListedClaims let a claim through */
+apr_byte_t oidc_session_claim_is_allowed(request_rec *r, const oidc_cfg_t *cfg, const char *session_key,
+					 const char *name);
 void oidc_session_set_userinfo_claims(request_rec *r, oidc_session_t *session, oidc_json_t *userinfo_claims);
 oidc_json_t *oidc_session_get_userinfo_claims(request_rec *r, const oidc_session_t *session);
 void oidc_session_set_idtoken_claims(request_rec *r, oidc_session_t *session, oidc_json_t *idtoken_claims);

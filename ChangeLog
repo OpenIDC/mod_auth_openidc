@@ -24,6 +24,9 @@
   was removed by a back-channel logout or a revocation: the copy was good until its inactivity timeout
 - security: a provider in OIDCMetadataDir whose .conf file does not set dpop_mode or auth_request_method uses the
   global OIDCDPoPMode and OIDCProviderAuthRequestMethod: it ran without DPoP and with a GET whatever those said
+- security: apply OIDCBlackListedClaims and OIDCWhiteListedClaims to the claims of an OAuth 2.0 access token that
+  are passed to the application, as to those of a session: all were passed, also with an empty OIDCClaimPrefix,
+  where the white list is what the request headers are scrubbed by; a Require directive still sees every claim
 - refactor for readability, without a change in behavior: name the issuer and timestamp requirements of a JWT
   validation, keep the state of a token endpoint and of a userinfo endpoint request together, split the validation of
   a JWT access token, the authentication request and the parsing of provider metadata into steps, apply metadata

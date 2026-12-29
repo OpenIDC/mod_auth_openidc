@@ -81,10 +81,11 @@ static int oidc_session_warn_claim_size_get(request_rec *r) {
 }
 
 /*
- * check whether a single claim passes the configured black/white list filters
+ * check whether a single claim passes the configured black/white list filters; session_key names where the claim
+ * is from, for the log
  */
-static apr_byte_t oidc_session_claim_is_allowed(request_rec *r, const oidc_cfg_t *cfg, const char *session_key,
-						const char *name) {
+apr_byte_t oidc_session_claim_is_allowed(request_rec *r, const oidc_cfg_t *cfg, const char *session_key,
+					 const char *name) {
 	if ((oidc_cfg_black_listed_claims_get(cfg) != NULL) &&
 	    (apr_hash_get(oidc_cfg_black_listed_claims_get(cfg), name, APR_HASH_KEY_STRING) != NULL)) {
 		oidc_debug(r, "removing blacklisted claim [%s]: '%s'", session_key, name);

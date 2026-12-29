@@ -27,6 +27,8 @@
 
 #include "test_oauth.h"
 
+#include "cfg/cfg_int.h"
+
 /*
  * Tests for the local-JWT access-token validation path (no introspection
  * endpoint configured), which is reached via oidc_oauth_validate_token.
@@ -45,6 +47,57 @@ START_TEST(test_oauth_check_userid_jwt_valid_hs256) {
 	ck_assert_int_eq(rc, OK);
 	ck_assert_ptr_nonnull(r->user);
 	ck_assert_str_eq(r->user, "alice");
+}
+END_TEST
+
+/* run the check for a valid token and return the headers that the application gets */
+static const apr_table_t *e2e_oauth_headers_for_app(request_rec *r, oidc_cfg_t *cfg, const char *access_token) {
+	ck_assert_int_eq(oidc_oauth_check_userid(r, cfg, access_token), OK);
+	ck_assert_str_eq(r->user, "alice");
+	return r->headers_in;
+}
+
+/*
+ * OIDCBlackListedClaims and OIDCWhiteListedClaims decide which claims of an access token are passed to the
+ * application, as they do for the claims of a session: all of them were passed. With an empty OIDCClaimPrefix the
+ * white list is also what the headers of the request are scrubbed by, so the application can rely on a header
+ * with the name of a claim only when that claim is on the list.
+ */
+START_TEST(test_oauth_check_userid_claim_lists) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	const char *secret = e2e_setup_jwt_validation(r, cfg);
+	char *access_token = e2e_sign_jwt_access_token_hs256(r, secret, 300);
+	const apr_table_t *headers = NULL;
+
+	/* no list: every claim */
+	headers = e2e_oauth_headers_for_app(r, cfg, access_token);
+	ck_assert_table_str(headers, "OIDC_CLAIM_sub", "alice");
+	ck_assert_ptr_nonnull(apr_table_get(headers, "OIDC_CLAIM_iat"));
+	ck_assert_ptr_nonnull(apr_table_get(headers, "OIDC_CLAIM_exp"));
+
+	/* a black list: every claim but those */
+	ck_assert_ptr_null(oidc_cmd_black_listed_claims_set(oidc_test_cmd_get(OIDCBlackListedClaims), NULL, "iat"));
+	headers = e2e_oauth_headers_for_app(r, cfg, access_token);
+	ck_assert_table_str(headers, "OIDC_CLAIM_sub", "alice");
+	ck_assert_table_unset(headers, "OIDC_CLAIM_iat");
+	ck_assert_ptr_nonnull(apr_table_get(headers, "OIDC_CLAIM_exp"));
+	cfg->black_listed_claims = NULL;
+
+	/* a white list: those claims and no other; the user is still set from a claim that is not on it */
+	ck_assert_ptr_null(oidc_cmd_white_listed_claims_set(oidc_test_cmd_get(OIDCWhiteListedClaims), NULL, "exp"));
+	headers = e2e_oauth_headers_for_app(r, cfg, access_token);
+	ck_assert_table_unset(headers, "OIDC_CLAIM_sub");
+	ck_assert_table_unset(headers, "OIDC_CLAIM_iat");
+	ck_assert_ptr_nonnull(apr_table_get(headers, "OIDC_CLAIM_exp"));
+
+	/* and every claim is there for a Require directive, on a list or not */
+	const oidc_json_t *claims = oidc_util_request_state_json_get(r, OIDC_REQUEST_STATE_KEY_CLAIMS);
+	ck_assert_ptr_nonnull(claims);
+	ck_assert_ptr_nonnull(oidc_json_object_get(claims, "sub"));
+	ck_assert_ptr_nonnull(oidc_json_object_get(claims, "iat"));
+
+	cfg->white_listed_claims = NULL;
 }
 END_TEST
 
@@ -525,6 +578,7 @@ void oidc_test_oauth_jwt(Suite *s) {
 	TCase *c = oidc_test_tcase(s, "jwt", 0);
 	tcase_add_test(c, test_oauth_check_userid_jwt_no_keys_configured);
 	tcase_add_test(c, test_oauth_check_userid_jwt_valid_hs256);
+	tcase_add_test(c, test_oauth_check_userid_claim_lists);
 	tcase_add_test(c, test_oauth_check_userid_jwt_validation_cached);
 	tcase_add_test(c, test_oauth_check_userid_jwt_expired);
 	tcase_add_test(c, test_oauth_check_userid_jwt_bad_signature);
