@@ -297,52 +297,41 @@ static apr_byte_t oidc_request_prepare_pkce(request_rec *r, const oidc_provider_
 	return pkce->challenge(r, *pkce_state, code_challenge);
 }
 
-/*
- * authenticate the user to the selected OP, if the OP is not selected yet perform discovery first
- */
-int oidc_request_authenticate_user(request_rec *r, oidc_cfg_t *cfg, const oidc_request_authn_t *authn) {
+/* OK with no provider means discovery will run in the content handler. */
+static int oidc_request_select_provider(request_rec *r, oidc_cfg_t *cfg, oidc_provider_t **provider) {
+	if (*provider != NULL)
+		return OK;
 
-	oidc_provider_t *provider = authn->provider;
-	int rc;
-
-	const apr_time_t timing_start = oidc_metrics_timing_start(cfg);
-
-	oidc_debug(r, "enter");
-
-	if (provider == NULL) {
-
-		// NB: discovery is deferred to the content handler below rather than via an explicit redirect to a
-		// discovery endpoint
-		if (oidc_cfg_metadata_dir_get(cfg) != NULL) {
-			/*
-			 * No authentication done but request not allowed without authentication
-			 * by setting r->user
-			 */
-			oidc_util_request_state_set(r, OIDC_REQUEST_STATE_KEY_DISCOVERY, "");
-			oidc_debug(r, "defer discovery to the content handler, setting r->user=\"\"");
-			r->user = "";
-
-			return OK;
-		}
-
-		/* we're not using multiple OP's configured in a metadata directory, pick the statically configured OP
-		 */
-		if (oidc_provider_static_config(r, cfg, &provider) == FALSE) {
-			OIDC_METRICS_COUNTER_INC(r, cfg, OM_AUTHN_RESPONSE_ERROR_PROVIDER);
-			return HTTP_INTERNAL_SERVER_ERROR;
-		}
+	if (oidc_cfg_metadata_dir_get(cfg) != NULL) {
+		oidc_util_request_state_set(r, OIDC_REQUEST_STATE_KEY_DISCOVERY, "");
+		oidc_debug(r, "defer discovery to the content handler, setting r->user=\"\"");
+		/* Apache needs a user to reach the content handler. */
+		r->user = "";
+		return OK;
 	}
 
+	if (oidc_provider_static_config(r, cfg, provider) == FALSE) {
+		OIDC_METRICS_COUNTER_INC(r, cfg, OM_AUTHN_RESPONSE_ERROR_PROVIDER);
+		return HTTP_INTERNAL_SERVER_ERROR;
+	}
+	return OK;
+}
+
+/* Prepare the state cookie contents and the matching state and PKCE parameters sent to the OP. */
+static oidc_proto_state_t *oidc_request_prepare_state(request_rec *r, const oidc_cfg_t *cfg,
+						      const oidc_provider_t *provider,
+						      const oidc_request_authn_t *authn,
+						      oidc_proto_auth_request_t *request) {
 	/* generate the random nonce value that correlates requests and responses */
 	char *nonce = NULL;
 	if (oidc_proto_nonce_gen(r, &nonce) == FALSE)
-		return HTTP_INTERNAL_SERVER_ERROR;
+		return NULL;
 
 	char *pkce_state = NULL;
 	char *code_challenge = NULL;
 
 	if (oidc_request_prepare_pkce(r, provider, &pkce_state, &code_challenge) == FALSE)
-		return HTTP_INTERNAL_SERVER_ERROR;
+		return NULL;
 
 	oidc_proto_state_t *proto_state = oidc_proto_state_new();
 	oidc_proto_state_set_original_url(proto_state, authn->original_url);
@@ -352,7 +341,7 @@ int oidc_request_authenticate_user(request_rec *r, oidc_cfg_t *cfg, const oidc_r
 		    r, "could not store the current URL in the state: most probably you need to ensure that it does "
 		       "not contain unencoded Unicode characters e.g. by forcing IE 11 to encode all URL characters");
 		oidc_proto_state_destroy(proto_state);
-		return HTTP_INTERNAL_SERVER_ERROR;
+		return NULL;
 	}
 
 	oidc_proto_state_set_original_method(proto_state, oidc_request_original_method(r, cfg, TRUE));
@@ -375,14 +364,35 @@ int oidc_request_authenticate_user(request_rec *r, oidc_cfg_t *cfg, const oidc_r
 			oidc_proto_state_set_path_scope(proto_state, authn->path_scope);
 	}
 
-	/* get a hash value that fingerprints the browser concatenated with the random input */
-	const char *state = oidc_state_browser_fingerprint(r, cfg, nonce);
+	request->state = oidc_state_browser_fingerprint(r, cfg, nonce);
+	request->code_challenge = code_challenge;
+	return proto_state;
+}
+
+int oidc_request_authenticate_user(request_rec *r, oidc_cfg_t *cfg, const oidc_request_authn_t *authn) {
+	const apr_time_t timing_start = oidc_metrics_timing_start(cfg);
+	oidc_debug(r, "enter");
+
+	oidc_provider_t *provider = authn->provider;
+	int rc = oidc_request_select_provider(r, cfg, &provider);
+	if ((rc != OK) || (provider == NULL))
+		return rc;
+
+	oidc_proto_auth_request_t request = {
+	    .login_hint = authn->login_hint,
+	    .id_token_hint = authn->id_token_hint,
+	    .auth_request_params = authn->auth_request_params,
+	    .path_scope = authn->path_scope,
+	};
+	oidc_proto_state_t *proto_state = oidc_request_prepare_state(r, cfg, provider, authn, &request);
+	if (proto_state == NULL)
+		return HTTP_INTERNAL_SERVER_ERROR;
 
 	/*
 	 * create state that restores the context when the authorization response comes in
 	 * and cryptographically bind it to the browser
 	 */
-	rc = oidc_request_authorization_set_cookie(r, cfg, state, proto_state);
+	rc = oidc_request_authorization_set_cookie(r, cfg, request.state, proto_state);
 	if (rc != OK) {
 		oidc_proto_state_destroy(proto_state);
 		return rc;
@@ -393,15 +403,7 @@ int oidc_request_authenticate_user(request_rec *r, oidc_cfg_t *cfg, const oidc_r
 		return HTTP_INTERNAL_SERVER_ERROR;
 	}
 
-	const oidc_proto_auth_request_t request = {
-	    .redirect_uri = oidc_util_url_redirect_uri(r, cfg),
-	    .state = state,
-	    .login_hint = authn->login_hint,
-	    .id_token_hint = authn->id_token_hint,
-	    .code_challenge = code_challenge,
-	    .auth_request_params = authn->auth_request_params,
-	    .path_scope = authn->path_scope,
-	};
+	request.redirect_uri = oidc_util_url_redirect_uri(r, cfg);
 	rc = oidc_request_auth(r, cfg, provider, &request, proto_state);
 
 	oidc_metrics_timing_stop(r, cfg, OM_AUTHN_REQUEST, timing_start);

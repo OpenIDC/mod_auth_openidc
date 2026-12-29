@@ -77,6 +77,33 @@ void oidc_userinfo_store_claims(request_rec *r, const oidc_cfg_t *cfg, oidc_sess
 		oidc_session_reset_userinfo_last_refresh(r, session);
 }
 
+static apr_byte_t oidc_userinfo_should_refresh(request_rec *r, const oidc_session_t *session, long response_code) {
+	if (session == NULL) {
+		oidc_error(r, "resolving user info claims with the provided access token failed, nothing will be "
+			      "stored in the session");
+		return FALSE;
+	}
+
+	// a connectivity error rather than a HTTP error: refreshing the access token won't help
+	if (response_code == 0) {
+		oidc_error(r, "resolving user info claims failed with a connectivity error, no attempt will be made to "
+			      "refresh the access token and try again");
+		return FALSE;
+	}
+
+	/* only an "invalid_token" response (401) indicates the access token may have expired and is worth
+	 * refreshing; any other HTTP error (e.g. 403, 5xx) will not be resolved by presenting a fresh token */
+	if (response_code != HTTP_UNAUTHORIZED) {
+		oidc_error(r,
+			   "resolving user info claims failed with HTTP status %ld; since this is not a 401 the access "
+			   "token will not be refreshed",
+			   response_code);
+		return FALSE;
+	}
+
+	return TRUE;
+}
+
 /*
  * retrieve the claims from the userinfo endpoint; for an existing session, with a refreshed access token when
  * the OP refuses the one that it has
@@ -122,29 +149,8 @@ apr_byte_t oidc_userinfo_retrieve_claims(request_rec *r, const oidc_cfg_t *cfg, 
 		goto end;
 	}
 
-	/* see if this is the initial call to the user info endpoint upon receiving the authorization response */
-	if (session == NULL) {
-		oidc_error(r, "resolving user info claims with the provided access token failed, nothing will be "
-			      "stored in the session");
+	if (oidc_userinfo_should_refresh(r, session, userinfo->response_code) == FALSE)
 		goto end;
-	}
-
-	// a connectivity error rather than a HTTP error: refreshing the access token won't help
-	if (userinfo->response_code == 0) {
-		oidc_error(r, "resolving user info claims failed with a connectivity error, no attempt will be made to "
-			      "refresh the access token and try again");
-		goto end;
-	}
-
-	/* only an "invalid_token" response (401) indicates the access token may have expired and is worth
-	 * refreshing; any other HTTP error (e.g. 403, 5xx) will not be resolved by presenting a fresh token */
-	if (userinfo->response_code != HTTP_UNAUTHORIZED) {
-		oidc_error(r,
-			   "resolving user info claims failed with HTTP status %ld; since this is not a 401 the access "
-			   "token will not be refreshed",
-			   userinfo->response_code);
-		goto end;
-	}
 
 	/* first call to user info endpoint failed, but this is for an existing session and the access token may have
 	 * just expired, so refresh it */

@@ -143,40 +143,10 @@ static apr_byte_t oidc_oauth_validate_jwt_claims(request_rec *r, const oidc_cfg_
 	return TRUE;
 }
 
-/*
- * validate a JWT access token (locally)
- *
- * NB: reuses the following settings from the OIDC (RP) configuration section, as documented
- *     in auth_openidc.conf:
- *     - the JWKs cache refresh interval (OIDCJWKSRefreshInterval)
- *     - decryption key material (OIDCPrivateKeyFiles)
- *
- * OIDCOAuthRemoteUserClaim client_id
- * # 32x 61 hex
- * OIDCOAuthVerifySharedKeys aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
- */
-apr_byte_t oidc_oauth_jwt_validate_access_token(request_rec *r, oidc_cfg_t *cfg, const char *access_token,
-						oidc_json_t **token, char **response) {
-
-	oidc_debug(r, "enter: JWT access_token header=%s",
-		   oidc_jose_jwt_header_peek(r, access_token, NULL, NULL, NULL));
-
+static oidc_jwt_t *oidc_oauth_jwt_parse(request_rec *r, oidc_cfg_t *cfg, const char *access_token) {
 	oidc_jose_error_t err;
 	oidc_jwk_t *jwk = NULL;
 	apr_hash_t *decrypt_keys = NULL;
-	oidc_json_t *cached = NULL;
-
-	/* Reuse cached validation until token expiry or the configured introspection interval. */
-	oidc_oauth_cache_get(r, cfg, access_token, &cached);
-	if (cached != NULL) {
-		if (oidc_oauth_validate_jwt_claims(r, cfg, cached) == FALSE) {
-			oidc_json_decref(cached);
-			return FALSE;
-		}
-		*token = cached;
-		*response = oidc_json_encode(r->pool, cached, OIDC_JSON_PRESERVE_ORDER | OIDC_JSON_COMPACT);
-		return TRUE;
-	}
 
 	apr_hash_t *decrypt_shared_keys = oidc_cfg_oauth_decrypt_shared_keys_get(cfg);
 	if (decrypt_shared_keys != NULL) {
@@ -187,7 +157,7 @@ apr_byte_t oidc_oauth_jwt_validate_access_token(request_rec *r, oidc_cfg_t *cfg,
 		 * OpenID Connect provider, alongside the OIDCPrivateKeyFiles key material */
 		if (oidc_util_key_symmetric_create(r, oidc_cfg_provider_client_secret_get(oidc_cfg_provider_get(cfg)),
 						   0, NULL, TRUE, &jwk) == FALSE)
-			return FALSE;
+			return NULL;
 		decrypt_keys = oidc_util_key_symmetric_merge(r->pool, oidc_cfg_private_keys_get(cfg), jwk);
 	}
 
@@ -196,28 +166,15 @@ apr_byte_t oidc_oauth_jwt_validate_access_token(request_rec *r, oidc_cfg_t *cfg,
 		oidc_error(r, "could not parse JWT from access_token: %s", oidc_jose_e2s(r->pool, err));
 		OIDC_METRICS_ERROR_REASON(r, "parse");
 		oidc_jose_jwk_destroy(jwk);
-		return FALSE;
+		return NULL;
 	}
 
 	oidc_jose_jwk_destroy(jwk);
 	oidc_debug(r, "successfully parsed JWT with header: %s", jwt->header.value.str);
+	return jwt;
+}
 
-	/*
-	 * RFC 9068 requires exp. Validate iss and aud after signature verification, including on
-	 * cache hits; iat is not enforced for access tokens.
-	 */
-	const oidc_proto_jwt_validation_t validation = {
-	    .issuer = NULL,
-	    .require_exp = TRUE,
-	    .require_iat = FALSE,
-	    .iat_slack = OIDC_IAT_SLACK_DISABLED,
-	};
-	if (oidc_proto_jwt_validate(r, jwt, &validation) == FALSE) {
-		/* NB: oidc_proto_jwt_validate recorded the specific exp/iat error reason */
-		oidc_jose_jwt_destroy(jwt);
-		return FALSE;
-	}
-
+static apr_byte_t oidc_oauth_jwt_verify_signature(request_rec *r, oidc_cfg_t *cfg, oidc_jwt_t *jwt) {
 	const apr_array_header_t *verify_public_keys = oidc_cfg_oauth_verify_public_keys_get(cfg);
 	apr_hash_t *verify_shared_keys = oidc_cfg_oauth_verify_shared_keys_get(cfg);
 	const char *verify_jwks_uri = oidc_cfg_oauth_verify_jwks_uri_get(cfg);
@@ -238,30 +195,84 @@ apr_byte_t oidc_oauth_jwt_validate_access_token(request_rec *r, oidc_cfg_t *cfg,
 				  NULL) == FALSE) {
 		oidc_error(r, "JWT access token signature could not be validated, aborting");
 		OIDC_METRICS_ERROR_REASON(r, "signature");
-		oidc_jose_jwt_destroy(jwt);
 		return FALSE;
 	}
 
 	oidc_debug(r, "successfully verified JWT access token: %s", jwt->payload.value.str);
+	return TRUE;
+}
 
-	/* the signature is authentic: now check that the token was actually meant for us */
-	if (oidc_oauth_validate_jwt_claims(r, cfg, jwt->payload.value.json) == FALSE) {
-		oidc_jose_jwt_destroy(jwt);
-		return FALSE;
-	}
-
+static void oidc_oauth_jwt_cache_claims(request_rec *r, const oidc_cfg_t *cfg, const char *access_token,
+					oidc_json_t *claims) {
 	/* cache the validated claims bounded by the token's expiry so subsequent requests carrying the same
 	 * bearer token skip re-verification; "exp" is mandatory and was verified above, so it always bounds
 	 * the entry here and the default below is not reached */
 	apr_time_t cache_until = apr_time_now() + apr_time_from_sec(OIDC_OAUTH_CACHE_DEFAULT_EXPIRY_SECONDS);
-	if (oidc_oauth_cache_expiry(r, jwt->payload.value.json, OIDC_CLAIM_EXP, OIDC_TOKEN_EXPIRY_CLAIM_FORMAT_ABSOLUTE,
+	if (oidc_oauth_cache_expiry(r, claims, OIDC_CLAIM_EXP, OIDC_TOKEN_EXPIRY_CLAIM_FORMAT_ABSOLUTE,
 				    OIDC_TOKEN_EXPIRY_CLAIM_REQUIRED_OPTIONAL, &cache_until) == TRUE)
-		oidc_oauth_cache_set(r, cfg, cache_until, access_token, jwt->payload.value.json);
+		oidc_oauth_cache_set(r, cfg, cache_until, access_token, claims);
+}
 
+/*
+ * validate a JWT access token (locally)
+ *
+ * NB: reuses the following settings from the OIDC (RP) configuration section, as documented
+ *     in auth_openidc.conf:
+ *     - the JWKs cache refresh interval (OIDCJWKSRefreshInterval)
+ *     - decryption key material (OIDCPrivateKeyFiles)
+ *
+ * OIDCOAuthRemoteUserClaim client_id
+ * # 32x 61 hex
+ * OIDCOAuthVerifySharedKeys aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+ */
+apr_byte_t oidc_oauth_jwt_validate_access_token(request_rec *r, oidc_cfg_t *cfg, const char *access_token,
+						oidc_json_t **token, char **response) {
+
+	oidc_debug(r, "enter: JWT access_token header=%s",
+		   oidc_jose_jwt_header_peek(r, access_token, NULL, NULL, NULL));
+
+	oidc_json_t *cached = NULL;
+
+	/* Reuse cached validation until token expiry or the configured introspection interval. */
+	oidc_oauth_cache_get(r, cfg, access_token, &cached);
+	if (cached != NULL) {
+		if (oidc_oauth_validate_jwt_claims(r, cfg, cached) == FALSE) {
+			oidc_json_decref(cached);
+			return FALSE;
+		}
+		*token = cached;
+		*response = oidc_json_encode(r->pool, cached, OIDC_JSON_PRESERVE_ORDER | OIDC_JSON_COMPACT);
+		return TRUE;
+	}
+
+	oidc_jwt_t *jwt = oidc_oauth_jwt_parse(r, cfg, access_token);
+	if (jwt == NULL)
+		return FALSE;
+
+	/*
+	 * RFC 9068 requires exp. Validate iss and aud after signature verification, including on
+	 * cache hits; iat is not enforced for access tokens.
+	 */
+	const oidc_proto_jwt_validation_t validation = {
+	    .issuer = NULL,
+	    .require_exp = TRUE,
+	    .require_iat = FALSE,
+	    .iat_slack = OIDC_IAT_SLACK_DISABLED,
+	};
+	apr_byte_t valid = FALSE;
+	if (oidc_proto_jwt_validate(r, jwt, &validation) == FALSE)
+		goto end;
+	if (oidc_oauth_jwt_verify_signature(r, cfg, jwt) == FALSE)
+		goto end;
+	if (oidc_oauth_validate_jwt_claims(r, cfg, jwt->payload.value.json) == FALSE)
+		goto end;
+
+	oidc_oauth_jwt_cache_claims(r, cfg, access_token, jwt->payload.value.json);
 	*token = oidc_json_copy(jwt->payload.value.json);
 	*response = jwt->payload.value.str;
+	valid = TRUE;
 
+end:
 	oidc_jose_jwt_destroy(jwt);
-
-	return TRUE;
+	return valid;
 }

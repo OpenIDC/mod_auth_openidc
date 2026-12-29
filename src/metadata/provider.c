@@ -358,52 +358,41 @@ static int oidc_metadata_provider_dpop_supported(const oidc_json_t *j_provider) 
 	return (oidc_json_is_array(j_algs) != 0) && (oidc_json_array_size(j_algs) > 0);
 }
 
-/*
- * parse the JSON provider metadata in to a oidc_provider_t struct but do not override values already set
- */
-apr_byte_t oidc_metadata_provider_parse(request_rec *r, oidc_cfg_t *cfg, const oidc_json_t *j_provider,
-					oidc_provider_t *provider) {
+static apr_byte_t oidc_metadata_provider_select_auth(request_rec *r, oidc_cfg_t *cfg, const oidc_json_t *j_provider,
+						     oidc_provider_t *provider) {
+	if (oidc_cfg_provider_token_endpoint_auth_get(provider) != NULL)
+		return TRUE;
 
-	const char *rv = NULL;
 	char *value = NULL;
-	int ivalue = OIDC_CONFIG_POS_INT_UNSET;
+	/* the secret/certificate interplay that decides on RFC 8705 mutual-TLS, and the
+	 * restrictions of the provider's profile, are documented at
+	 * oidc_proto_profile_token_endpoint_auth_policy; the secret and certificate
+	 * may be configured on this provider or globally */
+	apr_byte_t b_secret = (oidc_cfg_provider_client_secret_get(provider) != NULL) ||
+			      (oidc_cfg_provider_client_secret_get(oidc_cfg_provider_get(cfg)) != NULL);
+	apr_byte_t b_cert = (oidc_cfg_provider_token_endpoint_tls_client_cert_get(provider) != NULL) ||
+			    (oidc_cfg_provider_token_endpoint_tls_client_cert_get(oidc_cfg_provider_get(cfg)) != NULL);
+	oidc_proto_endpoint_auth_policy_t policy =
+	    oidc_proto_profile_token_endpoint_auth_policy(cfg, provider, b_secret, b_cert);
+	if (oidc_metadata_endpoint_auth_select(r, cfg, j_provider, OIDC_METADATA_TOKEN_ENDPOINT_AUTH_METHODS_SUPPORTED,
+					       &policy, &value) != NULL) {
+		oidc_error(r,
+			   "could not find a token endpoint authentication method in provider metadata (%s) "
+			   "for entry \"" OIDC_METADATA_TOKEN_ENDPOINT_AUTH_METHODS_SUPPORTED
+			   "\" that is usable with the configured client credentials and " OIDCProfile,
+			   oidc_cfg_provider_issuer_get(provider));
+		return FALSE;
+	}
+	const char *rv = oidc_cfg_provider_token_endpoint_auth_set(r->pool, cfg, provider, value);
+	if (rv != NULL)
+		oidc_error(r, "oidc_provider_token_endpoint_auth_set: %s", rv);
+	return TRUE;
+}
+
+static const oidc_json_t *oidc_metadata_provider_select_aliases(request_rec *r, oidc_cfg_t *cfg,
+								const oidc_json_t *j_provider,
+								oidc_provider_t *provider) {
 	const oidc_json_t *j_aliases = NULL;
-
-	if (oidc_cfg_provider_issuer_get(provider) == NULL) {
-		/* get the "issuer" from the provider metadata */
-		oidc_json_object_get_string(r->pool, j_provider, OIDC_METADATA_ISSUER, &value, NULL);
-		OIDC_METADATA_PROVIDER_SET(issuer, value);
-	}
-
-	/* NB: the token endpoint authentication method is resolved before the endpoints because the
-	 *     RFC 8705 mutual-TLS endpoint selection below depends on it */
-	if (oidc_cfg_provider_token_endpoint_auth_get(provider) == NULL) {
-		/* the secret/certificate interplay that decides on RFC 8705 mutual-TLS, and the
-		 * restrictions of the provider's profile, are documented at
-		 * oidc_proto_profile_token_endpoint_auth_policy; the secret and certificate
-		 * may be configured on this provider or globally */
-		apr_byte_t b_secret = (oidc_cfg_provider_client_secret_get(provider) != NULL) ||
-				      (oidc_cfg_provider_client_secret_get(oidc_cfg_provider_get(cfg)) != NULL);
-		apr_byte_t b_cert =
-		    (oidc_cfg_provider_token_endpoint_tls_client_cert_get(provider) != NULL) ||
-		    (oidc_cfg_provider_token_endpoint_tls_client_cert_get(oidc_cfg_provider_get(cfg)) != NULL);
-		oidc_proto_endpoint_auth_policy_t policy =
-		    oidc_proto_profile_token_endpoint_auth_policy(cfg, provider, b_secret, b_cert);
-		if (oidc_metadata_endpoint_auth_select(r, cfg, j_provider,
-						       OIDC_METADATA_TOKEN_ENDPOINT_AUTH_METHODS_SUPPORTED, &policy,
-						       &value) != NULL) {
-			oidc_error(r,
-				   "could not find a token endpoint authentication method in provider metadata (%s) "
-				   "for entry \"" OIDC_METADATA_TOKEN_ENDPOINT_AUTH_METHODS_SUPPORTED
-				   "\" that is usable with the configured client credentials and " OIDCProfile,
-				   oidc_cfg_provider_issuer_get(provider));
-			return FALSE;
-		}
-		rv = oidc_cfg_provider_token_endpoint_auth_set(r->pool, cfg, provider, value);
-		if (rv != NULL)
-			oidc_error(r, "oidc_provider_token_endpoint_auth_set: %s", rv);
-	}
-
 	/* Record the RFC 8705 decision so endpoint selection and client registration stay consistent. */
 	if (oidc_metadata_provider_cert_bound_tokens_enabled(r, cfg, j_provider, provider) == TRUE) {
 		oidc_cfg_provider_cert_bound_tokens_int_set(provider, OIDC_CERT_BOUND_TOKENS_ON);
@@ -415,6 +404,31 @@ apr_byte_t oidc_metadata_provider_parse(request_rec *r, oidc_cfg_t *cfg, const o
 	} else {
 		oidc_cfg_provider_cert_bound_tokens_int_set(provider, OIDC_CERT_BOUND_TOKENS_OFF);
 	}
+
+	return j_aliases;
+}
+
+/*
+ * parse the JSON provider metadata in to a oidc_provider_t struct but do not override values already set
+ */
+apr_byte_t oidc_metadata_provider_parse(request_rec *r, oidc_cfg_t *cfg, const oidc_json_t *j_provider,
+					oidc_provider_t *provider) {
+
+	const char *rv = NULL;
+	char *value = NULL;
+	int ivalue = OIDC_CONFIG_POS_INT_UNSET;
+
+	if (oidc_cfg_provider_issuer_get(provider) == NULL) {
+		/* get the "issuer" from the provider metadata */
+		oidc_json_object_get_string(r->pool, j_provider, OIDC_METADATA_ISSUER, &value, NULL);
+		OIDC_METADATA_PROVIDER_SET(issuer, value);
+	}
+
+	/* NB: the token endpoint authentication method is resolved before the endpoints because the
+	 *     RFC 8705 mutual-TLS endpoint selection below depends on it */
+	if (oidc_metadata_provider_select_auth(r, cfg, j_provider, provider) == FALSE)
+		return FALSE;
+	const oidc_json_t *j_aliases = oidc_metadata_provider_select_aliases(r, cfg, j_provider, provider);
 
 	/* record whether the OP supports RFC 9449 DPoP; a profile that mandates sender-constrained access
 	 * tokens through either mutual-TLS or DPoP (FAPI 2.0) needs it to tell the two apart */
