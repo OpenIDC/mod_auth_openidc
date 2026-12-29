@@ -288,6 +288,92 @@ START_TEST(test_session_update_after_removal_not_stored_in_cookie) {
 }
 END_TEST
 
+/* the configured cache, which notes how long the marker of a removal is to last */
+static oidc_cache_t *e2e_noting_cache_real = NULL;
+static int e2e_noting_cache_marker_ttl = 0;
+
+static apr_byte_t e2e_noting_cache_get(request_rec *r, const char *section, const char *key, char **value) {
+	return e2e_noting_cache_real->get(r, section, key, value);
+}
+
+static apr_byte_t e2e_noting_cache_set(request_rec *r, const char *section, const char *key, const char *value,
+				       apr_time_t expiry) {
+	if ((value != NULL) && (_oidc_strcmp(section, OIDC_CACHE_SECTION_SESSION_REMOVED) == 0))
+		e2e_noting_cache_marker_ttl = (int)apr_time_sec(expiry - apr_time_now());
+	return e2e_noting_cache_real->set(r, section, key, value, expiry);
+}
+
+static oidc_cache_t e2e_noting_cache = {"noting", 1, NULL, NULL, e2e_noting_cache_get, e2e_noting_cache_set, NULL};
+
+/*
+ * with OIDCSessionCacheFallbackToCookie a session that the cache did not take is in a cookie, where a logout that
+ * the provider sends cannot reach it: the removal leaves its marker, and the request that presents the copy finds
+ * the session gone and its cookies cleared. The marker lasts as long as such a copy can: the inactivity timeout
+ * longer than without the fallback.
+ */
+START_TEST(test_session_cookie_copy_of_removed_session_not_used) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	oidc_cache_t *impl = cfg->cache.impl;
+	oidc_session_t *session = NULL;
+	oidc_session_t gone;
+
+	cfg->session_cache_fallback_to_cookie = 1;
+	cfg->session_cookie_chunk_size = 256;
+	cfg->session_inactivity_timeout = 7200;
+
+	/* the cache is down when the user logs in: the session goes to the browser */
+	cfg->cache.impl = &e2e_refusing_cache;
+	apr_table_unset(r->headers_in, "Cookie");
+	oidc_session_load(r, &session);
+	session->remote_user = apr_pstrdup(r->pool, "dave");
+	session->expiry = apr_time_now() + apr_time_from_sec(7200);
+	oidc_session_set_issuer(r, session, "https://idp.example.com");
+	char *token = NULL;
+	ck_assert_int_eq(oidc_util_rand_str(r, &token, 1024), TRUE);
+	oidc_session_set_access_token(r, session, token);
+	ck_assert_int_eq(oidc_session_save(r, session, OIDC_SESSION_SAVE_NEW), TRUE);
+	const char *uuid = apr_pstrdup(r->pool, session->uuid);
+	oidc_session_free(r, session);
+	e2e_browser_cookies(r);
+	ck_assert_ptr_nonnull(e2e_browser_session_cookies(r));
+
+	/* the cache is back, and the copy is a session */
+	e2e_noting_cache_real = impl;
+	e2e_noting_cache_marker_ttl = 0;
+	cfg->cache.impl = &e2e_noting_cache;
+	ck_assert_int_eq(oidc_session_load(r, &session), TRUE);
+	ck_assert_str_eq(session->remote_user, "dave");
+	ck_assert_str_eq(session->uuid, uuid);
+	oidc_session_free(r, session);
+
+	/* the provider ends the session, by its id, as a back-channel logout does with what the index gives it */
+	_oidc_memset(&gone, 0, sizeof(gone));
+	gone.uuid = apr_pstrdup(r->pool, uuid);
+	ck_assert_int_eq(oidc_session_kill_cached(r, &gone, TRUE), TRUE);
+	ck_assert_int_ge(e2e_noting_cache_marker_ttl, 600 + 7200 - 5);
+	ck_assert_int_le(e2e_noting_cache_marker_ttl, 600 + 7200);
+
+	/* the browser still has the copy: it is no session any more, and the response takes the cookies away */
+	apr_table_clear(r->err_headers_out);
+	ck_assert_int_eq(oidc_session_load(r, &session), FALSE);
+	ck_assert_ptr_null(session->remote_user);
+	oidc_session_free(r, session);
+	e2e_browser_cookies(r);
+	ck_assert_ptr_null(e2e_browser_session_cookies(r));
+
+	/* without the fallback there is no copy to outlive, and the marker is as short as it was */
+	cfg->session_cache_fallback_to_cookie = 0;
+	_oidc_memset(&gone, 0, sizeof(gone));
+	gone.uuid = apr_pstrdup(r->pool, "another-session-uuid");
+	ck_assert_int_eq(oidc_session_kill_cached(r, &gone, TRUE), TRUE);
+	ck_assert_int_ge(e2e_noting_cache_marker_ttl, 600 - 5);
+	ck_assert_int_le(e2e_noting_cache_marker_ttl, 600);
+
+	cfg->cache.impl = impl;
+}
+END_TEST
+
 /*
  * a session that is found expired when it is loaded ends without the marker of a removal: for one that comes from a
  * cookie, as with OIDCSessionCacheFallbackToCookie, that was a new cache entry for every request that presents the
@@ -430,6 +516,7 @@ void oidc_test_session_removal(Suite *s) {
 	tcase_add_test(c, test_session_update_during_removal_takes_back_what_it_wrote);
 	tcase_add_test(c, test_session_update_of_old_copy_left_out);
 	tcase_add_test(c, test_session_update_after_removal_not_stored_in_cookie);
+	tcase_add_test(c, test_session_cookie_copy_of_removed_session_not_used);
 	tcase_add_test(c, test_session_expired_cookie_session_leaves_no_marker);
 	tcase_add_test(c, test_session_update_after_new_login_not_stored);
 	tcase_add_test(c, test_session_removal_marks_only_a_stored_session);

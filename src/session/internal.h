@@ -52,6 +52,7 @@ apr_byte_t oidc_session_cache_load(request_rec *r, oidc_session_t *session);
 apr_byte_t oidc_session_cache_save(request_rec *r, oidc_session_t *session, oidc_session_save_t first_time,
 				   apr_byte_t mark, apr_byte_t *left_out);
 apr_byte_t oidc_session_cache_remove(request_rec *r, const oidc_session_t *session, apr_byte_t mark);
+apr_byte_t oidc_session_cache_removed(request_rec *r, const oidc_session_t *session);
 
 const char *oidc_session_cookie_samesite(const request_rec *r, const oidc_cfg_t *cfg, oidc_session_save_t first_time);
 apr_byte_t oidc_session_cookie_load(request_rec *r, const oidc_cfg_t *cfg, oidc_session_t *session);

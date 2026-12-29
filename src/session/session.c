@@ -125,6 +125,8 @@ static void oidc_session_id_export(request_rec *r, const oidc_session_t *session
 		apr_table_set(r->subprocess_env, OIDC_SESSION_ID_LOG_VAR, fingerprint);
 }
 
+static apr_byte_t oidc_session_end(request_rec *r, oidc_session_t *session, apr_byte_t mark);
+
 /*
  * load a session from the cache/cookie
  */
@@ -132,6 +134,7 @@ apr_byte_t oidc_session_load(request_rec *r, oidc_session_t **result) {
 	const oidc_cfg_t *cfg = ap_get_module_config(r->server->module_config, &auth_openidc_module);
 
 	apr_byte_t rc = FALSE;
+	apr_byte_t is_copy = FALSE;
 
 	/* allocate space for the session object and fill it */
 	oidc_session_t *session = (*result = apr_pcalloc(r->pool, sizeof(oidc_session_t)));
@@ -147,15 +150,29 @@ apr_byte_t oidc_session_load(request_rec *r, oidc_session_t **result) {
 
 	/* if we get here we configured client-cookie or retrieving from the cache failed */
 	if ((oidc_cfg_session_type_get(cfg) == OIDC_SESSION_TYPE_CLIENT_COOKIE) ||
-	    ((rc == FALSE) && oidc_cfg_session_cache_fallback_to_cookie_get(cfg)))
+	    ((rc == FALSE) && oidc_cfg_session_cache_fallback_to_cookie_get(cfg))) {
 		/* load the session from a self-contained cookie */
 		rc = oidc_session_cookie_load(r, cfg, session);
-
-	if (rc == TRUE) {
-		rc = oidc_session_extract(r, session);
-		if (rc == TRUE)
-			oidc_session_id_export(r, session);
+		is_copy = (oidc_cfg_session_type_get(cfg) == OIDC_SESSION_TYPE_SERVER_CACHE);
 	}
+
+	if (rc == TRUE)
+		rc = oidc_session_extract(r, session);
+
+	/*
+	 * the copy in a cookie of a session that belongs in the cache, from when the cache did not take it: a logout
+	 * or a revocation that did not come from this browser could not reach it, and left a marker in the cache
+	 * instead. The session ends here then, as one that has expired does.
+	 */
+	if ((rc == TRUE) && (is_copy == TRUE) && (oidc_session_cache_removed(r, session) == TRUE)) {
+		oidc_warn(r, "session %s in the cookie was removed, e.g. by a logout: it is not used",
+			  oidc_session_id_fingerprint(r, session->uuid));
+		oidc_session_end(r, session, FALSE);
+		rc = FALSE;
+	}
+
+	if (rc == TRUE)
+		oidc_session_id_export(r, session);
 
 	oidc_http_hdr_set_trace_parent(r, cfg, session->uuid);
 

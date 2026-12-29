@@ -75,17 +75,35 @@
  * What this does not close is narrow: the index entries and the session cookie are written without a way to make
  * that conditional, so that a new login with the same sid or sub that completes between two cache operations of a
  * stale update can lose an index entry to it, until its own next update writes it again.
+ *
+ * With OIDCSessionCacheFallbackToCookie the marker has a second task. A session that the cache did not take is in a
+ * cookie, and a removal that does not come from its browser (a back-channel logout, a revocation) cannot reach that
+ * copy: the marker is what tells a request that presents the copy that the session is gone, see
+ * oidc_session_cache_removed. The copy is good for as long as the inactivity timeout after it was written, which a
+ * request that was using the session may have done just after the removal, so the marker lasts that much longer.
  */
 static void oidc_session_cache_mark_removed(request_rec *r, const char *uuid) {
+	const oidc_cfg_t *cfg = ap_get_module_config(r->server->module_config, &auth_openidc_module);
 	const apr_time_t now = apr_time_now();
+	apr_time_t ttl = apr_time_from_sec(OIDC_SESSION_REMOVED_TTL);
+	if (oidc_cfg_session_cache_fallback_to_cookie_get(cfg))
+		ttl += apr_time_from_sec(oidc_cfg_session_inactivity_timeout_get(cfg));
 	oidc_cache_set_session_removed(r, uuid, apr_psprintf(r->pool, "removed at %" APR_TIME_T_FMT, apr_time_sec(now)),
-				       now + apr_time_from_sec(OIDC_SESSION_REMOVED_TTL));
+				       now + ttl);
 }
 
 static apr_byte_t oidc_session_cache_marked_removed(request_rec *r, const char *uuid) {
 	char *value = NULL;
 	oidc_cache_get_session_removed(r, uuid, &value);
 	return (value != NULL);
+}
+
+/*
+ * whether a session that did not come from the cache was removed from it, for the copy of a session that a browser
+ * presents in a cookie; a cache that cannot be asked says nothing, as it did when the copy was made
+ */
+apr_byte_t oidc_session_cache_removed(request_rec *r, const oidc_session_t *session) {
+	return (session->uuid != NULL) && (oidc_session_cache_marked_removed(r, session->uuid) == TRUE);
 }
 
 /*
