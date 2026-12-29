@@ -39,10 +39,27 @@
 #include <apr_strings.h>
 
 /*
+ * the signed JWKS URI is used only when there is a key to verify its content with. Without one nothing tells what
+ * the provider signed from what else may be served at that URL, and a document that is no JWT at all was taken
+ * for the keys of the provider, unverified. A provider that has a plain JWKS URI as well, as one that advertises
+ * a signed_jwks_uri next to its jwks_uri in its metadata, is asked for that one then.
+ */
+static apr_byte_t oidc_metadata_jwks_is_signed(const oidc_jwks_uri_t *jwks_uri) {
+	return (jwks_uri->signed_uri != NULL) && (jwks_uri->jwk_list != NULL) && (jwks_uri->jwk_list->nelts > 0);
+}
+
+/*
+ * the URL that the JWKs are obtained from; NULL when there is none that can be used
+ */
+static const char *oidc_metadata_jwks_url(const oidc_jwks_uri_t *jwks_uri) {
+	return oidc_metadata_jwks_is_signed(jwks_uri) ? jwks_uri->signed_uri : jwks_uri->uri;
+}
+
+/*
  * get cache key for the JWKs file for a specified URI
  */
 static const char *oidc_metadata_jwks_cache_key(const oidc_jwks_uri_t *jwks_uri) {
-	return jwks_uri->signed_uri ? jwks_uri->signed_uri : jwks_uri->uri;
+	return oidc_metadata_jwks_url(jwks_uri);
 }
 
 /* rate-limit forced (i.e. cache-bypassing) refreshes of a jwks_uri to one per this many seconds */
@@ -144,7 +161,13 @@ static apr_byte_t oidc_metadata_jwks_retrieve_and_cache(request_rec *r, const oi
 							oidc_json_t **j_jwks) {
 
 	char *response = NULL;
-	const char *url = (jwks_uri->signed_uri != NULL) ? jwks_uri->signed_uri : jwks_uri->uri;
+	const char *url = oidc_metadata_jwks_url(jwks_uri);
+
+	if ((jwks_uri->signed_uri != NULL) && (oidc_metadata_jwks_is_signed(jwks_uri) == FALSE))
+		oidc_warn(r,
+			  "the signed JWKS URI \"%s\" is not used, since there is no key to verify its content with: "
+			  "the keys are obtained from the JWKS URI \"%s\"",
+			  jwks_uri->signed_uri, url);
 
 	const apr_time_t timing_start = oidc_metrics_timing_start(cfg);
 
@@ -157,7 +180,7 @@ static apr_byte_t oidc_metadata_jwks_retrieve_and_cache(request_rec *r, const oi
 
 	oidc_metrics_timing_stop(r, cfg, OM_PROVIDER_JWKS, timing_start);
 
-	if ((jwks_uri->signed_uri != NULL) && (jwks_uri->jwk_list != NULL)) {
+	if (oidc_metadata_jwks_is_signed(jwks_uri) == TRUE) {
 
 		oidc_jwt_t *jwt = NULL;
 		oidc_jose_error_t err;
@@ -233,12 +256,23 @@ static apr_byte_t oidc_metadata_jwks_retrieve_and_cache(request_rec *r, const oi
 apr_byte_t oidc_metadata_jwks_get(request_rec *r, const oidc_cfg_t *cfg, const oidc_jwks_uri_t *jwks_uri,
 				  int ssl_validate_server, oidc_json_t **j_jwks, apr_byte_t *refresh) {
 	char *value = NULL;
-	const char *url = jwks_uri->signed_uri ? jwks_uri->signed_uri : jwks_uri->uri;
+	const char *url = oidc_metadata_jwks_url(jwks_uri);
 	/* a forced refresh that was throttled, could not be stamped, or already fetched-and-failed: the
 	 * fallback path below must not turn round and fetch again, which would defeat the rate limit */
 	apr_byte_t forced_refresh_attempted = FALSE;
 
-	oidc_debug(r, "enter, %sjwks_uri=%s, refresh=%d", jwks_uri->signed_uri ? "signed_" : "", url, *refresh);
+	if (url == NULL) {
+		oidc_error(r,
+			   "no keys can be obtained: the signed JWKS URI \"%s\" has no key to verify its content with "
+			   "(the 2nd parameter of " OIDCProviderSignedJwksUri
+			   " or \"signed_jwks_uri_key\" in the .conf "
+			   "file of the provider) and there is no JWKS URI to use in its place",
+			   jwks_uri->signed_uri ? jwks_uri->signed_uri : "");
+		return FALSE;
+	}
+
+	oidc_debug(r, "enter, %sjwks_uri=%s, refresh=%d", oidc_metadata_jwks_is_signed(jwks_uri) ? "signed_" : "", url,
+		   *refresh);
 
 	/* see if we need to do a forced refresh */
 	if (*refresh == TRUE) {

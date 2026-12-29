@@ -27,6 +27,8 @@
 
 #include "test_metadata.h"
 
+#include "http/http.h"
+
 /*
  * Tests for oidc_metadata_jwks_get — drive the HTTP fetch + JWKS-validity +
  * cache pipeline.
@@ -517,6 +519,85 @@ START_TEST(test_metadata_jwks_get_signed_not_a_jwt) {
 }
 END_TEST
 
+/*
+ * a signed JWKS URI without a key to verify its content with is not used: what it serves was taken for the keys
+ * of the provider as it came, when it was no JWT at all. Here it serves a plain JWKS document, and nothing is
+ * fetched: the first request that the server gets is the one that the test makes itself afterwards.
+ */
+START_TEST(test_metadata_jwks_get_signed_without_key) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+
+	oidc_test_http_response_t resp = {
+	    .status_code = 200,
+	    .content_type = "application/json",
+	    .body = "{\"keys\":[{\"kty\":\"oct\",\"kid\":\"k1\",\"k\":\"AAECAwQFBgcICQoLDA0ODw\"}]}"};
+	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
+	ck_assert_ptr_nonnull(srv);
+
+	oidc_jwks_uri_t jwks_uri = {0};
+	jwks_uri.signed_uri = oidc_test_http_server_url(srv, r->pool);
+	jwks_uri.refresh_interval = 60;
+
+	oidc_json_t *j = NULL;
+	apr_byte_t refresh = FALSE;
+	ck_assert_int_eq(oidc_metadata_jwks_get(r, cfg, &jwks_uri, 0, &j, &refresh), FALSE);
+	ck_assert_ptr_null(j);
+	refresh = TRUE;
+	ck_assert_int_eq(oidc_metadata_jwks_get(r, cfg, &jwks_uri, 0, &j, &refresh), FALSE);
+	ck_assert_ptr_null(j);
+
+	/* an empty list of keys is no key either */
+	jwks_uri.jwk_list = apr_array_make(r->pool, 1, sizeof(oidc_jwk_t *));
+	refresh = FALSE;
+	ck_assert_int_eq(oidc_metadata_jwks_get(r, cfg, &jwks_uri, 0, &j, &refresh), FALSE);
+	ck_assert_ptr_null(j);
+
+	char *response = NULL;
+	oidc_http_options_t opts = oidc_http_options_short(r, cfg, 0);
+	ck_assert_int_eq(
+	    oidc_http_get(r, apr_pstrcat(r->pool, jwks_uri.signed_uri, "?first", NULL), NULL, &opts, &response), TRUE);
+	const oidc_test_http_captured_t *cap = oidc_test_http_server_wait(srv);
+	ck_assert_ptr_nonnull(cap);
+	ck_assert_str_eq(cap->path, "/?first");
+	oidc_test_http_server_stop(srv);
+}
+END_TEST
+
+/*
+ * a provider with a signed JWKS URI and a plain one, as one that advertises both in its metadata, and no key for
+ * the signed one: the keys come from the plain one. The signed one, which nothing listens on here, is left alone;
+ * it was the one that was asked, and a JWT that nothing verified was then parsed as a JWKS document, which failed.
+ */
+START_TEST(test_metadata_jwks_get_signed_without_key_uses_plain) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+
+	oidc_test_http_response_t resp = {
+	    .status_code = 200,
+	    .content_type = "application/json",
+	    .body = "{\"keys\":[{\"kty\":\"oct\",\"kid\":\"k1\",\"k\":\"AAECAwQFBgcICQoLDA0ODw\"}]}"};
+	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
+	ck_assert_ptr_nonnull(srv);
+
+	oidc_jwks_uri_t jwks_uri = {0};
+	jwks_uri.signed_uri = apr_psprintf(r->pool, "http://127.0.0.1:%d/signed", oidc_test_http_free_port(r->pool));
+	jwks_uri.uri = oidc_test_http_server_url(srv, r->pool);
+	jwks_uri.refresh_interval = 60;
+
+	oidc_json_t *j = NULL;
+	apr_byte_t refresh = FALSE;
+	ck_assert_int_eq(oidc_metadata_jwks_get(r, cfg, &jwks_uri, 0, &j, &refresh), TRUE);
+	ck_assert_ptr_nonnull(j);
+	ck_assert_ptr_nonnull(oidc_json_object_get(j, "keys"));
+	oidc_json_decref(j);
+
+	const oidc_test_http_captured_t *cap = oidc_test_http_server_wait(srv);
+	ck_assert_ptr_nonnull(cap);
+	oidc_test_http_server_stop(srv);
+}
+END_TEST
+
 /* when the .conf supplies no "signed_jwks_uri_key", the setter must fall back to the globally
  * configured (OIDCProviderSignedJwksUri) verification keys passed as the default, not leave them
  * unset — otherwise a provider that advertises a signed_jwks_uri would skip signature verification */
@@ -550,5 +631,7 @@ void oidc_test_metadata_jwks(TCase *retrieve) {
 	tcase_add_test(retrieve, test_metadata_jwks_get_signed_happy);
 	tcase_add_test(retrieve, test_metadata_jwks_get_signed_bad_signature);
 	tcase_add_test(retrieve, test_metadata_jwks_get_signed_not_a_jwt);
+	tcase_add_test(retrieve, test_metadata_jwks_get_signed_without_key);
+	tcase_add_test(retrieve, test_metadata_jwks_get_signed_without_key_uses_plain);
 	tcase_add_test(retrieve, test_metadata_signed_jwks_uri_keys_global_fallback);
 }

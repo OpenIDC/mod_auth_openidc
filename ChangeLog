@@ -27,6 +27,8 @@
 - security: apply OIDCBlackListedClaims and OIDCWhiteListedClaims to the claims of an OAuth 2.0 access token that
   are passed to the application, as to those of a session: all were passed, also with an empty OIDCClaimPrefix,
   where the white list is what the request headers are scrubbed by; a Require directive still sees every claim
+- security: use a signed JWKS URI only when there is a key to verify its content with: without one a document that
+  was not signed at all was taken for the keys of the provider; the plain JWKS URI is used then, if there is one
 - refactor for readability, without a change in behavior: name the issuer and timestamp requirements of a JWT
   validation, keep the state of a token endpoint and of a userinfo endpoint request together, split the validation of
   a JWT access token, the authentication request and the parsing of provider metadata into steps, apply metadata
