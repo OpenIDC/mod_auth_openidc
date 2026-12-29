@@ -44,7 +44,7 @@
 #include "test_http.h"
 
 /*
- * Unit tests for the curl-adjacent static helpers exposed via http_int.h.
+ * Unit tests for the curl-adjacent static helpers exposed via http/internal.h.
  * These exercise the callbacks and builders directly so we cover the curl
  * code paths without standing up a real HTTP transfer.
  */
