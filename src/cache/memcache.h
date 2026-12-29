@@ -55,6 +55,8 @@ struct oidc_cache_cfg_memcache_t;
  * per-server "create + add" operation; the real implementation creates an apr_memcache server
  * (which connects when the connection-pool minimum is > 0) and adds it to the context, whereas
  * the unit-test mock records the pool sizes it is handed without touching the network.
+ * A connection belongs to the process that made it, so the minimum is 0 when the configuration
+ * is read and the configured one when a child process registers its servers.
  */
 typedef int (*oidc_cache_memcache_add_server_function_t)(server_rec *s, apr_pool_t *p,
 							 struct oidc_cache_cfg_memcache_t *context, char *split,
@@ -92,7 +94,7 @@ typedef struct oidc_cache_cfg_memcache_t {
 
 int oidc_cache_memcache_post_config(apr_pool_t *pool, server_rec *s, oidc_cfg_t *cfg);
 int oidc_cache_memcache_add_servers(apr_pool_t *pool, server_rec *s, const oidc_cfg_t *cfg,
-				    oidc_cache_cfg_memcache_t *context);
+				    oidc_cache_cfg_memcache_t *context, apr_uint32_t min);
 apr_byte_t oidc_cache_memcache_get(request_rec *r, const char *section, const char *key, char **value);
 apr_byte_t oidc_cache_memcache_set(request_rec *r, const char *section, const char *key, const char *value,
 				   apr_time_t expiry);

@@ -168,7 +168,8 @@ static oidc_cache_cfg_memcache_t *memcache_mock_run(request_rec *r, oidc_cfg_t *
 	oidc_cache_cfg_memcache_t *context = (oidc_cache_cfg_memcache_t *)cfg->cache.cfg;
 	ck_assert_ptr_nonnull(context);
 	context->add_server = memcache_mock_add_server;
-	ck_assert_int_eq(oidc_cache_memcache_add_servers(r->server->process->pconf, r->server, cfg, context), OK);
+	ck_assert_int_eq(
+	    oidc_cache_memcache_add_servers(r->server->process->pconf, r->server, cfg, context, context->min), OK);
 	return context;
 }
 
@@ -402,6 +403,98 @@ START_TEST(test_cache_memcache_set_delete) {
 }
 END_TEST
 
+/*
+ * OIDCMemCacheConnectionsMin: a child process registers the servers again, with the configured minimum; when it
+ * cannot, it keeps the servers as they were registered when the configuration was read
+ */
+START_TEST(test_cache_memcache_child_init) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	memcache_save(cfg);
+
+	cfg->cache.memcache_servers = "127.0.0.1:11211 127.0.0.1:11212";
+	cfg->cache.memcache_hmax = 4;
+	cfg->cache.memcache_smax = 4;
+	cfg->cache.memcache_min = 0;
+	ck_assert_int_eq(oidc_cache_memcache_post_config(r->server->process->pconf, r->server, cfg), OK);
+	oidc_cache_cfg_memcache_t *context = (oidc_cache_cfg_memcache_t *)cfg->cache.cfg;
+	context->add_server = memcache_mock_add_server;
+	const apr_memcache_t *parent = context->cache_memcache;
+
+	/* no minimum: nothing to open, the servers stay as they are */
+	ck_assert_int_eq(oidc_cache_memcache.child_init(r->server->process->pconf, r->server), APR_SUCCESS);
+	ck_assert_int_eq(memcache_mock.add_calls, 0);
+	ck_assert_ptr_eq(context->cache_memcache, parent);
+
+	/* a minimum: both servers again, with it, in a memcache object of this process */
+	context->min = 3;
+	ck_assert_int_eq(oidc_cache_memcache.child_init(r->server->process->pconf, r->server), APR_SUCCESS);
+	ck_assert_int_eq(memcache_mock.add_calls, 2);
+	ck_assert_int_eq(memcache_mock.last_min, 3);
+	ck_assert_int_eq(memcache_mock.last_smax, 4);
+	ck_assert_ptr_ne(context->cache_memcache, parent);
+
+	/* a server that cannot be registered: back to what the parent set up */
+	parent = context->cache_memcache;
+	memcache_mock.fail = 1;
+	ck_assert_int_ne(oidc_cache_memcache.child_init(r->server->process->pconf, r->server), APR_SUCCESS);
+	ck_assert_ptr_eq(context->cache_memcache, parent);
+
+	/* no memcache context at all */
+	cfg->cache.cfg = NULL;
+	ck_assert_int_eq(oidc_cache_memcache.child_init(r->server->process->pconf, r->server), APR_SUCCESS);
+
+	memcache_restore(cfg);
+}
+END_TEST
+
+/* accept one connection on the listener, waiting no longer than the timeout */
+static apr_status_t memcache_listener_accept(apr_socket_t *listener, apr_interval_time_t timeout, apr_pool_t *pool) {
+	apr_socket_t *accepted = NULL;
+	ck_assert_int_eq(apr_socket_timeout_set(listener, timeout), APR_SUCCESS);
+	return apr_socket_accept(&accepted, listener, pool);
+}
+
+/*
+ * OIDCMemCacheConnectionsMin with the real operations and a listener on the loopback interface in the place of a
+ * server: no connection is made when the configuration is read, which is in the parent process, whose sockets
+ * every child would share; the child makes them
+ */
+START_TEST(test_cache_memcache_min_connections_in_child) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	apr_pool_t *pconf = r->server->process->pconf;
+	apr_socket_t *listener = NULL;
+	apr_sockaddr_t *sa = NULL;
+	memcache_save(cfg);
+
+	ck_assert_int_eq(apr_sockaddr_info_get(&sa, "127.0.0.1", APR_INET, 0, 0, r->pool), APR_SUCCESS);
+	ck_assert_int_eq(apr_socket_create(&listener, APR_INET, SOCK_STREAM, APR_PROTO_TCP, r->pool), APR_SUCCESS);
+	ck_assert_int_eq(apr_socket_bind(listener, sa), APR_SUCCESS);
+	ck_assert_int_eq(apr_socket_listen(listener, 8), APR_SUCCESS);
+	ck_assert_int_eq(apr_socket_addr_get(&sa, APR_LOCAL, listener), APR_SUCCESS);
+
+	cfg->cache.memcache_servers = apr_psprintf(r->pool, "127.0.0.1:%d", (int)sa->port);
+	cfg->cache.memcache_hmax = 4;
+	cfg->cache.memcache_smax = 4;
+	cfg->cache.memcache_min = 2;
+	cfg->cache.impl = &oidc_cache_memcache;
+
+	/* the configuration is read: the server is registered, nothing connects */
+	ck_assert_int_eq(oidc_cache_memcache.post_config(pconf, r->server), OK);
+	ck_assert_int_ne(memcache_listener_accept(listener, 0, r->pool), APR_SUCCESS);
+
+	/* a child starts: the two connections that are kept open */
+	ck_assert_int_eq(oidc_cache_memcache.child_init(pconf, r->server), APR_SUCCESS);
+	ck_assert_int_eq(memcache_listener_accept(listener, apr_time_from_sec(5), r->pool), APR_SUCCESS);
+	ck_assert_int_eq(memcache_listener_accept(listener, apr_time_from_sec(5), r->pool), APR_SUCCESS);
+	ck_assert_int_ne(memcache_listener_accept(listener, 0, r->pool), APR_SUCCESS);
+
+	apr_socket_close(listener);
+	memcache_restore(cfg);
+}
+END_TEST
+
 /* Exercise real memcache operations when OIDC_TEST_MEMCACHE_SERVER is configured. */
 START_TEST(test_cache_memcache_live_roundtrip) {
 	request_rec *r = oidc_test_request_get();
@@ -452,6 +545,8 @@ void oidc_test_cache_memcache(Suite *s) {
 	tcase_add_test(memcache, test_cache_memcache_post_config_single_server);
 	tcase_add_test(memcache, test_cache_memcache_post_config_multi_server);
 	tcase_add_test(memcache, test_cache_memcache_post_config_pool_clamp);
+	tcase_add_test(memcache, test_cache_memcache_child_init);
+	tcase_add_test(memcache, test_cache_memcache_min_connections_in_child);
 	tcase_add_test(memcache, test_cache_memcache_get_hit);
 	tcase_add_test(memcache, test_cache_memcache_get_miss_alive);
 	tcase_add_test(memcache, test_cache_memcache_get_miss_all_dead);

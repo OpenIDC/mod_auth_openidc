@@ -5,6 +5,10 @@
   request, as in Require claim "dept:%{HTTP:X-Dept}", a client could so replace the comparison with a pattern
   that any value of the claim matches; "name:~<regex>" is no longer a regular expression: write "name~<regex>"
 - authz: a "Require claim" value for a claim that is a number has to be a number as a whole: "5abc" matched 5
+- security: with OIDCMemCacheConnectionsMin set, open the connections that are kept for an idle memcache server in
+  each child process: they were opened when the configuration was read, in the parent, so that all children used
+  the same sockets and one could read the answer to the request of another, which with OIDCCacheEncrypt Off was
+  taken for the value that it had asked for
 - refactor for readability, without a change in behavior: name the issuer and timestamp requirements of a JWT
   validation, keep the state of a token endpoint and of a userinfo endpoint request together, split the validation of
   a JWT access token, the authentication request and the parsing of provider metadata into steps, apply metadata

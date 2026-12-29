@@ -201,16 +201,16 @@ int oidc_cache_memcache_post_config(apr_pool_t *pool, server_rec *s, oidc_cfg_t 
 }
 
 /*
- * register all configured memcache servers with the context through the (injectable) add_server op
+ * register all configured memcache servers with the context through the (injectable) add_server op; min is the
+ * number of connections that is opened to each of them right away, in this process
  */
 int oidc_cache_memcache_add_servers(apr_pool_t *pool, server_rec *s, const oidc_cfg_t *cfg,
-				    oidc_cache_cfg_memcache_t *context) {
+				    oidc_cache_cfg_memcache_t *context, apr_uint32_t min) {
 	char *tok;
 	char *cache_config = apr_pstrdup(pool, oidc_cfg_cache_memcache_servers_get(cfg));
 	char *split = apr_strtok(cache_config, " ", &tok);
 	while (split) {
-		int rc = context->add_server(s, pool, context, split, context->min, context->smax, context->hmax,
-					     context->ttl);
+		int rc = context->add_server(s, pool, context, split, min, context->smax, context->hmax, context->ttl);
 		if (rc != OK)
 			return rc;
 		split = apr_strtok(NULL, " ", &tok);
@@ -248,7 +248,33 @@ static int oidc_cache_memcache_post_config_hook(apr_pool_t *pool, server_rec *s)
 	context->del = oidc_cache_memcache_delete_impl;
 	context->status = oidc_cache_memcache_status_impl;
 
-	return oidc_cache_memcache_add_servers(pool, s, cfg, context);
+	/* without the connections of OIDCMemCacheConnectionsMin: one that is opened here belongs to the parent
+	 * process, and every child that is forked from it would read and write that same socket */
+	return oidc_cache_memcache_add_servers(pool, s, cfg, context, 0);
+}
+
+/*
+ * open the connections that are kept for an idle server (OIDCMemCacheConnectionsMin) in the process that uses them:
+ * the servers are registered again, in the pool of this child, with the configured minimum
+ */
+static int oidc_cache_memcache_child_init(apr_pool_t *p, server_rec *s) {
+	const oidc_cfg_t *cfg = (const oidc_cfg_t *)ap_get_module_config(s->module_config, &auth_openidc_module);
+	oidc_cache_cfg_memcache_t *context = (oidc_cache_cfg_memcache_t *)cfg->cache.cfg;
+	apr_memcache_t *parent = NULL;
+
+	if ((context == NULL) || (context->cache_memcache == NULL) || (context->min == 0))
+		return APR_SUCCESS;
+
+	parent = context->cache_memcache;
+	if ((apr_memcache_create(p, parent->nalloc, 0, &context->cache_memcache) != APR_SUCCESS) ||
+	    (oidc_cache_memcache_add_servers(p, s, cfg, context, context->min) != OK)) {
+		/* carry on with the servers as the parent registered them: connections are then made on demand */
+		oidc_serror(s, "could not open %u connection(s) to each memcache server in this process", context->min);
+		context->cache_memcache = parent;
+		return APR_EGENERAL;
+	}
+
+	return APR_SUCCESS;
 }
 
 #define OIDC_CACHE_MEMCACHE_STATUS_ERR_SIZE 64
@@ -408,7 +434,7 @@ oidc_cache_t oidc_cache_memcache = {
     "memcache",
 	1,
 	oidc_cache_memcache_post_config_hook,
-	NULL,
+	oidc_cache_memcache_child_init,
 	oidc_cache_memcache_get,
 	oidc_cache_memcache_set,
 	NULL
