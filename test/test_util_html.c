@@ -139,13 +139,14 @@ START_TEST(test_util_html_template_escape_and_format) {
 
 	apr_temp_dir_get(&dir, r->pool);
 
-	/* a template that cannot be read renders nothing and leaves the cached content NULL,
-	 * so a later request retries the read rather than rendering a half-read template */
+	/* a template that cannot be read is an error, as one that is refused is: the caller is not told that a
+	 * page was made when there is none; the cached content stays NULL, so that a later request tries again */
 	rv = oidc_util_html_send_in_template(r, apr_psprintf(r->pool, "%s/oidc-no-such-template.html", dir), &contents,
 					     "arg1", OIDC_POST_PRESERVE_ESCAPE_NONE, NULL,
 					     OIDC_POST_PRESERVE_ESCAPE_NONE);
-	ck_assert_int_eq(rv, OK);
+	ck_assert_int_eq(rv, HTTP_INTERNAL_SERVER_ERROR);
 	ck_assert_ptr_null(contents);
+	ck_assert_ptr_null(oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_HTTP_DATA));
 
 	/* "%%" is a literal percent rather than a placeholder, so a single "%s" still matches the
 	 * one placeholder expected for a NULL arg2; the HTML escape mode escapes the argument */

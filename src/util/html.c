@@ -253,26 +253,25 @@ int oidc_util_html_send_in_template(request_rec *r, const char *filename, char *
 				    const char *arg1, oidc_post_preserve_escape_t arg1_esc, const char *arg2,
 				    oidc_post_preserve_escape_t arg2_esc) {
 	const char *html = NULL;
-	int rc = OK;
 	// NB: templates go into the server process pool
 	if ((*static_template_content == NULL) &&
 	    (oidc_util_file_read(r, filename, r->server->process->pool, static_template_content) == FALSE)) {
+		/* an error and not OK: there is no page, and the caller would send an empty one for it; nothing is
+		 * kept, so that the next request reads the file again */
 		oidc_error(r, "could not read template: %s", filename);
 		*static_template_content = NULL;
+		return HTTP_INTERNAL_SERVER_ERROR;
 	}
-	if (*static_template_content) {
-		if (oidc_util_template_format_valid(*static_template_content, (arg2 == NULL) ? 1 : 2) == FALSE) {
-			oidc_error(r,
-				   "template %s contains format specifiers other than two \"%%s\" placeholders; "
-				   "refusing to render",
-				   filename);
-			return HTTP_INTERNAL_SERVER_ERROR;
-		}
-		html = apr_psprintf(r->pool, *static_template_content, oidc_util_template_escape(r, arg1, arg1_esc),
-				    (arg2 != NULL) ? oidc_util_template_escape(r, arg2, arg2_esc) : "");
-		rc = oidc_http_content_prep(r, html, _oidc_strlen(html), OIDC_HTTP_CONTENT_TYPE_TEXT_HTML);
+	if (oidc_util_template_format_valid(*static_template_content, (arg2 == NULL) ? 1 : 2) == FALSE) {
+		oidc_error(r,
+			   "template %s contains format specifiers other than two \"%%s\" placeholders; "
+			   "refusing to render",
+			   filename);
+		return HTTP_INTERNAL_SERVER_ERROR;
 	}
-	return rc;
+	html = apr_psprintf(r->pool, *static_template_content, oidc_util_template_escape(r, arg1, arg1_esc),
+			    (arg2 != NULL) ? oidc_util_template_escape(r, arg2, arg2_esc) : "");
+	return oidc_http_content_prep(r, html, _oidc_strlen(html), OIDC_HTTP_CONTENT_TYPE_TEXT_HTML);
 }
 
 /*

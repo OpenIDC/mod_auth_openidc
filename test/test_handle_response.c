@@ -871,6 +871,47 @@ START_TEST(test_handle_response_non_https_issuer_postfix) {
 }
 END_TEST
 
+/*
+ * the templates of OIDCPreservePostTemplates cannot be read, e.g. because only root can and the request is
+ * handled by a child that runs as another user: the server was told that a page was made of them, and the
+ * browser got an empty one. Registered before the tests that read the templates: once read they are kept for
+ * the life of the process, which is that of all tests when they do not run in a process each.
+ */
+START_TEST(test_handle_response_post_templates_not_readable) {
+	const char *dir = NULL;
+	oidc_session_t *session = NULL;
+	oidc_session_load(r, &session);
+	ck_assert_int_eq(apr_temp_dir_get(&dir, r->pool), APR_SUCCESS);
+
+	/* restore: the response of the provider is fine, the form cannot be restored and that is an error */
+	const char *secret = "post-restore-shared-secret-long-enough";
+	oidc_cfg_provider_client_secret_set(r->pool, provider, secret);
+	cfg->post_restore_template = apr_psprintf(r->pool, "%s/oidc-no-such-post-restore.template", dir);
+	char *state = e2e_implicit_state_cookie(r, cfg, OIDC_PROTO_RESPONSE_TYPE_IDTOKEN, "nonce-pr0", NULL,
+						OIDC_METHOD_FORM_POST, NULL);
+	char *id_token =
+	    e2e_sign_idtoken_hs256(r, "https://idp.example.com", "client_id", "alice", "nonce-pr0", secret);
+	r->args = apr_psprintf(r->pool, "state=%s&id_token=%s", oidc_http_url_encode(r, state),
+			       oidc_http_url_encode(r, id_token));
+	ck_assert_int_eq(oidc_response_authorization_redirect(r, cfg, session), HTTP_INTERNAL_SERVER_ERROR);
+	oidc_session_free(r, session);
+
+	/* preserve: the page of the module itself is used, so that the form is kept */
+	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
+	ck_assert_ptr_null(oidc_cmd_dir_preserve_post_set(oidc_test_cmd_get(OIDCPreservePost), dir_cfg, "On"));
+	cfg->post_preserve_template = apr_psprintf(r->pool, "%s/oidc-no-such-post-preserve.template", dir);
+	r->method_number = M_POST;
+	apr_table_set(r->headers_in, "Content-Type", "application/x-www-form-urlencoded");
+	e2e_post_body(r, "field1=value1&field2=value2");
+	char *js = NULL;
+	char *jm = NULL;
+	ck_assert_int_eq(oidc_response_post_preserve_javascript(r, "https://www.example.com/return", &js, &jm), TRUE);
+	ck_assert_ptr_nonnull(js);
+	ck_assert_msg(_oidc_strstr(js, "mod_auth_openidc_preserve_post_params") != NULL, "the script is: %s", js);
+	ck_assert_ptr_nonnull(jm);
+}
+END_TEST
+
 /* a preserved form POST is restored through the configured restore template */
 START_TEST(test_handle_response_post_restore_template) {
 	oidc_session_t *session = NULL;
@@ -1158,6 +1199,7 @@ void oidc_test_handle_response(Suite *s) {
 	tcase_add_test(tc, test_handle_response_prompt_none_user_changed);
 	tcase_add_test(tc, test_handle_response_prompt_none_no_prior_user);
 	tcase_add_test(tc, test_handle_response_non_https_issuer_postfix);
+	tcase_add_test(tc, test_handle_response_post_templates_not_readable);
 	tcase_add_test(tc, test_handle_response_post_restore_template);
 	tcase_add_test(tc, test_handle_response_post_preserve_javascript_legs);
 	tcase_add_test(tc, test_handle_response_authorization_redirect_code_flow_happy_path);

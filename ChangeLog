@@ -22,6 +22,9 @@
 - metadata: with "OIDCProfile FAPI20" for the server and OIDCMetadataDir, accept an ID token whose audience is the
   client id of its provider: every ID token was refused unless OIDCIDTokenAudValues or the .conf file of the provider
   named the audience, because the audience was taken from the client id of the server, which has none there
+- html: when a template of OIDCPreservePostTemplates cannot be read, e.g. by the user that the server runs as, use
+  the built-in page to preserve the POST data and return an error when it is to be restored: the browser got an
+  empty page in both cases
 
 12/29/2026
 - security: in a "Require claim" specification only the separator that follows the name of the claim says how the
