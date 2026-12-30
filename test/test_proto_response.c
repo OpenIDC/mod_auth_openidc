@@ -392,13 +392,17 @@ static apr_table_t *e2e_front_channel_params(request_rec *r, apr_byte_t with_cod
 		apr_table_setn(params, OIDC_PROTO_ISS, iss);
 	/* what only the token endpoint returns */
 	apr_table_setn(params, OIDC_PROTO_REFRESH_TOKEN, "FRONT-RT");
+	/* and what nothing in the response vouches for: one that the user adds to get past a rule on the scope */
+	apr_table_setn(params, OIDC_PROTO_SCOPE, "openid admin");
 	return params;
 }
 
 /*
  * the authorization response of a hybrid or implicit flow is refused in another response mode, or without "iss"
  * when OIDCProviderResponseRequireIss is On, before its code is redeemed, and when its id_token does not carry
- * the hash of its access token; of the one that fits, what only the token endpoint returns is not taken from it
+ * the hash of its access token; of the one that fits, what only the token endpoint returns is not taken from it,
+ * and neither is a scope: in a hybrid flow that is for the token endpoint to tell, and an implicit flow has
+ * nothing that tells it
  */
 START_TEST(test_proto_response_front_channel_flows) {
 	const char *iss = "https://idp.example.com";
@@ -509,6 +513,8 @@ START_TEST(test_proto_response_front_channel_flows) {
 		ck_assert_ptr_nonnull(jwt);
 		ck_assert_msg(apr_table_get(params, OIDC_PROTO_REFRESH_TOKEN) == NULL,
 			      "%s: front-channel refresh token", rt);
+		ck_assert_msg(apr_table_get(params, OIDC_PROTO_SCOPE) == NULL,
+			      "%s: front-channel scope \"%s\" is taken", rt, apr_table_get(params, OIDC_PROTO_SCOPE));
 
 		if (srv != NULL) {
 			ck_assert_int_eq(oidc_test_http_server_request_count(srv), 1);

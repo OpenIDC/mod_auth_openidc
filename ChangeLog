@@ -47,6 +47,11 @@
   AuthType oauth20 (OIDC_OAUTH_BEARER_SCOPE_ERROR): it got the OIDCUnAutzAction for a browser and a state cookie
 - redirect URI: a remove_at_cache request that removed an entry, and the test-config and test-jwks-uri requests,
   are answered with a 200: they were let through without a user, which Apache answers with a 500 (AH00027)
+- security: do not take the "scope" from the authorization response in the implicit flows (OIDCResponseType
+  "id_token" and "id_token token"), as was already so in the flows with a code: nothing in that response vouches
+  for it, so that a user could add one and pass a "Require claim scope:" rule or reach the application with it
+  in OIDC_scope; the scope that a provider returns there is no longer passed either; since 2.4.17; reported by
+  Skyler Smith, Nexus Verify (@NovitasNexus)
 
 12/29/2026
 - security: in a "Require claim" specification only the separator that follows the name of the claim says how the

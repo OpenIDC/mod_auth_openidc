@@ -352,7 +352,12 @@ static apr_byte_t oidc_proto_resolve_code_and_validate_response(request_rec *r, 
 	return TRUE;
 }
 
-/* Strip front-channel parameters that may only come from the token endpoint or are not part of the response type. */
+/*
+ * Strip front-channel parameters that may only come from the token endpoint or are not part of the response type.
+ * The scope is among them for every response type: in a flow with a code it is the token endpoint that tells it, and
+ * in an implicit flow nothing in the response vouches for it, so that a user could add the scope that an
+ * authorization rule asks for to their own response.
+ */
 static void oidc_proto_response_strip_params(request_rec *r, apr_table_t *params, const char *response_type) {
 	static const struct {
 		const char *response_type;
@@ -367,9 +372,9 @@ static void oidc_proto_response_strip_params(request_rec *r, apr_table_t *params
 	    {OIDC_PROTO_RESPONSE_TYPE_CODE_TOKEN,
 	     {OIDC_PROTO_ID_TOKEN, OIDC_PROTO_REFRESH_TOKEN, OIDC_PROTO_SCOPE, NULL}},
 	    {OIDC_PROTO_RESPONSE_TYPE_CODE_IDTOKEN_TOKEN, {OIDC_PROTO_REFRESH_TOKEN, OIDC_PROTO_SCOPE, NULL}},
-	    {OIDC_PROTO_RESPONSE_TYPE_IDTOKEN_TOKEN, {OIDC_PROTO_REFRESH_TOKEN, NULL}},
+	    {OIDC_PROTO_RESPONSE_TYPE_IDTOKEN_TOKEN, {OIDC_PROTO_REFRESH_TOKEN, OIDC_PROTO_SCOPE, NULL}},
 	    {OIDC_PROTO_RESPONSE_TYPE_IDTOKEN,
-	     {OIDC_PROTO_TOKEN_TYPE, OIDC_PROTO_EXPIRES_IN, OIDC_PROTO_REFRESH_TOKEN, NULL}},
+	     {OIDC_PROTO_TOKEN_TYPE, OIDC_PROTO_EXPIRES_IN, OIDC_PROTO_REFRESH_TOKEN, OIDC_PROTO_SCOPE, NULL}},
 	};
 	for (int i = 0; i < (int)(sizeof(strip) / sizeof(strip[0])); i++) {
 		if (_oidc_strcmp(response_type, strip[i].response_type) != 0)
