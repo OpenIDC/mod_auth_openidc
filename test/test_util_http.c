@@ -274,6 +274,104 @@ START_TEST(test_util_read_post_params_propagate_many) {
 }
 END_TEST
 
+/* hand the request a form-encoded POST body that is sent in chunks: it has no length */
+static void util_http_post_body_chunked(request_rec *r, const char *form) {
+	r->method_number = M_POST;
+	apr_table_set(r->headers_in, "Content-Type", "application/x-www-form-urlencoded");
+	apr_table_set(r->headers_in, "Transfer-Encoding", "chunked");
+	r->remaining = 0;
+	r->read_length = 0;
+	r->args = apr_pstrdup(r->pool, form);
+}
+
+/* a form-encoded body of len bytes: a parameter first, one that fills it up, and a parameter last */
+static const char *util_http_body_of(apr_pool_t *pool, apr_size_t len) {
+	static const char head[] = "first=1&pad=";
+	static const char tail[] = "&last=2";
+	char *body = apr_palloc(pool, len + 1);
+	memset(body, 'x', len);
+	memcpy(body, head, sizeof(head) - 1);
+	memcpy(body + len - (sizeof(tail) - 1), tail, sizeof(tail) - 1);
+	body[len] = '\0';
+	return body;
+}
+
+/*
+ * a body that is sent in chunks (Transfer-Encoding: chunked) is read as one with a Content-Length is: the server
+ * has no length for it, and a read that went by that length took it for an empty body, so that a back-channel
+ * logout, a form_post response or a bearer token that was sent that way was not seen
+ */
+START_TEST(test_util_read_post_params_chunked) {
+	request_rec *r = oidc_test_request_get();
+	apr_table_t *t = apr_table_make(r->pool, 4);
+
+	util_http_post_body_chunked(r, "a=1&b=2");
+	ck_assert_int_eq(oidc_http_read_post_params(r, t, FALSE, NULL), TRUE);
+	ck_assert_int_eq(apr_table_elts(t)->nelts, 2);
+	ck_assert_str_eq(apr_table_get(t, "a"), "1");
+	ck_assert_str_eq(apr_table_get(t, "b"), "2");
+
+	/* a body in chunks that has nothing in it */
+	t = apr_table_make(r->pool, 4);
+	util_http_post_body_chunked(r, "");
+	ck_assert_int_eq(oidc_http_read_post_params(r, t, FALSE, NULL), TRUE);
+	ck_assert_int_eq(apr_table_elts(t)->nelts, 0);
+
+	/* and it is kept for the input filter like any other */
+	util_http_post_body_chunked(r, "a=1&access_token=AT");
+	ck_assert_int_eq(oidc_http_read_post_params(r, apr_table_make(r->pool, 4), TRUE, "access_token"), TRUE);
+	const apr_table_t *kept = util_http_kept_post_params(r);
+	ck_assert_ptr_nonnull(kept);
+	ck_assert_int_eq(apr_table_elts(kept)->nelts, 1);
+	ck_assert_str_eq(apr_table_get(kept, "a"), "1");
+}
+END_TEST
+
+/*
+ * the sizes around the buffer that a body in chunks is read into, which starts at 8192 bytes and is made twice as
+ * large when it is full: all of the body arrives, whatever of it a single read returns
+ */
+START_TEST(test_util_read_post_params_chunked_sizes) {
+	request_rec *r = oidc_test_request_get();
+	static const apr_size_t sizes[] = {2999, 3000, 3001, 8191, 8192, 8193, 16384, 16385, 100000, 524288, 524289};
+
+	for (size_t i = 0; i < sizeof(sizes) / sizeof(sizes[0]); i++) {
+		apr_table_t *t = apr_table_make(r->pool, 4);
+		util_http_post_body_chunked(r, util_http_body_of(r->pool, sizes[i]));
+		ck_assert_int_eq(oidc_http_read_post_params(r, t, FALSE, NULL), TRUE);
+		ck_assert_int_eq((int)r->read_length, (int)sizes[i]);
+		ck_assert_int_eq(apr_table_elts(t)->nelts, 3);
+		ck_assert_str_eq(apr_table_get(t, "first"), "1");
+		ck_assert_str_eq(apr_table_get(t, "last"), "2");
+		ck_assert_int_eq((int)_oidc_strlen(apr_table_get(t, "pad")), (int)(sizes[i] - 19));
+	}
+}
+END_TEST
+
+/* the limit of 1MB holds for a body in chunks as well: one of that size is read, one byte more is refused */
+START_TEST(test_util_read_post_params_chunked_limit) {
+	request_rec *r = oidc_test_request_get();
+	apr_table_t *t = apr_table_make(r->pool, 4);
+
+	util_http_post_body_chunked(r, util_http_body_of(r->pool, 1024 * 1024));
+	ck_assert_int_eq(oidc_http_read_post_params(r, t, FALSE, NULL), TRUE);
+	ck_assert_str_eq(apr_table_get(t, "last"), "2");
+
+	t = apr_table_make(r->pool, 4);
+	util_http_post_body_chunked(r, util_http_body_of(r->pool, 1024 * 1024 + 1));
+	ck_assert_int_eq(oidc_http_read_post_params(r, t, FALSE, NULL), FALSE);
+	ck_assert_int_eq(apr_table_elts(t)->nelts, 0);
+	/* and no more of it was read than it takes to see that */
+	ck_assert_int_eq((int)r->read_length, 1024 * 1024 + 1);
+
+	/* a body that is much larger is not read to its end */
+	t = apr_table_make(r->pool, 4);
+	util_http_post_body_chunked(r, util_http_body_of(r->pool, 3 * 1024 * 1024));
+	ck_assert_int_eq(oidc_http_read_post_params(r, t, FALSE, NULL), FALSE);
+	ck_assert_int_eq((int)r->read_length, 1024 * 1024 + 1);
+}
+END_TEST
+
 START_TEST(test_util_set_trace_parent_flags) {
 	request_rec *r = oidc_test_request_get();
 	oidc_cfg_t *cfg = oidc_test_cfg_get();
@@ -387,6 +485,9 @@ void oidc_test_util_http(Suite *s) {
 	tcase_add_test(c, test_util_read_post_params);
 	tcase_add_test(c, test_util_read_post_params_propagate);
 	tcase_add_test(c, test_util_read_post_params_propagate_many);
+	tcase_add_test(c, test_util_read_post_params_chunked);
+	tcase_add_test(c, test_util_read_post_params_chunked_sizes);
+	tcase_add_test(c, test_util_read_post_params_chunked_limit);
 	tcase_add_test(c, test_util_set_trace_parent_flags);
 	tcase_add_test(c, test_util_set_trace_parent_span);
 	tcase_add_test(c, test_util_mask_value);

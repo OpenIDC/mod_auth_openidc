@@ -92,19 +92,52 @@ int oidc_http_content_send(request_rec *r) {
 /* the maximum size of data that we accept in a single POST value: 1MB */
 #define OIDC_MAX_POST_DATA_LEN (1024 * 1024)
 
+/* the size of the buffer that a request body is read into at first when it does not say how long it is */
+#define OIDC_HTTP_BODY_BUFFER_LEN 8192
+
+/*
+ * make room for more of a request body that does not say how long it is: twice as much, up to one byte more than
+ * the limit, which is what it takes to see that the body is longer than that
+ */
+static apr_byte_t oidc_util_read_grow(request_rec *r, char **buf, apr_size_t *size) {
+	apr_size_t new_size = 0;
+	char *new_buf = NULL;
+
+	if (*size > OIDC_MAX_POST_DATA_LEN) {
+		oidc_error(r, "POST parameter value is too large: more than %d bytes", OIDC_MAX_POST_DATA_LEN);
+		return FALSE;
+	}
+
+	new_size = (*size > OIDC_MAX_POST_DATA_LEN / 2) ? OIDC_MAX_POST_DATA_LEN + 1 : *size * 2;
+	new_buf = (char *)apr_palloc(r->pool, new_size + 1);
+	_oidc_memcpy(new_buf, *buf, *size);
+	*buf = new_buf;
+	*size = new_size;
+
+	return TRUE;
+}
+
 /*
  * read all bytes from the HTTP request
  */
 static apr_byte_t oidc_util_read(request_rec *r, char **rbuf) {
-	apr_size_t bytes_read;
-	apr_size_t bytes_left;
-	apr_size_t len;
-	long read_length;
+	apr_size_t bytes_read = 0;
+	apr_size_t len = 0;
+	apr_byte_t chunked = FALSE;
+	char *buf = NULL;
+	long read_length = 0;
 
 	if (ap_setup_client_block(r, REQUEST_CHUNKED_DECHUNK) != OK)
 		return FALSE;
 
-	len = ap_should_client_block(r) ? r->remaining : 0;
+	if (ap_should_client_block(r)) {
+		/*
+		 * a body that is sent in chunks does not say how long it is: r->remaining, which is the length
+		 * of one that does, is 0 for it here, so it is read until it ends, in a buffer that grows
+		 */
+		chunked = (r->read_chunked != 0);
+		len = chunked ? OIDC_HTTP_BODY_BUFFER_LEN : (apr_size_t)r->remaining;
+	}
 
 	if (len > OIDC_MAX_POST_DATA_LEN) {
 		oidc_error(r, "POST parameter value is too large: %lu bytes (max=%d)", (unsigned long)len,
@@ -112,27 +145,23 @@ static apr_byte_t oidc_util_read(request_rec *r, char **rbuf) {
 		return FALSE;
 	}
 
-	*rbuf = (char *)apr_palloc(r->pool, len + 1);
-	if (*rbuf == NULL) {
-		oidc_error(r, "could not allocate memory for %lu bytes of POST data.", (unsigned long)len);
-		return FALSE;
-	}
-	(*rbuf)[len] = '\0';
+	buf = (char *)apr_palloc(r->pool, len + 1);
 
-	bytes_read = 0;
-	bytes_left = len;
-	while (bytes_left > 0) {
-		read_length = ap_get_client_block(r, &(*rbuf)[bytes_read], bytes_left);
-		if (read_length == 0) {
-			(*rbuf)[bytes_read] = '\0';
-			break;
-		} else if (read_length < 0) {
+	while (bytes_read < len) {
+		read_length = ap_get_client_block(r, &buf[bytes_read], len - bytes_read);
+		if (read_length < 0) {
 			oidc_error(r, "failed to read POST data from client");
 			return FALSE;
 		}
+		if (read_length == 0)
+			break;
 		bytes_read += read_length;
-		bytes_left -= read_length;
+		if (chunked && (bytes_read == len) && (oidc_util_read_grow(r, &buf, &len) == FALSE))
+			return FALSE;
 	}
+
+	buf[bytes_read] = '\0';
+	*rbuf = buf;
 
 	return TRUE;
 }

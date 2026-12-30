@@ -1,3 +1,8 @@
+12/30/2026
+- http: read a request body that is sent in chunks, with Transfer-Encoding: chunked: it was taken for an empty body, so
+  that a back-channel logout, a form_post authorization response or a bearer token in a POST body that arrived that
+  way was not seen; the limit of 1MB holds for it too
+
 12/29/2026
 - security: in a "Require claim" specification only the separator that follows the name of the claim says how the
   rest is compared: a value after ":" that did not match was tried again as a regular expression when it started

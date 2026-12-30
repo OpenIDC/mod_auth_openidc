@@ -120,6 +120,18 @@ START_TEST(test_http_fault_client_gone) {
 	ck_assert_uint_eq(oidc_test_fault_fired("ap_get_client_block"), 1);
 	ck_assert_int_eq(apr_table_elts(params)->nelts, 0);
 
+	/* the same in the middle of a body that is sent in chunks: what was read of it is not used */
+	apr_table_set(r->headers_in, "Transfer-Encoding", "chunked");
+	char *pad = apr_palloc(r->pool, 9001);
+	memset(pad, 'x', 9000);
+	pad[9000] = '\0';
+	r->args = apr_pstrcat(r->pool, "a=b&c=", pad, NULL);
+	oidc_test_fault_arm("ap_get_client_block", 2, 1);
+	ck_assert_int_eq(oidc_http_read_post_params(r, params, FALSE, NULL), FALSE);
+	ck_assert_uint_eq(oidc_test_fault_fired("ap_get_client_block"), 1);
+	ck_assert_int_eq(apr_table_elts(params)->nelts, 0);
+	apr_table_unset(r->headers_in, "Transfer-Encoding");
+
 	oidc_test_fault_arm("ap_pass_brigade", 0, 1);
 	ck_assert_int_eq(oidc_http_send(r, "data", 4, "text/plain", OK), HTTP_INTERNAL_SERVER_ERROR);
 	ck_assert_uint_eq(oidc_test_fault_fired("ap_pass_brigade"), 1);

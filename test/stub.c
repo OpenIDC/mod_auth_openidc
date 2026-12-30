@@ -101,12 +101,28 @@ AP_DECLARE(const char *) ap_auth_name(request_rec *r) {
 	return stub_auth_name;
 }
 
+/* the most that one read of a request body that is sent in chunks returns */
+#define OIDC_TEST_STUB_CHUNK_LEN 3000
+
 AP_DECLARE(long) ap_get_client_block(request_rec *r, char *buffer, apr_size_t bufsiz) {
 #ifdef OIDC_TEST_FAULTS
 	/* the client went away in the middle of the request body */
 	if (oidc_test_fault_hit("ap_get_client_block"))
 		return -1;
 #endif
+	/* a body that is sent in chunks has no length: r->remaining says nothing about it, as in the server.
+	 * It is r->args as well; r->read_length is how much of it was handed out, and one call hands out no
+	 * more than OIDC_TEST_STUB_CHUNK_LEN bytes of it, since the server returns what it has, not what fits */
+	if (r->read_chunked) {
+		apr_size_t left = (r->args != NULL) ? strlen(r->args) - (apr_size_t)r->read_length : 0;
+		apr_size_t len = (bufsiz < left) ? bufsiz : left;
+		if (len > OIDC_TEST_STUB_CHUNK_LEN)
+			len = OIDC_TEST_STUB_CHUNK_LEN;
+		if (len > 0)
+			memcpy(buffer, r->args + r->read_length, len);
+		r->read_length += (apr_off_t)len;
+		return (long)len;
+	}
 	/* tests stash the POST body in r->args (and r->remaining tracks bytes left); copy
 	 * from there into the caller's buffer so oidc_util_read can drive the form parser */
 	if (r->args == NULL || r->remaining == 0)
@@ -620,6 +636,11 @@ AP_DECLARE_NONSTD(const char *) ap_set_int_slot(cmd_parms *cmd, void *struct_ptr
 }
 
 AP_DECLARE(int) ap_setup_client_block(request_rec *r, int read_policy) {
+	/* as the server does: the header says that the body is sent in chunks, and then it has no length; the
+	 * length of a body that has one is not taken from its header here, the tests set r->remaining */
+	r->read_chunked = (r->headers_in != NULL) && (apr_table_get(r->headers_in, "Transfer-Encoding") != NULL);
+	if (r->read_chunked)
+		r->remaining = 0;
 	return 0;
 }
 
