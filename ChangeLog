@@ -19,6 +19,9 @@
 - cfg: the same for a virtual host that sets OIDCSessionType, OIDCCookieSameSite, OIDCStateMaxNumberOfCookies,
   OIDCDPoPMode or OIDCUserInfoRefreshInterval: what it leaves out is at its default and no longer inherited, e.g.
   "OIDCSessionType client-cookie" under a server with "server-cache:persistent" made a persistent cookie
+- metadata: with "OIDCProfile FAPI20" for the server and OIDCMetadataDir, accept an ID token whose audience is the
+  client id of its provider: every ID token was refused unless OIDCIDTokenAudValues or the .conf file of the provider
+  named the audience, because the audience was taken from the client id of the server, which has none there
 
 12/29/2026
 - security: in a "Require claim" specification only the separator that follows the name of the claim says how the

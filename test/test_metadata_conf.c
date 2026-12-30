@@ -199,6 +199,66 @@ START_TEST(test_metadata_conf_parse_id_token_aud_values) {
 }
 END_TEST
 
+/*
+ * OIDCProfile FAPI20 for the server, with a metadata directory: the server has no client id, each provider has
+ * its own in its .client file, and the audience that the profile wants in an ID token is the client id of the
+ * provider that issued it. A provider was given the list that the profile makes for the server, which has the
+ * client id in it that the server does not have, so that no ID token passed.
+ */
+START_TEST(test_metadata_conf_parse_fapi20_id_token_aud_default) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	oidc_provider_t *server = oidc_cfg_provider_get(cfg);
+	const oidc_profile_t profile = oidc_cfg_provider_profile_get(server);
+	const char *client_id = server->client_id;
+	apr_array_header_t *aud_values = server->id_token_aud_values;
+	oidc_jwt_payload_t p = {0};
+
+	oidc_cfg_provider_profile_int_set(server, OIDC_PROFILE_FAPI20);
+	server->client_id = NULL;
+	server->id_token_aud_values = NULL;
+
+	oidc_provider_t *provider = oidc_cfg_provider_create(r->pool);
+	ck_assert_ptr_null(oidc_cfg_provider_client_id_set(r->pool, provider, "client-at-this-op"));
+	oidc_json_t *j = json_object();
+	ck_assert_int_eq(oidc_metadata_conf_parse(r, cfg, j, provider), TRUE);
+	oidc_json_decref(j);
+
+	/* the provider has the profile of the server and no list of its own: the profile makes one of its client id */
+	ck_assert_int_eq(oidc_cfg_provider_profile_get(provider), OIDC_PROFILE_FAPI20);
+	ck_assert_ptr_null(oidc_cfg_provider_id_token_aud_values_get(provider));
+	const apr_array_header_t *auds = oidc_proto_profile_id_token_aud_values_get(r->pool, provider);
+	ck_assert_ptr_nonnull(auds);
+	ck_assert_int_eq(auds->nelts, 1);
+	ck_assert_str_eq(APR_ARRAY_IDX(auds, 0, const char *), "client-at-this-op");
+
+	/* an ID token for the client at this provider passes, one for another client does not */
+	p.value.json = json_pack("{s:s}", "aud", "client-at-this-op");
+	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, provider, &p), TRUE);
+	oidc_json_decref(p.value.json);
+	p.value.json = json_pack("{s:s}", "aud", "another-client");
+	ck_assert_int_eq(oidc_proto_idtoken_validate_aud_and_azp(r, provider, &p), FALSE);
+	oidc_json_decref(p.value.json);
+
+	/* a list that the server sets is the default for the provider, as it was */
+	ck_assert_ptr_null(oidc_cfg_provider_id_token_aud_values_set(r->pool, server, "@"));
+	ck_assert_ptr_null(oidc_cfg_provider_id_token_aud_values_set(r->pool, server, "an-api"));
+	provider = oidc_cfg_provider_create(r->pool);
+	j = json_object();
+	ck_assert_int_eq(oidc_metadata_conf_parse(r, cfg, j, provider), TRUE);
+	oidc_json_decref(j);
+	auds = oidc_cfg_provider_id_token_aud_values_get(provider);
+	ck_assert_ptr_nonnull(auds);
+	ck_assert_int_eq(auds->nelts, 2);
+	ck_assert_str_eq(APR_ARRAY_IDX(auds, 0, const char *), "@");
+	ck_assert_str_eq(APR_ARRAY_IDX(auds, 1, const char *), "an-api");
+
+	oidc_cfg_provider_profile_int_set(server, profile);
+	server->client_id = (char *)client_id;
+	server->id_token_aud_values = aud_values;
+}
+END_TEST
+
 /* Request-pool cleanup must release heap-backed inline .conf keys. */
 START_TEST(test_metadata_conf_parse_inline_keys_no_leak) {
 	request_rec *r = oidc_test_request_get();
@@ -423,6 +483,7 @@ void oidc_test_metadata_conf(Suite *s) {
 	tcase_add_test(conf, test_metadata_conf_parse_token_endpoint_auth_alg_inherited);
 	tcase_add_test(conf, test_metadata_conf_parse_int_fields);
 	tcase_add_test(conf, test_metadata_conf_parse_id_token_aud_values);
+	tcase_add_test(conf, test_metadata_conf_parse_fapi20_id_token_aud_default);
 	tcase_add_test(conf, test_metadata_conf_parse_inline_keys_no_leak);
 	tcase_add_test(conf, test_metadata_conf_parse_signed_jwks_key_no_leak);
 	tcase_add_test(conf, test_metadata_conf_inherits_dpop_and_auth_request_method);

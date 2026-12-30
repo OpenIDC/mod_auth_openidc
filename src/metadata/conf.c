@@ -212,9 +212,11 @@ static void oidc_metadata_conf_parse_id_token(request_rec *r, oidc_cfg_t *cfg, c
 
 	oidc_metadata_conf_strings(r, cfg, j_conf, provider, strings, OIDC_METADATA_FIELDS_SIZE(strings));
 
-	oidc_json_object_get_string_array(
-	    r->pool, j_conf, OIDC_METADATA_ID_TOKEN_AUD_VALUES, &auds,
-	    oidc_proto_profile_id_token_aud_values_get(r->pool, oidc_cfg_provider_get(cfg)));
+	/* the default is the list that is configured for the server, not what the profile makes of that for the
+	 * server: FAPI 2.0 makes a list of the client id when there is none, which is to be the client id of this
+	 * provider and is made of that when an ID token is validated; with a metadata directory the server has none */
+	oidc_json_object_get_string_array(r->pool, j_conf, OIDC_METADATA_ID_TOKEN_AUD_VALUES, &auds,
+					  oidc_cfg_provider_id_token_aud_values_get(oidc_cfg_provider_get(cfg)));
 	if (auds != NULL)
 		oidc_cfg_provider_id_token_aud_values_set_str_list(provider, auds);
 }
