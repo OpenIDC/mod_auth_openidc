@@ -42,6 +42,8 @@
  **************************************************************************/
 
 #include "test_cache.h"
+#include <apr_atomic.h>
+#include <apr_poll.h>
 
 #ifdef USE_LIBHIREDIS
 /*
@@ -467,6 +469,188 @@ START_TEST(test_cache_redis_set_expired) {
 	redis_mock_restore(r);
 }
 END_TEST
+
+#if APR_HAS_THREADS
+
+/*
+ * a server that speaks enough of the Redis protocol to answer a SET, for what a real server does not do on
+ * request: it is the primary until it is told that another server is, after which the connections that were
+ * made to it before that are refused a write as a replica refuses it, and the ones made after it are served
+ * (the new primary, behind the same address)
+ */
+#define REDIS_FAKE_MAX_CLIENTS 8
+#define REDIS_FAKE_OK "+OK\r\n"
+#define REDIS_FAKE_READONLY "-READONLY You can't write against a read only replica.\r\n"
+
+typedef struct {
+	apr_socket_t *sock;
+	apr_byte_t old;
+} redis_fake_client_t;
+
+typedef struct {
+	apr_pool_t *pool;
+	apr_socket_t *listener;
+	apr_thread_t *thread;
+	apr_port_t port;
+	apr_uint32_t stop;
+	apr_uint32_t replica;
+	apr_uint32_t connections;
+	apr_uint32_t refused;
+	redis_fake_client_t clients[REDIS_FAKE_MAX_CLIENTS];
+} redis_fake_t;
+
+static void redis_fake_serve(redis_fake_t *f, apr_pollset_t *pollset, const apr_pollfd_t *ready) {
+	apr_pollfd_t pfd = {0};
+	char buf[1024];
+	apr_size_t len = sizeof(buf);
+	pfd.desc_type = APR_POLL_SOCKET;
+	pfd.reqevents = APR_POLLIN;
+
+	if (ready->desc.s == f->listener) {
+		const apr_uint32_t n = apr_atomic_read32(&f->connections);
+		redis_fake_client_t *c = &f->clients[n % REDIS_FAKE_MAX_CLIENTS];
+		if (apr_socket_accept(&c->sock, f->listener, f->pool) != APR_SUCCESS)
+			return;
+		c->old = (apr_atomic_read32(&f->replica) == 0);
+		pfd.desc.s = c->sock;
+		pfd.client_data = c;
+		apr_pollset_add(pollset, &pfd);
+		apr_atomic_inc32(&f->connections);
+		return;
+	}
+
+	redis_fake_client_t *c = ready->client_data;
+	if ((apr_socket_recv(c->sock, buf, &len) != APR_SUCCESS) || (len == 0)) {
+		pfd.desc.s = c->sock;
+		apr_pollset_remove(pollset, &pfd);
+		apr_socket_close(c->sock);
+		return;
+	}
+	const apr_byte_t refuse = (c->old == TRUE) && (apr_atomic_read32(&f->replica) != 0);
+	const char *reply = refuse ? REDIS_FAKE_READONLY : REDIS_FAKE_OK;
+	len = strlen(reply);
+	if (refuse)
+		apr_atomic_inc32(&f->refused);
+	apr_socket_send(c->sock, reply, &len);
+}
+
+static void *APR_THREAD_FUNC redis_fake_run(apr_thread_t *thread, void *data) {
+	redis_fake_t *f = data;
+	apr_pollset_t *pollset = NULL;
+	apr_pollfd_t pfd = {0};
+	const apr_pollfd_t *ready = NULL;
+	apr_int32_t n = 0;
+
+	if (apr_pollset_create(&pollset, REDIS_FAKE_MAX_CLIENTS + 1, f->pool, 0) != APR_SUCCESS)
+		return NULL;
+	pfd.desc_type = APR_POLL_SOCKET;
+	pfd.reqevents = APR_POLLIN;
+	pfd.desc.s = f->listener;
+	apr_pollset_add(pollset, &pfd);
+
+	while (apr_atomic_read32(&f->stop) == 0) {
+		if (apr_pollset_poll(pollset, apr_time_from_msec(20), &n, &ready) != APR_SUCCESS)
+			continue;
+		for (apr_int32_t i = 0; i < n; i++)
+			redis_fake_serve(f, pollset, &ready[i]);
+	}
+	return NULL;
+}
+
+static redis_fake_t *redis_fake_start(apr_pool_t *pool) {
+	redis_fake_t *f = apr_pcalloc(pool, sizeof(redis_fake_t));
+	apr_sockaddr_t *sa = NULL;
+	apr_sockaddr_t *bound = NULL;
+	ck_assert_int_eq(apr_pool_create(&f->pool, pool), APR_SUCCESS);
+	ck_assert_int_eq(apr_sockaddr_info_get(&sa, "127.0.0.1", APR_INET, 0, 0, f->pool), APR_SUCCESS);
+	ck_assert_int_eq(apr_socket_create(&f->listener, sa->family, SOCK_STREAM, APR_PROTO_TCP, f->pool), APR_SUCCESS);
+	apr_socket_opt_set(f->listener, APR_SO_REUSEADDR, 1);
+	ck_assert_int_eq(apr_socket_bind(f->listener, sa), APR_SUCCESS);
+	ck_assert_int_eq(apr_socket_listen(f->listener, REDIS_FAKE_MAX_CLIENTS), APR_SUCCESS);
+	ck_assert_int_eq(apr_socket_addr_get(&bound, APR_LOCAL, f->listener), APR_SUCCESS);
+	f->port = bound->port;
+	ck_assert_int_eq(apr_thread_create(&f->thread, NULL, redis_fake_run, f, f->pool), APR_SUCCESS);
+	return f;
+}
+
+static void redis_fake_stop(redis_fake_t *f) {
+	apr_status_t rv = APR_SUCCESS;
+	apr_atomic_set32(&f->stop, 1);
+	apr_thread_join(&rv, f->thread);
+	apr_socket_close(f->listener);
+	apr_pool_destroy(f->pool);
+}
+
+/* a request of its own, with a pool whose end hands the connection that it used back */
+static request_rec *redis_fake_request(request_rec *r, apr_pool_t **pool) {
+	request_rec *rr = NULL;
+	ck_assert_int_eq(apr_pool_create(pool, r->pool), APR_SUCCESS);
+	rr = apr_pmemdup(*pool, r, sizeof(request_rec));
+	rr->pool = *pool;
+	return rr;
+}
+
+/*
+ * the server that the cache is connected to has become a replica, and another one has taken its address: a
+ * write is refused with an error reply. That was logged with "disconnecting" and tried again, on the same
+ * connection, since each request has a connection of its own that only an error of the connection itself
+ * ended; the connection then went back to the others, and every write of this process failed for as long as
+ * it had connections left to the old server. The refused connection is now ended, with the idle ones that go
+ * to the same server, so that the second attempt is made on a new connection.
+ */
+START_TEST(test_cache_redis_readonly_reply_reconnects) {
+	request_rec *r = oidc_test_request_get();
+	apr_pool_t *pconf = r->server->process->pconf;
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	oidc_cache_t *prev_impl = (oidc_cache_t *)cfg->cache.impl;
+	void *prev_cfg = cfg->cache.cfg;
+	char *prev_server = cfg->cache.redis_server;
+	redis_fake_t *fake = redis_fake_start(r->pool);
+	const apr_time_t expiry = apr_time_now() + apr_time_from_sec(60);
+	apr_pool_t *p1 = NULL;
+	apr_pool_t *p2 = NULL;
+	apr_pool_t *p3 = NULL;
+
+	cfg->cache.cfg = NULL;
+	cfg->cache.redis_server = apr_psprintf(r->pool, "127.0.0.1:%d", (int)fake->port);
+	cfg->cache.impl = &oidc_cache_redis;
+	ck_assert_int_eq(oidc_cache_redis.post_config(pconf, r->server), OK);
+	ck_assert_int_eq(oidc_cache_redis_child_init(pconf, r->server), APR_SUCCESS);
+	oidc_cache_cfg_redis_t *context = (oidc_cache_cfg_redis_t *)cfg->cache.cfg;
+	ck_assert_int_eq(context->request_scoped, TRUE);
+	apr_table_set(r->subprocess_env, "OIDC_REDIS_RETRY_INTERVAL", "10");
+
+	/* two requests at the same time, each with its connection to the primary, both idle afterwards */
+	request_rec *r1 = redis_fake_request(r, &p1);
+	request_rec *r2 = redis_fake_request(r, &p2);
+	ck_assert_int_eq(oidc_cache_redis_set(r1, OIDC_CACHE_SECTION_SESSION, "k1", "v1", expiry), TRUE);
+	ck_assert_int_eq(oidc_cache_redis_set(r2, OIDC_CACHE_SECTION_SESSION, "k2", "v2", expiry), TRUE);
+	apr_pool_destroy(p1);
+	apr_pool_destroy(p2);
+	ck_assert_int_eq(context->idle_num, 2);
+	ck_assert_uint_eq(apr_atomic_read32(&fake->connections), 2);
+
+	/* another server is the primary now: the write is refused once, and then made on a new connection */
+	apr_atomic_set32(&fake->replica, 1);
+	request_rec *r3 = redis_fake_request(r, &p3);
+	ck_assert_int_eq(oidc_cache_redis_set(r3, OIDC_CACHE_SECTION_SESSION, "k3", "v3", expiry), TRUE);
+	ck_assert_uint_eq(apr_atomic_read32(&fake->refused), 1);
+	ck_assert_uint_eq(apr_atomic_read32(&fake->connections), 3);
+	/* the other connection to the old server is gone as well */
+	ck_assert_int_eq(context->idle_num, 0);
+	apr_pool_destroy(p3);
+	ck_assert_int_eq(context->idle_num, 1);
+
+	apr_table_unset(r->subprocess_env, "OIDC_REDIS_RETRY_INTERVAL");
+	oidc_cache_redis.destroy(pconf, r->server);
+	redis_fake_stop(fake);
+	cfg->cache.impl = prev_impl;
+	cfg->cache.cfg = prev_cfg;
+	cfg->cache.redis_server = prev_server;
+}
+END_TEST
+
+#endif /* APR_HAS_THREADS */
 
 START_TEST(test_cache_redis_set_error) {
 	request_rec *r = oidc_test_request_get();
@@ -945,6 +1129,9 @@ void oidc_test_cache_redis(Suite *s) {
 	tcase_add_test(redis, test_cache_redis_set_value);
 	tcase_add_test(redis, test_cache_redis_set_delete);
 	tcase_add_test(redis, test_cache_redis_set_expired);
+#if APR_HAS_THREADS
+	tcase_add_test(redis, test_cache_redis_readonly_reply_reconnects);
+#endif
 	tcase_add_test(redis, test_cache_redis_set_error);
 	tcase_add_test(redis, test_cache_redis_helpers_short_circuit);
 	suite_add_tcase(s, redis);

@@ -477,6 +477,18 @@ static void oidc_cache_redis_idle_flush(request_rec *r, oidc_cache_cfg_redis_t *
 	oidc_cache_mutex_unlock(r->pool, r->server, context->mutex);
 }
 
+/* how the error reply starts with which a server refuses a write because it is a replica */
+#define OIDC_REDIS_REPLY_READONLY "READONLY"
+
+/*
+ * the server at the other end of the connection has become a replica: it refuses every write from here on,
+ * while the address that the connection was made to may lead to the server that is the primary now
+ */
+static apr_byte_t oidc_cache_redis_reply_is_readonly(const redisReply *reply) {
+	return (reply != NULL) && (reply->type == REDIS_REPLY_ERROR) && (reply->str != NULL) &&
+	       (_oidc_strncmp(reply->str, OIDC_REDIS_REPLY_READONLY, sizeof(OIDC_REDIS_REPLY_READONLY) - 1) == 0);
+}
+
 redisReply *oidc_cache_redis_command(request_rec *r, oidc_cache_cfg_redis_t *context, char **errstr, const char *format,
 				     va_list ap) {
 	redisReply *reply = NULL;
@@ -495,12 +507,15 @@ redisReply *oidc_cache_redis_command(request_rec *r, oidc_cache_cfg_redis_t *con
 
 	/* in request-scoped mode the (no request context) disconnect callback is a no-op, so a
 	 * connection-level failure tears the checked-out connection down right here; the retry
-	 * in oidc_cache_redis_exec then reconnects through oidc_cache_redis_connect */
-	if ((context->request_scoped == TRUE) && (rctx->err != 0)) {
+	 * in oidc_cache_redis_exec then reconnects through oidc_cache_redis_connect. The same for a
+	 * connection to a server that has become a replica: nothing is wrong with the connection
+	 * itself, so it would be used for the retry and handed on to the next request. */
+	if ((context->request_scoped == TRUE) && ((rctx->err != 0) || oidc_cache_redis_reply_is_readonly(reply))) {
 		oidc_cache_redis_conn_t *conn = oidc_cache_redis_conn_get(r, context);
 		redisFree(conn->rctx);
 		conn->rctx = NULL;
-		/* A peer may close every idle socket without setting err; flush them before retrying. */
+		/* A peer may close every idle socket without setting err, and the idle ones go to the
+		 * same server as this one; flush them before retrying. */
 		oidc_cache_redis_idle_flush(r, context);
 	}
 
