@@ -235,6 +235,18 @@ authz_status oidc_authz_24_worker(request_rec *r, oidc_json_t *claims, const cha
 	"Bearer error=\"insufficient_scope\", error_description=\"Different scope(s) or other claims required\""
 
 /*
+ * whether the request was authenticated with an access token: always with the AuthType that is for those, and
+ * with the one that takes both when the request presented a token, which its authentication has left in the
+ * request as the type that was used
+ */
+static apr_byte_t oidc_authz_request_is_oauth20(request_rec *r) {
+	if (_oidc_strnatcasecmp(ap_auth_type(r), OIDC_AUTH_TYPE_OPENID_OAUTH20) == 0)
+		return TRUE;
+	return (_oidc_strnatcasecmp(ap_auth_type(r), OIDC_AUTH_TYPE_OPENID_BOTH) == 0) && (r->ap_auth_type != NULL) &&
+	       (_oidc_strnatcasecmp(r->ap_auth_type, OIDC_AUTH_TYPE_OPENID_OAUTH20) == 0);
+}
+
+/*
  * find out which action we need to take when encountering an unauthorized request
  */
 static authz_status oidc_authz_24_unauthorized_user(request_rec *r) {
@@ -245,7 +257,7 @@ static authz_status oidc_authz_24_unauthorized_user(request_rec *r) {
 
 	oidc_cfg_t *cfg = ap_get_module_config(r->server->module_config, &auth_openidc_module);
 
-	if (_oidc_strnatcasecmp(ap_auth_type(r), OIDC_AUTH_TYPE_OPENID_OAUTH20) == 0) {
+	if (oidc_authz_request_is_oauth20(r) == TRUE) {
 		/* counted without a value: the access token of this request was accepted; one that is rejected
 		 * never gets here and is counted, with the check that it failed, in oidc_oauth_check_userid */
 		OIDC_METRICS_COUNTER_INC(r, cfg, OM_AUTHZ_ERROR_OAUTH20);

@@ -703,6 +703,46 @@ START_TEST(test_handle_authz_24_oauth20_sets_bearer_scope_error) {
 }
 END_TEST
 
+/*
+ * AuthType auth-openidc takes a request with an access token as OAuth 2.0 and any other as OpenID Connect. A request
+ * with a token that is valid and not authorized is answered as OAuth 2.0 is: denied, with the error for the
+ * WWW-Authenticate header. It was answered with the OIDCUnAutzAction that is for a browser: a page that sends it
+ * to the provider to log in, with a state cookie, or a redirect, to a client that has presented a token.
+ */
+START_TEST(test_handle_authz_24_mixed_with_a_token_is_denied_as_oauth20) {
+	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
+	cmd_parms *cmd = oidc_test_cmd_get(OIDCUnAutzAction);
+	ck_assert_ptr_null(oidc_cmd_dir_unauthz_action_set(cmd, dir_cfg, "auth", NULL));
+	apr_table_set(r->headers_in, "Accept", "text/html");
+	oidc_test_set_auth_type(OIDC_AUTH_TYPE_OPENID_BOTH);
+
+	/* authenticated with an access token, which is what the authentication of such a request leaves behind */
+	r->user = apr_pstrdup(r->pool, "alice");
+	r->ap_auth_type = apr_pstrdup(r->pool, OIDC_AUTH_TYPE_OPENID_OAUTH20);
+	ck_assert_int_eq(oidc_authz_24_checker_claim(r, "claim sub:bob", NULL), AUTHZ_DENIED);
+	ck_assert_msg(oidc_util_request_state_get(r, "sent_body") == NULL,
+		      "a request with an access token was answered with a page: %s",
+		      oidc_util_request_state_get(r, "sent_body"));
+	ck_assert_int_eq(r->header_only, 0);
+	ck_assert_ptr_null(apr_table_get(r->err_headers_out, "Set-Cookie"));
+	ck_assert_table_str(r->subprocess_env, "OIDC_OAUTH_BEARER_SCOPE_ERROR",
+			    "Bearer error=\"insufficient_scope\", error_description=\"Different scope(s) or other "
+			    "claims required\"");
+
+	/* authenticated with a session under the same AuthType: the action for a browser, as it was */
+	apr_table_unset(r->subprocess_env, "OIDC_OAUTH_BEARER_SCOPE_ERROR");
+	r->ap_auth_type = apr_pstrdup(r->pool, OIDC_AUTH_TYPE_OPENID_CONNECT);
+	ck_assert_int_eq(oidc_authz_24_checker_claim(r, "claim sub:bob", NULL), AUTHZ_DENIED);
+	ck_assert_int_eq(r->header_only, 1);
+	const char *body = oidc_util_request_state_get(r, "sent_body");
+	ck_assert_ptr_nonnull(body);
+	ck_assert_ptr_nonnull(_oidc_strstr(body, "https://idp.example.com/authorize"));
+	ck_assert_ptr_null(apr_table_get(r->subprocess_env, "OIDC_OAUTH_BEARER_SCOPE_ERROR"));
+
+	oidc_test_set_auth_type(NULL);
+}
+END_TEST
+
 START_TEST(test_handle_authz_24_unauthz_authenticate_redirects) {
 	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
 	r->user = apr_pstrdup(r->pool, "alice");
@@ -863,6 +903,7 @@ void oidc_test_handle_authz(Suite *s) {
 	tcase_add_test(tc, test_handle_authz_24_authenticated_unauth_pass_still_checks_claims);
 	tcase_add_test(tc, test_handle_authz_24_oauth20_denied);
 	tcase_add_test(tc, test_handle_authz_24_oauth20_sets_bearer_scope_error);
+	tcase_add_test(tc, test_handle_authz_24_mixed_with_a_token_is_denied_as_oauth20);
 	tcase_add_test(tc, test_handle_authz_24_oidc_unauthz_return_401);
 	tcase_add_test(tc, test_handle_authz_24_oidc_unauthz_return_302);
 	tcase_add_test(tc, test_handle_authz_24_unauthz_authenticate_redirects);

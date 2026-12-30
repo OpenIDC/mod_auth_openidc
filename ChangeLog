@@ -43,6 +43,8 @@
   proof that an application asks for with the URL that it is going to call
 - session management: the origin of the provider's check_session_iframe is its URL up to the path: for a URL with
   the path "/", or a path that is also how the host name starts, it was "https:" and no message was exchanged
+- authz: with AuthType auth-openidc a request with a valid access token that is not authorized is denied as with
+  AuthType oauth20 (OIDC_OAUTH_BEARER_SCOPE_ERROR): it got the OIDCUnAutzAction for a browser and a state cookie
 
 12/29/2026
 - security: in a "Require claim" specification only the separator that follows the name of the claim says how the
