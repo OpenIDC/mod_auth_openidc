@@ -45,40 +45,54 @@
 
 #ifdef HAVE_LIBPCRE2
 
-START_TEST(test_util_pcre_get_substring_error_arms) {
+/*
+ * the reason that is reported when the first group of a match cannot be had is that of the call that failed to
+ * get it; it was looked up by the result of the match, which is the number of groups that matched and never one
+ * of the errors, so that every reason came out as "failed (rv=<number>)"
+ */
+START_TEST(test_util_pcre_get_substring_error_reasons) {
 	apr_pool_t *pool = oidc_test_pool_get();
-	char *err = NULL;
-	char *sub = NULL;
-
-	/* a pattern without a capture group matches, but group 1 can never be extracted;
-	 * the reported reason is mapped from the match rc the caller passes in - drive
-	 * each arm of that mapping */
-	struct oidc_pcre *pcre = oidc_util_pcre_compile(pool, "[a-z]+", &err);
-	ck_assert_ptr_nonnull(pcre);
-	ck_assert_int_gt(oidc_util_pcre_exec(pool, pcre, "abc", 3, &err), 0);
 
 	const struct {
-		int rc;
+		const char *pattern;
 		const char *reason;
-	} arms[] = {
-	    {PCRE2_ERROR_NOSUBSTRING, "no groups of that number"},
-	    {PCRE2_ERROR_UNAVAILABLE, "ovector was too small"},
-	    {PCRE2_ERROR_UNSET, "did not participate"},
-	    {PCRE2_ERROR_NOMEMORY, "memory could not be obtained"},
-	    {12345, "pcre2_substring_get_bynumber failed"},
+	} cases[] = {
+	    /* a pattern without a group */
+	    {"[a-z]+", "there are no groups of that number"},
+	    /* a group that the match did not use */
+	    {"(x)?[a-z]+", "the group did not participate in the match"},
 	};
-	for (unsigned int i = 0; i < sizeof(arms) / sizeof(arms[0]); i++) {
-		err = NULL;
-		sub = NULL;
-		ck_assert_int_lt(oidc_util_pcre_get_substring(pool, pcre, "abc", arms[i].rc, &sub, &err), 1);
+	for (unsigned int i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+		char *err = NULL;
+		char *sub = NULL;
+		struct oidc_pcre *pcre = oidc_util_pcre_compile(pool, cases[i].pattern, &err);
+		ck_assert_ptr_nonnull(pcre);
+		int rc = oidc_util_pcre_exec(pool, pcre, "abc", 3, &err);
+		ck_assert_int_gt(rc, 0);
+		ck_assert_int_lt(oidc_util_pcre_get_substring(pool, pcre, "abc", rc, &sub, &err), 1);
 		ck_assert_ptr_null(sub);
 		ck_assert_ptr_nonnull(err);
-		ck_assert_msg(_oidc_strstr(err, arms[i].reason) != NULL, "expected \"%s\" in error, got: %s",
-			      arms[i].reason, err);
+		ck_assert_msg(_oidc_strstr(err, cases[i].reason) != NULL, "expected \"%s\" in error, got: %s",
+			      cases[i].reason, err);
+		oidc_util_pcre_free_match(pcre);
+		oidc_util_pcre_free(pcre);
+
+		/* and it is what the caller of a match for the first group is told, e.g. for the expression of
+		 * OIDCRemoteUserClaim */
+		err = NULL;
+		sub = NULL;
+		ck_assert_int_eq(oidc_util_regexp_first_match(pool, "abc", cases[i].pattern, &sub, &err), FALSE);
+		ck_assert_ptr_nonnull(err);
+		ck_assert_msg(_oidc_strstr(err, cases[i].reason) != NULL, "expected \"%s\" in error, got: %s",
+			      cases[i].reason, err);
 	}
 
-	oidc_util_pcre_free_match(pcre);
-	oidc_util_pcre_free(pcre);
+	/* a group that did match is returned, with no reason */
+	char *err = NULL;
+	char *sub = NULL;
+	ck_assert_int_eq(oidc_util_regexp_first_match(pool, "abc", "a(b)c", &sub, &err), TRUE);
+	ck_assert_str_eq(sub, "b");
+	ck_assert_ptr_null(err);
 }
 END_TEST
 
@@ -130,7 +144,7 @@ END_TEST
 void oidc_test_util_pcre(Suite *s) {
 	TCase *c = oidc_test_tcase(s, "pcre", 0);
 #ifdef HAVE_LIBPCRE2
-	tcase_add_test(c, test_util_pcre_get_substring_error_arms);
+	tcase_add_test(c, test_util_pcre_get_substring_error_reasons);
 #endif
 	tcase_add_test(c, test_util_pcre_compile_failure_allocates_nothing);
 }

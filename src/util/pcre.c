@@ -272,8 +272,12 @@ int oidc_util_pcre_get_substring(apr_pool_t *pool, const struct oidc_pcre *pcre,
 #ifdef HAVE_LIBPCRE2
 	PCRE2_UCHAR *buf = NULL;
 	PCRE2_SIZE buflen = 0;
+	/* the input and the number of groups that matched are for the call of PCRE 1 below: PCRE 2 keeps both with
+	 * the match, and the reason of a failure is in the result of the call that failed */
+	(void)input;
+	(void)rc;
 	if ((rv = pcre2_substring_get_bynumber(pcre->match_data, OIDC_UTIL_REGEXP_MATCH_NR, &buf, &buflen)) < 0) {
-		switch (rc) {
+		switch (rv) {
 		case PCRE2_ERROR_NOSUBSTRING:
 			*error_str = apr_psprintf(pool, "there are no groups of that number");
 			break;

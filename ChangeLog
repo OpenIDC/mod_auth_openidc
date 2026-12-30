@@ -9,6 +9,8 @@
 - provider: with OIDCProviderMetadataURL, release the keys of OIDCProviderVerifyCertFiles and OIDCProviderSignedJwksUri
   that the provider of a request holds when the request ends: each request added a holder to every such key and none
   was ever taken off, and a key counts no more than 2^32 of them in one process
+- pcre: say why the first group of a match could not be obtained, e.g. for an expression in OIDCRemoteUserClaim that
+  has no group: the reason was looked up by the wrong number, so that the error was always "failed (rv=<number>)"
 
 12/29/2026
 - security: in a "Require claim" specification only the separator that follows the name of the claim says how the
