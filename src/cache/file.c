@@ -47,6 +47,7 @@
 #include "cfg/cache.h"
 #include "cfg/cfg_int.h"
 #include "http/http.h"
+#include "jose/jose.h"
 #include "util/util.h"
 
 /*
@@ -80,11 +81,36 @@ static int oidc_cache_file_post_config(apr_pool_t *pool, server_rec *s) {
 	return OK;
 }
 
+/* the longest name that a file can have in a directory of the file systems that a cache directory is on */
+#define OIDC_CACHE_FILE_NAME_MAX 255
+
+/* what the name of the file that an entry is written to has more than the name of the entry: a ".", the 16
+ * characters that OIDC_CACHE_FILE_TMP_RANDOM_BYTES bytes are encoded in, and ".tmp" */
+#define OIDC_CACHE_FILE_TMP_RANDOM_BYTES 12
+#define OIDC_CACHE_FILE_NAME_TMP_LEN (1 + 16 + 4)
+
+/* what is between the section and the hash of a key: a character that is never in an encoded key */
+#define OIDC_CACHE_FILE_NAME_HASHED "-+"
+
 /*
  * return the cache file name for a specified key
  */
 static const char *oidc_cache_file_name(request_rec *r, const char *section, const char *key) {
-	return apr_psprintf(r->pool, "%s%s-%s", OIDC_CACHE_FILE_PREFIX, section, oidc_http_url_encode(r, key));
+	const char *name =
+	    apr_psprintf(r->pool, "%s%s-%s", OIDC_CACHE_FILE_PREFIX, section, oidc_http_url_encode(r, key));
+	char *hashed = NULL;
+
+	if (_oidc_strlen(name) + OIDC_CACHE_FILE_NAME_TMP_LEN <= OIDC_CACHE_FILE_NAME_MAX)
+		return name;
+
+	/* a key that is too long for the name of a file, which it can only be when it is not encrypted (it is a
+	 * hash then): an access token of a few hundred characters, a URL in which many are encoded; the entry
+	 * goes under the hash of its key. When that cannot be made the name stays as it is, and the file that
+	 * cannot be opened under it is the error. */
+	if (oidc_jose_hash_string_and_base64url_encode(r, OIDC_JOSE_ALG_SHA256, key, &hashed) == FALSE)
+		return name;
+
+	return apr_psprintf(r->pool, "%s%s%s%s", OIDC_CACHE_FILE_PREFIX, section, OIDC_CACHE_FILE_NAME_HASHED, hashed);
 }
 
 /*
@@ -481,7 +507,7 @@ static apr_byte_t oidc_cache_file_set(request_rec *r, const char *section, const
 
 	/* the entry is written to a file of its own and renamed into place; only that needs a random name: a
 	 * delete, above, must not fail for want of randomness */
-	if (oidc_util_rand_str(r, &rnd, 12) == FALSE)
+	if (oidc_util_rand_str(r, &rnd, OIDC_CACHE_FILE_TMP_RANDOM_BYTES) == FALSE)
 		return FALSE;
 	const char *path = apr_psprintf(r->pool, "%s.%s.tmp", target, rnd);
 

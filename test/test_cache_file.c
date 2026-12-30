@@ -679,6 +679,80 @@ START_TEST(test_cache_fault_file_clean_cycle) {
 END_TEST
 #endif
 
+/* a key of a number of characters that are not encoded in the name of a file, ending in the given one */
+static char *e2e_file_long_key(request_rec *r, apr_size_t len, char last) {
+	char *key = apr_pcalloc(r->pool, len + 1);
+	memset(key, 'k', len);
+	key[len - 1] = last;
+	return key;
+}
+
+/*
+ * a key that makes a name that is too long for a file. That takes OIDCCacheEncrypt Off, since a key is the hash
+ * of itself and the passphrase otherwise: an access token of a few hundred characters, a URL with many characters
+ * that are encoded. Such an entry could not be written, so it was looked up at the provider with every request.
+ * It is stored under the hash of its key now; the other names are what they were.
+ */
+START_TEST(test_cache_file_key_over_the_file_name_limit) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cache_t *prev = e2e_switch_to_file_backend(r);
+	const apr_time_t expiry = apr_time_now() + apr_time_from_sec(60);
+	apr_finfo_t fi;
+	char *value = NULL;
+
+	/* two keys of 300 characters that differ in the last one only */
+	const char *key1 = e2e_file_long_key(r, 300, '1');
+	const char *key2 = e2e_file_long_key(r, 300, '2');
+	ck_assert_msg(oidc_cache_file.set(r, OIDC_CACHE_SECTION_ACCESS_TOKEN, key1, "v1", expiry) == TRUE,
+		      "an entry with a key of 300 characters could not be stored");
+	ck_assert_int_eq(oidc_cache_file.set(r, OIDC_CACHE_SECTION_ACCESS_TOKEN, key2, "v2", expiry), TRUE);
+	ck_assert_int_eq(oidc_cache_file.get(r, OIDC_CACHE_SECTION_ACCESS_TOKEN, key1, &value), TRUE);
+	ck_assert_str_eq(value, "v1");
+	ck_assert_int_eq(oidc_cache_file.get(r, OIDC_CACHE_SECTION_ACCESS_TOKEN, key2, &value), TRUE);
+	ck_assert_str_eq(value, "v2");
+
+	/* replaced and removed as any other */
+	ck_assert_int_eq(oidc_cache_file.set(r, OIDC_CACHE_SECTION_ACCESS_TOKEN, key1, "v1b", expiry), TRUE);
+	ck_assert_int_eq(oidc_cache_file.get(r, OIDC_CACHE_SECTION_ACCESS_TOKEN, key1, &value), TRUE);
+	ck_assert_str_eq(value, "v1b");
+	ck_assert_int_eq(oidc_cache_file.set(r, OIDC_CACHE_SECTION_ACCESS_TOKEN, key1, NULL, 0), TRUE);
+	value = NULL;
+	ck_assert_int_eq(oidc_cache_file.get(r, OIDC_CACHE_SECTION_ACCESS_TOKEN, key1, &value), TRUE);
+	ck_assert_ptr_null(value);
+	ck_assert_int_eq(oidc_cache_file.get(r, OIDC_CACHE_SECTION_ACCESS_TOKEN, key2, &value), TRUE);
+	ck_assert_str_eq(value, "v2");
+
+	/* a key of 90 characters that take three each in the name */
+	char *slashes = e2e_file_long_key(r, 90, '/');
+	memset(slashes, '/', 90);
+	ck_assert_int_eq(oidc_cache_file.set(r, OIDC_CACHE_SECTION_JWKS, slashes, "v3", expiry), TRUE);
+	ck_assert_int_eq(oidc_cache_file.get(r, OIDC_CACHE_SECTION_JWKS, slashes, &value), TRUE);
+	ck_assert_str_eq(value, "v3");
+
+	/* the longest key that fits has the name that it had: the name is "mod-auth-openidc-", the section, "-" and
+	 * the key, 19 characters and the key, and the file that the entry is written to has 21 more (a ".", 16
+	 * random characters and ".tmp") */
+	const char *fits = e2e_file_long_key(r, 255 - 21 - 19, 'f');
+	ck_assert_int_eq(oidc_cache_file.set(r, OIDC_CACHE_SECTION_SESSION, fits, "v4", expiry), TRUE);
+	ck_assert_int_eq(
+	    apr_stat(&fi, e2e_file_cache_path(r, OIDC_CACHE_SECTION_SESSION, fits), APR_FINFO_TYPE, r->pool),
+	    APR_SUCCESS);
+	ck_assert_int_eq(oidc_cache_file.get(r, OIDC_CACHE_SECTION_SESSION, fits, &value), TRUE);
+	ck_assert_str_eq(value, "v4");
+
+	/* one character more does not, and is found all the same */
+	const char *over = e2e_file_long_key(r, 255 - 21 - 19 + 1, 'o');
+	ck_assert_int_eq(oidc_cache_file.set(r, OIDC_CACHE_SECTION_SESSION, over, "v5", expiry), TRUE);
+	ck_assert_int_ne(
+	    apr_stat(&fi, e2e_file_cache_path(r, OIDC_CACHE_SECTION_SESSION, over), APR_FINFO_TYPE, r->pool),
+	    APR_SUCCESS);
+	ck_assert_int_eq(oidc_cache_file.get(r, OIDC_CACHE_SECTION_SESSION, over, &value), TRUE);
+	ck_assert_str_eq(value, "v5");
+
+	e2e_restore_cache_backend(prev);
+}
+END_TEST
+
 void oidc_test_cache_file(Suite *s) {
 	TCase *file = oidc_test_tcase(s, "file", 0);
 	tcase_add_test(file, test_cache_file_set_get_basic);
@@ -698,6 +772,7 @@ void oidc_test_cache_file(Suite *s) {
 	tcase_add_test(file, test_cache_file_missing_dir_fails_the_write);
 	tcase_add_test(file, test_cache_file_delete_missing_and_rename_failure);
 	tcase_add_test(file, test_cache_file_delete_while_a_reader_has_it_open);
+	tcase_add_test(file, test_cache_file_key_over_the_file_name_limit);
 #ifndef _WIN32
 	tcase_add_test(file, test_cache_file_short_write_fails_the_set);
 #endif

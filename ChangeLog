@@ -37,6 +37,8 @@
   platforms as well: it was cut to 32 bits there
 - cookie: when a chunked cookie gets a value that takes fewer chunks, the chunks beyond those are unset: the
   browser kept them and sent them with every request, e.g. after the claims of a client-cookie session got smaller
+- cache: with OIDCCacheEncrypt Off the file cache stores an entry whose key makes too long a file name, e.g. an
+  access token of some 220 to 500 characters, under the hash of the key: such an entry could not be written
 
 12/29/2026
 - security: in a "Require claim" specification only the separator that follows the name of the claim says how the
