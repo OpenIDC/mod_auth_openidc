@@ -114,6 +114,48 @@ START_TEST(test_handle_check_session_iframe_rp_configured) {
 }
 END_TEST
 
+/*
+ * the origin that the page of the RP posts its messages to, and accepts them from, is the one of the provider's
+ * check_session_iframe: its URL up to the path. It was that URL cut at the first place where the text of its path
+ * is found, which is in "https://" for a path of "/" and in "//login" for a path of "/login" on a host whose name
+ * starts with "login": the origin was "https:" or "https:/" then, which no window has, so that no message was
+ * posted and none accepted.
+ */
+START_TEST(test_handle_check_session_iframe_rp_target_origin) {
+	static const struct {
+		const char *iframe;
+		const char *origin;
+	} urls[] = {
+	    {"https://idp.example.com/check-session", "https:\\/\\/idp.example.com"},
+	    {"https://idp.example.com/", "https:\\/\\/idp.example.com"},
+	    {"https://login.example.com/login", "https:\\/\\/login.example.com"},
+	    {"https://op/op", "https:\\/\\/op"},
+	    {"https://idp.example.com:8443/a/b?c=d#e", "https:\\/\\/idp.example.com:8443"},
+	    {"https://idp.example.com", "https:\\/\\/idp.example.com"},
+	    {"https://idp.example.com?iss=https://idp.example.com/x", "https:\\/\\/idp.example.com"},
+	    {"https://[2001:db8::1]:8443/check", "https:\\/\\/[2001:db8::1]:8443"},
+	};
+
+	for (size_t i = 0; i < sizeof(urls) / sizeof(urls[0]); i++) {
+		oidc_session_t *session = NULL;
+		oidc_session_load(r, &session);
+		oidc_cfg_provider_check_session_iframe_set(r->pool, provider, urls[i].iframe);
+		r->args = "session=iframe_rp";
+		ck_assert_int_eq(oidc_check_session_request(r, cfg, session), OK);
+
+		/* the page has the origin as a JavaScript string, in which a "/" is escaped */
+		const char *head = oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_HTML_HEAD);
+		ck_assert_ptr_nonnull(head);
+		const char *expected = apr_psprintf(r->pool, "var targetOrigin  = '%s';", urls[i].origin);
+		const char *found = _oidc_strstr(head, "var targetOrigin");
+		ck_assert_ptr_nonnull(found);
+		ck_assert_msg(_oidc_strstr(head, expected) != NULL, "for %s the page has: %s", urls[i].iframe,
+			      apr_pstrmemdup(r->pool, found, strcspn(found, "\n")));
+		oidc_session_free(r, session);
+	}
+}
+END_TEST
+
 START_TEST(test_handle_check_session_check_uses_session_path_params) {
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
@@ -147,5 +189,6 @@ void oidc_test_handle_check_session(Suite *s) {
 	tcase_add_test(tc, test_handle_check_session_iframe_op_unconfigured);
 	tcase_add_test(tc, test_handle_check_session_iframe_op_configured);
 	tcase_add_test(tc, test_handle_check_session_iframe_rp_configured);
+	tcase_add_test(tc, test_handle_check_session_iframe_rp_target_origin);
 	tcase_add_test(tc, test_handle_check_session_check_uses_session_path_params);
 }

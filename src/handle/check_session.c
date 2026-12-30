@@ -102,16 +102,21 @@ static int oidc_check_session_iframe_rp(request_rec *r, const oidc_cfg_t *cfg, c
 	    "\n"
 	    "    </script>\n";
 
-	/* determine the origin for the check_session_iframe endpoint */
-	const char *origin = apr_pstrdup(r->pool, check_session_iframe);
+	/* determine the origin for the check_session_iframe endpoint: its URL up to where the path, the query or the
+	 * fragment starts, i.e. the first of those characters after the two slashes that the host follows; not up to
+	 * the first place where the text of the path is found, which is in the scheme for a path of "/" */
+	const char *origin = check_session_iframe;
 	apr_uri_t uri;
 	if (apr_uri_parse(r->pool, check_session_iframe, &uri) != APR_SUCCESS) {
 		oidc_error(r, "could not parse the check_session_iframe URL: %s", check_session_iframe);
 		return HTTP_INTERNAL_SERVER_ERROR;
 	}
-	char *p = (uri.path != NULL) ? _oidc_strstr(origin, uri.path) : NULL;
-	if (p != NULL)
-		*p = '\0';
+	const char *host = _oidc_strstr(check_session_iframe, "://");
+	if (host != NULL) {
+		host += _oidc_strlen("://");
+		origin =
+		    apr_pstrmemdup(r->pool, check_session_iframe, (host - check_session_iframe) + strcspn(host, "/?#"));
+	}
 
 	/* the element identifier for the OP iframe */
 	const char *op_iframe_id = "openidc-op";

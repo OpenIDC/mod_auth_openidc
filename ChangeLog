@@ -41,6 +41,8 @@
   access token of some 220 to 500 characters, under the hash of the key: such an entry could not be written
 - dpop: the "htu" claim of a DPoP proof is the URL without its query and fragment (RFC 9449, 4.2), also for a
   proof that an application asks for with the URL that it is going to call
+- session management: the origin of the provider's check_session_iframe is its URL up to the path: for a URL with
+  the path "/", or a path that is also how the host name starts, it was "https:" and no message was exchanged
 
 12/29/2026
 - security: in a "Require claim" specification only the separator that follows the name of the claim says how the
