@@ -229,6 +229,37 @@ START_TEST(test_util_appinfo_array_delimiter_escape) {
 }
 END_TEST
 
+/*
+ * an integer claim is passed as the number that it is, whatever its size: it went through a long, which has 32
+ * bits on Windows and on 32-bit platforms, so that a number over 2,147,483,647 (an identifier, a time in
+ * milliseconds) reached the application as another number
+ */
+START_TEST(test_util_appinfo_integer_of_64_bits) {
+	oidc_json_t *claims = NULL;
+	request_rec *r = oidc_test_request_get();
+
+	ck_assert_int_eq(oidc_json_decode_object(r,
+						 "{"
+						 "\"over32\": 4294967301,"
+						 "\"millis\": 1798675200123,"
+						 "\"negative\": -5000000000,"
+						 "\"largest\": 9223372036854775807,"
+						 "\"smallest\": -9223372036854775808"
+						 "}",
+						 &claims),
+			 TRUE);
+
+	oidc_util_appinfo_set_all(r, claims, "OIDC_CLAIM_", ",", OIDC_APPINFO_PASS_HEADERS, OIDC_APPINFO_ENCODING_NONE);
+	ck_assert_table_str(r->headers_in, "OIDC_CLAIM_over32", "4294967301");
+	ck_assert_table_str(r->headers_in, "OIDC_CLAIM_millis", "1798675200123");
+	ck_assert_table_str(r->headers_in, "OIDC_CLAIM_negative", "-5000000000");
+	ck_assert_table_str(r->headers_in, "OIDC_CLAIM_largest", "9223372036854775807");
+	ck_assert_table_str(r->headers_in, "OIDC_CLAIM_smallest", "-9223372036854775808");
+
+	oidc_json_decref(claims);
+}
+END_TEST
+
 void oidc_test_util_appinfo(Suite *s) {
 	TCase *c = oidc_test_tcase(s, "appinfo", 0);
 	tcase_add_test(c, test_util_appinfo_set);
@@ -237,4 +268,5 @@ void oidc_test_util_appinfo(Suite *s) {
 	tcase_add_test(c, test_util_appinfo_env_encoding_none_userinfo_claims_expr);
 #endif
 	tcase_add_test(c, test_util_appinfo_array_delimiter_escape);
+	tcase_add_test(c, test_util_appinfo_integer_of_64_bits);
 }

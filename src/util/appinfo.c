@@ -281,7 +281,9 @@ static void oidc_util_appinfo_set_one(request_rec *r, const char *s_key, const o
 	} else if (oidc_json_is_boolean(j_value)) {
 		oidc_util_appinfo_set_impl(r, s_key, oidc_json_is_true(j_value) ? "1" : "0", ctx);
 	} else if (oidc_json_is_integer(j_value)) {
-		if (snprintf(s_int, OIDC_JSON_MAX_INT_STR_LEN, "%ld", (long)oidc_json_integer_value(j_value)) > 0)
+		/* as the 64 bits that it is: a long has 32 on Windows and on a 32-bit platform */
+		if (snprintf(s_int, OIDC_JSON_MAX_INT_STR_LEN, "%" OIDC_JSON_INT_FORMAT,
+			     oidc_json_integer_value(j_value)) > 0)
 			oidc_util_appinfo_set_impl(r, s_key, s_int, ctx);
 	} else if (oidc_json_is_real(j_value)) {
 		oidc_util_appinfo_set_impl(r, s_key, apr_psprintf(r->pool, "%.8g", oidc_json_real_value(j_value)), ctx);

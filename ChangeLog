@@ -33,6 +33,8 @@
   with the idle ones, and the write is sent again on a new one: it was kept and handed on to the next requests
 - userinfo: the JWT of OIDCPassUserInfoAs signed_jwt has the issuer of the session as its "iss" claim: it had none
   with OIDCMetadataDir, and none with OIDCProviderMetadataURL unless OIDCProviderIssuer was set as well
+- appinfo: an integer claim over 2147483647 is passed to the application as it is on Windows and on 32-bit
+  platforms as well: it was cut to 32 bits there
 
 12/29/2026
 - security: in a "Require claim" specification only the separator that follows the name of the claim says how the
