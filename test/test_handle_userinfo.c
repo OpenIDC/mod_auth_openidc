@@ -788,6 +788,54 @@ START_TEST(test_handle_userinfo_pass_as_signed_jwt_with_private_keys) {
 }
 END_TEST
 
+/*
+ * the issuer of the signed JWT is the provider that the user logged in at, which the session holds. It was the
+ * issuer in the configuration of the server, which is there only for a single provider that is configured with
+ * its issuer: with a directory of providers, and with a provider whose metadata is retrieved from its URL, the
+ * JWT had no "iss" claim at all.
+ */
+START_TEST(test_handle_userinfo_pass_as_signed_jwt_issuer_of_session) {
+	oidc_session_t *session = NULL;
+	oidc_session_load(r, &session);
+	const char *configured = apr_pstrdup(r->pool, oidc_cfg_provider_issuer_get(provider));
+
+	const char *dir = oidc_test_srcdir();
+	cmd_parms *key_cmd = oidc_test_cmd_get(OIDCPrivateKeyFiles);
+	const char *key_err = oidc_cmd_private_keys_set(
+	    key_cmd, NULL, apr_pstrdup(r->pool, apr_psprintf(r->pool, "rsa-1#%s/private.pem", dir)));
+	ck_assert_msg(key_err == NULL, "could not load private key: %s", key_err);
+
+	oidc_json_t *claims = json_pack("{s:s}", "sub", "alice");
+	oidc_session_set_userinfo_claims(r, session, claims);
+	oidc_session_set_issuer(r, session, "https://op.of.the.session.example.org");
+
+	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
+	cmd_parms *cmd = oidc_test_cmd_get(OIDCPassUserInfoAs);
+	ck_assert_ptr_null(oidc_cmd_dir_pass_userinfo_as_set(cmd, dir_cfg, apr_pstrdup(r->pool, "signed_jwt")));
+
+	/* no issuer in the configuration, as with a metadata directory: the one of the session */
+	provider->issuer = NULL;
+	oidc_userinfo_pass_as(r, cfg, session, OIDC_APPINFO_PASS_HEADERS, OIDC_APPINFO_ENCODING_NONE);
+	const char *hdr = apr_table_get(r->headers_in, OIDC_DEFAULT_HEADER_PREFIX OIDC_APP_INFO_SIGNED_JWT);
+	ck_assert_ptr_nonnull(hdr);
+	const char *iss = oidc_test_jwt_part_str_get(r->pool, hdr, 1, OIDC_CLAIM_ISS);
+	ck_assert_msg(iss != NULL, "the signed JWT has no \"iss\" claim");
+	ck_assert_str_eq(iss, "https://op.of.the.session.example.org");
+
+	/* a session that has no issuer gets the one of the configuration, as it did */
+	provider->issuer = (char *)configured;
+	oidc_session_set_issuer(r, session, NULL);
+	apr_table_unset(r->headers_in, OIDC_DEFAULT_HEADER_PREFIX OIDC_APP_INFO_SIGNED_JWT);
+	oidc_userinfo_pass_as(r, cfg, session, OIDC_APPINFO_PASS_HEADERS, OIDC_APPINFO_ENCODING_NONE);
+	hdr = apr_table_get(r->headers_in, OIDC_DEFAULT_HEADER_PREFIX OIDC_APP_INFO_SIGNED_JWT);
+	ck_assert_ptr_nonnull(hdr);
+	ck_assert_str_eq(oidc_test_jwt_part_str_get(r->pool, hdr, 1, OIDC_CLAIM_ISS), configured);
+
+	oidc_json_decref(claims);
+	oidc_session_free(r, session);
+}
+END_TEST
+
 START_TEST(test_handle_userinfo_pass_as_signed_jwt_cached) {
 	oidc_session_t *session = NULL;
 	oidc_session_load(r, &session);
@@ -866,6 +914,7 @@ void oidc_test_handle_userinfo(Suite *s) {
 	tcase_add_test(tc, test_handle_userinfo_pass_as_jwt);
 	tcase_add_test(tc, test_handle_userinfo_pass_as_signed_jwt_without_private_keys);
 	tcase_add_test(tc, test_handle_userinfo_pass_as_signed_jwt_with_private_keys);
+	tcase_add_test(tc, test_handle_userinfo_pass_as_signed_jwt_issuer_of_session);
 	tcase_add_test(tc, test_handle_userinfo_pass_as_signed_jwt_cached);
 	tcase_add_test(tc, test_handle_userinfo_pass_as_json);
 	tcase_add_test(tc, test_handle_userinfo_retrieve_connectivity_error);

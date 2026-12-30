@@ -31,6 +31,8 @@
   which Redis refuses: that was logged as a failed command and sent a second time, to be refused again
 - redis: a connection on which the server refuses a write because it has become a replica (READONLY) is closed,
   with the idle ones, and the write is sent again on a new one: it was kept and handed on to the next requests
+- userinfo: the JWT of OIDCPassUserInfoAs signed_jwt has the issuer of the session as its "iss" claim: it had none
+  with OIDCMetadataDir, and none with OIDCProviderMetadataURL unless OIDCProviderIssuer was set as well
 
 12/29/2026
 - security: in a "Require claim" specification only the separator that follows the name of the claim says how the

@@ -284,14 +284,20 @@ static apr_byte_t oidc_userinfo_create_signed_jwt(request_rec *r, oidc_cfg_t *cf
 	int ttl = 0;
 	int exp = 0;
 	apr_time_t expiry = 0;
+	/* the issuer of the claims is the provider that the user logged in at, which the session holds: the
+	 * configuration has an issuer only for a single provider that is configured with one, not for the providers
+	 * of a metadata directory and not for one whose metadata is retrieved from its URL */
+	const char *issuer = oidc_session_get_issuer(r, session);
+
+	if (issuer == NULL)
+		issuer = oidc_cfg_provider_issuer_get(oidc_cfg_provider_get(cfg));
 
 	if (oidc_proto_jwt_create_from_first_pkey(r, cfg, &jwk, &jwt, FALSE) == FALSE)
 		goto end;
 
 	oidc_json_object_set_new(jwt->payload.value.json, OIDC_CLAIM_AUD,
 				 oidc_json_string(oidc_util_url_cur(r, oidc_cfg_x_forwarded_headers_get(cfg))));
-	oidc_json_object_set_new(jwt->payload.value.json, OIDC_CLAIM_ISS,
-				 oidc_json_string(oidc_cfg_provider_issuer_get(oidc_cfg_provider_get(cfg))));
+	oidc_json_object_set_new(jwt->payload.value.json, OIDC_CLAIM_ISS, oidc_json_string(issuer));
 
 	if (oidc_json_merge(r, claims, jwt->payload.value.json) == FALSE)
 		goto end;
