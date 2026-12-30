@@ -27,6 +27,8 @@
   empty page in both cases
 - redis: a server that cannot start because OIDCRedisCacheServer is missing or cannot be parsed, or because the
   lock of the cache cannot be created, exits with its error: it ended in a segmentation fault while cleaning up
+- redis: an entry whose time is up when it is stored is removed and no longer sent with an expiry of 0 or less,
+  which Redis refuses: that was logged as a failed command and sent a second time, to be refused again
 
 12/29/2026
 - security: in a "Require claim" specification only the separator that follows the name of the claim says how the

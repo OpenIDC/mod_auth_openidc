@@ -665,15 +665,18 @@ apr_byte_t oidc_cache_redis_set(request_rec *r, const char *section, const char 
 	redisReply *reply = NULL;
 	apr_byte_t rv = FALSE;
 	apr_byte_t mutex_held = TRUE;
-	apr_uint32_t timeout;
+	/* the time that the entry has left, in seconds */
+	const apr_time_t timeout = (value != NULL) ? apr_time_sec(expiry - apr_time_now()) : 0;
 
 	/* grab the process lock, except in request-scoped connection mode where each request
 	 * has its own connection and the mutex only guards the idle pool */
 	if ((context->request_scoped == FALSE) && (oidc_cache_mutex_lock(r->pool, r->server, context->mutex) == FALSE))
 		return FALSE;
 
-	/* see if we should be clearing this entry */
-	if (value == NULL) {
+	/* see if we should be clearing this entry; one whose time is up when it is stored is cleared as well: it is
+	 * expired for whoever reads it next, and Redis refuses a SET with an expiry of 0 or less, which is not a
+	 * failure of the server to try again for */
+	if (timeout <= 0) {
 
 		/* delete it */
 		reply = oidc_cache_redis_exec(r, context, &mutex_held, "DEL %s",
@@ -681,12 +684,10 @@ apr_byte_t oidc_cache_redis_set(request_rec *r, const char *section, const char 
 
 	} else {
 
-		/* calculate the timeout from now */
-		timeout = (apr_uint32_t)apr_time_sec(expiry - apr_time_now());
-
 		/* store it */
 		reply = oidc_cache_redis_exec(r, context, &mutex_held, "SET %s %s EX %d",
-					      oidc_cache_section_key(r->pool, section, key), value, timeout);
+					      oidc_cache_section_key(r->pool, section, key), value,
+					      (timeout < INT_MAX) ? (int)timeout : INT_MAX);
 	}
 
 	rv = (reply != NULL) && (reply->type != REDIS_REPLY_ERROR);

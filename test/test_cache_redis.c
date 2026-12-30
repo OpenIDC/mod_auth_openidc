@@ -436,6 +436,38 @@ START_TEST(test_cache_redis_set_delete) {
 }
 END_TEST
 
+/*
+ * an entry whose time is up when it is stored: Redis refuses a SET with an expiry of 0 or less, which was taken
+ * for a failure of the server (the command sent a second time, a warning and an error in the log); the entry is
+ * removed instead, which is what it is to the next reader in every cache
+ */
+START_TEST(test_cache_redis_set_expired) {
+	request_rec *r = oidc_test_request_get();
+	redis_mock_install(r);
+	redis_mock.reply_type = REDIS_REPLY_INTEGER;
+	static const int seconds[] = {0, -1, -3600};
+
+	for (size_t i = 0; i < sizeof(seconds) / sizeof(seconds[0]); i++) {
+		redis_mock.last_format = NULL;
+		redis_mock.command_calls = 0;
+		ck_assert_int_eq(oidc_cache_redis_set(r, OIDC_CACHE_SECTION_SESSION, "k1", "v1",
+						      apr_time_now() + apr_time_from_sec(seconds[i])),
+				 TRUE);
+		ck_assert_int_eq(redis_mock.command_calls, 1);
+		ck_assert_msg(strncmp(redis_mock.last_format, "DEL ", 4) == 0, "%d seconds left: the command is \"%s\"",
+			      seconds[i], redis_mock.last_format);
+	}
+
+	/* one second left is stored */
+	ck_assert_int_eq(oidc_cache_redis_set(r, OIDC_CACHE_SECTION_SESSION, "k1", "v1",
+					      apr_time_now() + apr_time_from_sec(1) + apr_time_from_msec(500)),
+			 TRUE);
+	ck_assert_int_eq(strncmp(redis_mock.last_format, "SET ", 4), 0);
+
+	redis_mock_restore(r);
+}
+END_TEST
+
 START_TEST(test_cache_redis_set_error) {
 	request_rec *r = oidc_test_request_get();
 	redis_mock_install(r);
@@ -506,6 +538,14 @@ START_TEST(test_cache_redis_live_roundtrip) {
 
 	/* a NULL value deletes the entry; the next get is a miss */
 	ck_assert_int_eq(oidc_cache_redis_set(r, OIDC_CACHE_SECTION_SESSION, key, NULL, 0), TRUE);
+	value = NULL;
+	ck_assert_int_eq(oidc_cache_redis_get(r, OIDC_CACHE_SECTION_SESSION, key, &value), TRUE);
+	ck_assert_ptr_null(value);
+
+	/* a value whose time is up when it is stored takes the place of the one that is there, as in every
+	 * cache: the next get is a miss, and the server is not asked for what it refuses (an expiry of 0) */
+	ck_assert_int_eq(oidc_cache_redis_set(r, OIDC_CACHE_SECTION_SESSION, key, "live-v3", expiry), TRUE);
+	ck_assert_int_eq(oidc_cache_redis_set(r, OIDC_CACHE_SECTION_SESSION, key, "live-v4", apr_time_now()), TRUE);
 	value = NULL;
 	ck_assert_int_eq(oidc_cache_redis_get(r, OIDC_CACHE_SECTION_SESSION, key, &value), TRUE);
 	ck_assert_ptr_null(value);
@@ -904,6 +944,7 @@ void oidc_test_cache_redis(Suite *s) {
 	tcase_add_test(redis, test_cache_redis_get_null_reply);
 	tcase_add_test(redis, test_cache_redis_set_value);
 	tcase_add_test(redis, test_cache_redis_set_delete);
+	tcase_add_test(redis, test_cache_redis_set_expired);
 	tcase_add_test(redis, test_cache_redis_set_error);
 	tcase_add_test(redis, test_cache_redis_helpers_short_circuit);
 	suite_add_tcase(s, redis);
