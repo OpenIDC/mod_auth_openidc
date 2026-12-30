@@ -2,6 +2,10 @@
 - http: read a request body that is sent in chunks, with Transfer-Encoding: chunked: it was taken for an empty body, so
   that a back-channel logout, a form_post authorization response or a bearer token in a POST body that arrived that
   way was not seen; the limit of 1MB holds for it too
+- info: store the session after a request to the info hook with extend_session=false that had the access token
+  refreshed (access_token_refresh_interval): the new tokens were returned but the session kept the old ones, so that
+  it was refreshed again at the next such request, with a refresh token that a provider that replaces it at each use
+  no longer accepts; the session inactivity timeout is still not extended by such a request
 
 12/29/2026
 - security: in a "Require claim" specification only the separator that follows the name of the claim says how the

@@ -216,6 +216,74 @@ START_TEST(test_handle_info_json_full_hook_data) {
 }
 END_TEST
 
+/* the session as it is stored, the way the next request loads it */
+static oidc_session_t *info_stored_session(request_rec *r, oidc_cfg_t *cfg, const char *uuid) {
+	oidc_session_t *session = apr_pcalloc(r->pool, sizeof(oidc_session_t));
+	ck_assert_int_eq(oidc_session_load_cache_by_uuid(r, cfg, uuid, session), TRUE);
+	ck_assert_int_eq(oidc_session_extract(r, session), TRUE);
+	return session;
+}
+
+/*
+ * a request with extend_session=false does not move the inactivity timeout of the session, and the session is
+ * stored all the same when the request made the access token be refreshed: the session kept the old tokens, so
+ * that it was refreshed again at every such request, with a refresh token that a provider that replaces it at
+ * each use no longer takes
+ */
+START_TEST(test_handle_info_refresh_is_stored_when_the_session_is_not_extended) {
+	ck_assert_ptr_null(
+	    oidc_cmd_info_hook_data_set(oidc_test_cmd_get(OIDCInfoHook), NULL, OIDC_HOOK_INFO_ACCESS_TOKEN));
+
+	oidc_test_http_response_t resp = {.status_code = 200,
+					  .content_type = "application/json",
+					  .body = "{\"access_token\":\"AT-NEW\",\"token_type\":\"Bearer\","
+						  "\"expires_in\":3600,\"refresh_token\":\"RT-2\"}"};
+	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
+	ck_assert_ptr_nonnull(srv);
+	oidc_cfg_provider_token_endpoint_url_set(r->pool, provider, oidc_test_http_server_url(srv, r->pool));
+	oidc_cfg_provider_ssl_validate_server_set(r->pool, provider, 0);
+	oidc_cfg_provider_scope_set(r->pool, provider, "openid");
+
+	/* a session that is stored, with a refresh token, an access token that is due for a refresh at an
+	 * interval of 1 second, and so little left of its inactivity timeout that a request extends it */
+	oidc_session_t *session = e2e_login_session(r, cfg, provider, "alice", NULL);
+	const apr_time_t expiry = apr_time_now() + apr_time_from_sec(100);
+	ck_assert_int_gt(oidc_cfg_session_inactivity_timeout_get(cfg), 200);
+	session->expiry = expiry;
+	oidc_session_set_refresh_token(r, session, "RT-1");
+	oidc_session_set_access_token_last_refresh(r, session, apr_time_from_sec(1));
+	ck_assert_int_eq(oidc_session_save(r, session, OIDC_SESSION_SAVE_UPDATE), TRUE);
+
+	r->args = "info=json&access_token_refresh_interval=1&extend_session=false";
+	ck_assert_int_eq(oidc_info_request(r, cfg, session, FALSE), OK);
+	(void)oidc_test_http_server_wait(srv);
+	oidc_test_http_server_stop(srv);
+
+	oidc_session_t *stored = info_stored_session(r, cfg, session->uuid);
+	ck_assert_str_eq(oidc_session_get_access_token(r, stored), "AT-NEW");
+	ck_assert_str_eq(oidc_session_get_refresh_token(r, stored), "RT-2");
+	/* it is stored in seconds */
+	ck_assert_msg(apr_time_sec(stored->expiry) == apr_time_sec(expiry),
+		      "the inactivity timeout moved by %d seconds",
+		      (int)(apr_time_sec(stored->expiry) - apr_time_sec(expiry)));
+	oidc_session_free(r, stored);
+
+	/* the next such request finds the access token refreshed: the provider is not asked again (it is gone) */
+	r->args = "info=json&access_token_refresh_interval=3600&extend_session=false";
+	ck_assert_int_eq(oidc_info_request(r, cfg, session, FALSE), OK);
+
+	/* and without extend_session=false the same request does move the timeout */
+	r->args = "info=json";
+	ck_assert_int_eq(oidc_info_request(r, cfg, session, FALSE), OK);
+	stored = info_stored_session(r, cfg, session->uuid);
+	ck_assert_msg(stored->expiry > expiry + apr_time_from_sec(100), "the inactivity timeout did not move");
+	ck_assert_str_eq(oidc_session_get_refresh_token(r, stored), "RT-2");
+	oidc_session_free(r, stored);
+
+	oidc_session_free(r, session);
+}
+END_TEST
+
 void oidc_test_handle_info(Suite *s) {
 	TCase *tc = oidc_test_tcase(s, "info", 0);
 	tcase_add_test(tc, test_handle_info_unknown_format);
@@ -225,4 +293,5 @@ void oidc_test_handle_info(Suite *s) {
 	tcase_add_test(tc, test_handle_info_json_full_hook_data);
 	tcase_add_test(tc, test_handle_info_refresh_access_token_and_full_output);
 	tcase_add_test(tc, test_handle_info_refresh_failures_without_issuer);
+	tcase_add_test(tc, test_handle_info_refresh_is_stored_when_the_session_is_not_extended);
 }

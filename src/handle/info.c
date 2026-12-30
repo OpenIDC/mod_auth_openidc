@@ -248,8 +248,12 @@ int oidc_info_request(request_rec *r, oidc_cfg_t *cfg, oidc_session_t *session, 
 	/* pass the tokens to the application and save the session, possibly updating the expiry */
 	oidc_pass_session_tokens(r, cfg, session, b_extend_session, &needs_save);
 
-	/* check if something was updated in the session and we need to save it again */
-	if (b_extend_session && needs_save && (oidc_session_save(r, session, OIDC_SESSION_SAVE_UPDATE) == FALSE)) {
+	/*
+	 * store the session when something in it changed, also for a request with extend_session=false: that
+	 * leaves the inactivity timeout as it is, which the session is stored with, but tokens that were refreshed
+	 * here have to be kept, since the provider may have replaced the refresh token as well
+	 */
+	if (needs_save && (oidc_session_save(r, session, OIDC_SESSION_SAVE_UPDATE) == FALSE)) {
 		oidc_warn(r, "error saving session");
 		rc = HTTP_INTERNAL_SERVER_ERROR;
 		goto end;

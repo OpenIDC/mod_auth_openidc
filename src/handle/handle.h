@@ -135,7 +135,8 @@ int oidc_dpop_request(request_rec *r, const oidc_cfg_t *cfg);
 /* the info hook: return what OIDCInfoHook lists of the session, as JSON or HTML, after a refresh of the access
  * token when the request asks for one. HTTP_UNSUPPORTED_MEDIA_TYPE for another format, HTTP_UNAUTHORIZED without
  * a session, HTTP_NOT_FOUND without OIDCInfoHook. It stores the session itself when the session changed, here or,
- * as needs_save says, at the caller's; not for a request with extend_session=false */
+ * as needs_save says, at the caller's; a request with extend_session=false leaves the inactivity timeout as it is
+ * and the claims of the userinfo endpoint as they are, and stores what did change all the same */
 int oidc_info_request(request_rec *r, oidc_cfg_t *cfg, oidc_session_t *session, apr_byte_t needs_save);
 
 // jwks.c
