@@ -52,6 +52,8 @@
   for it, so that a user could add one and pass a "Require claim scope:" rule or reach the application with it
   in OIDC_scope; the scope that a provider returns there is no longer passed either; since 2.4.17; reported by
   Skyler Smith, Nexus Verify (@NovitasNexus)
+- ci: raise the floors of the coverage job to what the test suite reaches now: lines from 94% to 97.5% and
+  branches from 78% to 83%; the last builds measured 97.8% and 83.5%
 
 12/29/2026
 - security: in a "Require claim" specification only the separator that follows the name of the claim says how the
