@@ -35,6 +35,8 @@
   with OIDCMetadataDir, and none with OIDCProviderMetadataURL unless OIDCProviderIssuer was set as well
 - appinfo: an integer claim over 2147483647 is passed to the application as it is on Windows and on 32-bit
   platforms as well: it was cut to 32 bits there
+- cookie: when a chunked cookie gets a value that takes fewer chunks, the chunks beyond those are unset: the
+  browser kept them and sent them with every request, e.g. after the claims of a client-cookie session got smaller
 
 12/29/2026
 - security: in a "Require claim" specification only the separator that follows the name of the claim says how the

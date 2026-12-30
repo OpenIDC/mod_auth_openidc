@@ -384,6 +384,55 @@ START_TEST(test_cookie_chunked_set_clear_count_out_of_bounds) {
 }
 END_TEST
 
+/*
+ * a chunked cookie whose new value takes fewer chunks than the one that the browser holds: the chunks beyond the
+ * new count are unset. They were left where they were, not read any more and sent with every request until the
+ * cookie was cleared as a whole (a session cookie: until the browser was closed).
+ */
+START_TEST(test_cookie_chunked_set_fewer_chunks) {
+	request_rec *r = oidc_test_request_get();
+
+	/* five chunks in the browser, two in the new value */
+	apr_table_set(r->headers_in, "Cookie", "big_chunks=5; big_0=A; big_1=B; big_2=C; big_3=D; big_4=E");
+	ck_assert(oidc_http_cookie_chunked_set(r, "big", "0123456789abcde", 0, 10, NULL) == TRUE);
+	ck_assert_int_eq(test_http_count_set_cookie(r, "big_0=0123456789;"), 1);
+	ck_assert_int_eq(test_http_count_set_cookie(r, "big_1=abcde;"), 1);
+	ck_assert_int_eq(test_http_count_set_cookie(r, "big_chunks=2;"), 1);
+	ck_assert_msg(test_http_count_set_cookie(r, "big_2=;") == 1, "chunk 2 of the earlier value is not unset");
+	ck_assert_int_eq(test_http_count_set_cookie(r, "big_3=;"), 1);
+	ck_assert_int_eq(test_http_count_set_cookie(r, "big_4=;"), 1);
+	ck_assert_int_eq(test_http_count_set_cookie(r, "big_5="), 0);
+	/* the two chunks, the three that are unset, the counter, and the cookie by the name itself */
+	ck_assert_int_eq(test_http_count_set_cookie(r, "big"), 7);
+
+	/* as many chunks as there were, or more: nothing to unset */
+	static const char *const counts[] = {"2", "1"};
+	for (size_t i = 0; i < sizeof(counts) / sizeof(counts[0]); i++) {
+		apr_table_clear(r->err_headers_out);
+		apr_table_set(r->headers_in, "Cookie", apr_psprintf(r->pool, "big_chunks=%s; big_0=A", counts[i]));
+		ck_assert(oidc_http_cookie_chunked_set(r, "big", "0123456789abcde", 0, 10, NULL) == TRUE);
+		ck_assert_int_eq(test_http_count_set_cookie(r, "big"), 4);
+	}
+
+	/* a counter that was not written here does not tell which chunks the browser holds: none is unset for it */
+	static const char *const not_a_count[] = {"100", "-1", "2147483647", "many"};
+	for (size_t i = 0; i < sizeof(not_a_count) / sizeof(not_a_count[0]); i++) {
+		apr_table_clear(r->err_headers_out);
+		apr_table_set(r->headers_in, "Cookie", apr_psprintf(r->pool, "big_chunks=%s", not_a_count[i]));
+		ck_assert(oidc_http_cookie_chunked_set(r, "big", "0123456789abcde", 0, 10, NULL) == TRUE);
+		ck_assert_msg(test_http_count_set_cookie(r, "big") == 4, "%d cookies were set for the counter \"%s\"",
+			      test_http_count_set_cookie(r, "big"), not_a_count[i]);
+	}
+
+	/* the largest count that is one: 97 chunks are unset */
+	apr_table_clear(r->err_headers_out);
+	apr_table_set(r->headers_in, "Cookie", "big_chunks=99");
+	ck_assert(oidc_http_cookie_chunked_set(r, "big", "0123456789abcde", 0, 10, NULL) == TRUE);
+	ck_assert_int_eq(test_http_count_set_cookie(r, "big_98=;"), 1);
+	ck_assert_int_eq(test_http_count_set_cookie(r, "big"), 4 + 97);
+}
+END_TEST
+
 void oidc_test_http_cookie(Suite *s) {
 	TCase *c = oidc_test_tcase(s, "cookie", 0);
 	tcase_add_test(c, test_cookies_and_chunking);
@@ -396,4 +445,5 @@ void oidc_test_http_cookie(Suite *s) {
 	tcase_add_test(c, test_cookie_chunked_get_negatives);
 	tcase_add_test(c, test_cookie_chunked_set_clear);
 	tcase_add_test(c, test_cookie_chunked_set_clear_count_out_of_bounds);
+	tcase_add_test(c, test_cookie_chunked_set_fewer_chunks);
 }

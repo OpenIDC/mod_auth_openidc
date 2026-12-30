@@ -350,5 +350,11 @@ apr_byte_t oidc_http_cookie_chunked_set(request_rec *r, const char *cookie_name,
 			     apr_psprintf(r->pool, "%d", chunk_count), expires, ext);
 	oidc_http_cookie_set(r, cookie_name, "", expires, ext);
 
+	/* the chunks that the browser holds beyond these, of a value that was longer: they are not read any more,
+	 * and it would go on sending them with every request; none for a counter that was not written here */
+	const int held = oidc_http_cookie_chunked_count_get(r, cookie_name);
+	for (int i = chunk_count; i < held; i++)
+		oidc_http_cookie_set(r, oidc_http_cookie_chunk_name(r, cookie_name, i), "", 0, ext);
+
 	return TRUE;
 }
