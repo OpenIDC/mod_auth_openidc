@@ -99,6 +99,14 @@ const char *oidc_proto_dpop_signing_alg(const oidc_cfg_t *cfg) {
 }
 
 /*
+ * the URL of a request as the "htu" claim of the proof for it: without query and fragment (RFC 9449, section 4.2),
+ * which is what a server compares it with
+ */
+static const char *oidc_proto_dpop_htu(apr_pool_t *pool, const char *url) {
+	return (url != NULL) ? apr_pstrmemdup(pool, url, strcspn(url, "?#")) : NULL;
+}
+
+/*
  * generate a DPoP proof for the specified URL/method/access_token
  */
 apr_byte_t oidc_proto_dpop_create(request_rec *r, const oidc_cfg_t *cfg, const char *url, const char *method,
@@ -133,7 +141,8 @@ apr_byte_t oidc_proto_dpop_create(request_rec *r, const oidc_cfg_t *cfg, const c
 
 	oidc_json_object_set_new(jwt->payload.value.json, OIDC_CLAIM_JTI, oidc_json_string(jti));
 	oidc_json_object_set_new(jwt->payload.value.json, OIDC_CLAIM_HTM, oidc_json_string(method));
-	oidc_json_object_set_new(jwt->payload.value.json, OIDC_CLAIM_HTU, oidc_json_string(url));
+	oidc_json_object_set_new(jwt->payload.value.json, OIDC_CLAIM_HTU,
+				 oidc_json_string(oidc_proto_dpop_htu(r->pool, url)));
 	oidc_json_object_set_new(jwt->payload.value.json, OIDC_CLAIM_IAT,
 				 oidc_json_integer(apr_time_sec(apr_time_now())));
 

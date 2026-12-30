@@ -239,6 +239,44 @@ START_TEST(test_proto_dpop_create_no_access_token_no_nonce) {
 }
 END_TEST
 
+/*
+ * the "htu" claim of a proof is the URL of the request without its query and fragment (RFC 9449, section 4.2).
+ * It was the URL as it was given, which is with the query for a proof that an application asks for with the
+ * URL that it is about to call, and for a provider whose endpoint is configured with one: a server that
+ * compares the claim with its own URL, as section 4.3 has it, refuses such a proof.
+ */
+START_TEST(test_proto_dpop_htu_without_query_and_fragment) {
+	const char *dir = oidc_test_srcdir();
+	cmd_parms *cmd = oidc_test_cmd_get(OIDCPrivateKeyFiles);
+	ck_assert_ptr_null(oidc_cmd_private_keys_set(
+	    cmd, NULL, apr_pstrdup(r->pool, apr_psprintf(r->pool, "rsa-1#%s/private.pem", dir))));
+
+	static const struct {
+		const char *url;
+		const char *htu;
+	} urls[] = {
+	    {"https://api.example.com/items?filter=mine&page=2", "https://api.example.com/items"},
+	    {"https://api.example.com/items#top", "https://api.example.com/items"},
+	    {"https://api.example.com/items?filter=mine#top", "https://api.example.com/items"},
+	    {"https://api.example.com/items#top?not-a-query", "https://api.example.com/items"},
+	    {"https://api.example.com/items?", "https://api.example.com/items"},
+	    {"https://api.example.com:8443/a/b%3Fc/", "https://api.example.com:8443/a/b%3Fc/"},
+	    {"https://api.example.com/items", "https://api.example.com/items"},
+	};
+
+	for (size_t i = 0; i < sizeof(urls) / sizeof(urls[0]); i++) {
+		char *dpop = NULL;
+		ck_assert_int_eq(oidc_proto_dpop_create(r, cfg, urls[i].url, "GET", "the-access-token", NULL, &dpop),
+				 TRUE);
+		oidc_json_t *payload = _dpop_payload(r, dpop);
+		const char *htu = oidc_json_string_value(oidc_json_object_get(payload, "htu"));
+		ck_assert_msg((htu != NULL) && (_oidc_strcmp(htu, urls[i].htu) == 0), "the proof for %s has \"htu\" %s",
+			      urls[i].url, htu ? htu : "(none)");
+		oidc_json_decref(payload);
+	}
+}
+END_TEST
+
 void oidc_test_proto_dpop(Suite *s) {
 	TCase *tc = oidc_test_tcase(s, "dpop", 0);
 	tcase_add_test(tc, test_proto_dpop_create_without_private_keys);
@@ -249,4 +287,5 @@ void oidc_test_proto_dpop(Suite *s) {
 	tcase_add_test(tc, test_proto_dpop_use_nonce_missing_header);
 	tcase_add_test(tc, test_proto_dpop_create_with_rsa_private_key);
 	tcase_add_test(tc, test_proto_dpop_create_no_access_token_no_nonce);
+	tcase_add_test(tc, test_proto_dpop_htu_without_query_and_fragment);
 }
