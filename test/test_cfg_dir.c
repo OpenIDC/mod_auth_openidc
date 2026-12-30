@@ -384,6 +384,53 @@ START_TEST(test_cfg_dir_config_merge) {
 }
 END_TEST
 
+/*
+ * a directive that takes more than one argument replaces the one of the enclosing section as a whole: an argument
+ * that it leaves out is at its default, and is not what the enclosing section set for it
+ */
+START_TEST(test_cfg_dir_config_merge_directive_as_a_whole) {
+	apr_pool_t *pool = oidc_test_pool_get();
+	request_rec *r = oidc_test_request_get();
+	void *prev = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
+	oidc_dir_cfg_t *base = oidc_cfg_dir_config_create(pool, NULL);
+	oidc_dir_cfg_t *add = oidc_cfg_dir_config_create(pool, NULL);
+
+	ck_assert_ptr_null(oidc_cmd_dir_unauth_action_set(oidc_test_cmd_get(OIDCUnAuthAction), base, "401",
+							  "%{HTTP:X-Requested-With} == 'XMLHttpRequest'"));
+	ck_assert_ptr_null(oidc_cmd_dir_unauthz_action_set(oidc_test_cmd_get(OIDCUnAutzAction), base, "302",
+							   "https://app.example.com/denied"));
+	ck_assert_ptr_null(
+	    oidc_cmd_dir_pass_claims_as_set(oidc_test_cmd_get(OIDCPassClaimsAs), base, "environment", "base64url"));
+
+	/* a section that sets none of them inherits each of them with all its arguments */
+	ap_set_module_config(r->per_dir_config, &auth_openidc_module, oidc_cfg_dir_config_merge(pool, base, add));
+	ck_assert_int_eq(oidc_cfg_dir_unauth_expr_is_set(r), TRUE);
+	ck_assert_int_eq(oidc_cfg_dir_unauthz_action_get(r), OIDC_UNAUTHZ_RETURN302);
+	ck_assert_str_eq(oidc_cfg_dir_unauthz_arg_get(r), "https://app.example.com/denied");
+	ck_assert_int_eq(oidc_cfg_dir_pass_info_in_get(r), OIDC_APPINFO_PASS_ENVVARS);
+	ck_assert_int_eq(oidc_cfg_dir_pass_info_encoding_get(r), OIDC_APPINFO_ENCODING_BASE64URL);
+
+	/* a section that sets them with their first argument only */
+	ck_assert_ptr_null(oidc_cmd_dir_unauth_action_set(oidc_test_cmd_get(OIDCUnAuthAction), add, "pass", NULL));
+	ck_assert_ptr_null(oidc_cmd_dir_unauthz_action_set(oidc_test_cmd_get(OIDCUnAutzAction), add, "401", NULL));
+	ck_assert_ptr_null(oidc_cmd_dir_pass_claims_as_set(oidc_test_cmd_get(OIDCPassClaimsAs), add, "headers", NULL));
+	ap_set_module_config(r->per_dir_config, &auth_openidc_module, oidc_cfg_dir_config_merge(pool, base, add));
+
+	/* "pass" for every request: with the expression of the enclosing section it held only for the requests
+	 * that the expression matches, and the others were sent off to authenticate */
+	ck_assert_int_eq(oidc_cfg_dir_unauth_expr_is_set(r), FALSE);
+	ck_assert_int_eq(oidc_cfg_dir_unauth_action_get(r), OIDC_UNAUTH_PASS);
+	/* no text for the 401: not the URL that the enclosing section redirects to */
+	ck_assert_int_eq(oidc_cfg_dir_unauthz_action_get(r), OIDC_UNAUTHZ_RETURN401);
+	ck_assert_ptr_null(oidc_cfg_dir_unauthz_arg_get(r));
+	/* the default encoding */
+	ck_assert_int_eq(oidc_cfg_dir_pass_info_in_get(r), OIDC_APPINFO_PASS_HEADERS);
+	ck_assert_int_eq(oidc_cfg_dir_pass_info_encoding_get(r), OIDC_APPINFO_ENCODING_LATIN1);
+
+	ap_set_module_config(r->per_dir_config, &auth_openidc_module, prev);
+}
+END_TEST
+
 /* Cover explicit zero and unset-sentinel directory merge behavior. */
 START_TEST(test_cfg_dir_config_merge_inherit) {
 	apr_pool_t *pool = oidc_test_pool_get();
@@ -483,5 +530,6 @@ void oidc_test_cfg_dir(Suite *s) {
 	tcase_add_test(dir, test_cmd_dir_pass_idtoken_as);
 	tcase_add_test(dir, test_cfg_dir_accept_oauth_token_in2str);
 	tcase_add_test(dir, test_cfg_dir_config_merge);
+	tcase_add_test(dir, test_cfg_dir_config_merge_directive_as_a_whole);
 	tcase_add_test(dir, test_cfg_dir_config_merge_inherit);
 }

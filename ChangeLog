@@ -13,6 +13,9 @@
   has no group: the reason was looked up by the wrong number, so that the error was always "failed (rv=<number>)"
 - cache: do not read a lock that was never created when it is destroyed: with LogLevel trace1 the server ended in a
   segmentation fault instead of with its error when it could not start because the metrics lock could not be created
+- cfg: OIDCUnAuthAction, OIDCUnAutzAction and OIDCPassClaimsAs in a <Location> or <Directory> replace the one of the
+  enclosing section with all their arguments: one set without its second argument took over that of the enclosing
+  section, so that e.g. "OIDCUnAuthAction pass" was applied only to requests that match the inherited expression
 
 12/29/2026
 - security: in a "Require claim" specification only the separator that follows the name of the claim says how the

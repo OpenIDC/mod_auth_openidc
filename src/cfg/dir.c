@@ -691,5 +691,13 @@ void *oidc_cfg_dir_config_merge(apr_pool_t *pool, void *BASE, void *ADD) {
 	OIDC_DIR_CFG_SIMPLE_MEMBERS(OIDC_DIR_M_MERGE_PTR, OIDC_DIR_M_MERGE_INT, OIDC_DIR_M_MERGE_INT_OFF)
 	c->oauth_accept_token_options =
 	    _oidc_cfg_dir_merge_hash(add->oauth_accept_token_options, base->oauth_accept_token_options);
+	/* a directive that takes more than one argument replaces the one of the enclosing section as a whole: an
+	 * argument that it leaves out is at its default, not at what the enclosing section set for it */
+	if (add->unauth_action != OIDC_CONFIG_POS_INT_UNSET)
+		c->unauth_expression = add->unauth_expression;
+	if (add->unauthz_action != OIDC_CONFIG_POS_INT_UNSET)
+		c->unauthz_arg = add->unauthz_arg;
+	if (add->pass_info_in != OIDC_CONFIG_POS_INT_UNSET)
+		c->pass_info_encoding = add->pass_info_encoding;
 	return c;
 }
