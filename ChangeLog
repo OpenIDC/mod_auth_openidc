@@ -25,6 +25,8 @@
 - html: when a template of OIDCPreservePostTemplates cannot be read, e.g. by the user that the server runs as, use
   the built-in page to preserve the POST data and return an error when it is to be restored: the browser got an
   empty page in both cases
+- redis: a server that cannot start because OIDCRedisCacheServer is missing or cannot be parsed, or because the
+  lock of the cache cannot be created, exits with its error: it ended in a segmentation fault while cleaning up
 
 12/29/2026
 - security: in a "Require claim" specification only the separator that follows the name of the claim says how the

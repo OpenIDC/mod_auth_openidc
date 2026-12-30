@@ -238,6 +238,72 @@ START_TEST(test_cache_redis_post_config_success) {
 }
 END_TEST
 
+/*
+ * a server that cannot start with this cache, for a setting that is missing or cannot be parsed, goes on to clean
+ * up what it has made, and does not end in a segmentation fault there: the context was put in the configuration
+ * before anything of it was set up, with no lock to take and no function to disconnect with, and the cleanup
+ * went by the context being there
+ */
+START_TEST(test_cache_redis_start_fails_and_cleans_up) {
+	request_rec *r = oidc_test_request_get();
+	apr_pool_t *pconf = r->server->process->pconf;
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	oidc_cache_t *prev_impl = (oidc_cache_t *)cfg->cache.impl;
+	void *prev_cfg = cfg->cache.cfg;
+	char *prev_server = cfg->cache.redis_server;
+	/* no server, a port that is out of range, no host name, and nothing at all */
+	static const char *const servers[] = {NULL, "127.0.0.1:77777", ":6379", ""};
+
+	cfg->cache.impl = &oidc_cache_redis;
+	for (size_t i = 0; i < sizeof(servers) / sizeof(servers[0]); i++) {
+		cfg->cache.cfg = NULL;
+		cfg->cache.redis_server = (servers[i] != NULL) ? apr_pstrdup(r->pool, servers[i]) : NULL;
+		ck_assert_int_eq(oidc_cache_redis.post_config(pconf, r->server), HTTP_INTERNAL_SERVER_ERROR);
+		ck_assert_msg(cfg->cache.cfg == NULL, "a context is left in the configuration for server %s",
+			      servers[i] ? servers[i] : "(none)");
+		ck_assert_int_eq(oidc_cache_redis.destroy(pconf, r->server), APR_SUCCESS);
+	}
+
+	/* the context of a start that got as far as the lock, and no further, is taken down as well */
+	cfg->cache.cfg = NULL;
+	cfg->cache.redis_server = apr_pstrdup(r->pool, "localhost:6379");
+	ck_assert_int_eq(oidc_cache_redis_post_config(pconf, r->server, cfg, "redis"), OK);
+	ck_assert_ptr_nonnull(cfg->cache.cfg);
+	ck_assert_int_eq(oidc_cache_redis.destroy(pconf, r->server), APR_SUCCESS);
+	ck_assert_ptr_null(cfg->cache.cfg);
+
+	cfg->cache.impl = prev_impl;
+	cfg->cache.cfg = prev_cfg;
+	cfg->cache.redis_server = prev_server;
+}
+END_TEST
+
+#if defined(OIDC_TEST_FAULTS) && APR_HAS_THREADS
+/* the same when it is the lock that cannot be made */
+START_TEST(test_cache_redis_fault_start_without_lock) {
+	request_rec *r = oidc_test_request_get();
+	apr_pool_t *pconf = r->server->process->pconf;
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	oidc_cache_t *prev_impl = (oidc_cache_t *)cfg->cache.impl;
+	void *prev_cfg = cfg->cache.cfg;
+	char *prev_server = cfg->cache.redis_server;
+
+	cfg->cache.impl = &oidc_cache_redis;
+	cfg->cache.cfg = NULL;
+	cfg->cache.redis_server = apr_pstrdup(r->pool, "localhost:6379");
+	oidc_test_fault_arm("apr_thread_mutex_create", 0, 1);
+	ck_assert_int_eq(oidc_cache_redis.post_config(pconf, r->server), HTTP_INTERNAL_SERVER_ERROR);
+	ck_assert_uint_eq(oidc_test_fault_fired("apr_thread_mutex_create"), 1);
+	ck_assert_ptr_null(cfg->cache.cfg);
+	ck_assert_int_eq(oidc_cache_redis.destroy(pconf, r->server), APR_SUCCESS);
+
+	cfg->cache.impl = prev_impl;
+	cfg->cache.cfg = prev_cfg;
+	cfg->cache.redis_server = prev_server;
+}
+END_TEST
+#endif
+
 START_TEST(test_cache_redis_get_hit) {
 	request_rec *r = oidc_test_request_get();
 	redis_mock_install(r);
@@ -825,6 +891,10 @@ void oidc_test_cache_redis(Suite *s) {
 	tcase_add_test(redis, test_cache_redis_redact);
 	tcase_add_test(redis, test_cache_redis_post_config_no_server);
 	tcase_add_test(redis, test_cache_redis_post_config_success);
+	tcase_add_test(redis, test_cache_redis_start_fails_and_cleans_up);
+#if defined(OIDC_TEST_FAULTS) && APR_HAS_THREADS
+	tcase_add_test(redis, test_cache_redis_fault_start_without_lock);
+#endif
 	tcase_add_test(redis, test_cache_redis_get_hit);
 	tcase_add_test(redis, test_cache_redis_get_miss);
 	tcase_add_test(redis, test_cache_redis_get_len_mismatch);

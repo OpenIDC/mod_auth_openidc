@@ -79,8 +79,7 @@ static oidc_cache_cfg_redis_t *oidc_cache_redis_cfg_create(apr_pool_t *pool) {
 }
 
 int oidc_cache_redis_post_config(apr_pool_t *pool, server_rec *s, oidc_cfg_t *cfg, const char *name) {
-	oidc_cache_cfg_redis_t *context = oidc_cache_redis_cfg_create(pool);
-	cfg->cache.cfg = context;
+	oidc_cache_cfg_redis_t *context = NULL;
 
 	/* check that a Redis server has been configured */
 	if (cfg->cache.redis_server == NULL) {
@@ -88,6 +87,8 @@ int oidc_cache_redis_post_config(apr_pool_t *pool, server_rec *s, oidc_cfg_t *cf
 			    name);
 		return HTTP_INTERNAL_SERVER_ERROR;
 	}
+
+	context = oidc_cache_redis_cfg_create(pool);
 
 	if (cfg->cache.redis_username != NULL) {
 		context->username = apr_pstrdup(pool, cfg->cache.redis_username);
@@ -108,8 +109,15 @@ int oidc_cache_redis_post_config(apr_pool_t *pool, server_rec *s, oidc_cfg_t *cf
 	if (oidc_cfg_cache_redis_timeout_get(cfg) != OIDC_CONFIG_POS_INT_UNSET)
 		context->timeout.tv_sec = oidc_cfg_cache_redis_timeout_get(cfg);
 
-	if (oidc_cache_mutex_post_config(pool, s, context->mutex, name) == FALSE)
+	if (oidc_cache_mutex_post_config(pool, s, context->mutex, name) == FALSE) {
+		/* what was made of the lock before that failed */
+		oidc_cache_mutex_destroy(s, context->mutex);
 		return HTTP_INTERNAL_SERVER_ERROR;
+	}
+
+	/* the configuration gets the context only now that it has a lock: a server that fails to start cleans up
+	 * what its configuration holds, and takes the lock of the context for that */
+	cfg->cache.cfg = context;
 
 	return OK;
 }
@@ -177,12 +185,15 @@ static int oidc_cache_redis_post_config_hook(apr_pool_t *pool, server_rec *s) {
 	if (rv != APR_SUCCESS) {
 		oidc_serror(s, "failed to parse cache server: '%s'",
 			    oidc_cache_redis_redact(pool, cfg->cache.redis_server));
+		/* take the context down again: it is not one that can be used */
+		oidc_cache_redis_destroy(pool, s);
 		return HTTP_INTERNAL_SERVER_ERROR;
 	}
 
 	if (context->host_str == NULL) {
 		oidc_serror(s, "failed to parse cache server, no hostname specified: '%s'",
 			    oidc_cache_redis_redact(pool, cfg->cache.redis_server));
+		oidc_cache_redis_destroy(pool, s);
 		return HTTP_INTERNAL_SERVER_ERROR;
 	}
 
@@ -697,7 +708,9 @@ int oidc_cache_redis_destroy(apr_pool_t *pool, server_rec *s) {
 
 	if (context != NULL) {
 		oidc_cache_mutex_lock(pool, s, context->mutex);
-		context->disconnect(context);
+		/* a context that was set up as far as its lock has no connection, and no function to end one with */
+		if (context->disconnect != NULL)
+			context->disconnect(context);
 		/* release any idle pooled connections kept for request-scoped connection mode */
 		for (int i = 0; i < context->idle_num; i++)
 			redisFree(context->idle[i]);
