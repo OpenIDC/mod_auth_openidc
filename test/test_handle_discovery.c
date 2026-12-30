@@ -374,8 +374,14 @@ START_TEST(test_handle_discovery_response_test_jwks_uri) {
 	cfg->default_sso_url = apr_pstrdup(r->pool, "/landing");
 
 	r->args = "iss=https%3A%2F%2Fidp.example.com&test-jwks-uri=1";
+	r->user = NULL;
+	apr_table_set(r->headers_in, "OIDC_CLAIM_sub", "of-the-client");
 	int rc = oidc_discovery_response(r, cfg);
 	ck_assert_int_eq(rc, OK);
+	/* let through with a user, an empty one: httpd makes a 500 of a request that is let through without */
+	ck_assert_msg(r->user != NULL, "the request is let through without a user");
+	ck_assert_str_eq(r->user, "");
+	ck_assert_ptr_null(apr_table_get(r->headers_in, "OIDC_CLAIM_sub"));
 
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
@@ -422,8 +428,14 @@ START_TEST(test_handle_discovery_response_test_config_short_circuit) {
 	r->args = "iss=https%3A%2F%2Fidp.example.com"
 		  "&target_link_uri=https%3A%2F%2Fwww.example.com%2Fprotected%2F"
 		  "&test-config=1";
+	r->user = NULL;
+	apr_table_set(r->headers_in, "OIDC_CLAIM_sub", "of-the-client");
 	int rc = oidc_discovery_response(r, cfg);
 	ck_assert_int_eq(rc, OK);
+	/* let through with a user, an empty one: httpd makes a 500 of a request that is let through without */
+	ck_assert_msg(r->user != NULL, "the request is let through without a user");
+	ck_assert_str_eq(r->user, "");
+	ck_assert_ptr_null(apr_table_get(r->headers_in, "OIDC_CLAIM_sub"));
 }
 END_TEST
 

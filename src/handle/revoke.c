@@ -97,5 +97,10 @@ int oidc_revoke_at_cache_remove(request_rec *r, oidc_cfg_t *cfg) {
 
 	oidc_cache_set_access_token(r, key, NULL, 0);
 
+	/* answered by the content handler, with nothing: a request that is let through needs a user for that, be it
+	 * an empty one, or httpd makes a 500 of it; nobody was authenticated, so the OIDC headers are the client's */
+	oidc_pass_scrub_headers(r);
+	r->user = "";
+
 	return OK;
 }

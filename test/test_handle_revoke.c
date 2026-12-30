@@ -103,8 +103,16 @@ START_TEST(test_handle_revoke_at_cache_remove_cached) {
 	oidc_cache_set_access_token(r, oidc_oauth_cache_key(r, cfg, "AT-cached"), "{\"sub\":\"alice\"}",
 				    apr_time_now() + apr_time_from_sec(3600));
 	r->args = "remove_at_cache=AT-cached";
+	r->user = NULL;
+	apr_table_set(r->headers_in, "OIDC_CLAIM_sub", "of-the-client");
 	int rc = oidc_revoke_at_cache_remove(r, cfg);
 	ck_assert_int_eq(rc, OK);
+	/* a request that is let through has a user, be it an empty one: httpd answers one without a user with a 500
+	 * ("No authentication done but request not allowed without authentication"), which is what the caller got
+	 * for an entry that was removed; and since nobody was authenticated, the OIDC headers are the client's own */
+	ck_assert_msg(r->user != NULL, "the request is let through without a user");
+	ck_assert_str_eq(r->user, "");
+	ck_assert_ptr_null(apr_table_get(r->headers_in, "OIDC_CLAIM_sub"));
 }
 END_TEST
 

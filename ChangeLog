@@ -45,6 +45,8 @@
   the path "/", or a path that is also how the host name starts, it was "https:" and no message was exchanged
 - authz: with AuthType auth-openidc a request with a valid access token that is not authorized is denied as with
   AuthType oauth20 (OIDC_OAUTH_BEARER_SCOPE_ERROR): it got the OIDCUnAutzAction for a browser and a state cookie
+- redirect URI: a remove_at_cache request that removed an entry, and the test-config and test-jwks-uri requests,
+  are answered with a 200: they were let through without a user, which Apache answers with a 500 (AH00027)
 
 12/29/2026
 - security: in a "Require claim" specification only the separator that follows the name of the claim says how the

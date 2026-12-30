@@ -532,6 +532,17 @@ static apr_byte_t oidc_discovery_response_resolve_issuer(request_rec *r, oidc_cf
 }
 
 /*
+ * the end of a test-config or test-jwks-uri request: it is answered by the content handler, with nothing. A request
+ * that is let through needs a user for that, be it an empty one, or httpd makes a 500 of it; nobody was
+ * authenticated, so the OIDC headers are the client's own.
+ */
+static int oidc_discovery_response_test_done(request_rec *r) {
+	oidc_pass_scrub_headers(r);
+	r->user = "";
+	return OK;
+}
+
+/*
  * post-discovery: handle the test-config / test-jwks-uri short-circuits or
  * trigger authentication with the resolved provider
  */
@@ -557,7 +568,7 @@ static int oidc_discovery_response_authenticate(request_rec *r, oidc_cfg_t *cfg,
 		oidc_metadata_provider_get(r, cfg, issuer, &j_provider, allow_dyn_reg);
 		if (j_provider)
 			oidc_json_decref(j_provider);
-		return OK;
+		return oidc_discovery_response_test_done(r);
 	}
 
 	/* try and get metadata from the metadata directories for the selected OP */
@@ -575,7 +586,7 @@ static int oidc_discovery_response_authenticate(request_rec *r, oidc_cfg_t *cfg,
 		oidc_metadata_jwks_get(r, cfg, oidc_cfg_provider_jwks_uri_get(provider),
 				       oidc_cfg_provider_ssl_validate_server_get(provider), &j_jwks, &force_refresh);
 		oidc_json_decref(j_jwks);
-		return OK;
+		return oidc_discovery_response_test_done(r);
 	}
 
 	/* now we've got a selected OP, send the user there to authenticate */
