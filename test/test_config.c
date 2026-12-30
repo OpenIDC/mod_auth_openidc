@@ -565,6 +565,81 @@ START_TEST(test_config_openidc_inherited_redirect_uri_without_provider) {
 }
 END_TEST
 
+/*
+ * a directive that takes more than one argument, or a value with options, replaces the one that a virtual host
+ * inherits as a whole: what the virtual host leaves out of it is at its default, not at what the server set
+ */
+START_TEST(test_config_merged_vhost_directive_as_a_whole) {
+	apr_pool_t *pool = oidc_test_pool_get();
+	request_rec *r = oidc_test_request_get();
+	server_rec *base = oidc_test_server_create(pool, r->server);
+	server_rec *vhost = oidc_test_server_create(pool, r->server);
+	const oidc_cfg_t *m = NULL;
+
+	ck_assert_ptr_null(oidc_cmd_session_type_set(oidc_test_server_cmd(pool, base, OIDCSessionType), NULL,
+						     "server-cache:persistent"));
+	ck_assert_ptr_null(oidc_cmd_cookie_same_site_session_set(oidc_test_server_cmd(pool, base, OIDCCookieSameSite),
+								 NULL, "Lax", "None", "None"));
+	ck_assert_ptr_null(oidc_cmd_max_number_of_state_cookies_set(
+	    oidc_test_server_cmd(pool, base, OIDCStateMaxNumberOfCookies), NULL, "5", "true"));
+	ck_assert_ptr_null(
+	    oidc_cmd_provider_dpop_mode_set(oidc_test_server_cmd(pool, base, OIDCDPoPMode), NULL, "optional", "on"));
+	ck_assert_ptr_null(oidc_cmd_provider_userinfo_refresh_interval_set(
+	    oidc_test_server_cmd(pool, base, OIDCUserInfoRefreshInterval), NULL, "60", "logout_on_error"));
+
+	/* a virtual host that sets none of them inherits each of them with everything in it */
+	m = oidc_cfg_server_merge(pool, oidc_test_server_cfg(base), oidc_test_server_cfg(vhost));
+	ck_assert_int_eq(oidc_cfg_session_type_get(m), OIDC_SESSION_TYPE_SERVER_CACHE);
+	ck_assert_int_eq(oidc_cfg_persistent_session_cookie_get(m), 1);
+	ck_assert_int_eq(oidc_cfg_cookie_same_site_session_get(m), OIDC_SAMESITE_COOKIE_LAX);
+	ck_assert_int_eq(oidc_cfg_cookie_same_site_state_get(m), OIDC_SAMESITE_COOKIE_NONE);
+	ck_assert_int_eq(oidc_cfg_cookie_same_site_discovery_csrf_get(m), OIDC_SAMESITE_COOKIE_NONE);
+	ck_assert_int_eq(oidc_cfg_max_number_of_state_cookies_get(m), 5);
+	ck_assert_int_eq(oidc_cfg_delete_oldest_state_cookies_get(m), 1);
+	ck_assert_int_eq(oidc_cfg_provider_dpop_mode_get(oidc_cfg_provider_get((oidc_cfg_t *)m)),
+			 OIDC_DPOP_MODE_OPTIONAL);
+	ck_assert_int_eq(oidc_cfg_dpop_api_enabled_get(m), 1);
+	ck_assert_int_eq(oidc_cfg_provider_userinfo_refresh_interval_get(oidc_cfg_provider_get((oidc_cfg_t *)m)), 60);
+	ck_assert_int_eq(oidc_cfg_action_on_userinfo_error_get(m), OIDC_ON_ERROR_LOGOUT);
+
+	/* a virtual host that sets each of them with its first argument, or without an option */
+	ck_assert_ptr_null(
+	    oidc_cmd_session_type_set(oidc_test_server_cmd(pool, vhost, OIDCSessionType), NULL, "client-cookie"));
+	ck_assert_ptr_null(oidc_cmd_cookie_same_site_session_set(oidc_test_server_cmd(pool, vhost, OIDCCookieSameSite),
+								 NULL, "Strict", NULL, NULL));
+	ck_assert_ptr_null(oidc_cmd_max_number_of_state_cookies_set(
+	    oidc_test_server_cmd(pool, vhost, OIDCStateMaxNumberOfCookies), NULL, "3", NULL));
+	ck_assert_ptr_null(
+	    oidc_cmd_provider_dpop_mode_set(oidc_test_server_cmd(pool, vhost, OIDCDPoPMode), NULL, "required", NULL));
+	ck_assert_ptr_null(oidc_cmd_provider_userinfo_refresh_interval_set(
+	    oidc_test_server_cmd(pool, vhost, OIDCUserInfoRefreshInterval), NULL, "30", NULL));
+	m = oidc_cfg_server_merge(pool, oidc_test_server_cfg(base), oidc_test_server_cfg(vhost));
+
+	/* a session cookie that is not persistent */
+	ck_assert_int_eq(oidc_cfg_session_type_get(m), OIDC_SESSION_TYPE_CLIENT_COOKIE);
+	ck_assert_int_eq(oidc_cfg_persistent_session_cookie_get(m), 0);
+	/* the state cookie and the discovery CSRF cookie as a virtual host with this directive has them by itself,
+	 * which is not the None of the server */
+	ck_assert_int_eq(oidc_cfg_cookie_same_site_session_get(m), OIDC_SAMESITE_COOKIE_STRICT);
+	ck_assert_int_eq(oidc_cfg_cookie_same_site_state_get(m),
+			 oidc_cfg_cookie_same_site_state_get(oidc_test_server_cfg(vhost)));
+	ck_assert_int_ne(oidc_cfg_cookie_same_site_state_get(m), OIDC_SAMESITE_COOKIE_NONE);
+	ck_assert_int_eq(oidc_cfg_cookie_same_site_discovery_csrf_get(m),
+			 oidc_cfg_cookie_same_site_discovery_csrf_get(oidc_test_server_cfg(vhost)));
+	ck_assert_int_ne(oidc_cfg_cookie_same_site_discovery_csrf_get(m), OIDC_SAMESITE_COOKIE_NONE);
+	/* the oldest state cookies are not deleted */
+	ck_assert_int_eq(oidc_cfg_max_number_of_state_cookies_get(m), 3);
+	ck_assert_int_eq(oidc_cfg_delete_oldest_state_cookies_get(m), 0);
+	/* no API for DPoP proofs */
+	ck_assert_int_eq(oidc_cfg_provider_dpop_mode_get(oidc_cfg_provider_get((oidc_cfg_t *)m)),
+			 OIDC_DPOP_MODE_REQUIRED);
+	ck_assert_int_eq(oidc_cfg_dpop_api_enabled_get(m), 0);
+	/* the default action when the claims cannot be refreshed */
+	ck_assert_int_eq(oidc_cfg_provider_userinfo_refresh_interval_get(oidc_cfg_provider_get((oidc_cfg_t *)m)), 30);
+	ck_assert_int_eq(oidc_cfg_action_on_userinfo_error_get(m), OIDC_ON_ERROR_502);
+}
+END_TEST
+
 /* a vhost that overrides the inherited OIDCRedirectURI is back to meaning it */
 START_TEST(test_config_openidc_overridden_redirect_uri_without_provider) {
 	apr_pool_t *pool = oidc_test_pool_get();
@@ -892,6 +967,7 @@ int main(void) {
 	tcase_add_test(c, test_config_oauth_introspection_and_local_validation);
 	tcase_add_test(c, test_config_openidc_own_redirect_uri_without_provider);
 	tcase_add_test(c, test_config_openidc_inherited_redirect_uri_without_provider);
+	tcase_add_test(c, test_config_merged_vhost_directive_as_a_whole);
 	tcase_add_test(c, test_config_openidc_overridden_redirect_uri_without_provider);
 	tcase_add_test(c, test_config_merged_vhosts);
 	tcase_add_test(c, test_config_merged_vhosts_one_broken);

@@ -16,6 +16,9 @@
 - cfg: OIDCUnAuthAction, OIDCUnAutzAction and OIDCPassClaimsAs in a <Location> or <Directory> replace the one of the
   enclosing section with all their arguments: one set without its second argument took over that of the enclosing
   section, so that e.g. "OIDCUnAuthAction pass" was applied only to requests that match the inherited expression
+- cfg: the same for a virtual host that sets OIDCSessionType, OIDCCookieSameSite, OIDCStateMaxNumberOfCookies,
+  OIDCDPoPMode or OIDCUserInfoRefreshInterval: what it leaves out is at its default and no longer inherited, e.g.
+  "OIDCSessionType client-cookie" under a server with "server-cache:persistent" made a persistent cookie
 
 12/29/2026
 - security: in a "Require claim" specification only the separator that follows the name of the claim says how the

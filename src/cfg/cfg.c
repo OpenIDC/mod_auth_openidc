@@ -923,6 +923,32 @@ static void _oidc_cfg_merge_crypto_passphrase(oidc_crypto_passphrase_t *c, const
 }
 
 /*
+ * a directive that takes more than one argument, or a value with options, replaces the inherited one as a whole:
+ * what a virtual host leaves out of it is at its default, not at what the server set that it inherits from
+ */
+static void _oidc_cfg_merge_whole_directives(oidc_cfg_t *cfg, const oidc_cfg_t *add) {
+	/* OIDCSessionType: the options that follow the type */
+	if (add->session_type != OIDC_CONFIG_POS_INT_UNSET) {
+		cfg->persistent_session_cookie = add->persistent_session_cookie;
+		cfg->store_id_token = add->store_id_token;
+	}
+	/* OIDCCookieSameSite: the values for the state cookie and for the discovery CSRF cookie */
+	if (add->cookie_same_site_session != OIDC_CONFIG_POS_INT_UNSET) {
+		cfg->cookie_same_site_state = add->cookie_same_site_state;
+		cfg->cookie_same_site_discovery_csrf = add->cookie_same_site_discovery_csrf;
+	}
+	/* OIDCStateMaxNumberOfCookies: whether the oldest ones are deleted */
+	if (add->max_number_of_state_cookies != OIDC_CONFIG_POS_INT_UNSET)
+		cfg->delete_oldest_state_cookies = add->delete_oldest_state_cookies;
+	/* OIDCDPoPMode: whether the API for DPoP proofs is enabled */
+	if ((int)add->provider->dpop_mode != OIDC_CONFIG_POS_INT_UNSET)
+		cfg->dpop_api_enabled = add->dpop_api_enabled;
+	/* OIDCUserInfoRefreshInterval: what is done when the claims cannot be refreshed */
+	if (add->provider->userinfo_refresh_interval != OIDC_CONFIG_POS_INT_UNSET)
+		cfg->action_on_userinfo_error = add->action_on_userinfo_error;
+}
+
+/*
  * merge a new server config with a base one
  */
 void *oidc_cfg_server_merge(apr_pool_t *pool, void *BASE, void *ADD) {
@@ -944,6 +970,7 @@ void *oidc_cfg_server_merge(apr_pool_t *pool, void *BASE, void *ADD) {
 	oidc_cfg_cache_merge_server_config(cfg, base, add);
 
 	OIDC_SVR_CFG_SIMPLE_MEMBERS(OIDC_SVR_M_MERGE_PTR, OIDC_SVR_M_MERGE_INT)
+	_oidc_cfg_merge_whole_directives(cfg, add);
 	cfg->public_keys = oidc_jose_jwk_list_copy(pool, _oidc_cfg_merge_ptr(add->public_keys, base->public_keys));
 	cfg->private_keys = oidc_jose_jwk_list_copy(pool, _oidc_cfg_merge_ptr(add->private_keys, base->private_keys));
 
