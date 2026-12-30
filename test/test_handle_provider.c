@@ -29,6 +29,8 @@
 
 #include "test_handle.h"
 
+#include <cjose/cjose.h> /* how many hold a key is something that only cjose tells, when one of them lets go */
+
 /* minimum-viable OpenID Connect provider metadata used by the static-config tests below */
 #define OIDC_TEST_PROVIDER_METADATA_JSON                                                                               \
 	"{"                                                                                                            \
@@ -168,12 +170,67 @@ START_TEST(test_handle_mod_get_provider_from_session_unknown_issuer) {
 }
 END_TEST
 
+#define OIDC_TEST_PROVIDER_KEY_LISTS 3
+
+/*
+ * with OIDCProviderMetadataURL the provider of a request is a copy of the configured one, in the pool of the
+ * request, and it holds the keys of the configured one: it lets go of them when the request ends. It never did,
+ * so that every request added a holder to each of the keys that are configured for the provider, and a key
+ * counts no more than 2^32 of them.
+ */
+START_TEST(test_handle_mod_provider_static_config_copy_releases_its_keys) {
+	oidc_provider_t *cfg_provider = oidc_cfg_provider_get(cfg);
+	const char *metadata_url = "https://idp.example.com/.well-known/openid-configuration";
+	oidc_cfg_provider_metadata_url_set(r->pool, cfg_provider, metadata_url);
+	oidc_cache_set_provider(r, metadata_url, OIDC_TEST_PROVIDER_METADATA_JSON,
+				apr_time_now() + apr_time_from_sec(300));
+
+	/* a key in each of the lists of the configured provider, each with a hold of this test on it as well */
+	cjose_jwk_t *held[OIDC_TEST_PROVIDER_KEY_LISTS];
+	apr_array_header_t *list[OIDC_TEST_PROVIDER_KEY_LISTS];
+	for (int i = 0; i < OIDC_TEST_PROVIDER_KEY_LISTS; i++) {
+		oidc_jwk_t *jwk = NULL;
+		cjose_err err;
+		ck_assert_int_eq(
+		    oidc_util_key_symmetric_create(r, "a-shared-secret-that-is-long-enough", 0, NULL, TRUE, &jwk),
+		    TRUE);
+		list[i] = apr_array_make(r->pool, 1, sizeof(oidc_jwk_t *));
+		APR_ARRAY_PUSH(list[i], oidc_jwk_t *) = jwk;
+		held[i] = cjose_jwk_retain((cjose_jwk_t *)jwk->cjose_jwk, &err);
+		ck_assert_ptr_nonnull(held[i]);
+	}
+	oidc_cfg_provider_client_keys_set_keys(cfg_provider, list[0]);
+	oidc_cfg_provider_verify_public_keys_set_keys(cfg_provider, list[1]);
+	cfg_provider->jwks_uri.jwk_list = list[2];
+
+	/* three requests, each with a pool of its own that ends with it */
+	for (int n = 0; n < 3; n++) {
+		request_rec request = *r;
+		oidc_provider_t *provider = NULL;
+		ck_assert_int_eq(apr_pool_create(&request.pool, r->pool), APR_SUCCESS);
+		ck_assert_int_eq(oidc_provider_static_config(&request, cfg, &provider), TRUE);
+		ck_assert_ptr_ne(provider, cfg_provider);
+		ck_assert_int_eq(oidc_cfg_provider_client_keys_get(provider)->nelts, 1);
+		ck_assert_int_eq(oidc_cfg_provider_verify_public_keys_get(provider)->nelts, 1);
+		ck_assert_int_eq(oidc_cfg_provider_signed_jwks_uri_keys_get(provider)->nelts, 1);
+		apr_pool_destroy(request.pool);
+	}
+
+	/* once the configured provider lets go of its keys, the hold of this test is the last one on each */
+	oidc_cfg_provider_destroy(cfg_provider);
+	for (int i = 0; i < OIDC_TEST_PROVIDER_KEY_LISTS; i++)
+		ck_assert_msg(cjose_jwk_release(held[i]) == false,
+			      "the key of list %d is still held by the provider of a request that has ended", i);
+}
+END_TEST
+
 void oidc_test_handle_provider(Suite *s) {
 	TCase *tc = oidc_test_tcase(s, "provider", 0);
 	tcase_add_test(tc, test_handle_mod_provider_static_config_no_metadata_url);
 	tcase_add_test(tc, test_handle_mod_provider_static_config_metadata_url_cached);
 	tcase_add_test(tc, test_handle_mod_provider_static_config_metadata_url_fetch);
 	tcase_add_test(tc, test_handle_mod_provider_static_config_metadata_url_fetch_fails);
+	tcase_add_test(tc, test_handle_mod_provider_static_config_copy_releases_its_keys);
 	tcase_add_test(tc, test_handle_mod_get_provider_from_session_no_issuer);
 	tcase_add_test(tc, test_handle_mod_get_provider_from_session_with_issuer);
 	tcase_add_test(tc, test_handle_mod_static_provider_metadata_url_negatives);

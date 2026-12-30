@@ -51,6 +51,15 @@ static apr_byte_t oidc_provider_validate_metadata_str(request_rec *r, oidc_cfg_t
 }
 
 /*
+ * let go of the keys of the provider that a request made a copy of: the copy is memory of the request, the keys
+ * that it holds are not, and each of them counts who holds it
+ */
+static apr_status_t oidc_provider_copy_cleanup(void *data) {
+	oidc_cfg_provider_destroy((oidc_provider_t *)data);
+	return APR_SUCCESS;
+}
+
+/*
  * return the static provider configuration, i.e. from a metadata URL or configuration primitives
  */
 apr_byte_t oidc_provider_static_config(request_rec *r, oidc_cfg_t *cfg, oidc_provider_t **provider) {
@@ -92,6 +101,7 @@ apr_byte_t oidc_provider_static_config(request_rec *r, oidc_cfg_t *cfg, oidc_pro
 	}
 
 	*provider = oidc_cfg_provider_copy(r->pool, oidc_cfg_provider_get(cfg));
+	apr_pool_cleanup_register(r->pool, *provider, oidc_provider_copy_cleanup, apr_pool_cleanup_null);
 
 	if (oidc_metadata_provider_parse(r, cfg, j_provider, *provider) == FALSE) {
 		oidc_error(r, "could not parse metadata from url: %s",

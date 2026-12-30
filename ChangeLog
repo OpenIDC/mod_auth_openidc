@@ -6,6 +6,9 @@
   refreshed (access_token_refresh_interval): the new tokens were returned but the session kept the old ones, so that
   it was refreshed again at the next such request, with a refresh token that a provider that replaces it at each use
   no longer accepts; the session inactivity timeout is still not extended by such a request
+- provider: with OIDCProviderMetadataURL, release the keys of OIDCProviderVerifyCertFiles and OIDCProviderSignedJwksUri
+  that the provider of a request holds when the request ends: each request added a holder to every such key and none
+  was ever taken off, and a key counts no more than 2^32 of them in one process
 
 12/29/2026
 - security: in a "Require claim" specification only the separator that follows the name of the claim says how the
