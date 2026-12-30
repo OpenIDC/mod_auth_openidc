@@ -1047,6 +1047,29 @@ START_TEST(test_metrics_fault_prometheus_unreadable_document) {
 	metrics_subsystem_teardown(r);
 }
 END_TEST
+
+/*
+ * the semaphores of the system are used up, so that the lock on the shared memory cannot be made: the metrics do
+ * not start, and the cleanup of the process that follows a failed start finds the lock of the process not made.
+ * With LogLevel trace1 it ended in a segmentation fault there. After it the metrics start as they do the first
+ * time.
+ */
+START_TEST(test_metrics_fault_start_without_semaphores) {
+	request_rec *r = oidc_test_request_get();
+	const int level = r->server->log.level;
+	enable_metrics_hook_data(r);
+
+	oidc_test_fault_arm("apr_global_mutex_create", 0, 1);
+	ck_assert_int_eq(oidc_metrics_post_config(r->server), FALSE);
+	ck_assert_uint_eq(oidc_test_fault_fired("apr_global_mutex_create"), 1);
+	r->server->log.level = APLOG_TRACE1;
+	ck_assert_int_eq(oidc_metrics_cleanup(r->server), APR_SUCCESS);
+	r->server->log.level = level;
+
+	metrics_subsystem_setup(r);
+	metrics_subsystem_teardown(r);
+}
+END_TEST
 #endif
 
 /* an out-of-bounds OIDC_METRICS_CACHE_JSON_MAX falls back to the default shm size */
@@ -1256,6 +1279,7 @@ int main(void) {
 	tcase_add_test(flushed, test_metrics_flush_errors_reported);
 #ifdef OIDC_TEST_FAULTS
 	tcase_add_test(flushed, test_metrics_fault_prometheus_unreadable_document);
+	tcase_add_test(flushed, test_metrics_fault_start_without_semaphores);
 #endif
 	tcase_add_test(flushed, test_metrics_shm_size_env_out_of_bounds);
 	tcase_add_test(flushed, test_metrics_timing_negative_and_overflow);

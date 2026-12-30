@@ -11,6 +11,8 @@
   was ever taken off, and a key counts no more than 2^32 of them in one process
 - pcre: say why the first group of a match could not be obtained, e.g. for an expression in OIDCRemoteUserClaim that
   has no group: the reason was looked up by the wrong number, so that the error was always "failed (rv=<number>)"
+- cache: do not read a lock that was never created when it is destroyed: with LogLevel trace1 the server ended in a
+  segmentation fault instead of with its error when it could not start because the metrics lock could not be created
 
 12/29/2026
 - security: in a "Require claim" specification only the separator that follows the name of the claim says how the

@@ -242,9 +242,13 @@ apr_byte_t oidc_cache_mutex_destroy(server_rec *s, oidc_cache_mutex_t *m) {
 
 	apr_status_t rv = APR_SUCCESS;
 
-	oidc_slog(s, APLOG_TRACE1, "init: %pp (m=%pp,s=%pp, p=%d)", m, m->gmutex ? m->gmutex : 0, s, m->is_parent);
+	/* a lock that was never made, which is what a cleanup holds after a start that failed before it got to it */
+	if (m == NULL)
+		return TRUE;
 
-	if (m && (m->is_parent == TRUE)) {
+	oidc_slog(s, APLOG_TRACE1, "destroy: %pp (m=%pp,s=%pp, p=%d)", m, m->gmutex ? m->gmutex : 0, s, m->is_parent);
+
+	if (m->is_parent == TRUE) {
 		if ((m->is_global) && (m->gmutex)) {
 			rv = apr_global_mutex_destroy(m->gmutex);
 			m->gmutex = NULL;

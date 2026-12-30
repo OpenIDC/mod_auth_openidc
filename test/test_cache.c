@@ -65,6 +65,20 @@ START_TEST(test_cache_mutex_and_status2str) {
 }
 END_TEST
 
+/* there is nothing to destroy of a lock that was never made, which is what the cleanup of a process holds after a
+ * start that failed before it got to that lock; at LogLevel trace1, where the lock is described in the log, the
+ * lock that is not there was read for that */
+START_TEST(test_cache_mutex_destroy_none) {
+	request_rec *r = oidc_test_request_get();
+	const int level = r->server->log.level;
+
+	ck_assert_int_eq(oidc_cache_mutex_destroy(r->server, NULL), TRUE);
+	r->server->log.level = APLOG_TRACE1;
+	ck_assert_int_eq(oidc_cache_mutex_destroy(r->server, NULL), TRUE);
+	r->server->log.level = level;
+}
+END_TEST
+
 START_TEST(test_cache_set_get_encrypted_and_expiry) {
 	request_rec *r = oidc_test_request_get();
 	char *value = NULL;
@@ -658,6 +672,7 @@ int main(void) {
 	TCase *core = oidc_test_tcase(s, "core", 0);
 
 	tcase_add_test(core, test_cache_mutex_and_status2str);
+	tcase_add_test(core, test_cache_mutex_destroy_none);
 	tcase_add_test(core, test_cache_set_get_encrypted_and_expiry);
 	tcase_add_test(core, test_cache_long_key_and_prefix);
 	tcase_add_test(core, test_cache_mutex_global_and_child_init);
