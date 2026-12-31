@@ -226,6 +226,8 @@ static char *oidc_util_template_escape(request_rec *r, const char *arg, int esca
 static apr_byte_t oidc_util_template_format_valid(const char *tpl, int expected_s_count) {
 	int s_count = 0;
 	const char *p = tpl;
+	if (tpl == NULL)
+		return FALSE;
 	while (*p) {
 		if (*p != '%') {
 			p++;
@@ -247,29 +249,23 @@ static apr_byte_t oidc_util_template_format_valid(const char *tpl, int expected_
 }
 
 /*
- * fill and send a HTML template
+ * fill and send a HTML template: "tmpl" is what was in the file "filename" when the configuration was read. It
+ * comes from the configuration of the (virtual) host of the request and nothing is read or kept here: this runs
+ * in every thread of a process, for every host that the process serves
  */
-int oidc_util_html_send_in_template(request_rec *r, const char *filename, char **static_template_content,
-				    const char *arg1, oidc_post_preserve_escape_t arg1_esc, const char *arg2,
+int oidc_util_html_send_in_template(request_rec *r, const char *filename, const char *tmpl, const char *arg1,
+				    oidc_post_preserve_escape_t arg1_esc, const char *arg2,
 				    oidc_post_preserve_escape_t arg2_esc) {
 	const char *html = NULL;
-	// NB: templates go into the server process pool
-	if ((*static_template_content == NULL) &&
-	    (oidc_util_file_read(r, filename, r->server->process->pool, static_template_content) == FALSE)) {
-		/* an error and not OK: there is no page, and the caller would send an empty one for it; nothing is
-		 * kept, so that the next request reads the file again */
-		oidc_error(r, "could not read template: %s", filename);
-		*static_template_content = NULL;
-		return HTTP_INTERNAL_SERVER_ERROR;
-	}
-	if (oidc_util_template_format_valid(*static_template_content, (arg2 == NULL) ? 1 : 2) == FALSE) {
+	const int n = (arg2 == NULL) ? 1 : 2;
+	if (oidc_util_template_format_valid(tmpl, n) == FALSE) {
 		oidc_error(r,
-			   "template %s contains format specifiers other than two \"%%s\" placeholders; "
-			   "refusing to render",
-			   filename);
+			   "template %s does not have exactly %d \"%%s\" placeholder(s), or it has another format "
+			   "specifier (\"%%%%\" is a percent sign); refusing to render",
+			   filename, n);
 		return HTTP_INTERNAL_SERVER_ERROR;
 	}
-	html = apr_psprintf(r->pool, *static_template_content, oidc_util_template_escape(r, arg1, arg1_esc),
+	html = apr_psprintf(r->pool, tmpl, oidc_util_template_escape(r, arg1, arg1_esc),
 			    (arg2 != NULL) ? oidc_util_template_escape(r, arg2, arg2_esc) : "");
 	return oidc_http_content_prep(r, html, _oidc_strlen(html), OIDC_HTTP_CONTENT_TYPE_TEXT_HTML);
 }

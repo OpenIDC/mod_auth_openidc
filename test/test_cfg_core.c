@@ -537,6 +537,8 @@ START_TEST(test_cmd_post_preserve_templates) {
 	cmd_parms *cmd = oidc_test_cmd_get(OIDCPreservePostTemplates);
 	oidc_cfg_t *cfg = oidc_test_cfg_get();
 	const char *dir = oidc_test_srcdir();
+	const char *tmp = oidc_test_mkdtemp(cmd->pool, "oidc-test-cfg-templates");
+	ck_assert_ptr_nonnull(tmp);
 
 	const char *preserve = apr_psprintf(cmd->pool, "%s/post_preserve.template", dir);
 	const char *restore = apr_psprintf(cmd->pool, "%s/post_restore.template", dir);
@@ -544,7 +546,21 @@ START_TEST(test_cmd_post_preserve_templates) {
 	ck_assert_str_eq(oidc_cfg_post_preserve_template_get(cfg), preserve);
 	ck_assert_str_eq(oidc_cfg_post_restore_template_get(cfg), restore);
 
+	/* the files are read with the directive, into the configuration that it is in */
+	ck_assert_ptr_nonnull(oidc_cfg_post_preserve_template_contents_get(cfg));
+	ck_assert_int_eq(_oidc_strlen(oidc_cfg_post_preserve_template_contents_get(cfg)), 489);
+	ck_assert_ptr_nonnull(_oidc_strstr(oidc_cfg_post_preserve_template_contents_get(cfg), "Preserving..."));
+	ck_assert_ptr_nonnull(oidc_cfg_post_restore_template_contents_get(cfg));
+	ck_assert_int_eq(_oidc_strlen(oidc_cfg_post_restore_template_contents_get(cfg)), 1156);
+	ck_assert_ptr_nonnull(_oidc_strstr(oidc_cfg_post_restore_template_contents_get(cfg), "Restoring..."));
+
+	/* a file that is not there, as the first and as the second one */
 	ck_assert_ptr_nonnull(oidc_cmd_post_preserve_templates_set(cmd, NULL, "/nonexistent.html", restore));
+	ck_assert_ptr_nonnull(oidc_cmd_post_preserve_templates_set(cmd, NULL, preserve, "/nonexistent.html"));
+
+	/* one that can be opened and not read, a directory: the server does not start with it, where a request
+	 * found out before */
+	ck_assert_ptr_nonnull(oidc_cmd_post_preserve_templates_set(cmd, NULL, preserve, tmp));
 }
 END_TEST
 

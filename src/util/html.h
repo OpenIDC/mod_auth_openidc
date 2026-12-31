@@ -61,8 +61,8 @@ typedef enum {
 	OIDC_POST_PRESERVE_ESCAPE_JAVASCRIPT = 2,
 } oidc_post_preserve_escape_t;
 
-int oidc_util_html_send_in_template(request_rec *r, const char *filename, char **static_template_content,
-				    const char *arg1, oidc_post_preserve_escape_t arg1_esc, const char *arg2,
+int oidc_util_html_send_in_template(request_rec *r, const char *filename, const char *tmpl, const char *arg1,
+				    oidc_post_preserve_escape_t arg1_esc, const char *arg2,
 				    oidc_post_preserve_escape_t arg2_esc);
 
 #endif /* _MOD_AUTH_OPENIDC_UTIL_HTML_H_ */

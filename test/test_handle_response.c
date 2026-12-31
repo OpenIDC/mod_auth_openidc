@@ -872,39 +872,166 @@ START_TEST(test_handle_response_non_https_issuer_postfix) {
 END_TEST
 
 /*
- * the templates of OIDCPreservePostTemplates cannot be read, e.g. because only root can and the request is
- * handled by a child that runs as another user: the server was told that a page was made of them, and the
- * browser got an empty one. Registered before the tests that read the templates: once read they are kept for
- * the life of the process, which is that of all tests when they do not run in a process each.
+ * OIDCPreservePostTemplates as a server has it: a preserve and a restore template in a configuration, that of the
+ * fixture or that of a virtual host under it. Each file has a mark that tells whose it is
  */
-START_TEST(test_handle_response_post_templates_not_readable) {
-	const char *dir = NULL;
-	oidc_session_t *session = NULL;
-	oidc_session_load(r, &session);
-	ck_assert_int_eq(apr_temp_dir_get(&dir, r->pool), APR_SUCCESS);
+static void test_post_templates_set(oidc_cfg_t *c, const char *mark, const char *preserve_fmt, const char *restore_fmt,
+				    const char **preserve, const char **restore) {
+	const char *dir = oidc_test_mkdtemp(r->pool, "oidc-test-post-templates");
+	ck_assert_ptr_nonnull(dir);
+	*preserve = apr_psprintf(r->pool, "%s/preserve.html", dir);
+	*restore = apr_psprintf(r->pool, "%s/restore.html", dir);
+	ck_assert_int_eq(
+	    oidc_util_file_write(r, *preserve, apr_psprintf(r->pool, "<!-- preserve of %s -->%s", mark, preserve_fmt)),
+	    TRUE);
+	ck_assert_int_eq(
+	    oidc_util_file_write(r, *restore, apr_psprintf(r->pool, "<!-- restore of %s -->%s", mark, restore_fmt)),
+	    TRUE);
+	/* the directive sets it in the configuration that the server has at that moment */
+	void *current = ap_get_module_config(r->server->module_config, &auth_openidc_module);
+	ap_set_module_config(r->server->module_config, &auth_openidc_module, c);
+	ck_assert_ptr_null(oidc_cmd_post_preserve_templates_set(oidc_test_cmd_get(OIDCPreservePostTemplates), NULL,
+								*preserve, *restore));
+	ap_set_module_config(r->server->module_config, &auth_openidc_module, current);
+}
 
-	/* restore: the response of the provider is fine, the form cannot be restored and that is an error */
-	const char *secret = "post-restore-shared-secret-long-enough";
-	oidc_cfg_provider_client_secret_set(r->pool, provider, secret);
-	cfg->post_restore_template = apr_psprintf(r->pool, "%s/oidc-no-such-post-restore.template", dir);
-	char *state = e2e_implicit_state_cookie(r, cfg, OIDC_PROTO_RESPONSE_TYPE_IDTOKEN, "nonce-pr0", NULL,
-						OIDC_METHOD_FORM_POST, NULL);
-	char *id_token =
-	    e2e_sign_idtoken_hs256(r, "https://idp.example.com", "client_id", "alice", "nonce-pr0", secret);
-	r->args = apr_psprintf(r->pool, "state=%s&id_token=%s", oidc_http_url_encode(r, state),
-			       oidc_http_url_encode(r, id_token));
-	ck_assert_int_eq(oidc_response_authorization_redirect(r, cfg, session), HTTP_INTERNAL_SERVER_ERROR);
-	oidc_session_free(r, session);
+/*
+ * the configuration of a virtual host under the fixture's: a configuration of its own with the templates marked
+ * "mark" (none when NULL), merged with the fixture's as a server does. It uses the cache of the fixture; a server
+ * gives each host its own when it starts
+ */
+static oidc_cfg_t *test_post_templates_host(const char *mark) {
+	const char *preserve = NULL;
+	const char *restore = NULL;
+	oidc_cfg_t *add = oidc_cfg_server_create(r->server->process->pconf, r->server);
+	if (mark != NULL)
+		test_post_templates_set(add, mark, "%s %s", "%s", &preserve, &restore);
+	oidc_cfg_t *host = oidc_cfg_server_merge(r->server->process->pconf, cfg, add);
+	host->cache.cfg = cfg->cache.cfg;
+	return host;
+}
 
-	/* preserve: the page of the module itself is used, so that the form is kept */
-	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
-	ck_assert_ptr_null(oidc_cmd_dir_preserve_post_set(oidc_test_cmd_get(OIDCPreservePost), dir_cfg, "On"));
-	cfg->post_preserve_template = apr_psprintf(r->pool, "%s/oidc-no-such-post-preserve.template", dir);
-	r->method_number = M_POST;
-	apr_table_set(r->headers_in, "Content-Type", "application/x-www-form-urlencoded");
-	e2e_post_body(r, "field1=value1&field2=value2");
+/* the page that a host makes of a form POST that has to be kept, with its template; "" when it has none */
+static const char *test_post_preserve_page(oidc_cfg_t *host) {
 	char *js = NULL;
 	char *jm = NULL;
+	ap_set_module_config(r->server->module_config, &auth_openidc_module, host);
+	oidc_util_request_state_set(r, OIDC_REQUEST_STATE_KEY_HTTP_DATA, NULL);
+	e2e_post_body(r, "field1=value1&field2=value2");
+	ck_assert_int_eq(oidc_response_post_preserve_javascript(r, "https://www.example.com/return", &js, &jm), TRUE);
+	ap_set_module_config(r->server->module_config, &auth_openidc_module, cfg);
+	const char *page = oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_HTTP_DATA);
+	return page ? page : "";
+}
+
+#define TEST_POST_TEMPLATES_SECRET "post-restore-shared-secret-long-enough"
+
+/* what a host answers to the authorization response of a login that started with a form POST, and the page */
+static int test_post_restore_page(oidc_cfg_t *host, const char *nonce, const char **page) {
+	oidc_session_t *session = NULL;
+	ap_set_module_config(r->server->module_config, &auth_openidc_module, host);
+	oidc_util_request_state_set(r, OIDC_REQUEST_STATE_KEY_HTTP_DATA, NULL);
+	oidc_session_load(r, &session);
+	r->method_number = M_GET;
+	char *state = e2e_implicit_state_cookie(r, host, OIDC_PROTO_RESPONSE_TYPE_IDTOKEN, nonce, NULL,
+						OIDC_METHOD_FORM_POST, NULL);
+	char *id_token = e2e_sign_idtoken_hs256(r, "https://idp.example.com", "client_id", "alice", nonce,
+						TEST_POST_TEMPLATES_SECRET);
+	r->args = apr_psprintf(r->pool, "state=%s&id_token=%s", oidc_http_url_encode(r, state),
+			       oidc_http_url_encode(r, id_token));
+	int rc = oidc_response_authorization_redirect(r, host, session);
+	oidc_session_free(r, session);
+	ap_set_module_config(r->server->module_config, &auth_openidc_module, cfg);
+	*page = oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_HTTP_DATA);
+	if (*page == NULL)
+		*page = "";
+	return rc;
+}
+
+#define ck_assert_page(page, expected)                                                                                 \
+	ck_assert_msg(_oidc_strstr(page, expected) != NULL, "expected \"%s\" in the page: \"%s\"", expected, page)
+
+/*
+ * virtual hosts with templates of their own, served by one process: each gets the pages of its own configuration,
+ * and a host that names none those of the server it is in. They were kept in one place for the whole process,
+ * filled by the first request that needed one, so that every host had the pages of that request's host.
+ */
+START_TEST(test_handle_response_post_templates_per_virtual_host) {
+	const char *preserve = NULL;
+	const char *restore = NULL;
+	const char *page = NULL;
+	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
+	ck_assert_ptr_null(oidc_cmd_dir_preserve_post_set(oidc_test_cmd_get(OIDCPreservePost), dir_cfg, "On"));
+	oidc_cfg_provider_client_secret_set(r->pool, provider, TEST_POST_TEMPLATES_SECRET);
+
+	test_post_templates_set(cfg, "the main server", "%s %s", "%s", &preserve, &restore);
+	oidc_cfg_t *one = test_post_templates_host("host one");
+	oidc_cfg_t *two = test_post_templates_host("host two");
+	oidc_cfg_t *none = test_post_templates_host(NULL);
+
+	ck_assert_page(test_post_preserve_page(one), "<!-- preserve of host one -->");
+	ck_assert_page(test_post_preserve_page(two), "<!-- preserve of host two -->");
+	ck_assert_page(test_post_preserve_page(none), "<!-- preserve of the main server -->");
+	ck_assert_page(test_post_preserve_page(cfg), "<!-- preserve of the main server -->");
+	ck_assert_page(test_post_preserve_page(one), "<!-- preserve of host one -->");
+
+	/* the other way around for the restore pages: the first request is not one for the first host */
+	ck_assert_int_eq(test_post_restore_page(two, "nonce-vh1", &page), OK);
+	ck_assert_page(page, "<!-- restore of host two -->https:\\/\\/www.example.com\\/protected\\/index.html");
+	ck_assert_int_eq(test_post_restore_page(one, "nonce-vh2", &page), OK);
+	ck_assert_page(page, "<!-- restore of host one -->");
+	ck_assert_int_eq(test_post_restore_page(none, "nonce-vh3", &page), OK);
+	ck_assert_page(page, "<!-- restore of the main server -->");
+	ck_assert_int_eq(test_post_restore_page(cfg, "nonce-vh4", &page), OK);
+	ck_assert_page(page, "<!-- restore of the main server -->");
+}
+END_TEST
+
+/*
+ * the templates are read when the configuration is, by the process that starts the server and before it has a
+ * thread: a request does not read a file, so a template that the user of the children cannot read is used all
+ * the same, and so is one that is gone by then. They were read by the first request that needed one, into the
+ * pool of the process, which the threads of a child share without a lock.
+ */
+START_TEST(test_handle_response_post_templates_read_with_the_configuration) {
+	const char *preserve = NULL;
+	const char *restore = NULL;
+	const char *page = NULL;
+	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
+	ck_assert_ptr_null(oidc_cmd_dir_preserve_post_set(oidc_test_cmd_get(OIDCPreservePost), dir_cfg, "On"));
+	oidc_cfg_provider_client_secret_set(r->pool, provider, TEST_POST_TEMPLATES_SECRET);
+
+	test_post_templates_set(cfg, "the main server", "%s %s", "%s", &preserve, &restore);
+	ck_assert_int_eq(apr_file_remove(preserve, r->pool), APR_SUCCESS);
+	ck_assert_int_eq(apr_file_remove(restore, r->pool), APR_SUCCESS);
+
+	ck_assert_page(test_post_preserve_page(cfg), "<!-- preserve of the main server -->");
+	ck_assert_int_eq(test_post_restore_page(cfg, "nonce-rc1", &page), OK);
+	ck_assert_page(page, "<!-- restore of the main server -->");
+}
+END_TEST
+
+/*
+ * templates that are refused for what is in them, a format specifier that is not "%s" or not the number of them
+ * that the page takes: restoring the form is an error, and not an empty page, and for keeping the form the page
+ * of the module itself is used, so that it is kept.
+ */
+START_TEST(test_handle_response_post_templates_refused) {
+	const char *preserve = NULL;
+	const char *restore = NULL;
+	const char *page = NULL;
+	oidc_dir_cfg_t *dir_cfg = ap_get_module_config(r->per_dir_config, &auth_openidc_module);
+	ck_assert_ptr_null(oidc_cmd_dir_preserve_post_set(oidc_test_cmd_get(OIDCPreservePost), dir_cfg, "On"));
+	oidc_cfg_provider_client_secret_set(r->pool, provider, TEST_POST_TEMPLATES_SECRET);
+
+	test_post_templates_set(cfg, "the main server", "%s only", "%s and %x", &preserve, &restore);
+
+	ck_assert_int_eq(test_post_restore_page(cfg, "nonce-rf1", &page), HTTP_INTERNAL_SERVER_ERROR);
+	ck_assert_str_eq(page, "");
+
+	char *js = NULL;
+	char *jm = NULL;
+	e2e_post_body(r, "field1=value1&field2=value2");
 	ck_assert_int_eq(oidc_response_post_preserve_javascript(r, "https://www.example.com/return", &js, &jm), TRUE);
 	ck_assert_ptr_nonnull(js);
 	ck_assert_msg(_oidc_strstr(js, "mod_auth_openidc_preserve_post_params") != NULL, "the script is: %s", js);
@@ -920,7 +1047,9 @@ START_TEST(test_handle_response_post_restore_template) {
 	const char *secret = "post-restore-shared-secret-long-enough";
 	oidc_cfg_provider_client_secret_set(r->pool, provider, secret);
 	const char *dir = oidc_test_srcdir();
-	cfg->post_restore_template = apr_psprintf(r->pool, "%s/post_restore.template", dir);
+	ck_assert_ptr_null(oidc_cmd_post_preserve_templates_set(
+	    oidc_test_cmd_get(OIDCPreservePostTemplates), NULL, apr_psprintf(r->pool, "%s/post_preserve.template", dir),
+	    apr_psprintf(r->pool, "%s/post_restore.template", dir)));
 
 	char *state = e2e_implicit_state_cookie(r, cfg, OIDC_PROTO_RESPONSE_TYPE_IDTOKEN, "nonce-pr1", NULL,
 						OIDC_METHOD_FORM_POST, NULL);
@@ -931,6 +1060,12 @@ START_TEST(test_handle_response_post_restore_template) {
 
 	int rc = oidc_response_authorization_redirect(r, cfg, session);
 	ck_assert_int_eq(rc, OK);
+	/* the page is the template's, with the URL that the form goes back to */
+	const char *page = oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_HTTP_DATA);
+	ck_assert_ptr_nonnull(page);
+	ck_assert_ptr_nonnull(_oidc_strstr(page, "<title>Restoring...</title>"));
+	ck_assert_ptr_nonnull(
+	    _oidc_strstr(page, "document.forms[0].action = \"https:\\/\\/www.example.com\\/protected\\/index.html\";"));
 
 	oidc_session_free(r, session);
 }
@@ -953,9 +1088,17 @@ START_TEST(test_handle_response_post_preserve_javascript_legs) {
 
 	/* a proper form POST rendered through the configured preserve template */
 	const char *dir = oidc_test_srcdir();
-	cfg->post_preserve_template = apr_psprintf(r->pool, "%s/post_preserve.template", dir);
+	ck_assert_ptr_null(oidc_cmd_post_preserve_templates_set(
+	    oidc_test_cmd_get(OIDCPreservePostTemplates), NULL, apr_psprintf(r->pool, "%s/post_preserve.template", dir),
+	    apr_psprintf(r->pool, "%s/post_restore.template", dir)));
 	e2e_post_body(r, "field1=value1&field2=value2");
 	ck_assert_int_eq(oidc_response_post_preserve_javascript(r, "https://www.example.com/return", &js, &jm), TRUE);
+	/* the page is the template's, and not the script of the module itself */
+	ck_assert_ptr_null(js);
+	const char *page = oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_HTTP_DATA);
+	ck_assert_ptr_nonnull(page);
+	ck_assert_ptr_nonnull(_oidc_strstr(page, "<title>Preserving...</title>"));
+	ck_assert_ptr_nonnull(_oidc_strstr(page, "{ 'field1': 'value1','field2': 'value2' }"));
 }
 END_TEST
 
@@ -1199,7 +1342,9 @@ void oidc_test_handle_response(Suite *s) {
 	tcase_add_test(tc, test_handle_response_prompt_none_user_changed);
 	tcase_add_test(tc, test_handle_response_prompt_none_no_prior_user);
 	tcase_add_test(tc, test_handle_response_non_https_issuer_postfix);
-	tcase_add_test(tc, test_handle_response_post_templates_not_readable);
+	tcase_add_test(tc, test_handle_response_post_templates_per_virtual_host);
+	tcase_add_test(tc, test_handle_response_post_templates_read_with_the_configuration);
+	tcase_add_test(tc, test_handle_response_post_templates_refused);
 	tcase_add_test(tc, test_handle_response_post_restore_template);
 	tcase_add_test(tc, test_handle_response_post_preserve_javascript_legs);
 	tcase_add_test(tc, test_handle_response_authorization_redirect_code_flow_happy_path);

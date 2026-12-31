@@ -604,18 +604,34 @@ const char *oidc_cmd_state_input_headers_set(cmd_parms *cmd, void *m, const char
 #define OIDC_DEFAULT_STATE_INPUT_HEADERS OIDC_STATE_INPUT_HEADERS_USER_AGENT
 OIDC_CFG_MEMBER_FUNC_TYPE_GET(state_input_headers, oidc_state_input_hdrs_t, OIDC_DEFAULT_STATE_INPUT_HEADERS)
 
+/*
+ * a template of OIDCPreservePostTemplates: its file name and what is in the file, which is read here, when the
+ * configuration is, and kept in the configuration of the (virtual) host that names it. Not by the first request that
+ * needs it: a process serves more than one host, each with templates of its own, with more than one thread at a time
+ */
+static const char *oidc_cfg_post_template_set(cmd_parms *cmd, const char *arg, char **filename, char **contents) {
+	const char *rv = oidc_cfg_parse_filename(cmd->pool, arg, filename);
+	if (rv != NULL)
+		return rv;
+	if (oidc_util_file_read_server(cmd->server, *filename, cmd->pool, contents) == FALSE)
+		return apr_psprintf(cmd->pool, "could not read the file \"%s\"", *filename);
+	return NULL;
+}
+
 const char *oidc_cmd_post_preserve_templates_set(cmd_parms *cmd, void *m, const char *arg1, const char *arg2) {
 	oidc_cfg_t *cfg = (oidc_cfg_t *)ap_get_module_config(cmd->server->module_config, &auth_openidc_module);
-	const char *rv = NULL;
-	if (arg1 != NULL)
-		rv = oidc_cfg_parse_filename(cmd->pool, arg1, &cfg->post_preserve_template);
-	if ((rv == NULL) && (arg2 != NULL))
-		rv = oidc_cfg_parse_filename(cmd->pool, arg2, &cfg->post_restore_template);
+	const char *rv =
+	    oidc_cfg_post_template_set(cmd, arg1, &cfg->post_preserve_template, &cfg->post_preserve_template_contents);
+	if (rv == NULL)
+		rv = oidc_cfg_post_template_set(cmd, arg2, &cfg->post_restore_template,
+						&cfg->post_restore_template_contents);
 	return OIDC_CONFIG_DIR_RV(cmd, rv);
 }
 
 OIDC_CFG_MEMBER_FUNC_GET(post_preserve_template, const char *)
 OIDC_CFG_MEMBER_FUNC_GET(post_restore_template, const char *)
+OIDC_CFG_MEMBER_FUNC_GET(post_preserve_template_contents, const char *)
+OIDC_CFG_MEMBER_FUNC_GET(post_restore_template_contents, const char *)
 
 const char *oidc_cmd_ca_bundle_path_set(cmd_parms *cmd, void *ptr, const char *arg) {
 	oidc_cfg_t *cfg = (oidc_cfg_t *)ap_get_module_config(cmd->server->module_config, &auth_openidc_module);

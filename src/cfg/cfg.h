@@ -329,6 +329,8 @@ const char *oidc_cfg_metadata_dir_get(const oidc_cfg_t *cfg);
 const char *oidc_cmd_post_preserve_templates_set(cmd_parms *cmd, void *ptr, const char *arg1, const char *arg2);
 const char *oidc_cfg_post_preserve_template_get(const oidc_cfg_t *cfg);
 const char *oidc_cfg_post_restore_template_get(const oidc_cfg_t *cfg);
+const char *oidc_cfg_post_preserve_template_contents_get(const oidc_cfg_t *cfg);
+const char *oidc_cfg_post_restore_template_contents_get(const oidc_cfg_t *cfg);
 
 /* OIDCDebugMaskSecrets */
 const char *oidc_cmd_debug_mask_secrets_set(cmd_parms *cmd, void *ptr, const char *arg);

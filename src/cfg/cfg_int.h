@@ -141,10 +141,12 @@ struct oidc_cfg_cache_t {
 	PTR(char *, default_sso_url)                                                                                   \
 	/* (optional) default URL to go to after logout */                                                             \
 	PTR(char *, default_slo_url)                                                                                   \
-	/* Javascript template to preserve POST data */                                                                \
+	/* OIDCPreservePostTemplates: the files of the templates to preserve and to restore POST data */               \
 	PTR(char *, post_preserve_template)                                                                            \
-	/* Javascript template to restore POST data */                                                                 \
 	PTR(char *, post_restore_template)                                                                             \
+	/* and what is in them, read when the directive is and so kept for each (virtual) host */                      \
+	PTR(char *, post_preserve_template_contents)                                                                   \
+	PTR(char *, post_restore_template_contents)                                                                    \
 	/* type of session management/storage */                                                                       \
 	INT(session_type)                                                                                              \
 	/* whether secrets/tokens are masked in the debug log */                                                       \

@@ -108,8 +108,6 @@ static apr_byte_t oidc_response_browser_back(request_rec *r, const char *r_state
 	return TRUE;
 }
 
-static char *_oidc_response_post_preserve_template_contents = NULL;
-
 /*
  * send an OpenID Connect authorization request to the specified provider preserving POST parameters using HTML5 storage
  */
@@ -146,9 +144,10 @@ apr_byte_t oidc_response_post_preserve_javascript(request_rec *r, const char *lo
 	}
 	char *json = apr_psprintf(r->pool, "{ %s }", apr_array_pstrcat(r->pool, pairs, ','));
 
-	const char *preserve_tmpl = oidc_cfg_post_preserve_template_get(cfg);
+	/* the template of this (virtual) host, as it was read with its configuration */
+	const char *preserve_tmpl = oidc_cfg_post_preserve_template_contents_get(cfg);
 	if ((preserve_tmpl != NULL) &&
-	    (oidc_util_html_send_in_template(r, preserve_tmpl, &_oidc_response_post_preserve_template_contents, json,
+	    (oidc_util_html_send_in_template(r, oidc_cfg_post_preserve_template_get(cfg), preserve_tmpl, json,
 					     OIDC_POST_PRESERVE_ESCAPE_NONE, location,
 					     OIDC_POST_PRESERVE_ESCAPE_JAVASCRIPT) == OK))
 		return TRUE;
@@ -509,8 +508,6 @@ static apr_byte_t oidc_response_set_request_user(request_rec *r, const oidc_cfg_
 	return TRUE;
 }
 
-static char *_oidc_response_post_restore_template_contents = NULL;
-
 /*
  * handle the case where the state parameter from the authorization response could not be matched
  */
@@ -550,11 +547,12 @@ static int oidc_response_finish_success(request_rec *r, const oidc_cfg_t *cfg, c
 		   original_method);
 
 	if (_oidc_strcmp(original_method, OIDC_METHOD_FORM_POST) == 0) {
-		const char *restore_tmpl = oidc_cfg_post_restore_template_get(cfg);
+		/* the template of this (virtual) host, as it was read with its configuration */
+		const char *restore_tmpl = oidc_cfg_post_restore_template_contents_get(cfg);
 		if (restore_tmpl != NULL)
-			return oidc_util_html_send_in_template(
-			    r, restore_tmpl, &_oidc_response_post_restore_template_contents, original_url,
-			    OIDC_POST_PRESERVE_ESCAPE_JAVASCRIPT, NULL, OIDC_POST_PRESERVE_ESCAPE_NONE);
+			return oidc_util_html_send_in_template(r, oidc_cfg_post_restore_template_get(cfg), restore_tmpl,
+							       original_url, OIDC_POST_PRESERVE_ESCAPE_JAVASCRIPT, NULL,
+							       OIDC_POST_PRESERVE_ESCAPE_NONE);
 		return oidc_response_post_preserved_restore(r, original_url);
 	}
 

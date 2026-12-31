@@ -118,11 +118,14 @@ START_TEST(test_util_html_template) {
 	const char *dir = oidc_test_srcdir();
 	char *fname = apr_psprintf(r->pool, "%s/%s", dir, "post_preserve.template");
 
-	rv = oidc_util_html_send_in_template(r, fname, &template_contents, "arg1", OIDC_POST_PRESERVE_ESCAPE_NONE,
-					     "arg2", OIDC_POST_PRESERVE_ESCAPE_NONE);
-	ck_assert_msg(rv == OK, "oidc_util_html_send_in_template did not return OK: %d", rv);
+	/* the caller has what is in the file, from its configuration: nothing is read to fill a template */
+	ck_assert_int_eq(oidc_util_file_read(r, fname, r->pool, &template_contents), TRUE);
 	ck_assert_int_eq(_oidc_strlen(template_contents), 489);
 	ck_assert_int_eq(_oidc_strncmp(template_contents, "<!DOCTYPE HTML PUBLIC", 10), 0);
+
+	rv = oidc_util_html_send_in_template(r, fname, template_contents, "arg1", OIDC_POST_PRESERVE_ESCAPE_NONE,
+					     "arg2", OIDC_POST_PRESERVE_ESCAPE_NONE);
+	ck_assert_msg(rv == OK, "oidc_util_html_send_in_template did not return OK: %d", rv);
 	ck_assert_str_eq(oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_HTTP_DATA_LEN), "493");
 	ck_assert_ptr_nonnull(
 	    _oidc_strstr(oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_HTTP_DATA), "window.location='arg2"));
@@ -132,48 +135,32 @@ END_TEST
 
 START_TEST(test_util_html_template_escape_and_format) {
 	int rv = -1;
-	char *contents = NULL;
-	char *path = NULL;
-	const char *dir = NULL;
 	request_rec *r = oidc_test_request_get();
 
-	apr_temp_dir_get(&dir, r->pool);
-
-	/* a template that cannot be read is an error, as one that is refused is: the caller is not told that a
-	 * page was made when there is none; the cached content stays NULL, so that a later request tries again */
-	rv = oidc_util_html_send_in_template(r, apr_psprintf(r->pool, "%s/oidc-no-such-template.html", dir), &contents,
-					     "arg1", OIDC_POST_PRESERVE_ESCAPE_NONE, NULL,
+	/* no template is an error, as one that is refused is: the caller is not told that a page was made when
+	 * there is none */
+	rv = oidc_util_html_send_in_template(r, "none.html", NULL, "arg1", OIDC_POST_PRESERVE_ESCAPE_NONE, NULL,
 					     OIDC_POST_PRESERVE_ESCAPE_NONE);
 	ck_assert_int_eq(rv, HTTP_INTERNAL_SERVER_ERROR);
-	ck_assert_ptr_null(contents);
 	ck_assert_ptr_null(oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_HTTP_DATA));
 
 	/* "%%" is a literal percent rather than a placeholder, so a single "%s" still matches the
 	 * one placeholder expected for a NULL arg2; the HTML escape mode escapes the argument */
-	path = apr_psprintf(r->pool, "%s/oidc-test-template-ok.html", dir);
-	ck_assert_int_eq(oidc_util_file_write(r, path, "100%% <b>%s</b>"), TRUE);
-	contents = NULL;
-	rv = oidc_util_html_send_in_template(r, path, &contents, "<script>", OIDC_POST_PRESERVE_ESCAPE_HTML, NULL,
-					     OIDC_POST_PRESERVE_ESCAPE_NONE);
+	rv = oidc_util_html_send_in_template(r, "ok.html", "100%% <b>%s</b>", "<script>",
+					     OIDC_POST_PRESERVE_ESCAPE_HTML, NULL, OIDC_POST_PRESERVE_ESCAPE_NONE);
 	ck_assert_int_eq(rv, OK);
 	ck_assert_str_eq(oidc_util_request_state_get(r, OIDC_REQUEST_STATE_KEY_HTTP_DATA),
 			 "100% <b>&lt;script&gt;</b>");
 
 	/* a specifier that is neither "%s" nor "%%" is refused outright: passing e.g. "%n" on to
 	 * apr_psprintf is what the format check exists to prevent */
-	path = apr_psprintf(r->pool, "%s/oidc-test-template-bad-specifier.html", dir);
-	ck_assert_int_eq(oidc_util_file_write(r, path, "%s and %x"), TRUE);
-	contents = NULL;
-	rv = oidc_util_html_send_in_template(r, path, &contents, "arg1", OIDC_POST_PRESERVE_ESCAPE_NONE, NULL,
-					     OIDC_POST_PRESERVE_ESCAPE_NONE);
+	rv = oidc_util_html_send_in_template(r, "bad-specifier.html", "%s and %x", "arg1",
+					     OIDC_POST_PRESERVE_ESCAPE_NONE, NULL, OIDC_POST_PRESERVE_ESCAPE_NONE);
 	ck_assert_int_eq(rv, HTTP_INTERNAL_SERVER_ERROR);
 
 	/* the right specifiers but the wrong number of them is refused just the same */
-	path = apr_psprintf(r->pool, "%s/oidc-test-template-bad-count.html", dir);
-	ck_assert_int_eq(oidc_util_file_write(r, path, "%s and %s"), TRUE);
-	contents = NULL;
-	rv = oidc_util_html_send_in_template(r, path, &contents, "arg1", OIDC_POST_PRESERVE_ESCAPE_NONE, NULL,
-					     OIDC_POST_PRESERVE_ESCAPE_NONE);
+	rv = oidc_util_html_send_in_template(r, "bad-count.html", "%s and %s", "arg1", OIDC_POST_PRESERVE_ESCAPE_NONE,
+					     NULL, OIDC_POST_PRESERVE_ESCAPE_NONE);
 	ck_assert_int_eq(rv, HTTP_INTERNAL_SERVER_ERROR);
 }
 END_TEST

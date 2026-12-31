@@ -1,3 +1,10 @@
+12/31/2026
+- post preserve: read the templates of OIDCPreservePostTemplates when the configuration is read, for each virtual host
+  that sets them: they were read by the first request that needed one and kept for the whole process, so that every
+  virtual host got the pages of the host of that request, and read into memory that the threads of a process share
+  without a lock; a template that only the user that starts the server can read is used now, a file that cannot be
+  read stops the server from starting, and a changed template takes a restart
+
 12/30/2026
 - http: read a request body that is sent in chunks, with Transfer-Encoding: chunked: it was taken for an empty body, so
   that a back-channel logout, a form_post authorization response or a bearer token in a POST body that arrived that
