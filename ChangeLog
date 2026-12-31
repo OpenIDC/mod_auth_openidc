@@ -4,6 +4,8 @@
   virtual host got the pages of the host of that request, and read into memory that the threads of a process share
   without a lock; a template that only the user that starts the server can read is used now, a file that cannot be
   read stops the server from starting, and a changed template takes a restart
+- oauth: make the list of places where a token is accepted, for the debug message of a request without a token, in
+  memory of that request: it was put together in one place for the whole process, by every thread at a time
 
 12/30/2026
 - http: read a request body that is sent in chunks, with Transfer-Encoding: chunked: it was taken for an empty body, so

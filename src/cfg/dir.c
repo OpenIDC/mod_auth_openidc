@@ -161,7 +161,8 @@ static const oidc_cfg_option_t oidc_oauth_accept_token_in_options[] = {
  * convert an "accept OAuth 2.0 token in" byte value to a string representation
  */
 const char *oidc_cfg_dir_accept_oauth_token_in2str(apr_pool_t *pool, oidc_oauth_accept_token_in_t v) {
-	static oidc_cfg_option_t enabled[OIDC_CFG_OPTIONS_SIZE(oidc_oauth_accept_token_in_options)];
+	/* of this call, not of the process: a request without a token gets here, in every thread at a time */
+	oidc_cfg_option_t enabled[OIDC_CFG_OPTIONS_SIZE(oidc_oauth_accept_token_in_options)];
 	int i = 0;
 	for (int j = 0; j < OIDC_CFG_OPTIONS_SIZE(oidc_oauth_accept_token_in_options); j++) {
 		if (v & oidc_oauth_accept_token_in_options[j].val) {
