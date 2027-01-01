@@ -105,8 +105,6 @@ START_TEST(test_http_options) {
 }
 END_TEST
 
-#ifdef OIDC_TEST_FAULTS
-/* a client that goes away in the middle of its request body, or before the response is sent */
 /*
  * the key under which to cache what a URL returned says how its server was validated, so that who shares a cache
  * uses only what comes from a server that it would have accepted itself
@@ -131,6 +129,8 @@ START_TEST(test_http_cache_key) {
 }
 END_TEST
 
+#ifdef OIDC_TEST_FAULTS
+/* a client that goes away in the middle of its request body, or before the response is sent */
 START_TEST(test_http_fault_client_gone) {
 	request_rec *r = oidc_test_request_get();
 	apr_table_t *params = apr_table_make(r->pool, 4);
