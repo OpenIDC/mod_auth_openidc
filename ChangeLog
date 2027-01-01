@@ -24,6 +24,10 @@
 - userinfo: with OIDCUserInfoRefreshInterval the provider of the session is looked up when the claims are due for a
   refresh, and not for every request: that took a read of the cache and the metadata of the provider applied to a copy
   of it each time, and a request that had nothing to ask the provider failed when its metadata could not be had
+- refactor for readability, without a change in behavior: the tables that are never written are const in the source, the
+  lists of strings down to their pointers, so that they are read-only whatever the compiler makes of them: the option
+  lists of the configuration, the handlers of Require claim, the PKCE methods, the parameters that the log masks and the
+  image of a front-channel logout
 
 12/31/2026
 - post preserve: read the templates of OIDCPreservePostTemplates when the configuration is read, for each virtual host

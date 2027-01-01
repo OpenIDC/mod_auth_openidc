@@ -44,7 +44,7 @@
 #include "test_http.h"
 
 START_TEST(test_proxy_options_and_s2auth) {
-	const char **opts = oidc_http_proxy_auth_options();
+	const char *const *opts = oidc_http_proxy_auth_options();
 	ck_assert_ptr_nonnull(opts);
 	int found_basic = 0, found_digest = 0, found_ntlm = 0, found_any = 0;
 	for (int i = 0; opts[i] != NULL; i++) {

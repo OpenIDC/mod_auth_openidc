@@ -127,7 +127,7 @@ apr_byte_t oidc_http_post_form(request_rec *r, const char *url, const apr_table_
 apr_byte_t oidc_http_post_json(request_rec *r, const char *url, const oidc_json_t *json,
 			       const oidc_http_options_t *opts, char **response);
 
-const char **oidc_http_proxy_auth_options(void);
+const char *const *oidc_http_proxy_auth_options(void);
 unsigned long oidc_http_proxy_s2auth(const char *arg);
 
 void oidc_http_init(void);

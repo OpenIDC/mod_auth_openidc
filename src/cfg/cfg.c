@@ -250,7 +250,7 @@ OIDC_CFG_MEMBER_FUNCS_VALID_STR(cookie_domain, oidc_cfg_valid_cookie_domain)
 const char *oidc_cmd_session_type_set(cmd_parms *cmd, void *ptr, const char *arg) {
 	oidc_cfg_t *cfg = (oidc_cfg_t *)ap_get_module_config(cmd->server->module_config, &auth_openidc_module);
 
-	static const char *options[] = {
+	static const char *const options[] = {
 	    OIDC_SESSION_TYPE_SERVER_CACHE_STR,
 	    OIDC_SESSION_TYPE_SERVER_CACHE_STR OIDC_SESSION_TYPE_SEPARATOR OIDC_SESSION_TYPE_PERSISTENT,
 	    OIDC_SESSION_TYPE_CLIENT_COOKIE_STR,
@@ -324,16 +324,16 @@ static const char *oidc_valid_endpoint_auth_method_impl(apr_pool_t *pool, const 
 		options[i++] = OIDC_ENDPOINT_AUTH_SELF_SIGNED_TLS_CLIENT_AUTH;
 	}
 	options[i] = NULL;
-	return oidc_cfg_parse_is_valid_option(pool, arg, options);
+	return oidc_cfg_parse_is_valid_option(pool, arg, (const char *const *)options);
 }
 
 static const char *oidc_valid_private_key_jwt_alg(apr_pool_t *pool, const char *arg) {
-	static const char *options[] = {"RS256", "RS384", "RS512", "PS256", "PS384", "PS512",
+	static const char *const options[] = {"RS256", "RS384", "RS512", "PS256", "PS384", "PS512",
 #if (OIDC_JOSE_EC_SUPPORT)
-					"ES256", "ES384", "ES512",
+					      "ES256", "ES384", "ES512",
 #endif
 
-					NULL};
+					      NULL};
 	return oidc_cfg_parse_is_valid_option(pool, arg, options);
 }
 
@@ -463,7 +463,7 @@ OIDC_CFG_MEMBER_FUNC_GET(filter_claims_expr, oidc_apr_expr_t *)
  */
 const char *oidc_cmd_info_hook_data_set(cmd_parms *cmd, void *m, const char *arg) {
 	oidc_cfg_t *cfg = (oidc_cfg_t *)ap_get_module_config(cmd->server->module_config, &auth_openidc_module);
-	static const char *options[] = {
+	static const char *const options[] = {
 	    OIDC_HOOK_INFO_TIMESTAMP,		OIDC_HOOK_INFO_ACCESS_TOKEN, OIDC_HOOK_INFO_ACCESS_TOKEN_EXP,
 	    OIDC_HOOK_INFO_ID_TOKEN_HINT,	OIDC_HOOK_INFO_ID_TOKEN,     OIDC_HOOK_INFO_USER_INFO,
 	    OIDC_HOOK_INFO_REFRESH_TOKEN,	OIDC_HOOK_INFO_SESSION_EXP,  OIDC_HOOK_INFO_SESSION_TIMEOUT,

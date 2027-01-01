@@ -211,7 +211,7 @@ static apr_byte_t oidc_logout_cleanup_by_sid(request_rec *r, const char *sid, co
 	return TRUE;
 }
 
-static apr_uint32_t oidc_logout_transparent_pixel[17] = {
+static const apr_uint32_t oidc_logout_transparent_pixel[17] = {
     0x474e5089, 0x0a1a0a0d, 0x0d000000, 0x52444849, 0x01000000, 0x01000000, 0x00000408, 0x0c1cb500, 0x00000002,
     0x4144490b, 0x639c7854, 0x0000cffa, 0x02010702, 0x71311c9a, 0x00000000, 0x444e4549, 0x826042ae};
 

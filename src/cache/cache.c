@@ -509,7 +509,7 @@ oidc_cache_t *oidc_cache_backend_get(const char *name) {
  * return the names of the compiled-in cache backends as a NULL-terminated array, in registry
  * order, for directive validation and the resulting error message
  */
-const char **oidc_cache_backend_names(apr_pool_t *pool) {
+const char *const *oidc_cache_backend_names(apr_pool_t *pool) {
 	int n = 0;
 	const char **names = NULL;
 	for (n = 0; oidc_cache_backends[n] != NULL; n++)
@@ -518,5 +518,5 @@ const char **oidc_cache_backend_names(apr_pool_t *pool) {
 	for (n = 0; oidc_cache_backends[n] != NULL; n++)
 		names[n] = oidc_cache_backends[n]->name;
 	names[n] = NULL;
-	return names;
+	return (const char *const *)names;
 }

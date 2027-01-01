@@ -34,7 +34,7 @@
  * before a request URL/body is written to the debug log; the single source of truth
  * for both the per-parameter check and the body redaction below
  */
-static const char *_oidc_http_sensitive_params[] = {
+static const char *const _oidc_http_sensitive_params[] = {
     OIDC_PROTO_CLIENT_SECRET, OIDC_PROTO_CLIENT_ASSERTION, OIDC_PROTO_CODE, OIDC_PROTO_CODE_VERIFIER,
     OIDC_PROTO_REFRESH_TOKEN, OIDC_PROTO_ACCESS_TOKEN,
     /* outbound: the token of a revocation request and, by default, of an
@@ -157,9 +157,9 @@ const char *oidc_http_log_redact_url(const request_rec *r, const char *url) {
 }
 
 /* Sensitive response members differ from the request parameters redacted above. */
-static const char *_oidc_http_sensitive_json_members[] = {OIDC_PROTO_ACCESS_TOKEN,     OIDC_PROTO_REFRESH_TOKEN,
-							  OIDC_PROTO_ID_TOKEN,	       OIDC_PROTO_CLIENT_SECRET,
-							  "registration_access_token", NULL};
+static const char *const _oidc_http_sensitive_json_members[] = {OIDC_PROTO_ACCESS_TOKEN,     OIDC_PROTO_REFRESH_TOKEN,
+								OIDC_PROTO_ID_TOKEN,	     OIDC_PROTO_CLIENT_SECRET,
+								"registration_access_token", NULL};
 
 /*
  * Redact quoted JSON members without parsing, so malformed or non-JSON responses remain

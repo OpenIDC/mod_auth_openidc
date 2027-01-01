@@ -665,15 +665,15 @@ apr_byte_t oidc_http_post_json(request_rec *r, const char *url, const oidc_json_
 /*
  * construct the HTTP outgoing proxy options
  */
-const char **oidc_http_proxy_auth_options(void) {
-	static const char *options[] = {OIDC_HTTP_PROXY_AUTH_BASIC,
-					OIDC_HTTP_PROXY_AUTH_DIGEST,
-					OIDC_HTTP_PROXY_AUTH_NTLM,
-					OIDC_HTTP_PROXY_AUTH_ANY,
+const char *const *oidc_http_proxy_auth_options(void) {
+	static const char *const options[] = {OIDC_HTTP_PROXY_AUTH_BASIC,
+					      OIDC_HTTP_PROXY_AUTH_DIGEST,
+					      OIDC_HTTP_PROXY_AUTH_NTLM,
+					      OIDC_HTTP_PROXY_AUTH_ANY,
 #ifdef CURLAUTH_NEGOTIATE
-					OIDC_HTTP_PROXY_AUTH_NEGOTIATE,
+					      OIDC_HTTP_PROXY_AUTH_NEGOTIATE,
 #endif
-					NULL};
+					      NULL};
 	return options;
 }
 

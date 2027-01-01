@@ -395,7 +395,7 @@ apr_byte_t oidc_proto_response_code_idtoken(request_rec *r, const oidc_cfg_t *cf
 
 	oidc_debug(r, "enter");
 
-	static const char *response_type = OIDC_PROTO_RESPONSE_TYPE_CODE_IDTOKEN;
+	static const char *const response_type = OIDC_PROTO_RESPONSE_TYPE_CODE_IDTOKEN;
 
 	if (oidc_proto_validate_response_type_mode_issuer(r, response, response_type,
 							  OIDC_PROTO_RESPONSE_MODE_FRAGMENT) == FALSE)
@@ -421,7 +421,7 @@ apr_byte_t oidc_proto_response_code_token(request_rec *r, const oidc_cfg_t *cfg,
 
 	oidc_debug(r, "enter");
 
-	static const char *response_type = OIDC_PROTO_RESPONSE_TYPE_CODE_TOKEN;
+	static const char *const response_type = OIDC_PROTO_RESPONSE_TYPE_CODE_TOKEN;
 
 	if (oidc_proto_validate_response_type_mode_issuer(r, response, response_type,
 							  OIDC_PROTO_RESPONSE_MODE_FRAGMENT) == FALSE)
@@ -447,7 +447,7 @@ apr_byte_t oidc_proto_response_code(request_rec *r, const oidc_cfg_t *cfg, const
 
 	oidc_debug(r, "enter");
 
-	static const char *response_type = OIDC_PROTO_RESPONSE_TYPE_CODE;
+	static const char *const response_type = OIDC_PROTO_RESPONSE_TYPE_CODE;
 
 	if (oidc_proto_validate_response_type_mode_issuer(r, response, response_type, OIDC_PROTO_RESPONSE_MODE_QUERY) ==
 	    FALSE)
@@ -504,7 +504,7 @@ apr_byte_t oidc_proto_response_code_idtoken_token(request_rec *r, const oidc_cfg
 
 	oidc_debug(r, "enter");
 
-	static const char *response_type = OIDC_PROTO_RESPONSE_TYPE_CODE_IDTOKEN_TOKEN;
+	static const char *const response_type = OIDC_PROTO_RESPONSE_TYPE_CODE_IDTOKEN_TOKEN;
 
 	if (oidc_proto_handle_implicit_flow(r, cfg, response, response_type, jwt) == FALSE)
 		return FALSE;
@@ -530,7 +530,7 @@ apr_byte_t oidc_proto_response_idtoken_token(request_rec *r, const oidc_cfg_t *c
 
 	oidc_debug(r, "enter");
 
-	static const char *response_type = OIDC_PROTO_RESPONSE_TYPE_IDTOKEN_TOKEN;
+	static const char *const response_type = OIDC_PROTO_RESPONSE_TYPE_IDTOKEN_TOKEN;
 
 	if (oidc_proto_handle_implicit_flow(r, cfg, response, response_type, jwt) == FALSE)
 		return FALSE;
@@ -553,7 +553,7 @@ apr_byte_t oidc_proto_response_idtoken(request_rec *r, const oidc_cfg_t *cfg, co
 
 	oidc_debug(r, "enter");
 
-	static const char *response_type = OIDC_PROTO_RESPONSE_TYPE_IDTOKEN;
+	static const char *const response_type = OIDC_PROTO_RESPONSE_TYPE_IDTOKEN;
 
 	if (oidc_proto_handle_implicit_flow(r, cfg, response, response_type, jwt) == FALSE)
 		return FALSE;

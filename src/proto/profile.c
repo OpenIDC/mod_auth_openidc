@@ -245,8 +245,8 @@ static const char *oidc_profile_fapi20_request_uri_scope(const oidc_provider_t *
  * private_key_jwt, i.e. never with a client secret and never as a public client
  */
 static const char *oidc_profile_fapi20_valid_token_endpoint_auth(apr_pool_t *pool, const char *arg) {
-	static const char *options[] = {OIDC_ENDPOINT_AUTH_PRIVATE_KEY_JWT, OIDC_ENDPOINT_AUTH_TLS_CLIENT_AUTH,
-					OIDC_ENDPOINT_AUTH_SELF_SIGNED_TLS_CLIENT_AUTH, NULL};
+	static const char *const options[] = {OIDC_ENDPOINT_AUTH_PRIVATE_KEY_JWT, OIDC_ENDPOINT_AUTH_TLS_CLIENT_AUTH,
+					      OIDC_ENDPOINT_AUTH_SELF_SIGNED_TLS_CLIENT_AUTH, NULL};
 	return oidc_cfg_parse_is_valid_option(pool, arg, options);
 }
 
@@ -296,8 +296,8 @@ static const char *oidc_profile_fapi20_token_endpoint_auth(const oidc_cfg_t *cfg
  * (the Ed25519 variant) only
  */
 static const char *oidc_profile_fapi20_valid_jws_alg(apr_pool_t *pool, const char *arg) {
-	static const char *options[] = {OIDC_JOSE_HDR_ALG_PS256, OIDC_JOSE_HDR_ALG_ES256, OIDC_JOSE_HDR_ALG_EDDSA,
-					NULL};
+	static const char *const options[] = {OIDC_JOSE_HDR_ALG_PS256, OIDC_JOSE_HDR_ALG_ES256, OIDC_JOSE_HDR_ALG_EDDSA,
+					      NULL};
 	return oidc_cfg_parse_is_valid_option(pool, arg, options);
 }
 

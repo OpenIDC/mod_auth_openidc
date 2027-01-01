@@ -269,9 +269,9 @@ apr_byte_t oidc_proto_jwt_sign_and_serialize(request_rec *r, const oidc_jwk_t *j
 /* code verifier length */
 #define OIDC_PROTO_CODE_VERIFIER_LENGTH 32
 
-extern oidc_proto_pkce_t oidc_pkce_plain;
-extern oidc_proto_pkce_t oidc_pkce_s256;
-extern oidc_proto_pkce_t oidc_pkce_none;
+extern const oidc_proto_pkce_t oidc_pkce_plain;
+extern const oidc_proto_pkce_t oidc_pkce_s256;
+extern const oidc_proto_pkce_t oidc_pkce_none;
 /* the PKCE method of a name as configured; S256 for NULL */
 const oidc_proto_pkce_t *oidc_proto_pkce_get(const char *method);
 

@@ -181,12 +181,12 @@ struct oidc_http_outgoing_proxy_t {
  */
 typedef struct oidc_cfg_vocabulary_t {
 	/* the names of the cache backends, NULL-terminated, and the backend of a name */
-	const char **(*cache_backend_names)(apr_pool_t *pool);
+	const char *const *(*cache_backend_names)(apr_pool_t *pool);
 	oidc_cache_t *(*cache_backend_get)(const char *name);
 	/* whether a name is a metrics class, with the names of all classes in valid_names when it is not */
 	apr_byte_t (*metrics_is_valid_classname)(apr_pool_t *pool, const char *name, char **valid_names);
 	/* the names of the proxy authentication types, NULL-terminated, and the type of a name */
-	const char **(*proxy_auth_options)(void);
+	const char *const *(*proxy_auth_options)(void);
 	unsigned long (*proxy_s2auth)(const char *name);
 } oidc_cfg_vocabulary_t;
 

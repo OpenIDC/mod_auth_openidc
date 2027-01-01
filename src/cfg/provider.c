@@ -264,7 +264,8 @@ OIDC_PROVIDER_MEMBER_FUNCS_STR_LIST(id_token_aud_values)
 
 const char *oidc_cfg_provider_pkce_set(apr_pool_t *pool, oidc_provider_t *provider, const char *arg) {
 	/* store the constant, not arg, so that the method outlives the pool that arg was allocated from */
-	static const char *options[] = {OIDC_PKCE_METHOD_PLAIN, OIDC_PKCE_METHOD_S256, OIDC_PKCE_METHOD_NONE, NULL};
+	static const char *const options[] = {OIDC_PKCE_METHOD_PLAIN, OIDC_PKCE_METHOD_S256, OIDC_PKCE_METHOD_NONE,
+					      NULL};
 	for (int i = 0; options[i] != NULL; i++) {
 		if (_oidc_strcmp(arg, options[i]) == 0) {
 			provider->pkce = options[i];

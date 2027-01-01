@@ -98,19 +98,19 @@ static apr_byte_t oidc_proto_pkce_verifier_s256(request_rec *r, const char *stat
 /*
  * PKCE plain
  */
-oidc_proto_pkce_t oidc_pkce_plain = {OIDC_PKCE_METHOD_PLAIN, oidc_proto_pkce_state_plain,
-				     oidc_proto_pkce_verifier_plain, oidc_proto_pkce_challenge_plain};
+const oidc_proto_pkce_t oidc_pkce_plain = {OIDC_PKCE_METHOD_PLAIN, oidc_proto_pkce_state_plain,
+					   oidc_proto_pkce_verifier_plain, oidc_proto_pkce_challenge_plain};
 
 /*
  * PKCE s256
  */
-oidc_proto_pkce_t oidc_pkce_s256 = {OIDC_PKCE_METHOD_S256, oidc_proto_pkce_state_s256, oidc_proto_pkce_verifier_s256,
-				    oidc_proto_pkce_challenge_s256};
+const oidc_proto_pkce_t oidc_pkce_s256 = {OIDC_PKCE_METHOD_S256, oidc_proto_pkce_state_s256,
+					  oidc_proto_pkce_verifier_s256, oidc_proto_pkce_challenge_s256};
 
 /*
  * PKCE none
  */
-oidc_proto_pkce_t oidc_pkce_none = {OIDC_PKCE_METHOD_NONE, NULL, NULL, NULL};
+const oidc_proto_pkce_t oidc_pkce_none = {OIDC_PKCE_METHOD_NONE, NULL, NULL, NULL};
 
 /*
  * the PKCE method of a name as configured; the configuration accepts only these three, and S256 is its default

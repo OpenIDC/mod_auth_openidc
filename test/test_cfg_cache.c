@@ -96,7 +96,7 @@ START_TEST(test_cmd_cache_type) {
 
 	/* the registry backing the directive: every advertised name resolves to an implementation
 	 * whose own name matches, so a backend can never be listed without being reachable */
-	const char **names = oidc_cache_backend_names(cmd->pool);
+	const char *const *names = oidc_cache_backend_names(cmd->pool);
 	ck_assert_ptr_nonnull(names);
 	int n = 0;
 	for (n = 0; names[n] != NULL; n++) {

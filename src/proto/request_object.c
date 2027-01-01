@@ -76,25 +76,25 @@ static apr_byte_t oidc_proto_request_object_param_needs_action(const oidc_json_t
  * interpretation
  */
 static apr_byte_t oidc_proto_request_object_param_is_spec_string(const char *name) {
-	static const char *spec_string_params[] = {OIDC_PROTO_SCOPE,
-						   OIDC_PROTO_RESPONSE_TYPE,
-						   OIDC_PROTO_CLIENT_ID,
-						   OIDC_PROTO_REDIRECT_URI,
-						   OIDC_PROTO_STATE,
-						   OIDC_PROTO_RESPONSE_MODE,
-						   OIDC_PROTO_NONCE,
-						   OIDC_PROTO_DISPLAY,
-						   OIDC_PROTO_PROMPT,
-						   OIDC_PROTO_UI_LOCALES,
-						   OIDC_PROTO_ID_TOKEN_HINT,
-						   OIDC_PROTO_LOGIN_HINT,
-						   OIDC_PROTO_ACR_VALUES,
-						   OIDC_PROTO_CLAIMS_LOCALES,
-						   OIDC_PROTO_CODE_CHALLENGE,
-						   OIDC_PROTO_CODE_CHALLENGE_METHOD,
-						   OIDC_PROTO_REQUEST_URI,
-						   OIDC_PROTO_REQUEST_OBJECT,
-						   NULL};
+	static const char *const spec_string_params[] = {OIDC_PROTO_SCOPE,
+							 OIDC_PROTO_RESPONSE_TYPE,
+							 OIDC_PROTO_CLIENT_ID,
+							 OIDC_PROTO_REDIRECT_URI,
+							 OIDC_PROTO_STATE,
+							 OIDC_PROTO_RESPONSE_MODE,
+							 OIDC_PROTO_NONCE,
+							 OIDC_PROTO_DISPLAY,
+							 OIDC_PROTO_PROMPT,
+							 OIDC_PROTO_UI_LOCALES,
+							 OIDC_PROTO_ID_TOKEN_HINT,
+							 OIDC_PROTO_LOGIN_HINT,
+							 OIDC_PROTO_ACR_VALUES,
+							 OIDC_PROTO_CLAIMS_LOCALES,
+							 OIDC_PROTO_CODE_CHALLENGE,
+							 OIDC_PROTO_CODE_CHALLENGE_METHOD,
+							 OIDC_PROTO_REQUEST_URI,
+							 OIDC_PROTO_REQUEST_OBJECT,
+							 NULL};
 	int i = 0;
 	while (spec_string_params[i] != NULL) {
 		if (_oidc_strcmp(name, spec_string_params[i]) == 0)

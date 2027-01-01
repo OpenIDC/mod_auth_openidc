@@ -156,7 +156,7 @@ static apr_byte_t oidc_authz_match_pcre_array(request_rec *r, const char *spec, 
 					      struct oidc_pcre *);
 
 // clang-format off
-static oidc_authz_pcre_handler_t _oidc_authz_pcre_handlers[] = {
+static const oidc_authz_pcre_handler_t _oidc_authz_pcre_handlers[] = {
 	{ OIDC_JSON_TYPE_ARRAY, oidc_authz_match_pcre_array },
 	{ OIDC_JSON_TYPE_STRING, oidc_authz_match_pcre_string },
 	{ 0, NULL }
@@ -251,7 +251,7 @@ typedef struct oidc_authz_separator_handler_t {
 } oidc_authz_separator_handler_t;
 
 // clang-format off
-static oidc_authz_separator_handler_t _oidc_authz_separator_handlers[] = {
+static const oidc_authz_separator_handler_t _oidc_authz_separator_handlers[] = {
 	{ ':', oidc_authz_match_value },
 	{ '~', oidc_authz_match_pcre },
 	{ '.', oidc_authz_separator_dot },

@@ -160,6 +160,6 @@ extern oidc_cache_t oidc_cache_redis;
 /* Return the registered backend or NULL for an unknown name. */
 oidc_cache_t *oidc_cache_backend_get(const char *name);
 /* A NULL-terminated array in pool, in registry order. */
-const char **oidc_cache_backend_names(apr_pool_t *pool);
+const char *const *oidc_cache_backend_names(apr_pool_t *pool);
 
 #endif /* _MOD_AUTH_OPENIDC_CACHE_H_ */

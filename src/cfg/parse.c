@@ -74,7 +74,7 @@ char *oidc_cfg_parse_options_flatten(apr_pool_t *pool, const oidc_cfg_option_t o
  * flatten the provided NULL-terminated list of plain string options into the same
  * "['a'|'b']" display format, delegating to oidc_cfg_parse_options_flatten
  */
-static char *oidc_cfg_parse_string_options_flatten(apr_pool_t *pool, const char *options[]) {
+static char *oidc_cfg_parse_string_options_flatten(apr_pool_t *pool, const char *const options[]) {
 	int n = 0;
 	while (options[n] != NULL)
 		n++;
@@ -89,7 +89,7 @@ static char *oidc_cfg_parse_string_options_flatten(apr_pool_t *pool, const char 
 /*
  * check if arg is a valid option in the list of provided string options
  */
-const char *oidc_cfg_parse_is_valid_option(apr_pool_t *pool, const char *arg, const char *options[]) {
+const char *oidc_cfg_parse_is_valid_option(apr_pool_t *pool, const char *arg, const char *const options[]) {
 	int i = 0;
 	while (options[i] != NULL) {
 		if (_oidc_strcmp(arg, options[i]) == 0)
@@ -391,8 +391,8 @@ const char *oidc_cfg_parse_is_valid_response_type(apr_pool_t *pool, const char *
  * check if the provided OAuth 2.0 response mode is supported
  */
 const char *oidc_cfg_parse_is_valid_response_mode(apr_pool_t *pool, const char *arg) {
-	static const char *options[] = {OIDC_PROTO_RESPONSE_MODE_FRAGMENT, OIDC_PROTO_RESPONSE_MODE_QUERY,
-					OIDC_PROTO_RESPONSE_MODE_FORM_POST, NULL};
+	static const char *const options[] = {OIDC_PROTO_RESPONSE_MODE_FRAGMENT, OIDC_PROTO_RESPONSE_MODE_QUERY,
+					      OIDC_PROTO_RESPONSE_MODE_FORM_POST, NULL};
 	return oidc_cfg_parse_is_valid_option(pool, arg, options);
 }
 
@@ -470,8 +470,8 @@ static char *oidc_cfg_parse_hex(apr_pool_t *pool, const char *input, char **outp
  */
 static const char *oidc_cfg_parse_key_value(apr_pool_t *pool, const char *enc, const char *input, char **key,
 					    int *key_len) {
-	static const char *options[] = {OIDC_KEY_ENCODING_BASE64, OIDC_KEY_ENCODING_BASE64_URL, OIDC_KEY_ENCODING_HEX,
-					OIDC_KEY_ENCODING_PLAIN, NULL};
+	static const char *const options[] = {OIDC_KEY_ENCODING_BASE64, OIDC_KEY_ENCODING_BASE64_URL,
+					      OIDC_KEY_ENCODING_HEX, OIDC_KEY_ENCODING_PLAIN, NULL};
 	if (_oidc_strcmp(enc, OIDC_KEY_ENCODING_BASE64) == 0)
 		return oidc_util_base64_decode(pool, input, key, key_len);
 	if (_oidc_strcmp(enc, OIDC_KEY_ENCODING_BASE64_URL) == 0)
@@ -499,12 +499,12 @@ static const char *oidc_cfg_parse_key_value(apr_pool_t *pool, const char *enc, c
  * not pass, which rules out oidc_jose_alg2kty()'s two-character matching here
  */
 static apr_byte_t oidc_cfg_parse_key_alg_is_known(const char *alg) {
-	static const char *known[] = {"RS256",	   "RS384",    "RS512",	       "PS256",	       "PS384",
-				      "PS512",	   "HS256",    "HS384",	       "HS512",	       "ES256",
-				      "ES384",	   "ES512",    "ES256K",       "EdDSA",	       "dir",
-				      "RSA1_5",	   "RSA-OAEP", "RSA-OAEP-256", "RSA-OAEP-384", "RSA-OAEP-512",
-				      "A128KW",	   "A192KW",   "A256KW",       "A128GCMKW",    "A192GCMKW",
-				      "A256GCMKW", "ECDH-ES",  "PBES2-HS256",  "PBES2-HS384",  "PBES2-HS512"};
+	static const char *const known[] = {"RS256",	 "RS384",    "RS512",	     "PS256",	     "PS384",
+					    "PS512",	 "HS256",    "HS384",	     "HS512",	     "ES256",
+					    "ES384",	 "ES512",    "ES256K",	     "EdDSA",	     "dir",
+					    "RSA1_5",	 "RSA-OAEP", "RSA-OAEP-256", "RSA-OAEP-384", "RSA-OAEP-512",
+					    "A128KW",	 "A192KW",   "A256KW",	     "A128GCMKW",    "A192GCMKW",
+					    "A256GCMKW", "ECDH-ES",  "PBES2-HS256",  "PBES2-HS384",  "PBES2-HS512"};
 	for (unsigned int i = 0; i < sizeof(known) / sizeof(known[0]); i++)
 		if (_oidc_strcmp(alg, known[i]) == 0)
 			return TRUE;
