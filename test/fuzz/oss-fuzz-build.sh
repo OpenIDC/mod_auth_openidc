@@ -7,7 +7,7 @@
 #
 #   http://www.apache.org/licenses/LICENSE-2.0
 #
-# Copyright (C) 2017-2026 ZmartZone Holding BV - hans.zandbelt@openidc.com
+# Copyright (C) 2017-2027 ZmartZone Holding BV - hans.zandbelt@openidc.com
 #
 # oss-fuzz-build.sh -- build the fuzz targets inside an OSS-Fuzz base-builder
 # container. Kept in this tree (rather than in google/oss-fuzz) so that adding a

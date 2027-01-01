@@ -6,7 +6,7 @@
  *
  *   http://www.apache.org/licenses/LICENSE-2.0
  *
- * Copyright (C) 2017-2026 ZmartZone Holding BV - hans.zandbelt@openidc.com
+ * Copyright (C) 2017-2027 ZmartZone Holding BV - hans.zandbelt@openidc.com
  *
  * Fuzz target for the JWK / JWK Set parsers: a JWKS document is fetched from
  * the provider's jwks_uri, so its contents are under the control of whoever

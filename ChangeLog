@@ -1,3 +1,6 @@
+01/01/2027
+- update copyright year to 2027
+
 12/31/2026
 - post preserve: read the templates of OIDCPreservePostTemplates when the configuration is read, for each virtual host
   that sets them: they were read by the first request that needed one and kept for the whole process, so that every

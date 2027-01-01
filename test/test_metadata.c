@@ -18,7 +18,7 @@
  */
 
 /***************************************************************************
- * Copyright (C) 2017-2026 ZmartZone Holding BV
+ * Copyright (C) 2017-2027 ZmartZone Holding BV
  * All rights reserved.
  *
  * @Author: Hans Zandbelt - hans.zandbelt@openidc.com

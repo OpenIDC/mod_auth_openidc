@@ -6,7 +6,7 @@
  *
  *   http://www.apache.org/licenses/LICENSE-2.0
  *
- * Copyright (C) 2017-2026 ZmartZone Holding BV - hans.zandbelt@openidc.com
+ * Copyright (C) 2017-2027 ZmartZone Holding BV - hans.zandbelt@openidc.com
  *
  * Fuzz target for the raw browser-supplied Cookie request header -- as
  * directly attacker-controlled as input gets, any client sets it -- and the

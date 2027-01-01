@@ -6,7 +6,7 @@
  *
  *   http://www.apache.org/licenses/LICENSE-2.0
  *
- * Copyright (C) 2017-2026 ZmartZone Holding BV - hans.zandbelt@openidc.com
+ * Copyright (C) 2017-2027 ZmartZone Holding BV - hans.zandbelt@openidc.com
  *
  * Fuzz target for the current-URL derivation (oidc_util_url_cur and the
  * helpers around it): the scheme, host and port the module believes it is

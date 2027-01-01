@@ -6,7 +6,7 @@
  *
  *   http://www.apache.org/licenses/LICENSE-2.0
  *
- * Copyright (C) 2017-2026 ZmartZone Holding BV - hans.zandbelt@openidc.com
+ * Copyright (C) 2017-2027 ZmartZone Holding BV - hans.zandbelt@openidc.com
  *
  * Fuzz target for the OAuth 2.0 resource-server entry point: bearer token
  * extraction (oidc_oauth_get_bearer_token: the Authorization header in the

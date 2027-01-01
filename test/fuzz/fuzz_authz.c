@@ -6,7 +6,7 @@
  *
  *   http://www.apache.org/licenses/LICENSE-2.0
  *
- * Copyright (C) 2017-2026 ZmartZone Holding BV - hans.zandbelt@openidc.com
+ * Copyright (C) 2017-2027 ZmartZone Holding BV - hans.zandbelt@openidc.com
  *
  * Fuzz target for "Require claim" authorization (src/handle/authz.c, authz_spec.c, authz_match.c):
  * oidc_authz_24_checker_claim, the authz provider Apache calls for every
