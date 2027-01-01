@@ -107,6 +107,30 @@ END_TEST
 
 #ifdef OIDC_TEST_FAULTS
 /* a client that goes away in the middle of its request body, or before the response is sent */
+/*
+ * the key under which to cache what a URL returned says how its server was validated, so that who shares a cache
+ * uses only what comes from a server that it would have accepted itself
+ */
+START_TEST(test_http_cache_key) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	const char *url = "https://idp.example.com/jwks";
+	char *old_path = cfg->ca_bundle_path;
+
+	cfg->ca_bundle_path = NULL;
+	ck_assert_str_eq(oidc_http_cache_key(r->pool, cfg, url, TRUE), "https://idp.example.com/jwks#validated");
+	ck_assert_str_eq(oidc_http_cache_key(r->pool, cfg, url, FALSE), "https://idp.example.com/jwks#unvalidated");
+
+	/* against the CA certificates of OIDCCABundlePath, which a server that is not validated is not held to */
+	cfg->ca_bundle_path = apr_pstrdup(r->pool, "/etc/ssl/ca.pem");
+	ck_assert_str_eq(oidc_http_cache_key(r->pool, cfg, url, TRUE),
+			 "https://idp.example.com/jwks#validated:/etc/ssl/ca.pem");
+	ck_assert_str_eq(oidc_http_cache_key(r->pool, cfg, url, FALSE), "https://idp.example.com/jwks#unvalidated");
+
+	cfg->ca_bundle_path = old_path;
+}
+END_TEST
+
 START_TEST(test_http_fault_client_gone) {
 	request_rec *r = oidc_test_request_get();
 	apr_table_t *params = apr_table_make(r->pool, 4);
@@ -145,6 +169,7 @@ int main(void) {
 
 	TCase *c = oidc_test_tcase(s, "http", 0);
 	tcase_add_test(c, test_http_options);
+	tcase_add_test(c, test_http_cache_key);
 	tcase_add_test(c, test_proxy_options_and_s2auth);
 	tcase_add_test(c, test_proxy_s2auth_negotiate);
 	tcase_add_test(c, test_init_and_cleanup_noop);

@@ -1,5 +1,11 @@
 01/01/2027
 - update copyright year to 2027
+- cache: keep the metadata and the keys of a provider under a key that says how its server was validated (not at all,
+  against the CA certificates of the system, or against those of OIDCCABundlePath): virtual hosts on one cache (Redis,
+  memcache, files) had them by URL alone, so that a virtual host that validates its provider used the endpoints and the
+  keys that another one had obtained with OIDCSSLValidateServer Off, from whatever answered at that address; each now
+  uses only what comes from a server that it would have accepted itself, at the cost of one more request for each way
+  in which that server is validated
 
 12/31/2026
 - post preserve: read the templates of OIDCPreservePostTemplates when the configuration is read, for each virtual host

@@ -554,7 +554,11 @@ START_TEST(test_proto_request_object_encryption_jwks) {
 	ck_assert_ptr_nonnull(srv);
 	const char *url = oidc_test_http_server_url(srv, r->pool);
 	ck_assert_ptr_null(oidc_cfg_provider_jwks_uri_set(r->pool, provider, url));
-	ck_assert_int_eq(oidc_cache_set_jwks(r, url, "{\"keys\":{}}", apr_time_now() + apr_time_from_sec(60)), TRUE);
+	ck_assert_int_eq(oidc_cache_set_jwks(r,
+					     oidc_http_cache_key(r->pool, cfg, url,
+								 oidc_cfg_provider_ssl_validate_server_get(provider)),
+					     "{\"keys\":{}}", apr_time_now() + apr_time_from_sec(60)),
+			 TRUE);
 	e2e_request_object_refused(r, cfg, provider, config, "state-ro-jwks-2");
 	oidc_test_http_server_stop(srv);
 }

@@ -124,10 +124,11 @@ START_TEST(test_handle_revoke_at_cache_remove_metadata_url) {
 
 	ck_assert_ptr_null(
 	    oidc_cmd_oauth_metadata_url_set(oidc_test_cmd_get(OIDCOAuthServerMetadataURL), NULL, md_url));
-	oidc_cache_set_oauth_provider(r, md_url,
-				      "{\"issuer\":\"https://idp.example.com\",\"introspection_endpoint\":"
-				      "\"https://idp.example.com/introspect\"}",
-				      apr_time_now() + apr_time_from_sec(3600));
+	oidc_cache_set_oauth_provider(
+	    r, oidc_http_cache_key(r->pool, cfg, md_url, oidc_cfg_oauth_ssl_validate_server_get(cfg)),
+	    "{\"issuer\":\"https://idp.example.com\",\"introspection_endpoint\":"
+	    "\"https://idp.example.com/introspect\"}",
+	    apr_time_now() + apr_time_from_sec(3600));
 
 	const char *key = oidc_oauth_cache_key_resolved(r, cfg, "AT-md");
 	ck_assert_ptr_nonnull(key);

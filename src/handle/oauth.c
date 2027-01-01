@@ -96,7 +96,10 @@ oidc_cfg_t *oidc_oauth_provider_config(request_rec *r, oidc_cfg_t *cfg) {
 	if (metadata_url == NULL)
 		return cfg;
 
-	oidc_cache_get_oauth_provider(r, metadata_url, &s_json);
+	/* the key says how the server of that URL is validated, as for the metadata of an OpenID Connect provider */
+	const char *key = oidc_http_cache_key(r->pool, cfg, metadata_url, oidc_cfg_oauth_ssl_validate_server_get(cfg));
+
+	oidc_cache_get_oauth_provider(r, key, &s_json);
 
 	if (s_json == NULL) {
 
@@ -106,7 +109,7 @@ oidc_cfg_t *oidc_oauth_provider_config(request_rec *r, oidc_cfg_t *cfg) {
 		}
 
 		int refresh_interval = oidc_cfg_provider_metadata_refresh_interval_get(cfg);
-		oidc_cache_set_oauth_provider(r, metadata_url, s_json,
+		oidc_cache_set_oauth_provider(r, key, s_json,
 					      apr_time_now() +
 						  apr_time_from_sec(refresh_interval <= 0
 									? OIDC_CACHE_PROVIDER_METADATA_EXPIRY_DEFAULT

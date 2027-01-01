@@ -27,6 +27,8 @@
 
 #include "test_oauth.h"
 
+#include "http/http.h"
+
 /* OIDCOAuthServerMetadataURL: the AS configuration is retrieved from the
  * metadata document (first call, populating the cache) and re-read from the
  * cache on the next request */
@@ -124,8 +126,16 @@ START_TEST(test_oauth_metadata_cache_expiry_seconds) {
 
 	/* a 30s TTL cannot have elapsed; a 30us one (seconds mistaken for microseconds) already has */
 	char *s_json = NULL;
-	oidc_cache_get_oauth_provider(r, md_url, &s_json);
+	oidc_cache_get_oauth_provider(r, oidc_http_cache_key(r->pool, cfg, md_url, FALSE), &s_json);
 	ck_assert_ptr_nonnull(s_json);
+
+	/* it is cached as what a server returned that was not validated: not for a virtual host on the same cache
+	 * that validates the server of that URL, which looks under another key */
+	s_json = NULL;
+	oidc_cache_get_oauth_provider(r, oidc_http_cache_key(r->pool, cfg, md_url, TRUE), &s_json);
+	ck_assert_ptr_null(s_json);
+	oidc_cache_get_oauth_provider(r, md_url, &s_json);
+	ck_assert_ptr_null(s_json);
 }
 END_TEST
 

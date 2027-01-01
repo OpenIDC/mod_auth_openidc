@@ -89,7 +89,8 @@ apr_byte_t oidc_metadata_get(request_rec *r, oidc_cfg_t *cfg, const char *issuer
 apr_byte_t oidc_metadata_jwks_get(request_rec *r, const oidc_cfg_t *cfg, const oidc_jwks_uri_t *jwks_uri,
 				  int ssl_validate_server, oidc_json_t **j_jwks, apr_byte_t *refresh);
 /* TRUE when a forced refresh of this jwks_uri is currently rate-limited; see metadata/jwks.c */
-apr_byte_t oidc_metadata_jwks_forced_refresh_throttled(request_rec *r, const oidc_jwks_uri_t *jwks_uri);
+apr_byte_t oidc_metadata_jwks_forced_refresh_throttled(request_rec *r, const oidc_cfg_t *cfg,
+						       const oidc_jwks_uri_t *jwks_uri, int ssl_validate_server);
 /* apply the metadata of an authorization server to the settings of the resource server (OIDCOAuth*): its
  * introspection endpoint, its jwks_uri and how to authenticate to it. FALSE, logged, when it lists no method of
  * authentication to the introspection endpoint that the client can use */

@@ -24,6 +24,7 @@
 
 #include "cache/cache.h"
 #include "handle/handle.h"
+#include "http/http.h"
 #include "metadata/metadata.h"
 
 /*
@@ -74,7 +75,13 @@ apr_byte_t oidc_provider_static_config(request_rec *r, oidc_cfg_t *cfg, oidc_pro
 		return TRUE;
 	}
 
-	oidc_cache_get_provider(r, oidc_cfg_provider_metadata_url_get(oidc_cfg_provider_get(cfg)), &s_json);
+	/* the key says how the server of that URL is validated: the document that a virtual host obtained without
+	 * validating it is not the provider of one on the same cache that does */
+	const char *key =
+	    oidc_http_cache_key(r->pool, cfg, oidc_cfg_provider_metadata_url_get(oidc_cfg_provider_get(cfg)),
+				oidc_cfg_provider_ssl_validate_server_get(oidc_cfg_provider_get(cfg)));
+
+	oidc_cache_get_provider(r, key, &s_json);
 
 	if (s_json != NULL)
 		oidc_provider_validate_metadata_str(r, cfg, s_json, &j_provider, TRUE);
@@ -94,7 +101,7 @@ apr_byte_t oidc_provider_static_config(request_rec *r, oidc_cfg_t *cfg, oidc_pro
 			return FALSE;
 
 		oidc_cache_set_provider(
-		    r, oidc_cfg_provider_metadata_url_get(oidc_cfg_provider_get(cfg)), s_json,
+		    r, key, s_json,
 		    apr_time_now() + apr_time_from_sec(oidc_cfg_provider_metadata_refresh_interval_get(cfg) <= 0
 							   ? OIDC_CACHE_PROVIDER_METADATA_EXPIRY_DEFAULT
 							   : oidc_cfg_provider_metadata_refresh_interval_get(cfg)));

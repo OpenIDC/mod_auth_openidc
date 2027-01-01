@@ -448,6 +448,30 @@ oidc_http_options_t oidc_http_options_long(request_rec *r, const oidc_cfg_t *cfg
 	return oidc_http_options(r, cfg, oidc_cfg_http_timeout_long_get(cfg), ssl_validate_server);
 }
 
+/* what the key of a cached document says of the server that it was obtained from, see oidc_http_cache_key() */
+#define OIDC_HTTP_CACHE_KEY_VALIDATED "#validated"
+#define OIDC_HTTP_CACHE_KEY_UNVALIDATED "#unvalidated"
+
+/*
+ * the key under which to cache what the server at url returned to a request with these settings, when that is kept
+ * for every request for that URL: the metadata of a provider, its keys.
+ *
+ * The key says how the server was validated: not at all, against the CA certificates of the system or against those
+ * of OIDCCABundlePath. A cache is shared by the virtual hosts that name it, and with the URL alone as the key a
+ * virtual host that validates its provider used what another one, with OIDCSSLValidateServer Off, had obtained
+ * from whatever answered at that address: its endpoints and the keys to verify its tokens with. So a document is
+ * used only by who would have accepted the server that it came from, at the cost of one more request for each way
+ * in which that server is validated.
+ */
+const char *oidc_http_cache_key(apr_pool_t *pool, const oidc_cfg_t *cfg, const char *url, int ssl_validate_server) {
+	const char *ca_bundle_path = oidc_cfg_ca_bundle_path_get(cfg);
+	if (ssl_validate_server == FALSE)
+		return apr_pstrcat(pool, url, OIDC_HTTP_CACHE_KEY_UNVALIDATED, NULL);
+	if (ca_bundle_path == NULL)
+		return apr_pstrcat(pool, url, OIDC_HTTP_CACHE_KEY_VALIDATED, NULL);
+	return apr_pstrcat(pool, url, OIDC_HTTP_CACHE_KEY_VALIDATED, ":", ca_bundle_path, NULL);
+}
+
 void oidc_http_options_client_cert(oidc_http_options_t *opts, const oidc_provider_t *provider) {
 	opts->ssl_cert = oidc_cfg_provider_token_endpoint_tls_client_cert_get(provider);
 	opts->ssl_key = oidc_cfg_provider_token_endpoint_tls_client_key_get(provider);

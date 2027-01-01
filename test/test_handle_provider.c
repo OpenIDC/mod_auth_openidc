@@ -43,6 +43,10 @@
 	"\"token_endpoint_auth_methods_supported\":[\"client_secret_basic\",\"client_secret_post\"]"                   \
 	"}"
 
+/* the key under which the metadata of url is cached for the provider as it is configured now */
+#define oidc_test_provider_cache_key(url)                                                                              \
+	oidc_http_cache_key(r->pool, cfg, url, oidc_cfg_provider_ssl_validate_server_get(oidc_cfg_provider_get(cfg)))
+
 START_TEST(test_handle_mod_provider_static_config_no_metadata_url) {
 	/* default fixture has no metadata_dir and no provider_metadata_url => the
 	 * early-return branch hands back the configured provider as-is */
@@ -60,7 +64,7 @@ START_TEST(test_handle_mod_provider_static_config_metadata_url_cached) {
 	 * so static config takes the cache-hit branch (validate-decode, no HTTP fetch) */
 	const char *metadata_url = "https://idp.example.com/.well-known/openid-configuration";
 	oidc_cfg_provider_metadata_url_set(r->pool, cfg_provider, metadata_url);
-	oidc_cache_set_provider(r, metadata_url, OIDC_TEST_PROVIDER_METADATA_JSON,
+	oidc_cache_set_provider(r, oidc_test_provider_cache_key(metadata_url), OIDC_TEST_PROVIDER_METADATA_JSON,
 				apr_time_now() + apr_time_from_sec(300));
 
 	oidc_provider_t *provider = NULL;
@@ -108,6 +112,40 @@ START_TEST(test_handle_mod_provider_static_config_metadata_url_fetch_fails) {
 
 	oidc_provider_t *provider = NULL;
 	ck_assert_int_eq(oidc_provider_static_config(r, cfg, &provider), FALSE);
+}
+END_TEST
+
+/*
+ * the metadata that was obtained without validating the server of OIDCProviderMetadataURL, by a virtual host with
+ * OIDCSSLValidateServer Off, is not the provider of a virtual host on the same cache that validates that server,
+ * which has to obtain it itself: it got its endpoints and its jwks_uri from whatever had answered the other one.
+ * The same for one that validates against the CA certificates of OIDCCABundlePath
+ */
+START_TEST(test_handle_mod_provider_static_config_metadata_not_from_unvalidated) {
+	oidc_provider_t *cfg_provider = oidc_cfg_provider_get(cfg);
+	oidc_provider_t *provider = NULL;
+	int port = oidc_test_http_free_port(r->pool);
+	ck_assert_int_ne(port, 0);
+	const char *metadata_url = apr_psprintf(r->pool, "http://127.0.0.1:%d/metadata", port);
+	oidc_cfg_provider_metadata_url_set(r->pool, cfg_provider, metadata_url);
+
+	/* what a virtual host that does not validate stored, and finds */
+	oidc_cfg_provider_ssl_validate_server_set(r->pool, cfg_provider, 0);
+	oidc_cache_set_provider(r, oidc_test_provider_cache_key(metadata_url), OIDC_TEST_PROVIDER_METADATA_JSON,
+				apr_time_now() + apr_time_from_sec(300));
+	ck_assert_int_eq(oidc_provider_static_config(r, cfg, &provider), TRUE);
+
+	/* one that validates does not: it asks the server, and nothing listens there */
+	oidc_cfg_provider_ssl_validate_server_set(r->pool, cfg_provider, 1);
+	ck_assert_int_eq(oidc_provider_static_config(r, cfg, &provider), FALSE);
+
+	/* what it stores itself is found by it, and not by one that validates against other CA certificates */
+	oidc_cache_set_provider(r, oidc_test_provider_cache_key(metadata_url), OIDC_TEST_PROVIDER_METADATA_JSON,
+				apr_time_now() + apr_time_from_sec(300));
+	ck_assert_int_eq(oidc_provider_static_config(r, cfg, &provider), TRUE);
+	cfg->ca_bundle_path = apr_pstrdup(r->pool, "/etc/ssl/certs/of-another-virtual-host.pem");
+	ck_assert_int_eq(oidc_provider_static_config(r, cfg, &provider), FALSE);
+	cfg->ca_bundle_path = NULL;
 }
 END_TEST
 
@@ -182,7 +220,7 @@ START_TEST(test_handle_mod_provider_static_config_copy_releases_its_keys) {
 	oidc_provider_t *cfg_provider = oidc_cfg_provider_get(cfg);
 	const char *metadata_url = "https://idp.example.com/.well-known/openid-configuration";
 	oidc_cfg_provider_metadata_url_set(r->pool, cfg_provider, metadata_url);
-	oidc_cache_set_provider(r, metadata_url, OIDC_TEST_PROVIDER_METADATA_JSON,
+	oidc_cache_set_provider(r, oidc_test_provider_cache_key(metadata_url), OIDC_TEST_PROVIDER_METADATA_JSON,
 				apr_time_now() + apr_time_from_sec(300));
 
 	/* a key in each of the lists of the configured provider, each with a hold of this test on it as well */
@@ -231,6 +269,7 @@ void oidc_test_handle_provider(Suite *s) {
 	tcase_add_test(tc, test_handle_mod_provider_static_config_metadata_url_fetch);
 	tcase_add_test(tc, test_handle_mod_provider_static_config_metadata_url_fetch_fails);
 	tcase_add_test(tc, test_handle_mod_provider_static_config_copy_releases_its_keys);
+	tcase_add_test(tc, test_handle_mod_provider_static_config_metadata_not_from_unvalidated);
 	tcase_add_test(tc, test_handle_mod_get_provider_from_session_no_issuer);
 	tcase_add_test(tc, test_handle_mod_get_provider_from_session_with_issuer);
 	tcase_add_test(tc, test_handle_mod_static_provider_metadata_url_negatives);

@@ -90,7 +90,7 @@ START_TEST(test_metadata_jwks_get_forced_refresh_throttled) {
 	jwks_uri.uri = apr_psprintf(r->pool, "%s/a", base);
 	jwks_uri.refresh_interval = 60;
 
-	ck_assert_int_eq(oidc_metadata_jwks_forced_refresh_throttled(r, &jwks_uri), FALSE);
+	ck_assert_int_eq(oidc_metadata_jwks_forced_refresh_throttled(r, cfg, &jwks_uri, 0), FALSE);
 
 	/* first forced refresh: fetches, and records the attempt */
 	oidc_json_t *j = NULL;
@@ -100,7 +100,7 @@ START_TEST(test_metadata_jwks_get_forced_refresh_throttled) {
 	ck_assert_str_eq(oidc_test_jwks_first_kid(j), "k1");
 	oidc_json_decref(j);
 
-	ck_assert_int_eq(oidc_metadata_jwks_forced_refresh_throttled(r, &jwks_uri), TRUE);
+	ck_assert_int_eq(oidc_metadata_jwks_forced_refresh_throttled(r, cfg, &jwks_uri, 0), TRUE);
 
 	/* second forced refresh inside the window: still the cached document, so no fetch happened -
 	 * a fetch would have returned the second (k2) response */
@@ -200,7 +200,7 @@ START_TEST(test_metadata_jwks_get_cache_errors_fail_closed) {
 	cfg->cache.impl = &e2e_jwks_failure_cache;
 
 	e2e_jwks_cache_failure_mode = 1;
-	ck_assert_int_eq(oidc_metadata_jwks_forced_refresh_throttled(r, &jwks_uri), TRUE);
+	ck_assert_int_eq(oidc_metadata_jwks_forced_refresh_throttled(r, cfg, &jwks_uri, 0), TRUE);
 	oidc_json_t *j = NULL;
 	apr_byte_t refresh = TRUE;
 	ck_assert_int_eq(oidc_metadata_jwks_get(r, cfg, &jwks_uri, 0, &j, &refresh), FALSE);
@@ -215,6 +215,62 @@ START_TEST(test_metadata_jwks_get_cache_errors_fail_closed) {
 
 	cfg->cache.impl = old_impl;
 	e2e_jwks_cache_failure_mode = 0;
+}
+END_TEST
+
+/*
+ * the keys that were obtained without validating the server of the jwks_uri, by a virtual host with
+ * OIDCSSLValidateServer Off, are not the keys of a virtual host on the same cache that validates it: each has the
+ * keys that it obtained itself, and the rate limit of a forced refresh goes with them
+ */
+START_TEST(test_metadata_jwks_get_not_from_unvalidated) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	oidc_test_http_response_t resp[2] = {
+	    {.status_code = 200,
+	     .content_type = "application/json",
+	     .body = "{\"keys\":[{\"kty\":\"oct\",\"kid\":\"unvalidated\",\"k\":\"AAECAwQFBgcICQoLDA0ODw\"}]}"},
+	    {.status_code = 200,
+	     .content_type = "application/json",
+	     .body = "{\"keys\":[{\"kty\":\"oct\",\"kid\":\"validated\",\"k\":\"AAECAwQFBgcICQoLDA0ODw\"}]}"}};
+	oidc_test_http_server_t *srv = oidc_test_http_server_start_seq(r->pool, resp, 2);
+	ck_assert_ptr_nonnull(srv);
+
+	oidc_jwks_uri_t jwks_uri = {0};
+	jwks_uri.uri = oidc_test_http_server_url(srv, r->pool);
+	jwks_uri.refresh_interval = 60;
+
+	/* without validation: a forced refresh, which stores the keys and is rate-limited from then on */
+	oidc_json_t *j = NULL;
+	apr_byte_t refresh = TRUE;
+	ck_assert_int_eq(oidc_metadata_jwks_get(r, cfg, &jwks_uri, 0, &j, &refresh), TRUE);
+	ck_assert_str_eq(oidc_test_jwks_first_kid(j), "unvalidated");
+	oidc_json_decref(j);
+	ck_assert_int_eq(oidc_metadata_jwks_forced_refresh_throttled(r, cfg, &jwks_uri, 0), TRUE);
+
+	/* with validation: those keys are not found, so they are obtained, and no forced refresh was made yet */
+	ck_assert_int_eq(oidc_metadata_jwks_forced_refresh_throttled(r, cfg, &jwks_uri, 1), FALSE);
+	j = NULL;
+	refresh = FALSE;
+	ck_assert_int_eq(oidc_metadata_jwks_get(r, cfg, &jwks_uri, 1, &j, &refresh), TRUE);
+	ck_assert_int_eq(refresh, TRUE);
+	ck_assert_str_eq(oidc_test_jwks_first_kid(j), "validated");
+	oidc_json_decref(j);
+
+	/* each finds its own from then on */
+	j = NULL;
+	refresh = FALSE;
+	ck_assert_int_eq(oidc_metadata_jwks_get(r, cfg, &jwks_uri, 0, &j, &refresh), TRUE);
+	ck_assert_str_eq(oidc_test_jwks_first_kid(j), "unvalidated");
+	oidc_json_decref(j);
+	j = NULL;
+	ck_assert_int_eq(oidc_metadata_jwks_get(r, cfg, &jwks_uri, 1, &j, &refresh), TRUE);
+	ck_assert_str_eq(oidc_test_jwks_first_kid(j), "validated");
+	oidc_json_decref(j);
+	ck_assert_int_eq(refresh, FALSE);
+
+	ck_assert_int_eq(oidc_test_http_server_request_count(srv), 2);
+	oidc_test_http_server_stop(srv);
 }
 END_TEST
 
@@ -247,26 +303,26 @@ START_TEST(test_metadata_jwks_get_forced_refresh_interval_envvar) {
 	ck_assert_int_eq(oidc_metadata_jwks_get(r, cfg, &jwks_uri, 0, &j, &refresh), TRUE);
 	ck_assert_str_eq(oidc_test_jwks_first_kid(j), "k1");
 	oidc_json_decref(j);
-	ck_assert_int_eq(oidc_metadata_jwks_forced_refresh_throttled(r, &jwks_uri), TRUE);
+	ck_assert_int_eq(oidc_metadata_jwks_forced_refresh_throttled(r, cfg, &jwks_uri, 0), TRUE);
 
 	/* out of range: falls back to the default, so the stamp still throttles */
 	apr_table_set(r->subprocess_env, "OIDC_JWKS_FORCED_REFRESH_INTERVAL", "3601");
-	ck_assert_int_eq(oidc_metadata_jwks_forced_refresh_throttled(r, &jwks_uri), TRUE);
+	ck_assert_int_eq(oidc_metadata_jwks_forced_refresh_throttled(r, cfg, &jwks_uri, 0), TRUE);
 
 	/* negative and non-integer values likewise fall back to the default */
 	apr_table_set(r->subprocess_env, "OIDC_JWKS_FORCED_REFRESH_INTERVAL", "-1");
-	ck_assert_int_eq(oidc_metadata_jwks_forced_refresh_throttled(r, &jwks_uri), TRUE);
+	ck_assert_int_eq(oidc_metadata_jwks_forced_refresh_throttled(r, cfg, &jwks_uri, 0), TRUE);
 	apr_table_set(r->subprocess_env, "OIDC_JWKS_FORCED_REFRESH_INTERVAL", "60x");
-	ck_assert_int_eq(oidc_metadata_jwks_forced_refresh_throttled(r, &jwks_uri), TRUE);
+	ck_assert_int_eq(oidc_metadata_jwks_forced_refresh_throttled(r, cfg, &jwks_uri, 0), TRUE);
 
 	/* the upper bound itself is accepted */
 	apr_table_set(r->subprocess_env, "OIDC_JWKS_FORCED_REFRESH_INTERVAL", "3600");
-	ck_assert_int_eq(oidc_metadata_jwks_forced_refresh_throttled(r, &jwks_uri), TRUE);
+	ck_assert_int_eq(oidc_metadata_jwks_forced_refresh_throttled(r, cfg, &jwks_uri, 0), TRUE);
 
 	/* 0 disables the guard: no longer throttled despite the marker left in the cache, and a second
 	 * forced refresh really does fetch again - it returns the second (k2) response */
 	apr_table_set(r->subprocess_env, "OIDC_JWKS_FORCED_REFRESH_INTERVAL", "0");
-	ck_assert_int_eq(oidc_metadata_jwks_forced_refresh_throttled(r, &jwks_uri), FALSE);
+	ck_assert_int_eq(oidc_metadata_jwks_forced_refresh_throttled(r, cfg, &jwks_uri, 0), FALSE);
 
 	j = NULL;
 	refresh = TRUE;
@@ -275,7 +331,7 @@ START_TEST(test_metadata_jwks_get_forced_refresh_interval_envvar) {
 	oidc_json_decref(j);
 
 	/* with the guard off no marker is written either, so it stays unthrottled */
-	ck_assert_int_eq(oidc_metadata_jwks_forced_refresh_throttled(r, &jwks_uri), FALSE);
+	ck_assert_int_eq(oidc_metadata_jwks_forced_refresh_throttled(r, cfg, &jwks_uri, 0), FALSE);
 
 	ck_assert_int_eq(oidc_test_http_server_request_count(srv), 2);
 	apr_table_unset(r->subprocess_env, "OIDC_JWKS_FORCED_REFRESH_INTERVAL");
@@ -799,6 +855,7 @@ void oidc_test_metadata_jwks(TCase *retrieve) {
 	tcase_add_test(retrieve, test_metadata_jwks_get_forced_refresh_throttled);
 	tcase_add_test(retrieve, test_metadata_jwks_get_failed_refresh_remains_throttled);
 	tcase_add_test(retrieve, test_metadata_jwks_get_cache_errors_fail_closed);
+	tcase_add_test(retrieve, test_metadata_jwks_get_not_from_unvalidated);
 	tcase_add_test(retrieve, test_metadata_jwks_get_forced_refresh_interval_envvar);
 	tcase_add_test(retrieve, test_metadata_jwks_get_http_failure);
 	tcase_add_test(retrieve, test_metadata_jwks_get_cache_hit);
