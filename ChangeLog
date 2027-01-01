@@ -6,6 +6,11 @@
   keys that another one had obtained with OIDCSSLValidateServer Off, from whatever answered at that address; each now
   uses only what comes from a server that it would have accepted itself, at the cost of one more request for each way
   in which that server is validated
+- jwks: fetch the keys of a provider for the key to encrypt a request object with under a rate limit of its own: that
+  fetch was the one in a minute that is kept for a signing key that is not in the cache, and it is made for every
+  encrypted request object, so that a key that the provider began to sign with in the minute after such a request was
+  not fetched, and every token signed with it was refused until that minute was over; the same for a test-jwks-uri
+  request to the redirect URI
 
 12/31/2026
 - post preserve: read the templates of OIDCPreservePostTemplates when the configuration is read, for each virtual host

@@ -29,6 +29,8 @@
 
 #include "test_handle.h"
 
+#include "metadata/metadata.h"
+
 /*
  * Tests for handle/discovery.c — cover the is_discovery_response classifier
  * and the request-side branches that don't require a configured metadata
@@ -382,6 +384,15 @@ START_TEST(test_handle_discovery_response_test_jwks_uri) {
 	ck_assert_msg(r->user != NULL, "the request is let through without a user");
 	ck_assert_str_eq(r->user, "");
 	ck_assert_ptr_null(apr_table_get(r->headers_in, "OIDC_CLAIM_sub"));
+
+	/* a fetch for its own sake, which anyone can ask for: it does not use up the one fetch in an interval that
+	 * is made for a signing key that is not in the cache */
+	oidc_provider_t *provider = NULL;
+	ck_assert_int_eq(oidc_metadata_get(r, cfg, "https://idp.example.com", &provider, FALSE), TRUE);
+	ck_assert_int_eq(
+	    oidc_metadata_jwks_forced_refresh_throttled(r, cfg, oidc_cfg_provider_jwks_uri_get(provider),
+							oidc_cfg_provider_ssl_validate_server_get(provider)),
+	    FALSE);
 
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);

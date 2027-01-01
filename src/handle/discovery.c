@@ -582,9 +582,9 @@ static int oidc_discovery_response_authenticate(request_rec *r, oidc_cfg_t *cfg,
 
 	if (oidc_util_url_has_parameter(r, "test-jwks-uri")) {
 		oidc_json_t *j_jwks = NULL;
-		apr_byte_t force_refresh = TRUE;
-		oidc_metadata_jwks_get(r, cfg, oidc_cfg_provider_jwks_uri_get(provider),
-				       oidc_cfg_provider_ssl_validate_server_get(provider), &j_jwks, &force_refresh);
+		/* a fetch for its own sake: not the one that is kept for a signing key that is not in the cache */
+		oidc_metadata_jwks_get_latest(r, cfg, oidc_cfg_provider_jwks_uri_get(provider),
+					      oidc_cfg_provider_ssl_validate_server_get(provider), &j_jwks);
 		oidc_json_decref(j_jwks);
 		return oidc_discovery_response_test_done(r);
 	}

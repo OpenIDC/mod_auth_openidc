@@ -45,6 +45,8 @@
 
 #include "test_proto.h"
 
+#include "metadata/metadata.h"
+
 START_TEST(test_proto_private_keys_load_from_pem) {
 	oidc_cfg_t *cfg = oidc_test_cfg_get();
 
@@ -547,6 +549,13 @@ START_TEST(test_proto_request_object_encryption_jwks) {
 	ck_assert_str_eq(kid, "enc-only");
 	(void)oidc_test_http_server_wait(srv);
 	oidc_test_http_server_stop(srv);
+
+	/* the keys were fetched for it, and that is not the one fetch in an interval that is made for a signing key
+	 * that is not in the cache: a login whose ID token is signed with a key that was added since still gets it */
+	ck_assert_int_eq(
+	    oidc_metadata_jwks_forced_refresh_throttled(r, cfg, oidc_cfg_provider_jwks_uri_get(provider),
+							oidc_cfg_provider_ssl_validate_server_get(provider)),
+	    FALSE);
 
 	/* the forced fetch fails, and the cache holds a JWKS without keys for that URL */
 	oidc_test_http_response_t fail = {.status_code = 500, .content_type = "text/plain", .body = "down"};

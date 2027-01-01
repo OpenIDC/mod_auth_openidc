@@ -84,11 +84,16 @@ apr_byte_t oidc_metadata_list(request_rec *r, oidc_cfg_t *cfg, apr_array_header_
 apr_byte_t oidc_metadata_get(request_rec *r, oidc_cfg_t *cfg, const char *issuer, oidc_provider_t **provider,
 			     apr_byte_t allow_discovery);
 /* the keys of a jwks_uri as a JWKS: from the cache, or fetched when they are not there, which sets *refresh. A
- * *refresh that is set on entry asks for a fetch first, which is done once in an interval at most (see below) and
- * falls back on the cache. FALSE when there are no keys to be had */
+ * *refresh that is set on entry asks for a fetch first, for a key that the cached ones do not have, which is done
+ * once in an interval at most (see below) and falls back on the cache. FALSE when there are no keys to be had */
 apr_byte_t oidc_metadata_jwks_get(request_rec *r, const oidc_cfg_t *cfg, const oidc_jwks_uri_t *jwks_uri,
 				  int ssl_validate_server, oidc_json_t **j_jwks, apr_byte_t *refresh);
-/* TRUE when a forced refresh of this jwks_uri is currently rate-limited; see metadata/jwks.c */
+/* the keys of a jwks_uri as the provider has them now, for a use that is not to go by the cache (the key to encrypt
+ * with): fetched, once in an interval at most for such a use, which is not the interval of oidc_metadata_jwks_get,
+ * and otherwise the cached ones. FALSE when there are no keys to be had */
+apr_byte_t oidc_metadata_jwks_get_latest(request_rec *r, const oidc_cfg_t *cfg, const oidc_jwks_uri_t *jwks_uri,
+					 int ssl_validate_server, oidc_json_t **j_jwks);
+/* TRUE when a fetch of this jwks_uri for a key that is not in the cache is rate-limited now; see metadata/jwks.c */
 apr_byte_t oidc_metadata_jwks_forced_refresh_throttled(request_rec *r, const oidc_cfg_t *cfg,
 						       const oidc_jwks_uri_t *jwks_uri, int ssl_validate_server);
 /* apply the metadata of an authorization server to the settings of the resource server (OIDCOAuth*): its

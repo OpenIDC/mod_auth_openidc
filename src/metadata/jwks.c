@@ -85,8 +85,18 @@ static const char *oidc_metadata_jwks_cache_key(request_rec *r, const oidc_cfg_t
 /* upper bound on the window: past an hour a genuine key rollover would go unnoticed for too long */
 #define OIDC_METADATA_JWKS_FORCED_REFRESH_INTERVAL_MAX 3600
 
-/* postfix distinguishing the forced-refresh marker from the JWKs document under the same key */
+/*
+ * postfix distinguishing the forced-refresh marker from the JWKs document under the same key. There are two, one
+ * for each reason to fetch keys that are in the cache, so that each has a rate limit of its own:
+ *  - "#forced": a key is needed that is not among the cached ones, or a signature does not verify with them, so the
+ *    provider may have rolled its keys over. That is rare, and the fetch is what makes the request succeed.
+ *  - "#latest": the keys are wanted as the provider has them now, whatever the cache holds: for the key to encrypt
+ *    a request object with, which is for every such request. With one marker for both, that used up the fetch of
+ *    the first: a key that the provider began to sign with in the interval after an encrypted request object was
+ *    not fetched, and every token signed with it was refused until the interval was over.
+ */
 #define OIDC_METADATA_JWKS_FORCED_REFRESH_POSTFIX "#forced"
+#define OIDC_METADATA_JWKS_LATEST_POSTFIX "#latest"
 
 /*
  * Forced-refresh rate-limit window. OIDC_JWKS_FORCED_REFRESH_INTERVAL accepts 0-3600 seconds;
@@ -114,28 +124,26 @@ static int oidc_metadata_jwks_forced_refresh_interval(request_rec *r) {
 	return interval;
 }
 
-/* the shared-cache key recording that a forced refresh of this jwks_uri was recently attempted: the key of the
- * JWKs that such a refresh replaces, so one for each document in the cache */
+/* the shared-cache key recording that a forced refresh of this jwks_uri was recently attempted, for one of the
+ * two reasons (postfix): the key of the JWKs that such a refresh replaces, so one for each document in the cache */
 static const char *oidc_metadata_jwks_forced_refresh_key(request_rec *r, const oidc_cfg_t *cfg,
-							 const oidc_jwks_uri_t *jwks_uri, int ssl_validate_server) {
-	return apr_pstrcat(r->pool, oidc_metadata_jwks_cache_key(r, cfg, jwks_uri, ssl_validate_server),
-			   OIDC_METADATA_JWKS_FORCED_REFRESH_POSTFIX, NULL);
+							 const oidc_jwks_uri_t *jwks_uri, int ssl_validate_server,
+							 const char *postfix) {
+	return apr_pstrcat(r->pool, oidc_metadata_jwks_cache_key(r, cfg, jwks_uri, ssl_validate_server), postfix, NULL);
 }
 
 /*
- * Check whether this URI was forcibly refreshed within the rate-limit window. Unauthenticated
+ * Check whether a forced refresh was made within the rate-limit window, going by its marker. Unauthenticated
  * unknown-key requests must not each trigger an outbound fetch. This check has no side effects;
- * oidc_metadata_jwks_get() records the attempt.
+ * oidc_metadata_jwks_get_for() records the attempt.
  */
-apr_byte_t oidc_metadata_jwks_forced_refresh_throttled(request_rec *r, const oidc_cfg_t *cfg,
-						       const oidc_jwks_uri_t *jwks_uri, int ssl_validate_server) {
+static apr_byte_t oidc_metadata_jwks_forced_refresh_marked(request_rec *r, const char *key) {
 	char *value = NULL;
 	/* a zero-length window disables the guard: never report a forced refresh as throttled, whatever
 	 * marker an earlier request may have left in the cache */
 	if (oidc_metadata_jwks_forced_refresh_interval(r) == 0)
 		return FALSE;
-	if (oidc_cache_get_jwks(r, oidc_metadata_jwks_forced_refresh_key(r, cfg, jwks_uri, ssl_validate_server),
-				&value) == FALSE) {
+	if (oidc_cache_get_jwks(r, key, &value) == FALSE) {
 		/* Fail the throttle closed on cache errors to prevent unknown-key fetches during an outage. */
 		oidc_warn(r, "cache lookup for the JWKs forced-refresh throttle failed; treating the forced refresh "
 			     "as throttled");
@@ -144,17 +152,25 @@ apr_byte_t oidc_metadata_jwks_forced_refresh_throttled(request_rec *r, const oid
 	return (value != NULL);
 }
 
+/*
+ * TRUE when a forced refresh of this jwks_uri for a key that is not in the cache is rate-limited now
+ */
+apr_byte_t oidc_metadata_jwks_forced_refresh_throttled(request_rec *r, const oidc_cfg_t *cfg,
+						       const oidc_jwks_uri_t *jwks_uri, int ssl_validate_server) {
+	return oidc_metadata_jwks_forced_refresh_marked(
+	    r, oidc_metadata_jwks_forced_refresh_key(r, cfg, jwks_uri, ssl_validate_server,
+						     OIDC_METADATA_JWKS_FORCED_REFRESH_POSTFIX));
+}
+
 /* record a forced-refresh attempt so the next one within the window is rate-limited; stamped before
  * the fetch rather than after it, so a jwks_uri that is down or slow is not retried per request */
-static apr_byte_t oidc_metadata_jwks_forced_refresh_stamp(request_rec *r, const oidc_cfg_t *cfg,
-							  const oidc_jwks_uri_t *jwks_uri, int ssl_validate_server) {
+static apr_byte_t oidc_metadata_jwks_forced_refresh_stamp(request_rec *r, const char *key) {
 	const int interval = oidc_metadata_jwks_forced_refresh_interval(r);
 	/* with the guard disabled there is nothing to record: writing a marker that expires immediately
 	 * would still put an entry in the shared cache on every forced refresh */
 	if (interval == 0)
 		return TRUE;
-	return oidc_cache_set_jwks(r, oidc_metadata_jwks_forced_refresh_key(r, cfg, jwks_uri, ssl_validate_server), "1",
-				   apr_time_now() + apr_time_from_sec(interval));
+	return oidc_cache_set_jwks(r, key, "1", apr_time_now() + apr_time_from_sec(interval));
 }
 
 /*
@@ -306,10 +322,12 @@ static apr_byte_t oidc_metadata_jwks_retrieve_and_cache(request_rec *r, const oi
 }
 
 /*
- * return JWKs for the specified issuer
+ * return JWKs for the specified issuer; postfix names the marker that limits a forced refresh, i.e. the reason
+ * for which *refresh is set
  */
-apr_byte_t oidc_metadata_jwks_get(request_rec *r, const oidc_cfg_t *cfg, const oidc_jwks_uri_t *jwks_uri,
-				  int ssl_validate_server, oidc_json_t **j_jwks, apr_byte_t *refresh) {
+static apr_byte_t oidc_metadata_jwks_get_for(request_rec *r, const oidc_cfg_t *cfg, const oidc_jwks_uri_t *jwks_uri,
+					     int ssl_validate_server, oidc_json_t **j_jwks, apr_byte_t *refresh,
+					     const char *postfix) {
 	char *value = NULL;
 	const char *url = oidc_metadata_jwks_url(jwks_uri);
 	/* a forced refresh that was throttled, could not be stamped, or already fetched-and-failed: the
@@ -331,20 +349,20 @@ apr_byte_t oidc_metadata_jwks_get(request_rec *r, const oidc_cfg_t *cfg, const o
 
 	/* see if we need to do a forced refresh */
 	if (*refresh == TRUE) {
-		if (oidc_metadata_jwks_forced_refresh_throttled(r, cfg, jwks_uri, ssl_validate_server) == TRUE) {
-			forced_refresh_attempted = TRUE;
+		const char *marker =
+		    oidc_metadata_jwks_forced_refresh_key(r, cfg, jwks_uri, ssl_validate_server, postfix);
+		forced_refresh_attempted = TRUE;
+		if (oidc_metadata_jwks_forced_refresh_marked(r, marker) == TRUE) {
 			oidc_debug(r,
 				   "not refreshing the JWKs from URI \"%s\": a forced refresh was already "
 				   "attempted less than %d seconds ago",
 				   url, oidc_metadata_jwks_forced_refresh_interval(r));
 			// fall back to any cached JWKs
-		} else if (oidc_metadata_jwks_forced_refresh_stamp(r, cfg, jwks_uri, ssl_validate_server) == FALSE) {
-			forced_refresh_attempted = TRUE;
+		} else if (oidc_metadata_jwks_forced_refresh_stamp(r, marker) == FALSE) {
 			oidc_warn(r, "not refreshing the JWKs from URI \"%s\": could not record the rate-limit marker",
 				  url);
 			// fall back to any cached JWKs
 		} else {
-			forced_refresh_attempted = TRUE;
 			oidc_debug(r, "doing a forced refresh of the JWKs from URI \"%s\"", url);
 			if (oidc_metadata_jwks_retrieve_and_cache(r, cfg, jwks_uri, ssl_validate_server, j_jwks) ==
 			    TRUE)
@@ -372,4 +390,24 @@ apr_byte_t oidc_metadata_jwks_get(request_rec *r, const oidc_cfg_t *cfg, const o
 	}
 
 	return TRUE;
+}
+
+/*
+ * return JWKs for the specified issuer: the cached ones, or with *refresh set the ones that are fetched for a key
+ * that the cached ones do not have
+ */
+apr_byte_t oidc_metadata_jwks_get(request_rec *r, const oidc_cfg_t *cfg, const oidc_jwks_uri_t *jwks_uri,
+				  int ssl_validate_server, oidc_json_t **j_jwks, apr_byte_t *refresh) {
+	return oidc_metadata_jwks_get_for(r, cfg, jwks_uri, ssl_validate_server, j_jwks, refresh,
+					  OIDC_METADATA_JWKS_FORCED_REFRESH_POSTFIX);
+}
+
+/*
+ * return JWKs for the specified issuer as the provider has them now, for a use that is not to go by the cache
+ */
+apr_byte_t oidc_metadata_jwks_get_latest(request_rec *r, const oidc_cfg_t *cfg, const oidc_jwks_uri_t *jwks_uri,
+					 int ssl_validate_server, oidc_json_t **j_jwks) {
+	apr_byte_t refresh = TRUE;
+	return oidc_metadata_jwks_get_for(r, cfg, jwks_uri, ssl_validate_server, j_jwks, &refresh,
+					  OIDC_METADATA_JWKS_LATEST_POSTFIX);
 }

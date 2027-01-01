@@ -219,6 +219,66 @@ START_TEST(test_metadata_jwks_get_cache_errors_fail_closed) {
 END_TEST
 
 /*
+ * the keys as the provider has them now, which is what the key to encrypt a request object with is taken from,
+ * are fetched once in an interval, and that is not the fetch for a key that is not in the cache: each has a rate
+ * limit of its own. With one for both, every encrypted request object used up the fetch that a login needs whose
+ * ID token is signed with a key that the provider added since
+ */
+START_TEST(test_metadata_jwks_get_latest_has_its_own_rate_limit) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	oidc_test_http_response_t resp[2] = {
+	    {.status_code = 200,
+	     .content_type = "application/json",
+	     .body = "{\"keys\":[{\"kty\":\"oct\",\"kid\":\"k1\",\"k\":\"AAECAwQFBgcICQoLDA0ODw\"}]}"},
+	    {.status_code = 200,
+	     .content_type = "application/json",
+	     .body = "{\"keys\":[{\"kty\":\"oct\",\"kid\":\"k2\",\"k\":\"AAECAwQFBgcICQoLDA0ODw\"}]}"}};
+	oidc_test_http_server_t *srv = oidc_test_http_server_start_seq(r->pool, resp, 2);
+	ck_assert_ptr_nonnull(srv);
+
+	oidc_jwks_uri_t jwks_uri = {0};
+	jwks_uri.uri = oidc_test_http_server_url(srv, r->pool);
+	jwks_uri.refresh_interval = 60;
+
+	/* the latest keys: fetched, and that leaves the fetch for a key that is not in the cache */
+	oidc_json_t *j = NULL;
+	ck_assert_int_eq(oidc_metadata_jwks_get_latest(r, cfg, &jwks_uri, 0, &j), TRUE);
+	ck_assert_str_eq(oidc_test_jwks_first_kid(j), "k1");
+	oidc_json_decref(j);
+	ck_assert_int_eq(oidc_metadata_jwks_forced_refresh_throttled(r, cfg, &jwks_uri, 0), FALSE);
+
+	/* the latest keys again, within the interval: the cached ones, a fetch would have returned k2 */
+	j = NULL;
+	ck_assert_int_eq(oidc_metadata_jwks_get_latest(r, cfg, &jwks_uri, 0, &j), TRUE);
+	ck_assert_str_eq(oidc_test_jwks_first_kid(j), "k1");
+	oidc_json_decref(j);
+
+	/* a key that is not in the cache: fetched, although the latest keys were fetched a moment ago */
+	j = NULL;
+	apr_byte_t refresh = TRUE;
+	ck_assert_int_eq(oidc_metadata_jwks_get(r, cfg, &jwks_uri, 0, &j, &refresh), TRUE);
+	ck_assert_str_eq(oidc_test_jwks_first_kid(j), "k2");
+	oidc_json_decref(j);
+	ck_assert_int_eq(oidc_metadata_jwks_forced_refresh_throttled(r, cfg, &jwks_uri, 0), TRUE);
+
+	/* and each is limited from then on: both return what that fetch stored */
+	j = NULL;
+	ck_assert_int_eq(oidc_metadata_jwks_get_latest(r, cfg, &jwks_uri, 0, &j), TRUE);
+	ck_assert_str_eq(oidc_test_jwks_first_kid(j), "k2");
+	oidc_json_decref(j);
+	j = NULL;
+	refresh = TRUE;
+	ck_assert_int_eq(oidc_metadata_jwks_get(r, cfg, &jwks_uri, 0, &j, &refresh), TRUE);
+	ck_assert_str_eq(oidc_test_jwks_first_kid(j), "k2");
+	oidc_json_decref(j);
+
+	ck_assert_int_eq(oidc_test_http_server_request_count(srv), 2);
+	oidc_test_http_server_stop(srv);
+}
+END_TEST
+
+/*
  * the keys that were obtained without validating the server of the jwks_uri, by a virtual host with
  * OIDCSSLValidateServer Off, are not the keys of a virtual host on the same cache that validates it: each has the
  * keys that it obtained itself, and the rate limit of a forced refresh goes with them
@@ -855,6 +915,7 @@ void oidc_test_metadata_jwks(TCase *retrieve) {
 	tcase_add_test(retrieve, test_metadata_jwks_get_forced_refresh_throttled);
 	tcase_add_test(retrieve, test_metadata_jwks_get_failed_refresh_remains_throttled);
 	tcase_add_test(retrieve, test_metadata_jwks_get_cache_errors_fail_closed);
+	tcase_add_test(retrieve, test_metadata_jwks_get_latest_has_its_own_rate_limit);
 	tcase_add_test(retrieve, test_metadata_jwks_get_not_from_unvalidated);
 	tcase_add_test(retrieve, test_metadata_jwks_get_forced_refresh_interval_envvar);
 	tcase_add_test(retrieve, test_metadata_jwks_get_http_failure);

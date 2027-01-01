@@ -172,13 +172,13 @@ static apr_byte_t oidc_proto_request_object_encryption_jwk_by_type(request_rec *
 
 	oidc_jose_error_t err;
 	oidc_json_t *j_jwks = NULL;
-	apr_byte_t force_refresh = TRUE;
 	oidc_jwk_t *key = NULL;
 	char *jwk_json = NULL;
 
-	/* NB: force a fresh JWKS fetch here rather than relying on the cache */
-	oidc_metadata_jwks_get(r, cfg, oidc_cfg_provider_jwks_uri_get(provider),
-			       oidc_cfg_provider_ssl_validate_server_get(provider), &j_jwks, &force_refresh);
+	/* NB: force a fresh JWKS fetch here rather than relying on the cache: with a rate limit of its own, so that
+	 * it does not use up the fetch for a signing key that is not in the cache */
+	oidc_metadata_jwks_get_latest(r, cfg, oidc_cfg_provider_jwks_uri_get(provider),
+				      oidc_cfg_provider_ssl_validate_server_get(provider), &j_jwks);
 
 	if (j_jwks == NULL) {
 		oidc_error(r, "could not retrieve JSON Web Keys");
