@@ -46,6 +46,13 @@
  * armed it. What a wrapper returns instead is what the function returns when the system fails it for real.
  */
 
+/*
+ * Nothing of this file without OIDC_TEST_FAULTS. Where fault injection cannot be had this file is not built at all,
+ * and a build with the switch taken away (make -C test check CPPFLAGS=-UOIDC_TEST_FAULTS, a step of the build job
+ * of the workflow) has to be that build: without the wrappers, and not only without the tests that arm them.
+ */
+#ifdef OIDC_TEST_FAULTS
+
 /* RTLD_NEXT is a GNU extension of dlfcn.h: ask for it before any header includes that */
 #define _GNU_SOURCE 1
 
@@ -442,3 +449,10 @@ __attribute__((constructor)) static void oidc_test_fault_init(void) {
 	OIDC_TEST_FAULT_RESOLVE(redisSetTimeout);
 #endif
 }
+
+#else
+
+/* a translation unit has to declare something */
+typedef int oidc_test_fault_none_t;
+
+#endif /* OIDC_TEST_FAULTS */

@@ -49,6 +49,16 @@ jobs:
       run: make
     - name: Test
       run: make check || (cat test/test-suite.log && exit -1)
+    - name: Test without fault injection
+      # the tests as they are built where fault injection cannot be had (no dlsym(RTLD_NEXT)) and
+      # where test/fault.c is not in the build: every job here builds them with it, so that a test
+      # that is defined inside an #ifdef OIDC_TEST_FAULTS block and registered outside of it
+      # compiles in all of them and stops the build only where the switch is off. CPPFLAGS comes
+      # after the -DOIDC_TEST_FAULTS of test/Makefile.am on the command line, and without the
+      # switch fault.c is empty; the module is not built again
+      run: |
+        make -C test clean
+        make -C test check CPPFLAGS=-UOIDC_TEST_FAULTS || (cat test/test-suite.log && exit -1)
 
   # a job id may only hold [A-Za-z0-9_-]: a '.' makes GitHub reject the whole file at
   # parse time, so not a single job runs; the dotted form goes in the display name

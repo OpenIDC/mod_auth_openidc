@@ -31,6 +31,10 @@
 - test: check_globals.sh fails the build on a variable in src/ that can be written and that there is one of for the
   whole process (one at file scope or static in a function, without const), unless check_globals.allow lists it with
   what makes that safe: it reads the objects of the build (objdump), and is skipped where it cannot
+- test: the tests built without fault injection (make -C test check CPPFLAGS=-UOIDC_TEST_FAULTS) are built without the
+  wrappers of test/fault.c as well, as where fault injection cannot be had, and the build job of the workflow runs them
+  that way after the normal run: a test that is defined inside an #ifdef OIDC_TEST_FAULTS block and registered outside
+  of it passed every job and stopped the Windows build
 
 12/31/2026
 - post preserve: read the templates of OIDCPreservePostTemplates when the configuration is read, for each virtual host
