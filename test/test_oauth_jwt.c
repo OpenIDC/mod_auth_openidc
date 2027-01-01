@@ -339,6 +339,45 @@ START_TEST(test_oauth_check_userid_jwt_cached_other_verifier) {
 }
 END_TEST
 
+/* a merged vhost config verifying with the keys of a JWKs URI (NULL: none) and the given OIDCOAuthSSLValidateServer */
+static oidc_cfg_t *e2e_vhost_with_jwks_uri(request_rec *r, oidc_cfg_t *base, const char *jwks_uri,
+					   const char *validate) {
+	server_rec *s = e2e_vhost_create(r);
+	if (jwks_uri != NULL)
+		ck_assert_ptr_null(
+		    oidc_cmd_oauth_verify_jwks_uri_set(e2e_vhost_cmd(s, OIDCOAuthVerifyJwksUri), NULL, jwks_uri));
+	ck_assert_ptr_null(
+	    oidc_cmd_oauth_ssl_validate_server_set(e2e_vhost_cmd(s, OIDCOAuthSSLValidateServer), NULL, validate));
+	return e2e_vhost_merge(r, base, s);
+}
+
+/*
+ * a JWT that one vhost verified with the keys of a JWKs URI whose server it does not validate is not accepted from
+ * the cache by a vhost that validates that server: the key of the result says how the server was validated. With
+ * keys from the configuration only there is no server, and the vhosts share the result whatever that setting is.
+ */
+START_TEST(test_oauth_cache_key_jwks_uri_validation) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	const char *jwks_uri = "https://as.example.com/jwks";
+	const char *access_token = "AT-JWKS-URI";
+
+	(void)e2e_setup_jwt_validation(r, cfg);
+
+	const char *unvalidated =
+	    oidc_oauth_cache_key(r, e2e_vhost_with_jwks_uri(r, cfg, jwks_uri, "Off"), access_token);
+	const char *validated = oidc_oauth_cache_key(r, e2e_vhost_with_jwks_uri(r, cfg, jwks_uri, "On"), access_token);
+	ck_assert_ptr_nonnull(unvalidated);
+	ck_assert_ptr_nonnull(validated);
+	ck_assert_str_ne(unvalidated, validated);
+	ck_assert_str_eq(validated,
+			 oidc_oauth_cache_key(r, e2e_vhost_with_jwks_uri(r, cfg, jwks_uri, "On"), access_token));
+
+	ck_assert_str_eq(oidc_oauth_cache_key(r, e2e_vhost_with_jwks_uri(r, cfg, NULL, "Off"), access_token),
+			 oidc_oauth_cache_key(r, e2e_vhost_with_jwks_uri(r, cfg, NULL, "On"), access_token));
+}
+END_TEST
+
 /* a merged vhost config verifying with the given "kid#file" public keys, in this order, plus an optional shared key */
 static oidc_cfg_t *e2e_vhost_with_public_keys(request_rec *r, const char *const *keys, const char *secret) {
 	server_rec *s = e2e_vhost_create(r);
@@ -589,6 +628,7 @@ void oidc_test_oauth_jwt(Suite *s) {
 	tcase_add_test(c, test_oauth_check_userid_jwt_no_audience_claim);
 	tcase_add_test(c, test_oauth_check_userid_jwt_audience_cached);
 	tcase_add_test(c, test_oauth_check_userid_jwt_cached_other_verifier);
+	tcase_add_test(c, test_oauth_cache_key_jwks_uri_validation);
 	tcase_add_test(c, test_oauth_cache_key_public_keys);
 	tcase_add_test(c, test_oauth_check_userid_jwt_wrong_issuer);
 	tcase_add_test(c, test_oauth_check_userid_jwt_matching_issuer);

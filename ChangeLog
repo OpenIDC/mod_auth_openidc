@@ -16,6 +16,11 @@
   and went by the cached keys, so that after a key rollover every login failed that ended while the first one was
   fetching the keys ("could not find a key"); it waits for as long as a fetch can take, counted from the moment at
   which the fetch began, so that nobody waits for a fetch that is not being made
+- oauth: the result of the validation of an access token is kept in the cache by how the server that had a part in it is
+  validated as well (OIDCOAuthSSLValidateServer, OIDCCABundlePath): on a shared cache a virtual host that validates the
+  server of its introspection endpoint or JWKs URI accepted a token on what another virtual host had obtained from that
+  URL without validating it; a result that an earlier version cached is not used, so a token is validated once more
+  after an upgrade
 
 12/31/2026
 - post preserve: read the templates of OIDCPreservePostTemplates when the configuration is read, for each virtual host

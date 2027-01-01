@@ -27,6 +27,8 @@
 
 #include "test_oauth.h"
 
+#include "cfg/cfg_int.h"
+
 /*
  * Tests for oidc_oauth_check_userid — drive the introspection path against
  * the loopback HTTP server and cover the inactive-token failure mode; the
@@ -241,6 +243,70 @@ START_TEST(test_oauth_check_userid_introspection_cached_other_endpoint) {
 	ck_assert_ptr_null(r->user);
 	(void)oidc_test_http_server_wait(srv2);
 	oidc_test_http_server_stop(srv2);
+}
+END_TEST
+
+/* a merged vhost config that introspects at url with the given OIDCOAuthSSLValidateServer */
+static oidc_cfg_t *e2e_vhost_introspecting(request_rec *r, oidc_cfg_t *base, const char *url, const char *validate) {
+	server_rec *s = e2e_vhost_create(r);
+	ck_assert_ptr_null(
+	    oidc_cmd_oauth_introspection_endpoint_url_set(e2e_vhost_cmd(s, OIDCOAuthIntrospectionEndpoint), NULL, url));
+	ck_assert_ptr_null(
+	    oidc_cmd_oauth_ssl_validate_server_set(e2e_vhost_cmd(s, OIDCOAuthSSLValidateServer), NULL, validate));
+	return e2e_vhost_merge(r, base, s);
+}
+
+/*
+ * what an authorization server said of a token to a vhost that does not validate that server must not satisfy a
+ * vhost on the same cache that does: it asks the server itself, as does any vhost for which the server is
+ * validated in another way. Vhosts that validate it in the same way share the answer.
+ */
+START_TEST(test_oauth_check_userid_introspection_cached_other_validation) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	apr_table_unset(r->headers_in, OIDC_HTTP_HDR_AUTHORIZATION);
+
+	/* the server says that the token is active to the first request, and that it is not to the second */
+	int exp_ts = (int)apr_time_sec(apr_time_now()) + 3600;
+	const oidc_test_http_response_t resps[] = {
+	    {.status_code = 200,
+	     .content_type = "application/json",
+	     .body = apr_psprintf(r->pool, "{\"active\":true,\"sub\":\"alice\",\"exp\":%d}", exp_ts)},
+	    {.status_code = 200, .content_type = "application/json", .body = "{\"active\":false}"},
+	};
+	oidc_test_http_server_t *srv = oidc_test_http_server_start_seq(r->pool, resps, 2);
+	ck_assert_ptr_nonnull(srv);
+	const char *url = oidc_test_http_server_url(srv, r->pool);
+	oidc_cfg_t *unvalidating = e2e_vhost_introspecting(r, cfg, url, "Off");
+	oidc_cfg_t *validating = e2e_vhost_introspecting(r, cfg, url, "On");
+
+	ck_assert_int_eq(oidc_oauth_check_userid(r, unvalidating, "AT-UNVALIDATED-AS"), OK);
+	ck_assert_str_eq(r->user, "alice");
+
+	/* another vhost that does not validate the server either goes by that answer: the server would say that
+	 * the token is not active */
+	r->user = NULL;
+	ck_assert_int_eq(oidc_oauth_check_userid(r, e2e_vhost_introspecting(r, cfg, url, "Off"), "AT-UNVALIDATED-AS"),
+			 OK);
+	ck_assert_str_eq(r->user, "alice");
+
+	/* the one that validates it does not: it asks the server */
+	r->user = NULL;
+	ck_assert_int_eq(oidc_oauth_check_userid(r, validating, "AT-UNVALIDATED-AS"), HTTP_UNAUTHORIZED);
+	ck_assert_ptr_null(r->user);
+	ck_assert_int_eq(oidc_test_http_server_request_count(srv), 2);
+	oidc_test_http_server_stop(srv);
+
+	/* nor does one that validates it against other CA certificates than those of the system */
+	char *old_path = validating->ca_bundle_path;
+	const char *system_key = oidc_oauth_cache_key(r, validating, "AT-UNVALIDATED-AS");
+	validating->ca_bundle_path = apr_pstrdup(r->pool, "/etc/ssl/ca.pem");
+	ck_assert_str_ne(oidc_oauth_cache_key(r, validating, "AT-UNVALIDATED-AS"), system_key);
+	validating->ca_bundle_path = old_path;
+
+	/* remove the entry: the cache outlives this test */
+	ck_assert_int_eq(
+	    oidc_cache_set_access_token(r, oidc_oauth_cache_key(r, unvalidating, "AT-UNVALIDATED-AS"), NULL, 0), TRUE);
 }
 END_TEST
 
@@ -509,6 +575,7 @@ void oidc_test_oauth_introspect(Suite *s) {
 	tcase_add_test(c, test_oauth_check_userid_introspection_error_response);
 	tcase_add_test(c, test_oauth_check_userid_introspection_cached);
 	tcase_add_test(c, test_oauth_check_userid_introspection_cached_other_endpoint);
+	tcase_add_test(c, test_oauth_check_userid_introspection_cached_other_validation);
 	tcase_add_test(c, test_oauth_check_userid_introspection_cached_jwt_vhost);
 	tcase_add_test(c, test_oauth_check_userid_introspection_mandatory_real_expiry);
 	tcase_add_test(c, test_oauth_check_userid_introspection_get_bearer);

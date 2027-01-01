@@ -48,6 +48,7 @@
 #include "cfg/dir.h"
 #include "cfg/oauth.h"
 #include "handle/oauth.h"
+#include "http/http.h"
 #include "jose/jose.h"
 #include "util/util.h"
 
@@ -163,9 +164,22 @@ error:
 }
 
 /*
+ * what the key says of a server that had a part in the validation, the introspection endpoint or the JWKs URI:
+ * its URL and how it is validated (OIDCOAuthSSLValidateServer, OIDCCABundlePath), as the key of a document that
+ * a provider serves does, see oidc_http_cache_key(). What a server said of a token to a virtual host that does not
+ * validate that server is so not used by one on the same cache that does. Empty when there is no such server.
+ */
+static const char *oidc_oauth_cache_key_server(request_rec *r, const oidc_cfg_t *cfg, const char *url) {
+	if (url == NULL)
+		return "";
+	return oidc_http_cache_key(r->pool, cfg, url, oidc_cfg_oauth_ssl_validate_server_get(cfg));
+}
+
+/*
  * return the cache key for the validation result of an access token: the result is only valid for
- * the verifier that produced it, so bind it to the introspection endpoint and client, or to the
- * JWKs URI and the local verification keys; returns NULL when the key cannot be constructed
+ * the verifier that produced it, so bind it to the introspection endpoint, how its server is validated and the
+ * client, or to the JWKs URI, how its server is validated and the local verification keys; returns NULL when
+ * the key cannot be constructed
  */
 const char *oidc_oauth_cache_key(request_rec *r, const oidc_cfg_t *cfg, const char *access_token) {
 	apr_array_header_t *parts = apr_array_make(r->pool, 8, sizeof(const char *));
@@ -174,11 +188,12 @@ const char *oidc_oauth_cache_key(request_rec *r, const oidc_cfg_t *cfg, const ch
 
 	if (url != NULL) {
 		APR_ARRAY_PUSH(parts, const char *) = "introspect";
-		APR_ARRAY_PUSH(parts, const char *) = url;
+		APR_ARRAY_PUSH(parts, const char *) = oidc_oauth_cache_key_server(r, cfg, url);
 		APR_ARRAY_PUSH(parts, const char *) = oidc_oauth_cache_key_str(oidc_cfg_oauth_client_id_get(cfg));
 	} else {
 		APR_ARRAY_PUSH(parts, const char *) = "jwt";
-		APR_ARRAY_PUSH(parts, const char *) = oidc_oauth_cache_key_str(oidc_cfg_oauth_verify_jwks_uri_get(cfg));
+		APR_ARRAY_PUSH(parts, const char *) =
+		    oidc_oauth_cache_key_server(r, cfg, oidc_cfg_oauth_verify_jwks_uri_get(cfg));
 		if (oidc_oauth_cache_key_add_jwks(r, cfg, parts) == FALSE)
 			return NULL;
 	}
