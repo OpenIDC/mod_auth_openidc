@@ -11,6 +11,11 @@
   encrypted request object, so that a key that the provider began to sign with in the minute after such a request was
   not fetched, and every token signed with it was refused until that minute was over; the same for a test-jwks-uri
   request to the redirect URI
+- jwks: a request for a key that is not in the cache waits for the fetch of the keys that another request is making,
+  and uses the keys that it stores: it found the record of that fetch, which is made before the fetch, was rate-limited
+  and went by the cached keys, so that after a key rollover every login failed that ended while the first one was
+  fetching the keys ("could not find a key"); it waits for as long as a fetch can take, counted from the moment at
+  which the fetch began, so that nobody waits for a fetch that is not being made
 
 12/31/2026
 - post preserve: read the templates of OIDCPreservePostTemplates when the configuration is read, for each virtual host

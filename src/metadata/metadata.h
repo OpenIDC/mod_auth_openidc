@@ -85,7 +85,8 @@ apr_byte_t oidc_metadata_get(request_rec *r, oidc_cfg_t *cfg, const char *issuer
 			     apr_byte_t allow_discovery);
 /* the keys of a jwks_uri as a JWKS: from the cache, or fetched when they are not there, which sets *refresh. A
  * *refresh that is set on entry asks for a fetch first, for a key that the cached ones do not have, which is done
- * once in an interval at most (see below) and falls back on the cache. FALSE when there are no keys to be had */
+ * once in an interval at most (see below) and falls back on the cache: after waiting for the fetch, when another
+ * request is making it. FALSE when there are no keys to be had */
 apr_byte_t oidc_metadata_jwks_get(request_rec *r, const oidc_cfg_t *cfg, const oidc_jwks_uri_t *jwks_uri,
 				  int ssl_validate_server, oidc_json_t **j_jwks, apr_byte_t *refresh);
 /* the keys of a jwks_uri as the provider has them now, for a use that is not to go by the cache (the key to encrypt

@@ -182,6 +182,9 @@ static apr_byte_t e2e_jwks_cache_get(request_rec *r, const char *section, const 
 static apr_byte_t e2e_jwks_cache_set(request_rec *r, const char *section, const char *key, const char *value,
 				     apr_time_t expiry) {
 	e2e_jwks_cache_set_calls++;
+	/* mode 2: no write succeeds; mode 3: the first two do */
+	if (e2e_jwks_cache_failure_mode == 3)
+		return (e2e_jwks_cache_set_calls < 3) ? TRUE : FALSE;
 	return (e2e_jwks_cache_failure_mode == 2) ? FALSE : TRUE;
 }
 
@@ -215,6 +218,247 @@ START_TEST(test_metadata_jwks_get_cache_errors_fail_closed) {
 
 	cfg->cache.impl = old_impl;
 	e2e_jwks_cache_failure_mode = 0;
+}
+END_TEST
+
+/* the marker of a forced refresh of uri for a key that is not in the cache, as the cache has it */
+static const char *oidc_test_jwks_forced_marker(request_rec *r, const oidc_cfg_t *cfg, const char *uri) {
+	char *value = NULL;
+	ck_assert_int_eq(
+	    oidc_cache_get_jwks(r, apr_pstrcat(r->pool, oidc_http_cache_key(r->pool, cfg, uri, 0), "#forced", NULL),
+				&value),
+	    TRUE);
+	return value;
+}
+
+/*
+ * the marker of a forced refresh says when the fetch is over, whatever came of it: until then it holds the time
+ * at which the fetch began, which is what a request that arrives meanwhile waits on
+ */
+START_TEST(test_metadata_jwks_forced_refresh_marker_says_done) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	oidc_test_http_response_t resp[2] = {
+	    {.status_code = 200,
+	     .content_type = "application/json",
+	     .body = "{\"keys\":[{\"kty\":\"oct\",\"kid\":\"k1\",\"k\":\"AAECAwQFBgcICQoLDA0ODw\"}]}"},
+	    {.status_code = 500, .content_type = "text/plain", .body = "temporarily unavailable"}};
+	oidc_test_http_server_t *srv = oidc_test_http_server_start_seq(r->pool, resp, 2);
+	ck_assert_ptr_nonnull(srv);
+	const char *base = oidc_test_http_server_url(srv, r->pool);
+
+	oidc_jwks_uri_t jwks_uri = {0};
+	jwks_uri.uri = apr_psprintf(r->pool, "%s/a", base);
+	jwks_uri.refresh_interval = 60;
+	ck_assert_ptr_null(oidc_test_jwks_forced_marker(r, cfg, jwks_uri.uri));
+
+	oidc_json_t *j = NULL;
+	apr_byte_t refresh = TRUE;
+	ck_assert_int_eq(oidc_metadata_jwks_get(r, cfg, &jwks_uri, 0, &j, &refresh), TRUE);
+	oidc_json_decref(j);
+	ck_assert_str_eq(oidc_test_jwks_forced_marker(r, cfg, jwks_uri.uri), "done");
+	ck_assert_int_eq(oidc_metadata_jwks_forced_refresh_throttled(r, cfg, &jwks_uri, 0), TRUE);
+
+	/* a fetch that fails is over as well */
+	oidc_jwks_uri_t other = {0};
+	other.uri = apr_psprintf(r->pool, "%s/b", base);
+	other.refresh_interval = 60;
+	j = NULL;
+	refresh = TRUE;
+	ck_assert_int_eq(oidc_metadata_jwks_get(r, cfg, &other, 0, &j, &refresh), FALSE);
+	ck_assert_str_eq(oidc_test_jwks_forced_marker(r, cfg, other.uri), "done");
+
+	ck_assert_int_eq(oidc_test_http_server_request_count(srv), 2);
+	oidc_test_http_server_stop(srv);
+}
+END_TEST
+
+/*
+ * a cache in which another request is making the forced refresh: the marker holds the time at which its fetch
+ * began for the first e2e_jwks_wait_fetching reads, and after that it is what e2e_jwks_wait_then says. The keys
+ * are the old ones while the marker says that the fetch is under way and the new ones from then on.
+ */
+#define E2E_JWKS_WAIT_THEN_DONE 0
+#define E2E_JWKS_WAIT_THEN_GONE 1
+#define E2E_JWKS_WAIT_THEN_ERROR 2
+
+static int e2e_jwks_wait_fetching = 0;
+static int e2e_jwks_wait_then = E2E_JWKS_WAIT_THEN_DONE;
+static const char *e2e_jwks_wait_began = NULL;
+static int e2e_jwks_wait_marker_reads = 0;
+static int e2e_jwks_wait_set_calls = 0;
+
+static apr_byte_t e2e_jwks_wait_cache_get(request_rec *r, const char *section, const char *key, char **value) {
+	*value = NULL;
+	if (_oidc_strstr(key, "#forced") == NULL) {
+		*value = apr_psprintf(r->pool,
+				      "{\"keys\":[{\"kty\":\"oct\",\"kid\":\"%s\",\"k\":\"AAECAwQFBgcICQoLDA0ODw\"}]}",
+				      (e2e_jwks_wait_marker_reads > e2e_jwks_wait_fetching) ? "fresh" : "stale");
+		return TRUE;
+	}
+	e2e_jwks_wait_marker_reads++;
+	if (e2e_jwks_wait_marker_reads <= e2e_jwks_wait_fetching) {
+		*value = apr_pstrdup(r->pool, e2e_jwks_wait_began);
+		return TRUE;
+	}
+	if (e2e_jwks_wait_then == E2E_JWKS_WAIT_THEN_ERROR)
+		return FALSE;
+	if (e2e_jwks_wait_then == E2E_JWKS_WAIT_THEN_DONE)
+		*value = apr_pstrdup(r->pool, "done");
+	return TRUE;
+}
+
+static apr_byte_t e2e_jwks_wait_cache_set(request_rec *r, const char *section, const char *key, const char *value,
+					  apr_time_t expiry) {
+	e2e_jwks_wait_set_calls++;
+	return TRUE;
+}
+
+static oidc_cache_t e2e_jwks_wait_cache = {"jwks-wait", 0, NULL, NULL, e2e_jwks_wait_cache_get, e2e_jwks_wait_cache_set,
+					   NULL};
+
+/* a forced refresh, for a jwks_uri that nothing answers, in the cache above: the kid of the keys that it returns */
+static const char *e2e_jwks_wait_get(request_rec *r, oidc_cfg_t *cfg, int fetching, int then, apr_time_t began) {
+	oidc_cache_t *old_impl = (oidc_cache_t *)cfg->cache.impl;
+	const char *kid = NULL;
+	oidc_json_t *j = NULL;
+	apr_byte_t refresh = TRUE;
+	oidc_jwks_uri_t jwks_uri = {0};
+	jwks_uri.uri = "http://127.0.0.1:9/jwks-must-not-be-fetched";
+	jwks_uri.refresh_interval = 60;
+
+	e2e_jwks_wait_fetching = fetching;
+	e2e_jwks_wait_then = then;
+	e2e_jwks_wait_began = apr_psprintf(r->pool, "%" APR_TIME_T_FMT, began);
+	e2e_jwks_wait_marker_reads = 0;
+	e2e_jwks_wait_set_calls = 0;
+
+	/* not encrypted, so that the cache sees the keys as they are, and can tell the marker from the JWKs */
+	const int old_encrypt = cfg->cache.encrypt;
+	cfg->cache.impl = &e2e_jwks_wait_cache;
+	cfg->cache.encrypt = 0;
+	const apr_byte_t rc = oidc_metadata_jwks_get(r, cfg, &jwks_uri, 0, &j, &refresh);
+	cfg->cache.impl = old_impl;
+	cfg->cache.encrypt = old_encrypt;
+	ck_assert_int_eq(rc, TRUE);
+
+	/* it was rate-limited, whatever it waited for: nothing was recorded and nothing was fetched */
+	ck_assert_int_eq(e2e_jwks_wait_set_calls, 0);
+	kid = apr_pstrdup(r->pool, oidc_test_jwks_first_kid(j));
+	oidc_json_decref(j);
+	return kid;
+}
+
+/*
+ * a request for a key that is not in the cache, while another request fetches the keys: it is rate-limited, as it
+ * was, but it waits for that fetch to be over and so finds the keys that it stored. It went by the cached keys at
+ * once, which is how every login but the first failed that ended in the moment after a key rollover
+ */
+START_TEST(test_metadata_jwks_get_waits_for_forced_refresh) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+
+	/* the fetch is under way for three reads of the marker and over at the fourth */
+	ck_assert_str_eq(e2e_jwks_wait_get(r, cfg, 3, E2E_JWKS_WAIT_THEN_DONE, apr_time_now()), "fresh");
+	ck_assert_int_eq(e2e_jwks_wait_marker_reads, 4);
+
+	/* a marker that is gone, its window over, ends the wait as well, and so does a cache that fails */
+	ck_assert_str_eq(e2e_jwks_wait_get(r, cfg, 2, E2E_JWKS_WAIT_THEN_GONE, apr_time_now()), "fresh");
+	ck_assert_int_eq(e2e_jwks_wait_marker_reads, 3);
+	ck_assert_str_eq(e2e_jwks_wait_get(r, cfg, 1, E2E_JWKS_WAIT_THEN_ERROR, apr_time_now()), "fresh");
+	ck_assert_int_eq(e2e_jwks_wait_marker_reads, 2);
+
+	/* the fetch is made by a server whose clock is an hour ahead: that is not an hour to wait */
+	const apr_time_t start = apr_time_now();
+	ck_assert_str_eq(
+	    e2e_jwks_wait_get(r, cfg, 2, E2E_JWKS_WAIT_THEN_DONE, apr_time_now() + apr_time_from_sec(3600)), "fresh");
+	ck_assert_int_eq(e2e_jwks_wait_marker_reads, 3);
+	ck_assert_int_lt(apr_time_sec(apr_time_now() - start), 5);
+}
+END_TEST
+
+/*
+ * nobody waits for a fetch that is not being made: not after one that is over, which is what turns down a request
+ * with a key id that does not exist at once, not on the marker of an earlier version, and not on a marker whose
+ * fetch began longer ago than a fetch can take, left by a process that never finished it
+ */
+START_TEST(test_metadata_jwks_get_does_not_wait_without_a_fetch) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	const apr_time_t timeout = apr_time_from_sec(oidc_cfg_http_timeout_long_get(cfg)->request_timeout);
+
+	/* over: the marker is read once, to see that the refresh is rate-limited, and the keys that the fetch stored
+	 * are used */
+	ck_assert_str_eq(e2e_jwks_wait_get(r, cfg, 0, E2E_JWKS_WAIT_THEN_DONE, 0), "fresh");
+	ck_assert_int_eq(e2e_jwks_wait_marker_reads, 1);
+
+	/* the "1" that versions up to 2.4.20.x wrote */
+	ck_assert_str_eq(e2e_jwks_wait_get(r, cfg, 1000, E2E_JWKS_WAIT_THEN_DONE, 1), "stale");
+	ck_assert_int_eq(e2e_jwks_wait_marker_reads, 1);
+
+	/* began longer ago than it can take */
+	ck_assert_str_eq(
+	    e2e_jwks_wait_get(r, cfg, 1000, E2E_JWKS_WAIT_THEN_DONE, apr_time_now() - timeout - apr_time_from_sec(1)),
+	    "stale");
+	ck_assert_int_eq(e2e_jwks_wait_marker_reads, 1);
+}
+END_TEST
+
+/* a fetch that is not over after the time that it can take is not waited for any longer: the wait ends, counted
+ * from the moment at which the fetch began and not from the arrival of the request that waits */
+START_TEST(test_metadata_jwks_get_wait_gives_up) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	const int old_timeout = cfg->http_timeout_long.request_timeout;
+
+	/* a fetch may take a second, and this one began 400 ms ago: it is never over */
+	cfg->http_timeout_long.request_timeout = 1;
+	const apr_time_t start = apr_time_now();
+	ck_assert_str_eq(e2e_jwks_wait_get(r, cfg, 1000000, E2E_JWKS_WAIT_THEN_DONE, start - apr_time_from_msec(400)),
+			 "stale");
+	const apr_time_t waited = apr_time_now() - start;
+	cfg->http_timeout_long.request_timeout = old_timeout;
+
+	/* it looked after 10, 20, 40, 80 and 160 ms, then every 250 ms, for the 600 ms that were left: not for the
+	 * second of a wait of its own */
+	ck_assert_int_ge(e2e_jwks_wait_marker_reads, 7);
+	ck_assert_int_le(e2e_jwks_wait_marker_reads, 8);
+	ck_assert_int_ge(apr_time_as_msec(waited), 590);
+	ck_assert_int_lt(apr_time_as_msec(waited), 950);
+}
+END_TEST
+
+/* that a fetch is over cannot be recorded: the keys are returned all the same */
+START_TEST(test_metadata_jwks_get_done_not_recorded) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	oidc_cache_t *old_impl = (oidc_cache_t *)cfg->cache.impl;
+	oidc_test_http_response_t resp = {
+	    .status_code = 200,
+	    .content_type = "application/json",
+	    .body = "{\"keys\":[{\"kty\":\"oct\",\"kid\":\"k1\",\"k\":\"AAECAwQFBgcICQoLDA0ODw\"}]}"};
+	oidc_test_http_server_t *srv = oidc_test_http_server_start(r->pool, &resp);
+	ck_assert_ptr_nonnull(srv);
+
+	oidc_jwks_uri_t jwks_uri = {0};
+	jwks_uri.uri = oidc_test_http_server_url(srv, r->pool);
+	jwks_uri.refresh_interval = 60;
+
+	/* the marker is recorded, the keys are stored, and the third write fails */
+	cfg->cache.impl = &e2e_jwks_failure_cache;
+	e2e_jwks_cache_failure_mode = 3;
+	e2e_jwks_cache_set_calls = 0;
+	oidc_json_t *j = NULL;
+	apr_byte_t refresh = TRUE;
+	ck_assert_int_eq(oidc_metadata_jwks_get(r, cfg, &jwks_uri, 0, &j, &refresh), TRUE);
+	ck_assert_str_eq(oidc_test_jwks_first_kid(j), "k1");
+	oidc_json_decref(j);
+	ck_assert_int_eq(e2e_jwks_cache_set_calls, 3);
+
+	cfg->cache.impl = old_impl;
+	e2e_jwks_cache_failure_mode = 0;
+	(void)oidc_test_http_server_wait(srv);
+	oidc_test_http_server_stop(srv);
 }
 END_TEST
 
@@ -915,6 +1159,11 @@ void oidc_test_metadata_jwks(TCase *retrieve) {
 	tcase_add_test(retrieve, test_metadata_jwks_get_forced_refresh_throttled);
 	tcase_add_test(retrieve, test_metadata_jwks_get_failed_refresh_remains_throttled);
 	tcase_add_test(retrieve, test_metadata_jwks_get_cache_errors_fail_closed);
+	tcase_add_test(retrieve, test_metadata_jwks_forced_refresh_marker_says_done);
+	tcase_add_test(retrieve, test_metadata_jwks_get_waits_for_forced_refresh);
+	tcase_add_test(retrieve, test_metadata_jwks_get_does_not_wait_without_a_fetch);
+	tcase_add_test(retrieve, test_metadata_jwks_get_wait_gives_up);
+	tcase_add_test(retrieve, test_metadata_jwks_get_done_not_recorded);
 	tcase_add_test(retrieve, test_metadata_jwks_get_latest_has_its_own_rate_limit);
 	tcase_add_test(retrieve, test_metadata_jwks_get_not_from_unvalidated);
 	tcase_add_test(retrieve, test_metadata_jwks_get_forced_refresh_interval_envvar);
