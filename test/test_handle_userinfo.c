@@ -464,6 +464,29 @@ START_TEST(test_handle_userinfo_refresh_claims_short_circuits) {
 }
 END_TEST
 
+/*
+ * the provider of the session is looked up when the claims are due, and not for a request in which they are not:
+ * a session whose provider cannot be had, here one without an issuer, goes on until they are due
+ */
+START_TEST(test_handle_userinfo_refresh_not_due_needs_no_provider) {
+	oidc_session_t *session = NULL;
+	apr_byte_t needs_save = FALSE;
+
+	oidc_session_load(r, &session);
+	oidc_session_set_userinfo_refresh_interval(r, session, 3600);
+	oidc_session_reset_userinfo_last_refresh(r, session);
+	ck_assert_int_eq(oidc_userinfo_refresh_claims(r, cfg, session, &needs_save), TRUE);
+	ck_assert_int_eq(needs_save, FALSE);
+
+	/* due: the provider is needed, and that there is none is an error */
+	oidc_session_set_userinfo_refresh_interval(r, session, 0);
+	apr_sleep(apr_time_from_msec(10));
+	ck_assert_int_eq(oidc_userinfo_refresh_claims(r, cfg, session, &needs_save), FALSE);
+	ck_assert_int_eq(needs_save, TRUE);
+	oidc_session_free(r, session);
+}
+END_TEST
+
 /* the client-cookie session type refuses to pass the userinfo JWT, and a
  * server-cache session without a stored JWT is a silent no-op */
 START_TEST(test_handle_userinfo_pass_as_jwt_negatives) {
@@ -924,6 +947,7 @@ void oidc_test_handle_userinfo(Suite *s) {
 	tcase_add_test(tc, test_handle_userinfo_retrieve_retry_after_signed_jwt);
 	tcase_add_test(tc, test_handle_userinfo_retrieve_dpop_nonce_retry_no_answer);
 	tcase_add_test(tc, test_handle_userinfo_refresh_claims_short_circuits);
+	tcase_add_test(tc, test_handle_userinfo_refresh_not_due_needs_no_provider);
 	tcase_add_test(tc, test_handle_userinfo_pass_as_jwt_negatives);
 	tcase_add_test(tc, test_handle_userinfo_pass_as_claims);
 #ifdef USE_LIBJQ

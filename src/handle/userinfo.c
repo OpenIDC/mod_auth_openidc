@@ -193,17 +193,13 @@ apr_byte_t oidc_userinfo_refresh_claims(request_rec *r, oidc_cfg_t *cfg, oidc_se
 	if (interval <= -1)
 		goto end;
 
-	if (oidc_provider_from_session(r, cfg, session, &provider) == FALSE) {
-		*needs_save = TRUE;
-		rc = FALSE;
-		goto end;
-	}
-
-	/* nothing to do without a userinfo endpoint (or when it is explicitly disabled with an empty value) */
-	if ((oidc_cfg_provider_userinfo_endpoint_url_get(provider) == NULL) ||
-	    (_oidc_strcmp(oidc_cfg_provider_userinfo_endpoint_url_get(provider), "") == 0))
-		goto end;
-
+	/*
+	 * The session says when the claims are due, and until then there is nothing to ask the provider. So see to
+	 * that before looking up the provider of the session: for one of OIDCProviderMetadataURL that is a read of
+	 * the cache and its metadata applied to a copy of the provider, for one of OIDCMetadataDir three files,
+	 * and it was done for every request of a session with a refresh interval. Nor does such a request fail
+	 * now when the metadata of the provider cannot be had at that moment.
+	 */
 	last_refresh = oidc_session_get_userinfo_last_refresh(r, session);
 
 	oidc_debug(r,
@@ -213,6 +209,17 @@ apr_byte_t oidc_userinfo_refresh_claims(request_rec *r, oidc_cfg_t *cfg, oidc_se
 		   apr_time_sec(last_refresh), interval, apr_time_sec(apr_time_now()));
 
 	if (last_refresh + apr_time_from_sec(interval) >= apr_time_now())
+		goto end;
+
+	if (oidc_provider_from_session(r, cfg, session, &provider) == FALSE) {
+		*needs_save = TRUE;
+		rc = FALSE;
+		goto end;
+	}
+
+	/* nothing to do without a userinfo endpoint (or when it is explicitly disabled with an empty value) */
+	if ((oidc_cfg_provider_userinfo_endpoint_url_get(provider) == NULL) ||
+	    (_oidc_strcmp(oidc_cfg_provider_userinfo_endpoint_url_get(provider), "") == 0))
 		goto end;
 
 	/* retrieve the current claims using the current access token */

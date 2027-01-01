@@ -21,6 +21,9 @@
   server of its introspection endpoint or JWKs URI accepted a token on what another virtual host had obtained from that
   URL without validating it; a result that an earlier version cached is not used, so a token is validated once more
   after an upgrade
+- userinfo: with OIDCUserInfoRefreshInterval the provider of the session is looked up when the claims are due for a
+  refresh, and not for every request: that took a read of the cache and the metadata of the provider applied to a copy
+  of it each time, and a request that had nothing to ask the provider failed when its metadata could not be had
 
 12/31/2026
 - post preserve: read the templates of OIDCPreservePostTemplates when the configuration is read, for each virtual host
