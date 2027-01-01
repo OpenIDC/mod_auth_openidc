@@ -55,6 +55,18 @@ static const char *oidc_metadata_jwks_url(const oidc_jwks_uri_t *jwks_uri) {
 	return oidc_metadata_jwks_is_signed(jwks_uri) ? jwks_uri->signed_uri : jwks_uri->uri;
 }
 
+/*
+ * where the JWKs are obtained: that URL, with its server validated as the caller says, which is the setting of
+ * whoever the keys are for
+ */
+static oidc_metadata_source_t oidc_metadata_jwks_source(const oidc_jwks_uri_t *jwks_uri, int ssl_validate_server) {
+	const oidc_metadata_source_t source = {
+	    .url = oidc_metadata_jwks_url(jwks_uri),
+	    .ssl_validate_server = ssl_validate_server,
+	};
+	return source;
+}
+
 /* postfix of the cache key for what a signed JWKS URI serves, see oidc_metadata_jwks_cache_key() */
 #define OIDC_METADATA_JWKS_SIGNED_POSTFIX "#signed"
 
@@ -65,12 +77,13 @@ static const char *oidc_metadata_jwks_url(const oidc_jwks_uri_t *jwks_uri) {
  * to another that pins another key for the same URL, nor are keys that were obtained from that URL as a plain
  * JWKS URI.
  *
- * The key also says how the server of that URL was validated, see oidc_http_cache_key(): keys that were obtained
- * without validating the server are not handed to a virtual host on the same cache that validates it.
+ * The key also says how the server of that URL was validated, see oidc_metadata_source_cache_key(): keys that were
+ * obtained without validating the server are not handed to a virtual host on the same cache that validates it.
  */
 static const char *oidc_metadata_jwks_cache_key(request_rec *r, const oidc_cfg_t *cfg, const oidc_jwks_uri_t *jwks_uri,
 						int ssl_validate_server) {
-	const char *key = oidc_http_cache_key(r->pool, cfg, oidc_metadata_jwks_url(jwks_uri), ssl_validate_server);
+	const oidc_metadata_source_t source = oidc_metadata_jwks_source(jwks_uri, ssl_validate_server);
+	const char *key = oidc_metadata_source_cache_key(r, cfg, &source);
 	if (oidc_metadata_jwks_is_signed(jwks_uri) == FALSE)
 		return key;
 	return apr_pstrcat(r->pool, key, OIDC_METADATA_JWKS_SIGNED_POSTFIX, NULL);
@@ -368,7 +381,8 @@ static apr_byte_t oidc_metadata_jwks_retrieve_and_cache(request_rec *r, const oi
 							oidc_json_t **j_jwks) {
 
 	char *response = NULL;
-	const char *url = oidc_metadata_jwks_url(jwks_uri);
+	const oidc_metadata_source_t source = oidc_metadata_jwks_source(jwks_uri, ssl_validate_server);
+	const char *url = source.url;
 
 	if ((jwks_uri->signed_uri != NULL) && (oidc_metadata_jwks_is_signed(jwks_uri) == FALSE))
 		oidc_warn(r,
@@ -379,8 +393,7 @@ static apr_byte_t oidc_metadata_jwks_retrieve_and_cache(request_rec *r, const oi
 	const apr_time_t timing_start = oidc_metrics_timing_start(cfg);
 
 	/* get the JWKs from the specified URL with the specified parameters */
-	oidc_http_options_t opts = oidc_http_options_long(r, cfg, ssl_validate_server);
-	if (oidc_http_get(r, url, NULL, &opts, &response) == FALSE) {
+	if (oidc_metadata_source_fetch(r, cfg, &source, oidc_cfg_http_timeout_long_get(cfg), &response) == FALSE) {
 		OIDC_METRICS_COUNTER_INC(r, cfg, OM_PROVIDER_JWKS_ERROR);
 		return FALSE;
 	}

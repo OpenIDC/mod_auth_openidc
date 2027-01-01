@@ -200,4 +200,8 @@ apr_byte_t oidc_metadata_client_get(request_rec *r, const oidc_cfg_t *cfg, const
 apr_byte_t oidc_metadata_client_register(request_rec *r, const oidc_cfg_t *cfg, const oidc_provider_t *provider,
 					 oidc_json_t **j_client, char **response);
 
+/* how long the document of a metadata URL is kept in the cache: OIDCProviderMetadataRefreshInterval, a day when that
+ * is not set */
+apr_interval_time_t oidc_metadata_source_url_expiry(const oidc_cfg_t *cfg);
+
 #endif /* _MOD_AUTH_OPENIDC_METADATA_INTERNAL_H_ */

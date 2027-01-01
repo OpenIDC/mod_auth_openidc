@@ -27,6 +27,10 @@
 
 #include "test_metadata.h"
 
+#include "http/http.h"
+
+#include <openssl/opensslv.h>
+
 /*
  * Tests for oidc_metadata_provider_retrieve — drive the HTTP fetch +
  * JSON-decode + is_valid pipeline against the loopback server.
@@ -103,10 +107,71 @@ START_TEST(test_metadata_retrieve_invalid_metadata) {
 }
 END_TEST
 
+/* the key of a source is the URL and how its server is validated, as the HTTP client says it */
+START_TEST(test_metadata_source_cache_key) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	const char *url = "https://idp.example.com/jwks";
+	const oidc_metadata_source_t validated = {.url = url, .ssl_validate_server = TRUE};
+	const oidc_metadata_source_t unvalidated = {.url = url, .ssl_validate_server = FALSE};
+
+	ck_assert_str_eq(oidc_metadata_source_cache_key(r, cfg, &validated),
+			 oidc_http_cache_key(r->pool, cfg, url, TRUE));
+	ck_assert_str_eq(oidc_metadata_source_cache_key(r, cfg, &unvalidated),
+			 oidc_http_cache_key(r->pool, cfg, url, FALSE));
+	ck_assert_str_ne(oidc_metadata_source_cache_key(r, cfg, &validated),
+			 oidc_metadata_source_cache_key(r, cfg, &unvalidated));
+}
+END_TEST
+
+#if OPENSSL_VERSION_NUMBER >= 0x10100000L
+/*
+ * a source is asked as it is keyed: a server with a certificate that cannot be validated answers the source that
+ * does not validate it and is refused by the one that does, before a request is made. So what the first one obtains
+ * is kept under a key that the second one does not read.
+ */
+START_TEST(test_metadata_source_fetch_validates_as_keyed) {
+	request_rec *r = oidc_test_request_get();
+	oidc_cfg_t *cfg = oidc_test_cfg_get();
+	const char *cert = apr_psprintf(r->pool, "%s/certificate.pem", oidc_test_srcdir());
+	const char *key = apr_psprintf(r->pool, "%s/private.pem", oidc_test_srcdir());
+	const oidc_test_http_response_t resp = {
+	    .status_code = 200, .content_type = "application/json", .body = "{\"keys\":[]}"};
+	/* without a retry, which would wait for a server that has given up */
+	const oidc_http_timeout_t timeout = {
+	    .request_timeout = 5, .connect_timeout = 2, .retries = 0, .retry_interval = 300};
+	oidc_metadata_source_t source = {.url = NULL, .ssl_validate_server = FALSE};
+	oidc_test_http_server_t *srv = NULL;
+	char *response = NULL;
+
+	srv = oidc_test_http_server_start_tls(r->pool, &resp, 1, cert, key);
+	ck_assert_ptr_nonnull(srv);
+	source.url = oidc_test_http_server_url(srv, r->pool);
+	ck_assert_int_eq(oidc_metadata_source_fetch(r, cfg, &source, &timeout, &response), TRUE);
+	ck_assert_str_eq(response, "{\"keys\":[]}");
+	ck_assert_int_eq(oidc_test_http_server_request_count(srv), 1);
+	oidc_test_http_server_stop(srv);
+
+	srv = oidc_test_http_server_start_tls(r->pool, &resp, 1, cert, key);
+	ck_assert_ptr_nonnull(srv);
+	source.url = oidc_test_http_server_url(srv, r->pool);
+	source.ssl_validate_server = TRUE;
+	response = NULL;
+	ck_assert_int_eq(oidc_metadata_source_fetch(r, cfg, &source, &timeout, &response), FALSE);
+	ck_assert_int_eq(oidc_test_http_server_request_count(srv), 0);
+	oidc_test_http_server_stop(srv);
+}
+END_TEST
+#endif
+
 void oidc_test_metadata_retrieve(Suite *s) {
 	TCase *retrieve = oidc_test_tcase(s, "retrieve", 30);
 	tcase_add_test(retrieve, test_metadata_retrieve_success);
 	tcase_add_test(retrieve, test_metadata_retrieve_http_failure);
 	tcase_add_test(retrieve, test_metadata_retrieve_invalid_metadata);
+	tcase_add_test(retrieve, test_metadata_source_cache_key);
+#if OPENSSL_VERSION_NUMBER >= 0x10100000L
+	tcase_add_test(retrieve, test_metadata_source_fetch_validates_as_keyed);
+#endif
 	oidc_test_metadata_jwks(retrieve);
 }

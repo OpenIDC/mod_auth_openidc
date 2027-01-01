@@ -79,6 +79,17 @@ when the module is unloaded), and the reseeding of a child process, which
 a version before 1.1.1 does not do by itself either. Put a new workaround
 for an old OpenSSL there, not in the hook that needs it.
 
+In [metadata/](src/metadata/), a document that a provider serves and that
+is kept in the cache for every request (its discovery document, its keys)
+has a source: `source.c` makes the request for it and its key in the cache
+from the one value, the URL and whether its server is validated. A cache
+is shared by the virtual hosts that name it, so fetch a new kind of
+document with `oidc_metadata_source_fetch` and keep it under
+`oidc_metadata_source_cache_key`, not under a key of its own making.
+`provider.c`, `oauth.c` and `jwks.c` do that for the documents that there
+are; `metadata.c`, `conf.c` and `client.c` are for the files of
+`OIDCMetadataDir`.
+
 In [metrics/](src/metrics/), `metrics.c` collects process-local samples.
 `thread.c` schedules a flush, which takes the process mutex before
 `storage.c` takes the global mutex to merge samples into shared memory.

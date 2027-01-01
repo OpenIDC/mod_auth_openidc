@@ -28,6 +28,7 @@
 #include "test_oauth.h"
 
 #include "http/http.h"
+#include "metadata/metadata.h"
 
 /* OIDCOAuthServerMetadataURL: the AS configuration is retrieved from the
  * metadata document (first call, populating the cache) and re-read from the
@@ -197,7 +198,7 @@ START_TEST(test_oauth_metadata_provider_retrieve_success) {
 
 	oidc_json_t *metadata = NULL;
 	char *response = NULL;
-	ck_assert_int_eq(oidc_oauth_metadata_provider_retrieve(r, cfg, oidc_test_http_server_url(srv, r->pool),
+	ck_assert_int_eq(oidc_metadata_oauth_provider_retrieve(r, cfg, oidc_test_http_server_url(srv, r->pool),
 							       &metadata, &response),
 			 TRUE);
 	ck_assert_ptr_nonnull(metadata);
@@ -223,7 +224,7 @@ START_TEST(test_oauth_metadata_provider_retrieve_invalid_json) {
 
 	oidc_json_t *metadata = NULL;
 	char *response = NULL;
-	ck_assert_int_eq(oidc_oauth_metadata_provider_retrieve(r, cfg, oidc_test_http_server_url(srv, r->pool),
+	ck_assert_int_eq(oidc_metadata_oauth_provider_retrieve(r, cfg, oidc_test_http_server_url(srv, r->pool),
 							       &metadata, &response),
 			 FALSE);
 	ck_assert_ptr_null(metadata);

@@ -50,8 +50,6 @@
 // oauth.c
 int oidc_oauth_check_userid(request_rec *r, oidc_cfg_t *cfg, const char *access_token);
 apr_byte_t oidc_oauth_get_bearer_token(request_rec *r, const char **access_token);
-apr_byte_t oidc_oauth_metadata_provider_retrieve(request_rec *r, const oidc_cfg_t *cfg, const char *url,
-						 oidc_json_t **j_metadata, char **response);
 /* the configuration with the endpoints of the authorization server's metadata in it, for this request only */
 oidc_cfg_t *oidc_oauth_provider_config(request_rec *r, oidc_cfg_t *cfg);
 

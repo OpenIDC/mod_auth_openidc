@@ -35,6 +35,10 @@
   wrappers of test/fault.c as well, as where fault injection cannot be had, and the build job of the workflow runs them
   that way after the normal run: a test that is defined inside an #ifdef OIDC_TEST_FAULTS block and registered outside
   of it passed every job and stopped the Windows build
+- refactor for readability, without a change in behavior: a document that a provider serves and that is kept in the
+  cache (its metadata, that of an authorization server, its keys) has a source in metadata/, the URL and how its server
+  is validated, from which both the request and the cache key are made; fetching and caching the documents of
+  OIDCProviderMetadataURL and OIDCOAuthServerMetadataURL moved there from the handlers
 
 12/31/2026
 - post preserve: read the templates of OIDCPreservePostTemplates when the configuration is read, for each virtual host

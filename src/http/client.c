@@ -429,8 +429,8 @@ static apr_byte_t oidc_http_request_perform_with_retries(request_rec *r, const o
 	return FALSE;
 }
 
-static oidc_http_options_t oidc_http_options(request_rec *r, const oidc_cfg_t *cfg, const oidc_http_timeout_t *timeout,
-					     int ssl_validate_server) {
+oidc_http_options_t oidc_http_options(request_rec *r, const oidc_cfg_t *cfg, const oidc_http_timeout_t *timeout,
+				      int ssl_validate_server) {
 	oidc_http_options_t opts = {
 	    .timeout = timeout,
 	    .proxy = oidc_cfg_outgoing_proxy_get(cfg),

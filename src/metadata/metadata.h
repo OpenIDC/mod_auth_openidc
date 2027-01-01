@@ -47,6 +47,23 @@
 #include "json.h"
 
 /*
+ * where a document that a provider serves is obtained: its URL and whether the server at that URL is validated.
+ * What is asked of that server and the key that its answer has in the cache are both made from the one value, see
+ * metadata/source.c
+ */
+typedef struct oidc_metadata_source_t {
+	const char *url;
+	int ssl_validate_server;
+} oidc_metadata_source_t;
+
+/* the key of the cache for what a source serves: the URL and how its server is validated (not, against the CA
+ * certificates of the system or against those of OIDCCABundlePath), in r->pool */
+const char *oidc_metadata_source_cache_key(request_rec *r, const oidc_cfg_t *cfg, const oidc_metadata_source_t *source);
+/* ask a source for what it serves, giving up after timeout: TRUE with its answer in *response (r->pool) */
+apr_byte_t oidc_metadata_source_fetch(request_rec *r, const oidc_cfg_t *cfg, const oidc_metadata_source_t *source,
+				      const oidc_http_timeout_t *timeout, char **response);
+
+/*
  * The metadata of a provider in OIDCMetadataDir: three files by the name of its issuer, with its discovery document
  * (.provider), the client that is registered with it (.client) and the settings for it (.conf). JSON that a
  * function hands out in an output parameter is the caller's to release with oidc_json_decref.
@@ -58,6 +75,9 @@
  * *j_provider all the same when it is not NULL */
 apr_byte_t oidc_metadata_provider_get(request_rec *r, oidc_cfg_t *cfg, const char *issuer, oidc_json_t **j_provider,
 				      apr_byte_t allow_discovery);
+/* the discovery document of OIDCProviderMetadataURL: from the cache, or fetched and kept there for
+ * OIDCProviderMetadataRefreshInterval when it can be used. FALSE, logged, when there is none to be had */
+apr_byte_t oidc_metadata_provider_url_get(request_rec *r, oidc_cfg_t *cfg, oidc_json_t **j_provider);
 /* fetch a discovery document from url: TRUE with the JSON in *j_metadata and its text in *response (r->pool).
  * FALSE, logged, when it cannot be fetched, is not JSON or is an error, or is not valid for issuer (see below) */
 apr_byte_t oidc_metadata_provider_retrieve(request_rec *r, oidc_cfg_t *cfg, const char *issuer, const char *url,
@@ -97,6 +117,14 @@ apr_byte_t oidc_metadata_jwks_get_latest(request_rec *r, const oidc_cfg_t *cfg, 
 /* TRUE when a fetch of this jwks_uri for a key that is not in the cache is rate-limited now; see metadata/jwks.c */
 apr_byte_t oidc_metadata_jwks_forced_refresh_throttled(request_rec *r, const oidc_cfg_t *cfg,
 						       const oidc_jwks_uri_t *jwks_uri, int ssl_validate_server);
+/* the metadata of the authorization server at OIDCOAuthServerMetadataURL: from the cache, or fetched and kept there
+ * for OIDCProviderMetadataRefreshInterval. FALSE, logged, when it cannot be fetched; *j_provider is NULL when what
+ * the cache holds is not a JSON object */
+apr_byte_t oidc_metadata_oauth_provider_get(request_rec *r, const oidc_cfg_t *cfg, oidc_json_t **j_provider);
+/* fetch the metadata of an authorization server from url: TRUE with the JSON in *j_metadata and its text in
+ * *response (r->pool). FALSE, logged, when it cannot be fetched, is not JSON or is an error */
+apr_byte_t oidc_metadata_oauth_provider_retrieve(request_rec *r, const oidc_cfg_t *cfg, const char *url,
+						 oidc_json_t **j_metadata, char **response);
 /* apply the metadata of an authorization server to the settings of the resource server (OIDCOAuth*): its
  * introspection endpoint, its jwks_uri and how to authenticate to it. FALSE, logged, when it lists no method of
  * authentication to the introspection endpoint that the client can use */

@@ -54,9 +54,6 @@
 /* the (global) key for the mod_auth_openidc related state that is stored in the request userdata context */
 #define OIDC_USERDATA_SESSION "mod_auth_openidc_session"
 
-/* defines for how long provider metadata will be cached */
-#define OIDC_CACHE_PROVIDER_METADATA_EXPIRY_DEFAULT 86400
-
 /*
  * The handlers of a request, by the source file that has them. One that returns int returns the status that a
  * hook hands back to the server: OK or DECLINED, or an HTTP status such as HTTP_MOVED_TEMPORARILY or

@@ -30,6 +30,7 @@
 #include "cfg/dir.h"
 #include "metadata/internal.h"
 
+#include "cache/cache.h"
 #include "cfg/parse.h"
 #include "http/http.h"
 #include "metrics/metrics.h"
@@ -130,17 +131,27 @@ apr_byte_t oidc_metadata_provider_is_valid(request_rec *r, const oidc_cfg_t *cfg
 }
 
 /*
+ * where a discovery document is obtained: its URL, with the server validated as OIDCSSLValidateServer says
+ */
+static oidc_metadata_source_t oidc_metadata_provider_source(oidc_cfg_t *cfg, const char *url) {
+	const oidc_metadata_source_t source = {
+	    .url = url,
+	    .ssl_validate_server = oidc_cfg_provider_ssl_validate_server_get(oidc_cfg_provider_get(cfg)),
+	};
+	return source;
+}
+
+/*
  * use OpenID Connect Discovery to get metadata for the specified issuer
  */
 apr_byte_t oidc_metadata_provider_retrieve(request_rec *r, oidc_cfg_t *cfg, const char *issuer, const char *url,
 					   oidc_json_t **j_metadata, char **response) {
 
+	const oidc_metadata_source_t source = oidc_metadata_provider_source(cfg, url);
 	const apr_time_t timing_start = oidc_metrics_timing_start(cfg);
 
 	/* get provider metadata from the specified URL with the specified parameters */
-	oidc_http_options_t opts =
-	    oidc_http_options_short(r, cfg, oidc_cfg_provider_ssl_validate_server_get(oidc_cfg_provider_get(cfg)));
-	if (oidc_http_get(r, url, NULL, &opts, response) == FALSE) {
+	if (oidc_metadata_source_fetch(r, cfg, &source, oidc_cfg_http_timeout_short_get(cfg), response) == FALSE) {
 		OIDC_METRICS_COUNTER_INC(r, cfg, OM_PROVIDER_METADATA_ERROR);
 		return FALSE;
 	}
@@ -161,6 +172,35 @@ apr_byte_t oidc_metadata_provider_retrieve(request_rec *r, oidc_cfg_t *cfg, cons
 	}
 
 	/* all OK */
+	return TRUE;
+}
+
+/*
+ * the discovery document of OIDCProviderMetadataURL: from the cache, and fetched when it is not there. The key
+ * says how the server of that URL is validated: the document that a virtual host obtained without validating it
+ * is not the provider of one on the same cache that does
+ */
+apr_byte_t oidc_metadata_provider_url_get(request_rec *r, oidc_cfg_t *cfg, oidc_json_t **j_provider) {
+	const oidc_metadata_source_t source =
+	    oidc_metadata_provider_source(cfg, oidc_cfg_provider_metadata_url_get(oidc_cfg_provider_get(cfg)));
+	const char *key = oidc_metadata_source_cache_key(r, cfg, &source);
+	char *s_json = NULL;
+
+	*j_provider = NULL;
+
+	oidc_cache_get_provider(r, key, &s_json);
+
+	/* what the cache holds was checked before it was stored */
+	if ((s_json != NULL) && (oidc_json_decode_object(r, s_json, j_provider) == TRUE))
+		return TRUE;
+
+	if (oidc_metadata_provider_retrieve(r, cfg, NULL, source.url, j_provider, &s_json) == FALSE) {
+		oidc_error(r, "could not retrieve metadata from url: %s", source.url);
+		return FALSE;
+	}
+
+	oidc_cache_set_provider(r, key, s_json, apr_time_now() + oidc_metadata_source_url_expiry(cfg));
+
 	return TRUE;
 }
 

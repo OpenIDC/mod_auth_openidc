@@ -45,7 +45,6 @@
  */
 
 #include "cfg/oauth.h"
-#include "cache/cache.h"
 #include "cfg/dir.h"
 #include "handle/handle.h"
 #include "handle/oauth.h"
@@ -62,33 +61,12 @@
 #include <apr_lib.h>
 
 /*
- * retrieve the OAuth 2.0 metadata discovery document from the specified URL
- */
-apr_byte_t oidc_oauth_metadata_provider_retrieve(request_rec *r, const oidc_cfg_t *cfg, const char *url,
-						 oidc_json_t **j_metadata, char **response) {
-
-	/* get provider metadata from the specified URL with the specified parameters */
-	oidc_http_options_t opts = oidc_http_options_short(r, cfg, oidc_cfg_oauth_ssl_validate_server_get(cfg));
-	if (oidc_http_get(r, url, NULL, &opts, response) == FALSE)
-		return FALSE;
-
-	/* decode and see if it is not an error response somehow */
-	if (oidc_json_decode_and_check_error(r, *response, j_metadata) == FALSE) {
-		oidc_error(r, "JSON parsing of retrieved Discovery document failed");
-		return FALSE;
-	}
-
-	return TRUE;
-}
-
-/*
  * Return the shared configuration or a request-scoped copy containing metadata endpoints.
  * Request-pool strings must never be stored in the shared server configuration.
  */
 oidc_cfg_t *oidc_oauth_provider_config(request_rec *r, oidc_cfg_t *cfg) {
 
 	oidc_json_t *j_provider = NULL;
-	char *s_json = NULL;
 	oidc_cfg_t *rc = NULL;
 	const char *metadata_url = oidc_cfg_oauth_metadata_url_get(cfg);
 
@@ -96,28 +74,8 @@ oidc_cfg_t *oidc_oauth_provider_config(request_rec *r, oidc_cfg_t *cfg) {
 	if (metadata_url == NULL)
 		return cfg;
 
-	/* the key says how the server of that URL is validated, as for the metadata of an OpenID Connect provider */
-	const char *key = oidc_http_cache_key(r->pool, cfg, metadata_url, oidc_cfg_oauth_ssl_validate_server_get(cfg));
-
-	oidc_cache_get_oauth_provider(r, key, &s_json);
-
-	if (s_json == NULL) {
-
-		if (oidc_oauth_metadata_provider_retrieve(r, cfg, metadata_url, &j_provider, &s_json) == FALSE) {
-			oidc_error(r, "could not retrieve metadata from url: %s", metadata_url);
-			return cfg;
-		}
-
-		int refresh_interval = oidc_cfg_provider_metadata_refresh_interval_get(cfg);
-		oidc_cache_set_oauth_provider(r, key, s_json,
-					      apr_time_now() +
-						  apr_time_from_sec(refresh_interval <= 0
-									? OIDC_CACHE_PROVIDER_METADATA_EXPIRY_DEFAULT
-									: refresh_interval));
-
-	} else {
-		oidc_json_decode_object(r, s_json, &j_provider);
-	}
+	if (oidc_metadata_oauth_provider_get(r, cfg, &j_provider) == FALSE)
+		return cfg;
 
 	/* parse into a private per-request view; on failure fall back to the (unmutated) shared config */
 	rc = oidc_cfg_request_view(r->pool, cfg);

@@ -111,11 +111,15 @@ typedef struct oidc_http_options_t {
 	apr_hash_t *response_hdrs;
 } oidc_http_options_t;
 
+oidc_http_options_t oidc_http_options(request_rec *r, const oidc_cfg_t *cfg, const oidc_http_timeout_t *timeout,
+				      int ssl_validate_server);
 oidc_http_options_t oidc_http_options_short(request_rec *r, const oidc_cfg_t *cfg, int ssl_validate_server);
 oidc_http_options_t oidc_http_options_long(request_rec *r, const oidc_cfg_t *cfg, int ssl_validate_server);
 /* the key under which to cache what url returned for all that share the cache: the URL and how its server was
- * validated (not, against the system's CA certificates or against OIDCCABundlePath), in pool; the cached result of
- * the validation of an access token says the same of the server that it was obtained from (handle/oauth_cache.c) */
+ * validated (not, against the system's CA certificates or against OIDCCABundlePath), in pool. For a document that a
+ * provider serves it is used through a source of metadata/source.c, which makes the request from the same settings;
+ * the cached result of the validation of an access token says the same of the server that it was obtained from
+ * (handle/oauth_cache.c) */
 const char *oidc_http_cache_key(apr_pool_t *pool, const oidc_cfg_t *cfg, const char *url, int ssl_validate_server);
 void oidc_http_options_client_cert(oidc_http_options_t *opts, const oidc_provider_t *provider);
 

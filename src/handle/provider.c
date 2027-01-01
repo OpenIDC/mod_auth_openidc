@@ -22,34 +22,8 @@
  * issuer from the metadata directory, or the one that issued the session
  */
 
-#include "cache/cache.h"
 #include "handle/handle.h"
-#include "http/http.h"
 #include "metadata/metadata.h"
-
-/*
- * check if s_json is valid provider metadata
- */
-static apr_byte_t oidc_provider_validate_metadata_str(request_rec *r, oidc_cfg_t *cfg, const char *s_json,
-						      oidc_json_t **j_provider, apr_byte_t decode_only) {
-
-	if (oidc_json_decode_object(r, s_json, j_provider) == FALSE)
-		return FALSE;
-
-	if (decode_only == TRUE)
-		return TRUE;
-
-	/* check to see if it is valid metadata */
-	if (oidc_metadata_provider_is_valid(r, cfg, *j_provider, NULL) == FALSE) {
-		oidc_warn(r, "cache corruption detected: invalid metadata from url: %s",
-			  oidc_cfg_provider_metadata_url_get(oidc_cfg_provider_get(cfg)));
-		oidc_json_decref(*j_provider);
-		*j_provider = NULL;
-		return FALSE;
-	}
-
-	return TRUE;
-}
 
 /*
  * let go of the keys of the provider that a request made a copy of: the copy is memory of the request, the keys
@@ -66,7 +40,6 @@ static apr_status_t oidc_provider_copy_cleanup(void *data) {
 apr_byte_t oidc_provider_static_config(request_rec *r, oidc_cfg_t *cfg, oidc_provider_t **provider) {
 
 	oidc_json_t *j_provider = NULL;
-	char *s_json = NULL;
 
 	/* see if we should configure a static provider based on external (cached) metadata */
 	if ((oidc_cfg_metadata_dir_get(cfg) != NULL) ||
@@ -75,37 +48,8 @@ apr_byte_t oidc_provider_static_config(request_rec *r, oidc_cfg_t *cfg, oidc_pro
 		return TRUE;
 	}
 
-	/* the key says how the server of that URL is validated: the document that a virtual host obtained without
-	 * validating it is not the provider of one on the same cache that does */
-	const char *key =
-	    oidc_http_cache_key(r->pool, cfg, oidc_cfg_provider_metadata_url_get(oidc_cfg_provider_get(cfg)),
-				oidc_cfg_provider_ssl_validate_server_get(oidc_cfg_provider_get(cfg)));
-
-	oidc_cache_get_provider(r, key, &s_json);
-
-	if (s_json != NULL)
-		oidc_provider_validate_metadata_str(r, cfg, s_json, &j_provider, TRUE);
-
-	if (j_provider == NULL) {
-
-		if (oidc_metadata_provider_retrieve(r, cfg, NULL,
-						    oidc_cfg_provider_metadata_url_get(oidc_cfg_provider_get(cfg)),
-						    &j_provider, &s_json) == FALSE) {
-			oidc_error(r, "could not retrieve metadata from url: %s",
-				   oidc_cfg_provider_metadata_url_get(oidc_cfg_provider_get(cfg)));
-			return FALSE;
-		}
-		oidc_json_decref(j_provider);
-
-		if (oidc_provider_validate_metadata_str(r, cfg, s_json, &j_provider, FALSE) == FALSE)
-			return FALSE;
-
-		oidc_cache_set_provider(
-		    r, key, s_json,
-		    apr_time_now() + apr_time_from_sec(oidc_cfg_provider_metadata_refresh_interval_get(cfg) <= 0
-							   ? OIDC_CACHE_PROVIDER_METADATA_EXPIRY_DEFAULT
-							   : oidc_cfg_provider_metadata_refresh_interval_get(cfg)));
-	}
+	if (oidc_metadata_provider_url_get(r, cfg, &j_provider) == FALSE)
+		return FALSE;
 
 	*provider = oidc_cfg_provider_copy(r->pool, oidc_cfg_provider_get(cfg));
 	apr_pool_cleanup_register(r->pool, *provider, oidc_provider_copy_cleanup, apr_pool_cleanup_null);

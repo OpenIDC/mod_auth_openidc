@@ -120,6 +120,7 @@ libauth_openidc_la_SOURCES = \
 	session/claims.c \
 	session/fields.c \
 	metadata/metadata.c \
+	metadata/source.c \
 	metadata/jwks.c \
 	metadata/provider.c \
 	metadata/oauth.c \

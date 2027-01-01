@@ -29,7 +29,9 @@
 
 #include "metadata/internal.h"
 
+#include "cache/cache.h"
 #include "cfg/oauth.h"
+#include "http/http.h"
 #include "proto/proto.h"
 
 /*
@@ -97,6 +99,69 @@ apr_byte_t oidc_metadata_oauth_provider_parse(request_rec *r, oidc_cfg_t *cfg, c
 				oidc_error(r, "oidc_oauth_introspection_endpoint_url_set error: %s", rv);
 		}
 	}
+
+	return TRUE;
+}
+
+/*
+ * where the metadata of the authorization server is obtained: its URL, with the server validated as
+ * OIDCOAuthSSLValidateServer says
+ */
+static oidc_metadata_source_t oidc_metadata_oauth_provider_source(const oidc_cfg_t *cfg, const char *url) {
+	const oidc_metadata_source_t source = {
+	    .url = url,
+	    .ssl_validate_server = oidc_cfg_oauth_ssl_validate_server_get(cfg),
+	};
+	return source;
+}
+
+/*
+ * retrieve the OAuth 2.0 metadata discovery document from the specified URL
+ */
+apr_byte_t oidc_metadata_oauth_provider_retrieve(request_rec *r, const oidc_cfg_t *cfg, const char *url,
+						 oidc_json_t **j_metadata, char **response) {
+
+	const oidc_metadata_source_t source = oidc_metadata_oauth_provider_source(cfg, url);
+
+	/* get provider metadata from the specified URL with the specified parameters */
+	if (oidc_metadata_source_fetch(r, cfg, &source, oidc_cfg_http_timeout_short_get(cfg), response) == FALSE)
+		return FALSE;
+
+	/* decode and see if it is not an error response somehow */
+	if (oidc_json_decode_and_check_error(r, *response, j_metadata) == FALSE) {
+		oidc_error(r, "JSON parsing of retrieved Discovery document failed");
+		return FALSE;
+	}
+
+	return TRUE;
+}
+
+/*
+ * the metadata of the authorization server at OIDCOAuthServerMetadataURL: from the cache, and fetched when it is
+ * not there. The key says how the server of that URL is validated, as for the metadata of an OpenID Connect
+ * provider
+ */
+apr_byte_t oidc_metadata_oauth_provider_get(request_rec *r, const oidc_cfg_t *cfg, oidc_json_t **j_provider) {
+	const oidc_metadata_source_t source =
+	    oidc_metadata_oauth_provider_source(cfg, oidc_cfg_oauth_metadata_url_get(cfg));
+	const char *key = oidc_metadata_source_cache_key(r, cfg, &source);
+	char *s_json = NULL;
+
+	*j_provider = NULL;
+
+	oidc_cache_get_oauth_provider(r, key, &s_json);
+
+	if (s_json != NULL) {
+		oidc_json_decode_object(r, s_json, j_provider);
+		return TRUE;
+	}
+
+	if (oidc_metadata_oauth_provider_retrieve(r, cfg, source.url, j_provider, &s_json) == FALSE) {
+		oidc_error(r, "could not retrieve metadata from url: %s", source.url);
+		return FALSE;
+	}
+
+	oidc_cache_set_oauth_provider(r, key, s_json, apr_time_now() + oidc_metadata_source_url_expiry(cfg));
 
 	return TRUE;
 }
