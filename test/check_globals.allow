@@ -1,0 +1,65 @@
+# check_globals.allow
+#
+# The variables in src/ that can be written and that there is one of for the
+# whole process: see check_globals.sh. One "<file> <variable>" per line, the
+# file relative to src/, each with what the variable is and what makes one for
+# the process safe. Not every build has every one of them.
+#
+# Do not add a line for a table that is never written: make it const. Do not
+# add one for something that a virtual host configures, or that a request
+# leaves behind for the next one.
+
+# the record of the module that httpd loads: httpd writes its index and its
+# next pointer into it
+mod_auth_openidc.c auth_openidc_module
+
+# the cache backends: tables of the functions of a backend that nothing writes
+# to. They are not const because the configuration and the tests hold a backend
+# through a pointer that is not.
+cache/file.c oidc_cache_file
+cache/memcache.c oidc_cache_memcache
+cache/redis.c oidc_cache_redis
+cache/shm.c oidc_cache_shm
+
+# how the configuration looks up what other layers implement: set once, when
+# httpd loads the module and before a directive is read, and only read after
+cfg/cfg.c _oidc_cfg_vocabulary
+
+# the default of OIDCPassUserInfoAs: made in the post-config phase, which is
+# one thread, in the configuration pool, and forgotten by a cleanup of that
+# pool; requests only read it
+cfg/dir.c pass_userinfo_as_default
+
+# the lock that serializes the refresh of the tokens of a session: the lock
+# itself, made in the post-config phase
+handle/refresh.c _oidc_refresh_mutex
+
+# the cURL handles that a child process keeps between requests, for their
+# connections: switched on when the child starts, taken and put back under the
+# mutex, which is the fourth of them
+http/client.c _oidc_http_curl_pool
+http/client.c _oidc_http_curl_pool_num
+http/client.c _oidc_http_curl_pool_enabled
+http/client.c _oidc_http_curl_pool_mutex
+
+# the metrics: the samples of this process, under the process mutex, and
+# whether this is the parent, set when a process starts
+metrics/metrics.c _oidc_metrics
+metrics/metrics.c _oidc_metrics_process_mutex
+metrics/metrics.c _oidc_metrics_global_mutex
+metrics/metrics.c _oidc_metrics_is_parent
+# the shared memory that the processes add their samples up in, under the
+# global mutex, and its size, set when it is made
+metrics/storage.c _oidc_metrics_cache
+metrics/storage.c _g_oidc_metrics_shm_size
+# the thread that writes the samples to the shared memory: its handle and the
+# process that started it, set when a child starts, and the flag that stops it,
+# which is read and written atomically
+metrics/thread.c _oidc_metrics_thread
+metrics/thread.c _oidc_metrics_thread_pid
+metrics/thread.c _oidc_metrics_thread_exit
+
+# the locks that an OpenSSL before 1.1 asks the application for: made when the
+# module is loaded and released when it is unloaded
+util/openssl.c ssl_locks
+util/openssl.c ssl_num_locks

@@ -286,17 +286,19 @@ fuzz_authz_SOURCES = fuzz/fuzz_authz.c fuzz/standalone.c
 
 check_PROGRAMS = $(oidc_unit_tests) $(oidc_fuzz_targets)
 
-# the libcheck binaries plus six source guards: check_registration.sh (every
+# the libcheck binaries plus seven source guards: check_registration.sh (every
 # START_TEST body is wired into a suite), check_directives.sh (every
 # oidc_dir_cfg_t member is initialized and merged), check_conf_reference.sh
 # (auth_openidc.conf still matches the directives and metrics classes the code
 # defines), check_layering.sh (no file in src/ includes a header of a higher
 # layer than its own, other than those in check_layering.allow),
 # check_naming.sh (every function a file in src/ exports is named after its
-# directory or file) and fuzz/run-fuzzers.sh (the fuzz targets survive their
-# seed corpora). The fuzz binaries themselves are driven by that script, not
+# directory or file), check_globals.sh (no file in src/ has a variable that can
+# be written and that there is one of for the whole process, other than those
+# in check_globals.allow) and fuzz/run-fuzzers.sh (the fuzz targets survive
+# their seed corpora). The fuzz binaries themselves are driven by that script, not
 # run directly.
-TESTS = $(oidc_unit_tests) check_registration.sh check_directives.sh check_conf_reference.sh check_layering.sh check_naming.sh fuzz/run-fuzzers.sh
+TESTS = $(oidc_unit_tests) check_registration.sh check_directives.sh check_conf_reference.sh check_layering.sh check_naming.sh check_globals.sh fuzz/run-fuzzers.sh
 
 
 else
@@ -329,10 +331,11 @@ SH_LOG_COMPILER = $(SHELL)
 # CJOSE_VERSION lets fuzz/run-fuzzers.sh skip the one seed that trips a cjose
 # bug present below 0.6.2.8; @CJOSE_VERSION@ is the version configure linked.
 AM_TESTS_ENVIRONMENT = CK_DEFAULT_TIMEOUT=$${CK_DEFAULT_TIMEOUT:-60}; export CK_DEFAULT_TIMEOUT; CJOSE_VERSION=$${CJOSE_VERSION:-@CJOSE_VERSION@}; export CJOSE_VERSION;
-dist_check_SCRIPTS = check_registration.sh check_directives.sh check_conf_reference.sh check_layering.sh check_naming.sh fuzz/run-fuzzers.sh
+dist_check_SCRIPTS = check_registration.sh check_directives.sh check_conf_reference.sh check_layering.sh check_naming.sh check_globals.sh fuzz/run-fuzzers.sh
 
 EXTRA_DIST = \
 	check_layering.allow \
+	check_globals.allow \
 	ecpriv.key \
 	eccert.pem \
 	private.pem \

@@ -101,6 +101,18 @@ Copy any [protocol state strings](src/proto/proto.h) you still need before
 calling [`oidc_request_auth`](src/handle/handle.h). It consumes the state even
 on error.
 
+## Keep a value where its owner is
+
+A variable at file scope, or one that is `static` in a function, is one for
+the whole process: all threads write the same one, the virtual hosts share
+it, and it is still there after a restart. Keep what a virtual host or a
+directory configures in its configuration, and what a request works out in
+the request. A table that is never written is `const`, its pointers
+included (`static const char *const names[]`).
+[The check](test/check_globals.sh) reads the objects of the build and fails
+on a variable that can be written and is not in
+[its list](test/check_globals.allow), where each one has its reason.
+
 ## Read the header for what a function promises
 
 The comment at a prototype is the contract of the function, written for its
@@ -161,5 +173,5 @@ and [test/test_session.c](test/test_session.c) themselves are the cases
 `http`, `oauth` and `session`.
 
 Run `make check` before submitting changes. It also checks test registration,
-directives, the configuration reference, layering and naming, and replays
-the [test corpora](test/fuzz/README.md).
+directives, the configuration reference, layering, naming and the variables
+of the process, and replays the [test corpora](test/fuzz/README.md).
